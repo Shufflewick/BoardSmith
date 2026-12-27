@@ -92,18 +92,31 @@ export interface RulesWire {
   /** setupCarried, with the seat options each seat picked, by seat from 1: each one left out plays at its default. Throws naming the seat and option when a pick does not fit. */
   setupSeated(input: { readonly seed: string; readonly seats: number; readonly options: Readonly<Record<string, Json>>; readonly seatOptions: SeatPicks; readonly carried: Carried | null }): Started;
   /** nextPick, whose number pick carries the `initial` value its field opens on when the rules give one. */
-  nextPickInitial(state: State<WireData>, partial: Omit<Submission, 'step'>): Picking<PickOffer> | Refused;
+  nextPickInitial(state: State<WireData>, partial: Omit<Submission, 'step'>): Picking<OfferBefore15> | Refused;
   /** worldNextPick, whose number pick carries its `initial` value as nextPickInitial's does. */
-  worldNextPickInitial(resident: Resident, partial: Omit<Submission, 'step'>): Picking<PickOffer> | Refused | Missing;
+  worldNextPickInitial(resident: Resident, partial: Omit<Submission, 'step'>): Picking<OfferBefore15> | Refused | Missing;
+  /** nextPickInitial, whose choose pick also lists as `unavailable` the options the rules say may not be picked now, each with its reason and its place among the options. */
+  nextPickReasons(state: State<WireData>, partial: Omit<Submission, 'step'>): Picking<PickOffer> | Refused;
+  /** worldNextPickInitial, whose choose pick lists its unavailable options as nextPickReasons's does. */
+  worldNextPickReasons(resident: Resident, partial: Omit<Submission, 'step'>): Picking<PickOffer> | Refused | Missing;
 }
 
 type Picking<O> = { readonly ok: true; readonly next: O | null };
 type Refused = { readonly ok: false; readonly reason: string };
 
-// What rules wire 1 to 13 offer: a number pick without the starting value their hosts do not know.
-type OfferBefore14 = Exclude<PickOffer, { readonly kind: 'number' }> | Omit<Extract<PickOffer, { readonly kind: 'number' }>, 'initial'>;
+// What rules wire 14 offers: a choose pick without the unavailable options its hosts do not know, which they could not tell from the rest.
+type OfferBefore15 = Exclude<PickOffer, { readonly kind: 'choose' }> | Omit<Extract<PickOffer, { readonly kind: 'choose' }>, 'unavailable'>;
 
-function before14<R extends { readonly ok: false }>(answer: Picking<PickOffer> | R): Picking<OfferBefore14> | R {
+// What rules wire 1 to 13 offer: a number pick without the starting value their hosts do not know.
+type OfferBefore14 = Exclude<OfferBefore15, { readonly kind: 'number' }> | Omit<Extract<OfferBefore15, { readonly kind: 'number' }>, 'initial'>;
+
+function before15<R extends { readonly ok: false }>(answer: Picking<PickOffer> | R): Picking<OfferBefore15> | R {
+  if (!answer.ok || answer.next?.kind !== 'choose') return answer;
+  const { unavailable: _, ...next } = answer.next;
+  return { ok: true, next };
+}
+
+function before14<R extends { readonly ok: false }>(answer: Picking<OfferBefore15> | R): Picking<OfferBefore14> | R {
   if (!answer.ok || answer.next?.kind !== 'number') return answer;
   const { initial: _, ...next } = answer.next;
   return { ok: true, next };
@@ -139,7 +152,7 @@ export function rulesWire<T, E>(rules: GameRules<T, Views, unknown, unknown, E>)
     setup: ({ seed, seats, options }) => setupFrom({ seed, seats, options, carried: null }),
     setupCarried: (input) => setupFrom(input),
     offers: (state) => offers(game, state),
-    nextPick: (state, partial) => before14(nextPick(game, state, partial)),
+    nextPick: (state, partial) => before14(before15(nextPick(game, state, partial))),
     play: (state, submission) => listed(play(game, state, submission)),
     undo: (state, rows, request) => listed(undo(game, state, rows, request)),
     canUndo: (state, rows, seat) => canUndo(game, state, rows, seat),
@@ -151,7 +164,7 @@ export function rulesWire<T, E>(rules: GameRules<T, Views, unknown, unknown, E>)
     bot: (request) => searchMove(game, request),
     result: (state) => gameResult(game, state),
     worldOffers: (resident, seat) => worldOffers(game, resident, seat),
-    worldNextPick: (resident, partial) => before14(worldNextPick(game, resident, partial)),
+    worldNextPick: (resident, partial) => before14(before15(worldNextPick(game, resident, partial))),
     worldPlay: (resident, submission) => unended(worldPlay(game, resident, submission)),
     worldMove: (resident, move) => once(unended(worldMove(game, resident, move))),
     worldWake: (resident, { now, ...row }) => once(unended(worldWake(game, resident, { ...row, at: now, until: now }))),
@@ -168,7 +181,9 @@ export function rulesWire<T, E>(rules: GameRules<T, Views, unknown, unknown, E>)
     worldGrant: (resident, run) => worldGrant(game, resident, run),
     optional: optionalMoves(game),
     setupSeated: (input) => setupFrom(input),
-    nextPickInitial: (state, partial) => nextPick(game, state, partial),
-    worldNextPickInitial: (resident, partial) => worldNextPick(game, resident, partial),
+    nextPickInitial: (state, partial) => before15(nextPick(game, state, partial)),
+    worldNextPickInitial: (resident, partial) => before15(worldNextPick(game, resident, partial)),
+    nextPickReasons: (state, partial) => nextPick(game, state, partial),
+    worldNextPickReasons: (resident, partial) => worldNextPick(game, resident, partial),
   };
 }

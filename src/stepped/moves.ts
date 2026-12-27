@@ -79,8 +79,8 @@ type Stage<V, Built> = [V] extends [never] ? { 'This pick stage can never offer 
 
 /** A move being declared: its picks in order, then what it does. `A` is the world's wake moves, when its rules declared them. */
 export interface MoveBuilder<T, P, E = never, A = never> {
-  /** Pick one of the options. */
-  choose<K extends string, V extends Json>(name: K, options: (context: PickContext<T, P>) => readonly V[], prompt?: string): Stage<V, MoveBuilder<T, Picked<P, K, V>, E, A>>;
+  /** Pick one of the options. Give `{ prompt, when }` in place of the prompt to list some that may not be picked now: `when` returns true, or the reason, shown on the greyed-out option. */
+  choose<K extends string, V extends Json>(name: K, options: (context: PickContext<T, P>) => readonly V[], prompt?: string | ChooseRule<T, P, NoInfer<V>>): Stage<V, MoveBuilder<T, Picked<P, K, V>, E, A>>;
   /** Pick from `min` to `max` different options. */
   chooseMany<K extends string, V extends Json>(
     name: K,
@@ -108,8 +108,21 @@ interface Hint {
   readonly loads: (context: AnyContext) => Loads<unknown>;
 }
 
+/** A choose's prompt, and whether each option may be picked now: true, or the reason it may not, shown on the greyed-out option. */
+interface ChooseRule<T, P, V> {
+  readonly prompt?: string;
+  readonly when: (context: PickContext<T, P> & { readonly option: V }) => true | string;
+}
+
+/** An option listed but not to be picked now: why, and its place in the list the rules gave. */
+interface Unavailable {
+  readonly option: Json;
+  readonly at: number;
+  readonly reason: string;
+}
+
 type StageSpec =
-  | { readonly kind: 'choose'; readonly options: readonly Json[] }
+  | { readonly kind: 'choose'; readonly options: readonly Json[]; readonly unavailable?: readonly Unavailable[] }
   | { readonly kind: 'chooseMany'; readonly from: readonly Json[]; readonly min: number; readonly max: number }
   | { readonly kind: 'number'; readonly min: number; readonly max: number; readonly initial?: number }
   | { readonly kind: 'text'; readonly minLength: number; readonly maxLength: number };
@@ -124,6 +137,7 @@ interface StageDefinition {
   readonly kind: StageSpec['kind'];
   readonly prompt?: string;
   readonly spec: (context: AnyContext) => object;
+  readonly when?: ChooseRule<unknown, Record<string, unknown>, Json>['when'];
 }
 
 interface MoveDefinition {
@@ -139,9 +153,10 @@ type Shape = Pick<MoveDefinition, 'options' | 'stages' | 'checks' | 'hints' | 'r
 
 function builder(shape: Shape): MoveBuilder<unknown, Record<string, unknown>> {
   const { options, stages, checks, hints } = shape;
-  const stage = (kind: StageSpec['kind']) => (name: string, spec: StageDefinition['spec'], prompt?: string) => {
+  const stage = (kind: StageSpec['kind']) => (name: string, spec: StageDefinition['spec'], given?: string | ChooseRule<unknown, Record<string, unknown>, Json>) => {
     if (stages.some((known) => known.name === name)) throw new Error(`Move "${options.label}" has two picks named ${name}. Give each pick its own name.`);
-    return builder({ ...shape, stages: [...stages, { name, kind, spec, ...(prompt === undefined ? {} : { prompt }) }] });
+    const { prompt, when } = typeof given === 'object' ? given : { prompt: given, when: undefined };
+    return builder({ ...shape, stages: [...stages, { name, kind, spec, ...(prompt === undefined ? {} : { prompt }), ...(when === undefined ? {} : { when }) }] });
   };
   return {
     choose: stage('choose'),
@@ -772,8 +787,10 @@ type PickResult = { readonly ok: true; readonly value: unknown } | Refusal;
 
 const refuse = (reason: string): Refusal => ({ ok: false, reason });
 
-function oneOf(stage: string, options: readonly Json[], item: unknown): PickResult {
+function oneOf(stage: string, options: readonly Json[], item: unknown, unavailable: readonly Unavailable[] = []): PickResult {
   const found = options.find((option) => key(option) === key(item));
+  const blocked = found === undefined ? unavailable.find(({ option }) => key(option) === key(item)) : undefined;
+  if (blocked !== undefined) return refuse(blocked.reason);
   return found === undefined ? refuse(`${described(item)} is not one of the options for ${stage}.`) : { ok: true, value: found };
 }
 
@@ -791,7 +808,7 @@ interface Kind<S> {
 }
 
 const KINDS: { readonly [K in StageSpec['kind']]: Kind<Extract<StageSpec, { kind: K }>> } = {
-  choose: { empty: (spec) => spec.options.length === 0, pick: (stage, spec, item) => oneOf(stage, spec.options, item) },
+  choose: { empty: (spec) => spec.options.length === 0, pick: (stage, spec, item) => oneOf(stage, spec.options, item, spec.unavailable) },
   chooseMany: { empty: (spec) => new Set(spec.from.map(key)).size < spec.min || spec.min > spec.max, pick: manyOf },
   number: {
     empty: (spec) => Math.ceil(spec.min) > Math.floor(spec.max),
@@ -809,7 +826,7 @@ const kindOf = (spec: StageSpec): Kind<StageSpec> => KINDS[spec.kind] as Kind<St
 
 export function specOf(name: string, seat: number, stage: StageDefinition, context: AnyContext): StageSpec {
   const given = stage.spec(context);
-  const spec = (stage.kind === 'choose' ? { kind: 'choose', options: given } : { kind: stage.kind, ...given }) as StageSpec;
+  const spec = (stage.kind === 'choose' ? chosen(name, stage, context, given as readonly Json[]) : { kind: stage.kind, ...given }) as StageSpec;
   if (kindOf(spec).empty(spec)) {
     throw new Error(`Move "${name}" offers seat ${seat} nothing to pick for ${stage.name}. When a pick can run out of options, say why in the move's when, or leave out the earlier choices that lead to it.`);
   }
@@ -817,6 +834,20 @@ export function specOf(name: string, seat: number, stage: StageDefinition, conte
     throw new Error(`Move "${name}" starts seat ${seat}'s pick ${stage.name} at ${described(spec.initial)}, which is not a whole number from ${spec.min} to ${spec.max}. Give an initial value inside the range, or leave it out.`);
   }
   return spec;
+}
+
+function chosen(move: string, stage: StageDefinition, context: AnyContext, listed: readonly Json[]): Extract<StageSpec, { kind: 'choose' }> {
+  const { when } = stage;
+  if (when === undefined) return { kind: 'choose', options: listed };
+  const options: Json[] = [];
+  const unavailable: Unavailable[] = [];
+  for (const [at, option] of listed.entries()) {
+    const allowed = when({ ...context, option });
+    if (allowed === true) options.push(option);
+    else if (typeof allowed !== 'string') throw new Error(`Move "${move}"'s when for ${stage.name} returned ${described(allowed)} for ${described(option)}. Return true, or the reason it may not be picked now.`);
+    else unavailable.push({ option, at, reason: allowed });
+  }
+  return unavailable.length === 0 ? { kind: 'choose', options } : { kind: 'choose', options, unavailable };
 }
 
 type Walked =

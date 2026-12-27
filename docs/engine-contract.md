@@ -65,7 +65,10 @@ carried; `setup` and `setupCarried` deal every seat its defaults, and
 `parseSteppedManifest` refuses `seatOptions` or a `seat` option on a manifest
 below version 13. From version 14 `nextPickInitial` and
 `worldNextPickInitial` give a number pick's `initial`, the value its field
-opens on; `nextPick` and `worldNextPick` leave it out. Versions 6 to 8's members refuse a
+opens on; `nextPick` and `worldNextPick` leave it out. From version 15
+`nextPickReasons` and `worldNextPickReasons` also list a choose pick's
+`unavailable` options, each with its reason and its place (`at`) among the
+options; the members before leave them out, and `options` never holds them. Versions 6 to 8's members refuse a
 repeating wake, which their hosts would run only once, and versions 4 to 9's
 refuse a run that ends the world, which their hosts would never learn). The host
 owns sessions, views, undo rows, the log, storage, the clock and running the

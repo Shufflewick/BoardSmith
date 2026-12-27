@@ -323,4 +323,28 @@ describe('moves', () => {
     expect(() => ageing(70)({})).toThrow('Move "join" starts seat 1\'s pick age at 70, which is not a whole number from 16 to 65. Give an initial value inside the range, or leave it out.');
     expect(() => ageing(35.5)({})).toThrow('Move "join" starts seat 1\'s pick age at 35.5, which is not a whole number from 16 to 65.');
   });
+
+  it('lists a choose option the rules say is unavailable with its reason, in its place, and refuses it with that reason', () => {
+    const maze = rulesFor(defineSchema({ walls: value<string[]>(), went: value<string>() }));
+    const walk = maze.move({ label: 'Walk', who: () => 1 })
+      .choose('way', () => ['north', 'east', 'south'], { prompt: 'Which way?', when: ({ state, option }) => (state.walls.includes(option) ? `You remember a wall to the ${option}.` : true) })
+      .apply(({ draft, picks }) => {
+        draft.went = picks.way;
+      });
+    expectTypeOf<PicksOf<typeof walled, 'walk'>>().toEqualTypeOf<{ readonly way: 'north' | 'east' | 'south' }>();
+    const walled = maze.game({ name: 'Maze', players: { min: 1, max: 1 }, setup: () => ({ walls: ['north', 'south'], went: '' }), moves: { walk } });
+    const state = start(walled, { seed: 's', seats: 1 }).state;
+    expect(nextPick(walled, state, { seat: 1, move: 'walk', picks: {} })).toEqual({
+      ok: true,
+      next: { name: 'way', kind: 'choose', prompt: 'Which way?', options: ['east'], unavailable: [{ option: 'north', at: 0, reason: 'You remember a wall to the north.' }, { option: 'south', at: 2, reason: 'You remember a wall to the south.' }] },
+    });
+    expect(play(walled, state, { seat: 1, move: 'walk', picks: { way: 'north' }, step: 0 })).toEqual({ ok: false, reason: 'You remember a wall to the north.' });
+    expect(play(walled, state, { seat: 1, move: 'walk', picks: { way: 'west' }, step: 0 })).toEqual({ ok: false, reason: '"west" is not one of the options for way.' });
+    expect(play(walled, state, { seat: 1, move: 'walk', picks: { way: 'east' }, step: 0 }).ok).toBe(true);
+    const boxedIn = { ...state, data: { ...state.data, walls: ['north', 'east', 'south'] } };
+    expect(() => nextPick(walled, boxedIn, { seat: 1, move: 'walk', picks: {} })).toThrow(/"walk" offers seat 1 nothing to pick for way/);
+    const careless = maze.move({ label: 'Walk', who: () => 1 }).choose('way', () => ['north'], { when: () => false as unknown as true }).apply(() => {});
+    const unchecked = maze.game({ name: 'Maze', players: { min: 1, max: 1 }, setup: () => ({ walls: [], went: '' }), moves: { careless } });
+    expect(() => nextPick(unchecked, start(unchecked, { seed: 's', seats: 1 }).state, { seat: 1, move: 'careless', picks: {} })).toThrow('Move "careless"\'s when for way returned false for "north". Return true, or the reason it may not be picked now.');
+  });
 });

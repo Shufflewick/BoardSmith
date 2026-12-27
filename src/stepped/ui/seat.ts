@@ -106,7 +106,7 @@ export interface Seat<G> {
   release(): void;
   /** Start a move by name, as the action panel does. */
   start(move: MoveName<G>): Promise<void>;
-  /** Pick a whole option for the move being made, or start the one move whose first pick offers it. Marks or unmarks it when the pick takes several. */
+  /** Pick a whole option for the move being made, or start the one move whose first pick offers it. Marks or unmarks it when the pick takes several. An option the rules list as unavailable is not picked: the seat's error says why. */
   pick(option: PickOption<G>): Promise<void>;
   /** Add a square to the path being built, or start the one move whose first pick has a path from it. Picking the last square again ends the path there. */
   extend(square: PathSquare<G>): Promise<void>;
@@ -314,6 +314,11 @@ export function createSeat<G>(link: TableLink): Seat<G> {
     if (making.value === null && !(await begin((first) => optionsOf(first).some((one) => same(one, option))))) return;
     const current = making.value!;
     if (current.next.kind === 'chooseMany' && !current.next.from.some((one) => same(one, option))) return;
+    const unavailable = current.next.kind === 'choose' ? current.next.unavailable?.find((one) => same(one.option, option)) : undefined;
+    if (unavailable !== undefined) {
+      error.value = unavailable.reason;
+      return;
+    }
     error.value = null;
     if (current.next.kind !== 'chooseMany') return choose(option);
     const { marked } = current;
