@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue';
+import { computed, ref, useId, watch } from 'vue';
 import { key, type PickOffer } from '../moves.js';
 import type { Json } from '../state.js';
+import ChooseOption from './ChooseOption.vue';
 import { useSeat } from './seat.js';
 
 const props = defineProps<{
@@ -11,6 +12,7 @@ const props = defineProps<{
 }>();
 
 const seat = useSeat();
+const idPrefix = useId();
 const entered = ref<string | number>('');
 
 // More buttons than this would bury the panel under a large board, so the rest are found by typing.
@@ -28,22 +30,30 @@ watch(() => (props.next.kind === 'number' ? props.next.initial : undefined), (no
 watch([sought, () => props.next.name], () => {
   shown.value = SHOWN;
 });
-const many = computed(() => seat.choices.length > SHOWN);
+// A `reason` marks an option the rules list but say may not be picked now: it sits greyed in its place, its reason read with it. A path being built goes on only through options that may be picked.
+const rows = computed(() => {
+  const { next } = props;
+  const all: { readonly option: Json; readonly reason?: { readonly id: string; readonly text: string } }[] = seat.choices.map((option) => ({ option }));
+  if (next.kind !== 'choose' || (seat.making?.path.length ?? 0) > 0) return all;
+  for (const { option, at, reason } of next.unavailable ?? []) all.splice(at, 0, { option, reason: { id: `${idPrefix}-${at}`, text: reason } });
+  return all;
+});
+const many = computed(() => rows.value.length > SHOWN);
 const words = computed(() => (many.value ? sought.value.trim().toLowerCase() : ''));
 // What reads exactly as typed comes first, then what starts with it, then what holds it.
 const rank = (label: string): number => (label === words.value ? 0 : label.startsWith(words.value) ? 1 : label.includes(words.value) ? 2 : 3);
 const found = computed(() => {
-  if (words.value === '') return seat.choices;
-  return seat.choices
-    .map((option) => ({ option, rank: rank(props.described(option).toLowerCase()) }))
+  if (words.value === '') return rows.value;
+  return rows.value
+    .map((row) => ({ row, rank: rank(props.described(row.option).toLowerCase()) }))
     .filter((one) => one.rank < 3)
     .sort((a, b) => a.rank - b.rank)
-    .map((one) => one.option);
+    .map((one) => one.row);
 });
 // Marks always show, so the panel never hides one the board made.
 const listed = computed(() => {
   const visible = found.value.slice(0, shown.value);
-  return [...seat.choices.filter((option) => seat.isMarked(option) && !visible.includes(option)), ...visible];
+  return [...rows.value.filter((row) => seat.isMarked(row.option) && !visible.includes(row)), ...visible];
 });
 const more = computed(() => found.value.length > shown.value);
 const count = computed(() =>
@@ -83,15 +93,13 @@ async function enter(): Promise<void> {
     <p class="bs-stepped-panel__count" role="status">{{ count }}</p>
   </div>
   <div v-if="next.kind === 'choose'" class="bs-stepped-panel__options" data-bs-panel-reach>
-    <button v-for="option in listed" :key="key(option)" type="button" @click="seat.pick(option)">
-      {{ described(option) }}
-    </button>
+    <ChooseOption v-for="{ option, reason } in listed" :key="key(option)" :option="option" :label="described(option)" :reason="reason" />
     <button v-if="more" type="button" @click="shown += SHOWN">Show more</button>
   </div>
   <template v-else-if="next.kind === 'chooseMany'">
     <span class="bs-stepped-panel__limit">{{ limit }}</span>
     <div role="group" :aria-label="limit" class="bs-stepped-panel__options" data-bs-panel-reach>
-      <label v-for="option in listed" :key="key(option)" class="bs-stepped-panel__choice">
+      <label v-for="{ option } in listed" :key="key(option)" class="bs-stepped-panel__choice">
         <input type="checkbox" :checked="seat.isMarked(option)" @change="seat.pick(option)" />
         {{ described(option) }}
       </label>

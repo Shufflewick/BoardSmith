@@ -102,6 +102,22 @@ const joining = club.game({
   },
 });
 
+// A way known to be walled off, listed greyed out among the others, in its place.
+const maze = rulesFor(defineSchema({ walls: value<string[]>(), went: value<string>() }));
+const walking = maze.game({
+  name: 'Walking',
+  players: { min: 1, max: 1 },
+  setup: () => ({ walls: ['north'], went: '' }),
+  moves: {
+    walk: maze
+      .move({ label: 'Walk', who: () => 1 })
+      .choose('way', () => ['north', 'east', 'south'], { when: ({ state, option }) => (state.walls.includes(option) ? `You remember a wall to the ${option}.` : true) })
+      .apply(({ draft, picks }) => {
+        draft.went = picks.way;
+      }),
+  },
+});
+
 // Each panel is drawn in the document, as focus needs, and taken out after its test.
 const mounted: { wrapper: VueWrapper; host: HTMLElement }[] = [];
 afterEach(() => {
@@ -301,6 +317,21 @@ describe('the action panel', () => {
     await game.set({ ...game.state, data: { ...game.state.data, typical: 45 } });
     await flushPromises();
     expect(field().element.value).toBe('50');
+  });
+
+  it('greys an option the rules say is unavailable, in its place, reads its reason with it, and shows the reason when it is pressed instead of picking it', async () => {
+    const { game, wrapper, press } = await panelOn(table(walking, start(walking, { seed: 'walking', seats: 1 }).state));
+    await press('Walk');
+    const buttons = () => wrapper.findAll('.bs-stepped-panel__options button');
+    expect(buttons().map((button) => [button.text(), button.attributes('aria-disabled')])).toEqual([['north', 'true'], ['east', 'false'], ['south', 'false']]);
+    const described = wrapper.get(`#${buttons()[0]!.attributes('aria-describedby')}`);
+    expect(described.text()).toBe('You remember a wall to the north.');
+    expect(game.seat(1).isTarget('north')).toBe(false);
+    await press('north');
+    expect(wrapper.get('.bs-stepped-panel__error').text()).toBe('You remember a wall to the north.');
+    expect(game.state.data.went).toBe('');
+    await press('east');
+    expect(game.state.data.went).toBe('east');
   });
 
   it('ticks only the options marked for a pick of several, not what an earlier pick chose', async () => {

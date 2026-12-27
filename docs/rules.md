@@ -266,6 +266,7 @@ There are exactly four pick kinds. Each takes a name, a function giving what may
 
 ```ts
 choose(name, options: (context) => readonly V[], prompt?)                          // one of the options
+choose(name, options: (context) => readonly V[], { prompt?, when: (context & { option: V }) => true | string })  // some listed but not pickable now
 chooseMany(name, options: (context) => { from: readonly V[]; min: number; max: number }, prompt?)  // min to max different options
 number(name, range: (context) => { min: number; max: number; initial?: number }, prompt?) // a whole number from min to max
 text(name, limits: (context) => { minLength: number; maxLength: number }, prompt?) // text of that many characters
@@ -276,7 +277,8 @@ text(name, limits: (context) => { minLength: number; maxLength: number }, prompt
 - Picks run in the order declared, and **each pick's function sees the picks before it** as `picks`, typed. This is how one pick narrows the next: pick a piece, then one of that piece's destinations.
 - Pick names must be unique within a move.
 - A `number` pick's field opens on `initial` when its range gives one, such as `{ min: 16, max: 65, initial: 35 }` for an age; without it the field opens empty. An `initial` that is not a whole number from `min` to `max` throws, naming the move and the pick.
-- If a pick has nothing to offer (an empty `choose`, fewer `from` options than `min`, `min > max`), the engine throws, naming the move and the pick. Guard it in `when`, as `playPair` does, or leave out the earlier choices that lead to it. A literal `[]` as a `choose`'s options is a type error that tells you to annotate it (`[] as string[]`).
+- A `choose` can list an option that may not be picked now, with the reason: in place of the prompt give `{ prompt, when }`, where `when` is handed the pick's context and each `option`, and returns `true` or the reason, as a move's `when` does. A survivor who remembers walls: `.choose('way', () => ['north', 'east', 'south', 'west'], { prompt: 'Which way?', when: ({ state, seat, option }) => (state.walls[seat]!.includes(option) ? 'You remember a wall that way.' : true) })`. The Action Panel shows the option greyed in its place, with the reason read with it and shown when it is pressed. The rules refuse it with that reason, and it is never a board target or a bot's pick. Use it for "listed, but not now"; a `check` refuses picks only together, once every pick is made. A `when` that returns anything but `true` or a reason in words (an empty string is no reason) throws, naming the move and the pick.
+- If a pick has nothing to offer (an empty `choose`, or one whose every option `when` refuses, fewer `from` options than `min`, `min > max`), the engine throws, naming the move and the pick. Guard it in the move's `when`, as `playPair` does, or leave out the earlier choices that lead to it. A literal `[]` as a `choose`'s options is a type error that tells you to annotate it (`[] as string[]`).
 
 An example with every kind, where later picks depend on earlier ones:
 
@@ -359,13 +361,13 @@ There is no `reveal` call: what a seat sees follows from the schema and where th
 
 ### When a move is refused
 
-A submission is refused, with the reason sent back to the seat, when: the seat is not at the table; it was made against an earlier step (see [The step guard](#the-step-guard)); the move does not exist, is out of phase, or is not the seat's; the game is waiting on a reaction or work; `when` gives a reason; a pick is not one of its options or is missing; or a `check` gives a reason.
+A submission is refused, with the reason sent back to the seat, when: the seat is not at the table; it was made against an earlier step (see [The step guard](#the-step-guard)); the move does not exist, is out of phase, or is not the seat's; the game is waiting on a reaction or work; `when` gives a reason; a pick is not one of its options, is one its `when` refuses, or is missing; or a `check` gives a reason.
 
 ### What one move gives the page and bots
 
 From one move declaration, with no other code:
 
-- **The Action Panel** lists the move by `label` for each seat in `who`, sorted by `order`, greyed out with the `when` reason when it may not be made. Once started, it asks for each pick in turn with the pick's prompt (or its name, when it has no prompt): a button per `choose` option, checkboxes for `chooseMany`, an input for `number` and `text`. Refusal reasons show in the panel. See [UI](./ui.md).
+- **The Action Panel** lists the move by `label` for each seat in `who`, sorted by `order`, greyed out with the `when` reason when it may not be made. Once started, it asks for each pick in turn with the pick's prompt (or its name, when it has no prompt): a button per `choose` option (greyed, with its reason, when `when` refuses it), checkboxes for `chooseMany`, an input for `number` and `text`. Refusal reasons show in the panel. See [UI](./ui.md).
 - **A board** (`src/ui/Board.vue`) can highlight every option the seat may pick and start the right move from a click, because the page asks the rules for each available move's first pick. See [UI](./ui.md).
 - **A bot** searches the same moves and picks. See [Bots](./bots.md).
 - **`boardsmith test`** plays random games through the same moves to check hidden information and state size. See [Testing](./testing.md).

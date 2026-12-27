@@ -7,7 +7,41 @@ import { jumpPosition, opening, pieceOn, sent, shapes, shapesOpening, table } fr
 
 const shown = (state: State<unknown>, seat: number): TableView => sent({ ...view(checkers, state as never, seat), offers: offers(checkers, state as never)[seat] }) as TableView;
 
+// North is walled off; from a, the jump to b is blocked.
+const maze = rulesFor(defineSchema({ went: value<string>() }));
+const walled = maze.game({
+  name: 'Walled',
+  players: { min: 1, max: 1 },
+  setup: () => ({ went: '' }),
+  moves: {
+    walk: maze.move({ label: 'Walk', who: () => 1 }).choose('way', () => ['north', 'east'], { when: ({ option }) => (option === 'north' ? 'A wall to the north.' : true) }).apply(({ draft, picks }) => {
+      draft.went = picks.way;
+    }),
+    jump: maze.move({ label: 'Jump', who: () => 1 }).choose('route', () => [['a', 'b'], ['a', 'c']], { when: ({ option }) => (option[1] === 'b' ? 'That jump is blocked.' : true) }).apply(({ draft, picks }) => {
+      draft.went = picks.route.join('');
+    }),
+  },
+});
+
 describe('a seat shared by a board and an action panel', () => {
+  it('says why an option the rules list as unavailable cannot be picked, from the board before any move is begun, square by square on a path, and drops the reason once the move is left', async () => {
+    const game = table(walled, start(walled, { seed: 'walled', seats: 1 }).state);
+    await game.open();
+    const seat = game.seat(1);
+    await seat.pick('north');
+    expect([seat.making, seat.error]).toEqual([null, 'A wall to the north.']);
+    await seat.start('jump');
+    await seat.extend('a');
+    await seat.extend('b');
+    expect([seat.making?.path, seat.error]).toEqual([['a'], 'That jump is blocked.']);
+    seat.cancel();
+    expect(seat.error).toBeNull();
+    await seat.start('walk');
+    await seat.pick('north');
+    await seat.back();
+    expect([seat.making, seat.error]).toEqual([null, null]);
+  });
+
   it('starts a move from the panel and highlights what it may pick first', async () => {
     const game = table(checkers, opening());
     await game.open();

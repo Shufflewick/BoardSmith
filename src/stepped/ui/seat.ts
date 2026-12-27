@@ -106,7 +106,7 @@ export interface Seat<G> {
   release(): void;
   /** Start a move by name, as the action panel does. */
   start(move: MoveName<G>): Promise<void>;
-  /** Pick a whole option for the move being made, or start the one move whose first pick offers it. Marks or unmarks it when the pick takes several. */
+  /** Pick a whole option for the move being made, or start the one move whose first pick offers it. Marks or unmarks it when the pick takes several. An option the rules list as unavailable is not picked: the seat's error says why. */
   pick(option: PickOption<G>): Promise<void>;
   /** Add a square to the path being built, or start the one move whose first pick has a path from it. Picking the last square again ends the path there. */
   extend(square: PathSquare<G>): Promise<void>;
@@ -173,6 +173,11 @@ function squaresOf(next: PickOffer, path: readonly Json[]): Json[] {
   if (next.kind !== 'choose') return [];
   const going = next.options.flatMap((option) => (startsWith(option, path) ? [option[path.length]!] : []));
   return path.length > 0 && next.options.some((option) => same(option, path)) ? [...going, path.at(-1)!] : going;
+}
+
+// Why the rules refuse an option this matches, which they list as unavailable; undefined when they list none.
+function whyNot(next: PickOffer, matches: (option: Json) => boolean): string | undefined {
+  return next.kind === 'choose' ? next.unavailable?.find(({ option }) => matches(option))?.reason : undefined;
 }
 
 // What adding a square does to a path: picks the path it completes, lengthens it, or nothing when no path goes there.
@@ -295,25 +300,33 @@ export function createSeat<G>(link: TableLink): Seat<G> {
   };
 
   // The one move whose first pick this would start, or null after saying why there is not one.
-  const startedBy = (fits: (first: PickOffer) => boolean): string | null => {
+  const startedBy = (fits: (first: PickOffer) => boolean, refused: (first: PickOffer) => string | undefined): string | null => {
     if (error.value === AMBIGUOUS) error.value = null;
     const starting = [...opening.value].filter(([, first]) => fits(first)).map(([move]) => move);
+    const reason = starting.length === 0 ? [...opening.value.values()].map(refused).find((one) => one !== undefined) : undefined;
+    if (reason !== undefined) error.value = reason;
     if (starting.length === 0 && [...firsts.value].some(([move, first]) => closes(move) && fits(first))) error.value = holding.value!.reason;
     if (starting.length > 1) error.value = AMBIGUOUS;
     return starting.length === 1 ? starting[0]! : null;
   };
 
   // Start the one move whose first pick this fits; false when there is none to make.
-  const begin = async (fits: (first: PickOffer) => boolean): Promise<boolean> => {
-    const move = startedBy(fits);
+  const begin = async (fits: (first: PickOffer) => boolean, refused: (first: PickOffer) => string | undefined): Promise<boolean> => {
+    const move = startedBy(fits, refused);
     if (move !== null) await start(move);
     return making.value !== null;
   };
 
   const pick = async (option: Json): Promise<void> => {
-    if (making.value === null && !(await begin((first) => optionsOf(first).some((one) => same(one, option))))) return;
+    const refused = (next: PickOffer) => whyNot(next, (one) => same(one, option));
+    if (making.value === null && !(await begin((first) => optionsOf(first).some((one) => same(one, option)), refused))) return;
     const current = making.value!;
     if (current.next.kind === 'chooseMany' && !current.next.from.some((one) => same(one, option))) return;
+    const reason = refused(current.next);
+    if (reason !== undefined) {
+      error.value = reason;
+      return;
+    }
     error.value = null;
     if (current.next.kind !== 'chooseMany') return choose(option);
     const { marked } = current;
@@ -321,10 +334,16 @@ export function createSeat<G>(link: TableLink): Seat<G> {
   };
 
   const extend = async (square: Json): Promise<void> => {
-    if (making.value === null && !(await begin((first) => squaresOf(first, []).some((one) => same(one, square))))) return;
+    // A path the rules list as unavailable that this square would build toward.
+    const refused = (next: PickOffer, path: readonly Json[]) => whyNot(next, (one) => same(one, [...path, square]) || startsWith(one, [...path, square]));
+    if (making.value === null && !(await begin((first) => squaresOf(first, []).some((one) => same(one, square)), (first) => refused(first, [])))) return;
     const current = making.value!;
     const went = current.next.kind === 'choose' ? extended(current.next.options, current.path, square) : null;
-    if (went === null) return;
+    if (went === null) {
+      const reason = refused(current.next, current.path);
+      if (reason !== undefined) error.value = reason;
+      return;
+    }
     error.value = null;
     if ('picked' in went) return choose(went.picked);
     making.value = { ...current, path: went.path };
@@ -338,7 +357,7 @@ export function createSeat<G>(link: TableLink): Seat<G> {
       return;
     }
     const names = Object.keys(current.picks);
-    if (names.length === 0) return cancel();
+    if (names.length === 0) return leave();
     const { [names.at(-1)!]: _dropped, ...earlier } = current.picks;
     return advance(current, earlier);
   };
@@ -346,6 +365,12 @@ export function createSeat<G>(link: TableLink): Seat<G> {
   const cancel = (): void => {
     turn += 1;
     making.value = null;
+  };
+
+  // The player leaves the move: what it said goes with it, but not a playback's hold.
+  const leave = (): void => {
+    cancel();
+    if (error.value !== holding.value?.reason) error.value = null;
   };
 
   // The move being made, asked again until the answer is for the picks it has then; its marks and path made meanwhile are kept where they still fit, and the whole move when the table cannot be reached.
@@ -458,7 +483,7 @@ export function createSeat<G>(link: TableLink): Seat<G> {
     extend: (square) => extend(square as Json),
     confirm: () => choose(making.value!.marked),
     back,
-    cancel,
+    cancel: leave,
     undo: async () => {
       error.value = holding.value?.reason ?? null;
       if (holding.value !== null) return;

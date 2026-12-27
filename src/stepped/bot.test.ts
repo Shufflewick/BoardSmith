@@ -321,6 +321,27 @@ describe('the bot', () => {
     expect(() => botMove(points([0]), state, 1, 'place')).toThrow("Points's bot listed a move seat 1 cannot make: point takes a whole number from 1 to 361, not 0. List only moves the seat may make now.");
   });
 
+  it('never picks an option the rules list as unavailable, even the one that would win', () => {
+    const capped = nimRules.game({
+      name: 'Capped Nim',
+      players: { min: 2, max: 2 },
+      setup: () => ({ pile: 2, turn: 1, winner: null }),
+      moves: {
+        take: nimRules
+          .move({ label: 'Take', who: (state) => (state.winner === null ? state.turn : []) })
+          .choose('count', ({ state }) => [1, 2].filter((count) => count <= state.pile), { when: ({ option }) => (option === 2 ? 'Take one at a time.' : true) })
+          .apply(({ draft, seat, picks }) => {
+            draft.pile -= picks.count;
+            if (draft.pile === 0) draft.winner = seat;
+            draft.turn = 3 - seat;
+          }),
+      },
+      bot: { fill: (view) => view, score: (state, seat) => (state.winner === null ? 0.5 : state.winner === seat ? 1 : 0) },
+    });
+    const { state } = start(capped, { seed: 'capped', seats: 2 });
+    expect(searchMove(capped, { view: viewOf(capped.schema, state, 1), seats: 2, seat: 1, seed: 's', level: 'easy' })).toEqual({ ok: true, move: 'take', picks: { count: 1 } });
+  });
+
   it('takes an empty list of candidates as a seat with no move, when every pick its move offers is refused', () => {
     const stuck = markRules.game({
       name: 'Stuck',

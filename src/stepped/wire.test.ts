@@ -396,3 +396,30 @@ describe("a number pick's starting value on the wire", () => {
     expect(sent(wire.worldNextPick(resident, partial))).toEqual({ ok: true, next: offered });
   });
 });
+
+describe('options listed as unavailable on the wire', () => {
+  const maze = rulesFor(defineSchema({ went: value<string>() }));
+  const walk = maze.move({ label: 'Walk', who: () => [1] }).choose('way', () => ['north', 'east'], { when: ({ option }) => (option === 'north' ? 'A wall.' : true) }).apply(({ draft, picks }) => {
+    draft.went = picks.way;
+  });
+  const offered = { name: 'way', kind: 'choose', options: ['east'] };
+  const unavailable = [{ option: 'north', at: 0, reason: 'A wall.' }];
+
+  it('reach a host built for rules wire 15, and are left out for one built earlier, which does not know them', () => {
+    const wire = rulesWire(maze.game({ name: 'Maze', players: { min: 1, max: 1 }, setup: () => ({ went: '' }), moves: { walk } }));
+    const { state } = sent(wire.setup({ seed: 'wire', seats: 1, options: {} }));
+    const partial = { seat: 1, move: 'walk', picks: {} };
+    expect(sent(wire.nextPickReasons(state, partial))).toEqual({ ok: true, next: { ...offered, unavailable } });
+    expect(sent(wire.nextPickInitial(state, partial))).toEqual({ ok: true, next: offered });
+    expect(sent(wire.nextPick(state, partial))).toEqual({ ok: true, next: offered });
+  });
+
+  it('reach a world host built for rules wire 15, and are left out for one built earlier', () => {
+    const wire = rulesWire(maze.world({ name: 'Maze', seats: 1, setup: () => ({ went: '' }), moves: { walk } }));
+    const resident = { state: sent(wire.setup({ seed: 'wire', seats: 1, options: {} })).state, absent: [] };
+    const partial = { seat: 1, move: 'walk', picks: {} };
+    expect(sent(wire.worldNextPickReasons(resident, partial))).toEqual({ ok: true, next: { ...offered, unavailable } });
+    expect(sent(wire.worldNextPickInitial(resident, partial))).toEqual({ ok: true, next: offered });
+    expect(sent(wire.worldNextPick(resident, partial))).toEqual({ ok: true, next: offered });
+  });
+});

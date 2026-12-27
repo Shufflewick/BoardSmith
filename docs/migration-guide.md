@@ -2,6 +2,11 @@
 
 What changed in BoardSmith that a game or a build in progress has to act on, newest first.
 
+## A choose pick can list an option that may not be picked now, with the reason (#2212)
+
+- `.choose` takes `{ prompt, when }` in place of its prompt: `when` is handed the pick's context and each `option`, and returns `true`, or the reason it may not be picked now, such as `{ prompt: 'Which way?', when: ({ state, option }) => (state.walls.includes(option) ? 'You remember a wall that way.' : true) }`. The Action Panel greys it in its place with the reason; the rules refuse it with that reason, and it is never a board target or a bot's pick. A game that lists such an option and refuses it in a `.check` can move the rule into `when`. The element-tree engine had `disabled` on a choice.
+- The reasons reach the page on rules wire 15: a host asks for the next pick with `nextPickReasons` or `worldNextPickReasons`. Through the members before, the option is left out, as if the rules had not listed it.
+
 ## A number pick can open on a starting value (#2211)
 
 - `.number`'s range may give `initial`, the value the Action Panel's field opens on, such as `{ min: 16, max: 65, initial: 35 }`. The element-tree engine's `enterNumber` had it; nothing else needs changing.
