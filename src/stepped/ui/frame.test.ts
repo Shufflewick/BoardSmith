@@ -134,11 +134,17 @@ describe('a table page in the host frame', () => {
 
   it('refuses a labels file that words something the Action Panel does not, naming it', () => {
     document.body.innerHTML = '<div id="app"></div>';
-    for (const words of [{ options: () => 'x' }, { option: 'x' }]) {
+    for (const words of [{ options: () => 'x' }, { option: 'x' }, { destructive: 'bid' }, { destructive: [1] }]) {
       expect(() => mountTable('#app', { labels: { default: words } })).toThrow(
-        `src/ui/labels.ts has ${Object.keys(words)[0]} as a ${typeof Object.values(words)[0]}, but the Action Panel words only move, prompt and option, each with a function.`,
+        `src/ui/labels.ts has ${Object.keys(words)[0]} as ${JSON.stringify(Object.values(words)[0]) ?? 'a function'}, but the Action Panel takes only move, prompt and option, each a function, and destructive, a list of move names.`,
       );
     }
+  });
+
+  it('takes a labels file that names the destructive moves', () => {
+    document.body.innerHTML = '<div id="app"></div>';
+    vi.spyOn(window.parent, 'postMessage').mockImplementation(() => {});
+    expect(() => mountTable('#app', { labels: { default: { destructive: ['jump'] } } })).not.toThrow();
   });
 
   it("lists the game's preferences in the gear beside Reduce motion and Sound, changing the ones the board reads", async () => {

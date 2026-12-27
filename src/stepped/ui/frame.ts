@@ -234,7 +234,7 @@ export function connectFrame(post: (message: FramePageMessage) => void, tip?: Fi
 
 type Module = { readonly default?: unknown };
 
-// The labels module's Labels, checked, since a word the panel does not know, or one that is not a function, would be silently left out.
+// The labels module's Labels, checked, since a word the panel does not know, or one of the wrong kind, would be silently left out.
 function labelsOf(labels: Module | undefined): PanelLabels | undefined {
   if (labels === undefined) return undefined;
   const words = labels.default;
@@ -242,14 +242,17 @@ function labelsOf(labels: Module | undefined): PanelLabels | undefined {
     throw new Error('src/ui/labels.ts must default-export how the Action Panel words the game, such as `const labels: Labels<typeof game> = { move, prompt, option }; export default labels;`.');
   }
   for (const [name, word] of Object.entries(words)) {
-    if (!WORDED.includes(name) || (word !== undefined && typeof word !== 'function')) {
-      throw new Error(`src/ui/labels.ts has ${name} as a ${typeof word}, but the Action Panel words only move, prompt and option, each with a function.`);
+    const fits = name === 'destructive' ? Array.isArray(word) && word.every((move) => typeof move === 'string') : typeof word === 'function';
+    if (!(name === 'destructive' || WORDED.includes(name)) || (word !== undefined && !fits)) {
+      throw new Error(
+        `src/ui/labels.ts has ${name} as ${JSON.stringify(word) ?? `a ${typeof word}`}, but the Action Panel takes only move, prompt and option, each a function, and destructive, a list of move names.`,
+      );
     }
   }
   return words as PanelLabels;
 }
 
-const WORDED: readonly string[] = ['move', 'prompt', 'option'] satisfies readonly (keyof PanelLabels)[];
+const WORDED: readonly string[] = ['move', 'prompt', 'option'] satisfies readonly Exclude<keyof PanelLabels, 'destructive'>[];
 
 // The coverage module's move names, checked, since a board it misdescribes would strand a player with the panel closed.
 function coverageOf(coverage: Module | undefined, board: Component | undefined): readonly string[] | undefined {

@@ -54,6 +54,8 @@ const DARK_COLOR_TOKENS = `
   --bsg-danger: #ef7a5f;
   --bsg-ok: #54cf9c;
   --bsg-warn: #e6b450;
+  --bsg-destructive-surface: #ef7a5f;
+  --bsg-destructive-ink: #2b0d06;
   --bsg-away: #959ea6;
   --bsg-cell: rgba(255,255,255,.035);
   --bsg-cell-line: rgba(255,255,255,.07);
@@ -78,6 +80,8 @@ const LIGHT_COLOR_TOKENS = `
   --bsg-danger: #b0402a;
   --bsg-ok: #177550;
   --bsg-warn: #855e17;
+  --bsg-destructive-surface: #a3271a;
+  --bsg-destructive-ink: #ffffff;
   --bsg-away: #616970;
   --bsg-cell: rgba(22,27,32,.025);
   --bsg-cell-line: rgba(22,27,32,.10);
