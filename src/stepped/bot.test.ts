@@ -1,6 +1,6 @@
 import { types } from 'node:util';
 import { describe, expect, it } from 'vitest';
-import { defineSchema, perSeat, piece, play, rulesFor, searchMove, start, value, viewOf, type GameRules, type Json, type State, type Views, zone } from './index.js';
+import { checkHiddenInformation, defineSchema, perSeat, piece, play, rulesFor, searchMove, start, value, viewOf, type GameRules, type Json, type State, type Views, zone } from './index.js';
 import { checkers } from './examples/checkers.js';
 import { candidates } from './picking.js';
 
@@ -93,6 +93,24 @@ const scoring = scoringRules.game({
       .sort((a, b) => handSum(b) - handSum(a))
       .map((cards) => ({ move: 'keep' as const, picks: { cards } })),
   },
+});
+
+const pairSchema = defineSchema({ taken: value<readonly number[] | null>() });
+const pairRules = rulesFor(pairSchema);
+const pairing = pairRules.game({
+  name: 'Pairing',
+  players: { min: 1, max: 1 },
+  setup: () => ({ taken: null }),
+  moves: {
+    takePair: pairRules
+      .move({ label: 'Take a pair', who: (state) => (state.taken === null ? 1 : []) })
+      .chooseMany('cards', () => ({ from: Array.from({ length: 32 }, (_, i) => i), min: 2, max: 2 }))
+      .check(({ picks }) => (picks.cards.includes(0) ? 'Card 0 stays in hand.' : true))
+      .apply(({ draft, picks }) => {
+        draft.taken = picks.cards;
+      }),
+  },
+  bot: { fill: (view) => view, score: () => 0.5 },
 });
 
 const pointSchema = defineSchema({ point: value<number | null>() });
@@ -463,6 +481,15 @@ describe('the bot', () => {
 
   it('never picks one option twice when the options repeat', () => {
     expect(candidates({ name: 'goods', kind: 'chooseMany', from: ['gold', 'gold', 'wood'], min: 2, max: 2 })).toEqual([['gold', 'wood']]);
+  });
+
+  it('finds an answer to a choose-many pick of many options that leaves out the first option', () => {
+    const { state } = start(pairing, { seed: 'pairing', seats: 1 });
+    expect(botMove(pairing, state, 1, 'pair').move).toBe('takePair');
+  });
+
+  it('plays a random game past a choose-many pick of many options that leaves out the first option', () => {
+    expect(checkHiddenInformation(pairing, { seats: 1, games: 1, plies: 1 }).positions).toBe(2);
   });
 
   it('lists the one answer at once when a pick must choose all of many options', () => {

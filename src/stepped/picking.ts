@@ -12,20 +12,40 @@ export function candidates(offer: PickOffer): unknown[] {
     case 'text':
       return ['x'.repeat(offer.minLength)];
     case 'chooseMany': {
-      // A list holds each option once, so options that repeat are tried once.
-      const from = offer.from.filter((option, i) => offer.from.findIndex((other) => key(other) === key(option)) === i);
-      const found: unknown[][] = [];
-      const grow = (start: number, picked: unknown[]) => {
-        if (found.length >= MAX_CANDIDATES) return;
-        if (picked.length >= offer.min) found.push(picked);
-        if (picked.length === offer.max) return;
-        // Stop once too few options remain to reach min, or listing 40 of 40 tries 2^40 subsets.
-        for (let i = start; i <= from.length - Math.max(1, offer.min - picked.length); i += 1) grow(i + 1, [...picked, from[i]]);
-      };
-      grow(0, []);
+      const from = distinct(offer.from);
+      // Answers are taken in turn by their first option, or option 0 would fill every slot of a long list.
+      const byFirst: Generator<unknown[]>[] = [];
+      if (offer.max >= 1) for (let first = 0; first <= from.length - Math.max(1, offer.min); first += 1) byFirst.push(answers(from, offer, first + 1, [from[first]]));
+      const found: unknown[][] = offer.min === 0 ? [[]] : [];
+      while (found.length < MAX_CANDIDATES && byFirst.length > 0) {
+        for (let i = 0; i < byFirst.length && found.length < MAX_CANDIDATES; ) {
+          const next = byFirst[i]!.next();
+          if (next.done) byFirst.splice(i, 1);
+          else {
+            found.push(next.value);
+            i += 1;
+          }
+        }
+      }
       return found;
     }
   }
+}
+
+// A list holds each option once, so options that repeat are tried once.
+const distinct = (from: readonly unknown[]): unknown[] => from.filter((option, i) => from.findIndex((other) => key(other) === key(option)) === i);
+
+function* answers(from: readonly unknown[], offer: { readonly min: number; readonly max: number }, start: number, picked: unknown[]): Generator<unknown[]> {
+  if (picked.length >= offer.min) yield picked;
+  if (picked.length === offer.max) return;
+  // Stop once too few options remain to reach min, or listing 40 of 40 tries 2^40 subsets.
+  for (let i = start; i <= from.length - Math.max(1, offer.min - picked.length); i += 1) yield* answers(from, offer, i + 1, [...picked, from[i]]);
+}
+
+function randomAnswer(offer: PickOffer, random: SeededRandom): unknown {
+  if (offer.kind !== 'chooseMany') return random.pick(candidates(offer));
+  const from = distinct(offer.from);
+  return random.shuffle(from).slice(0, offer.min + random.nextInt(Math.min(offer.max, from.length) - offer.min + 1));
 }
 
 export function availableMoves(offers: Readonly<Record<number, SeatOffers>>): { readonly seat: number; readonly move: string }[] {
@@ -53,7 +73,7 @@ export function pickRandomMove(
         const result = ask.nextPick({ seat, move, picks });
         if (!result.ok) break;
         if (!result.next) return { seat, move, picks };
-        picks[result.next.name] = random.pick(candidates(result.next));
+        picks[result.next.name] = randomAnswer(result.next, random);
       }
     }
   }
