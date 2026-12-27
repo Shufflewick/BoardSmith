@@ -82,6 +82,8 @@ export interface Making {
   readonly path: readonly Json[];
   /** The options marked so far, when the next pick takes several. */
   readonly marked: readonly Json[];
+  /** The number or text last sent for the next pick when the table could not be reached: its field starts from this, not the pick's starting value. */
+  readonly entered?: string | number;
 }
 
 /** One seat at a table: what it sees, and the move it is making, shared by its board and its action panel. */
@@ -246,7 +248,7 @@ export function createSeat<G>(link: TableLink): Seat<G> {
     }
   };
 
-  // The move goes back to how it was when the table cannot be reached, a number field holding the number sent, so the player can send it again, unless the game has moved on since or another move has been begun.
+  // The move goes back to how it was when the table cannot be reached, a number or text field holding what was sent, so the player can send it again, unless the game has moved on since or another move has been begun.
   const play = async (begun: Begun, picks: Picks): Promise<void> => {
     const was = making.value;
     making.value = null;
@@ -257,7 +259,7 @@ export function createSeat<G>(link: TableLink): Seat<G> {
       if (!answer.ok) error.value = answer.reason;
     } catch {
       if (step() !== at) return;
-      if (asked === turn && !closes(begun.move)) making.value = was?.next.kind === 'number' ? { ...was, next: { ...was.next, initial: picks[was.next.name] as number } } : was;
+      if (asked === turn && !closes(begun.move)) making.value = was?.next.kind === 'number' || was?.next.kind === 'text' ? { ...was, entered: picks[was.next.name] as string | number } : was;
       error.value = UNSURE;
     }
   };
