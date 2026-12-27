@@ -19,7 +19,8 @@ export function candidates(offer: PickOffer): unknown[] {
         if (found.length >= MAX_CANDIDATES) return;
         if (picked.length >= offer.min) found.push(picked);
         if (picked.length === offer.max) return;
-        for (let i = start; i < from.length; i += 1) grow(i + 1, [...picked, from[i]]);
+        // Stop while enough options remain to reach min, or listing 40 of 40 tries 2^40 subsets.
+        for (let i = start; i <= from.length - Math.max(1, offer.min - picked.length); i += 1) grow(i + 1, [...picked, from[i]]);
       };
       grow(0, []);
       return found;
