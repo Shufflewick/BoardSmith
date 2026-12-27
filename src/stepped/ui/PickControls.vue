@@ -19,7 +19,8 @@ const sought = ref('');
 const shown = ref(SHOWN);
 watch(() => key([seat.making?.move, seat.making?.picks, props.next.name]), () => {
   sought.value = '';
-});
+  entered.value = props.next.kind === 'number' ? (props.next.initial ?? '') : '';
+}, { immediate: true });
 watch([sought, () => props.next.name], () => {
   shown.value = SHOWN;
 });

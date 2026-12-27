@@ -372,3 +372,27 @@ describe('optional moves on the wire', () => {
     expect(sent(rulesWire(checkers).optional)).toEqual([]);
   });
 });
+
+describe("a number pick's starting value on the wire", () => {
+  const ages = rulesFor(defineSchema({ age: value<number>() }));
+  const join = ages.move({ label: 'Join', who: () => [1] }).number('age', () => ({ min: 16, max: 65, initial: 35 })).apply(({ draft, picks }) => {
+    draft.age = picks.age;
+  });
+  const offered = { name: 'age', kind: 'number', min: 16, max: 65 };
+
+  it('reaches a host built for rules wire 14, and is left out for one built earlier, which does not know it', () => {
+    const wire = rulesWire(ages.game({ name: 'Ages', players: { min: 1, max: 1 }, setup: () => ({ age: 0 }), moves: { join } }));
+    const { state } = sent(wire.setup({ seed: 'wire', seats: 1, options: {} }));
+    const partial = { seat: 1, move: 'join', picks: {} };
+    expect(sent(wire.nextPickInitial(state, partial))).toEqual({ ok: true, next: { ...offered, initial: 35 } });
+    expect(sent(wire.nextPick(state, partial))).toEqual({ ok: true, next: offered });
+  });
+
+  it('reaches a world host built for rules wire 14, and is left out for one built earlier', () => {
+    const wire = rulesWire(ages.world({ name: 'Ages', seats: 1, setup: () => ({ age: 0 }), moves: { join } }));
+    const resident = { state: sent(wire.setup({ seed: 'wire', seats: 1, options: {} })).state, absent: [] };
+    const partial = { seat: 1, move: 'join', picks: {} };
+    expect(sent(wire.worldNextPickInitial(resident, partial))).toEqual({ ok: true, next: { ...offered, initial: 35 } });
+    expect(sent(wire.worldNextPick(resident, partial))).toEqual({ ok: true, next: offered });
+  });
+});

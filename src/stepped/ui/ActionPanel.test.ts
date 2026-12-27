@@ -83,6 +83,23 @@ const war = battle.game({
   },
 });
 
+// Two number picks in a row, each opening on its own starting value, the second on 0.
+const club = rulesFor(defineSchema({ joined: value<string>() }));
+const joining = club.game({
+  name: 'Joining',
+  players: { min: 1, max: 1 },
+  setup: () => ({ joined: '' }),
+  moves: {
+    join: club
+      .move({ label: 'Join', who: () => 1 })
+      .number('age', () => ({ min: 16, max: 65, initial: 35 }))
+      .number('dice', () => ({ min: 0, max: 3, initial: 0 }))
+      .apply(({ draft, picks }) => {
+        draft.joined = `${picks.age} ${picks.dice}`;
+      }),
+  },
+});
+
 // Each panel is drawn in the document, as focus needs, and taken out after its test.
 const mounted: { wrapper: VueWrapper; host: HTMLElement }[] = [];
 afterEach(() => {
@@ -206,6 +223,25 @@ describe('the action panel', () => {
     await wrapper.get('form').trigger('submit');
     await game.settled();
     expect(game.state.data.done).toEqual(['bid 0']);
+  });
+
+  it("opens each number field on its pick's starting value, and keeps what the player typed or cleared when the view refreshes", async () => {
+    const { game, wrapper, press } = await panelOn(table(joining, start(joining, { seed: 'joining', seats: 1 }).state));
+    const field = () => wrapper.get<HTMLInputElement>('input[type="number"]');
+    await press('Join');
+    expect(field().element.value).toBe('35');
+    await field().setValue('');
+    await game.set(game.state);
+    await nextTick();
+    expect(field().element.value).toBe('');
+    await field().setValue('40');
+    await wrapper.get('form').trigger('submit');
+    await game.settled();
+    await nextTick();
+    expect(field().element.value).toBe('0');
+    await wrapper.get('form').trigger('submit');
+    await game.settled();
+    expect(game.state.data.joined).toBe('40 0');
   });
 
   it('ticks only the options marked for a pick of several, not what an earlier pick chose', async () => {

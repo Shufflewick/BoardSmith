@@ -2,6 +2,11 @@
 
 What changed in BoardSmith that a game or a build in progress has to act on, newest first.
 
+## A number pick can open on a starting value (#2211)
+
+- `.number`'s range may give `initial`, the value the Action Panel's field opens on, such as `{ min: 16, max: 65, initial: 35 }`. The element-tree engine's `enterNumber` had it; nothing else needs changing.
+- The value reaches the page on rules wire 14: a host asks for the next pick with `nextPickInitial` or `worldNextPickInitial`. Through `nextPick` and `worldNextPick` the field opens empty, as before.
+
 ## Each seat chooses its own options, and a table option can name a seat (#2190)
 
 - A table game declares `seatOptions` in `rules.game`, such as a faction or a handicap each seat picks, and `setup` reads them as `seatOptions`, by seat. A `select` seat option may be `exclusive`, so no two seats share a value. A table option `{ type: 'seat', label, default: 'first' | 'last' }` names the seat that holds a role. A game that hard-codes which seat holds a role can declare it now. See [Seat options](./rules.md#seat-options).
