@@ -239,7 +239,7 @@ export function createSeat<G>(link: TableLink): Seat<G> {
     }
   };
 
-  // The move goes back to how it was when the table cannot be reached, so the player can send it again, unless the game has moved on since or another move has been begun.
+  // The move goes back to how it was when the table cannot be reached, a number field holding the number sent, so the player can send it again, unless the game has moved on since or another move has been begun.
   const play = async (begun: Begun, picks: Picks): Promise<void> => {
     const was = making.value;
     making.value = null;
@@ -250,7 +250,7 @@ export function createSeat<G>(link: TableLink): Seat<G> {
       if (!answer.ok) error.value = answer.reason;
     } catch {
       if (step() !== at) return;
-      if (asked === turn && !closes(begun.move)) making.value = was;
+      if (asked === turn && !closes(begun.move)) making.value = was?.next.kind === 'number' ? { ...was, next: { ...was.next, initial: picks[was.next.name] as number } } : was;
       error.value = UNSURE;
     }
   };

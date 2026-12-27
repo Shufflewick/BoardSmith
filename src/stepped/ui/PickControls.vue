@@ -19,6 +19,11 @@ const sought = ref('');
 const shown = ref(SHOWN);
 watch(() => key([seat.making?.move, seat.making?.picks, props.next.name]), () => {
   sought.value = '';
+  entered.value = props.next.kind === 'number' ? (props.next.initial ?? '') : '';
+}, { immediate: true });
+// The game can change under an open pick: a field the player has not touched follows the new starting value.
+watch(() => (props.next.kind === 'number' ? props.next.initial : undefined), (now, before) => {
+  if (entered.value === (before ?? '')) entered.value = now ?? '';
 });
 watch([sought, () => props.next.name], () => {
   shown.value = SHOWN;
@@ -67,9 +72,7 @@ const limits = computed(() => {
 async function enter(): Promise<void> {
   const number = props.next.kind === 'number';
   if (number && String(entered.value).trim() === '') return;
-  const value = number ? Number(entered.value) : String(entered.value);
-  entered.value = '';
-  await seat.pick(value);
+  await seat.pick(number ? Number(entered.value) : String(entered.value));
 }
 </script>
 

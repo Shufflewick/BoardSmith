@@ -267,7 +267,7 @@ There are exactly four pick kinds. Each takes a name, a function giving what may
 ```ts
 choose(name, options: (context) => readonly V[], prompt?)                          // one of the options
 chooseMany(name, options: (context) => { from: readonly V[]; min: number; max: number }, prompt?)  // min to max different options
-number(name, range: (context) => { min: number; max: number }, prompt?)            // a whole number from min to max
+number(name, range: (context) => { min: number; max: number; initial?: number }, prompt?) // a whole number from min to max
 text(name, limits: (context) => { minLength: number; maxLength: number }, prompt?) // text of that many characters
 ```
 
@@ -275,6 +275,7 @@ text(name, limits: (context) => { minLength: number; maxLength: number }, prompt
 - There is no piece or cell pick kind: to pick a piece, `choose` its id.
 - Picks run in the order declared, and **each pick's function sees the picks before it** as `picks`, typed. This is how one pick narrows the next: pick a piece, then one of that piece's destinations.
 - Pick names must be unique within a move.
+- A `number` pick's field opens on `initial` when its range gives one, such as `{ min: 16, max: 65, initial: 35 }` for an age; without it the field opens empty. An `initial` that is not a whole number from `min` to `max` throws, naming the move and the pick.
 - If a pick has nothing to offer (an empty `choose`, fewer `from` options than `min`, `min > max`), the engine throws, naming the move and the pick. Guard it in `when`, as `playPair` does, or leave out the earlier choices that lead to it. A literal `[]` as a `choose`'s options is a type error that tells you to annotate it (`[] as string[]`).
 
 An example with every kind, where later picks depend on earlier ones:

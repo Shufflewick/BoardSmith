@@ -308,4 +308,19 @@ describe('moves', () => {
     const state = start(bare, { seed: 's', seats: 1 }).state;
     expect(() => nextPick(bare, state, { seat: 1, move: 'stuck', picks: {} })).toThrow(/"stuck" offers seat 1 nothing to pick for card/);
   });
+
+  it('offers a number pick with the starting value its range gives, and throws naming the move and pick when that value cannot be picked', () => {
+    const ageing = (initial: number) => {
+      const join = rulesFor(schema).move({ label: 'Join', who: () => 1 })
+        .number('age', () => ({ min: 16, max: 65, initial }), 'How old are you?')
+        .number('dice', () => ({ min: 0, max: 3, initial: 0 }))
+        .apply(() => {});
+      const game = rulesFor(schema).game({ name: 'Test', players: { min: 1, max: 4 }, setup: () => ({ phase: 'bid', turn: 1, bids: {}, hands: {}, table: {}, deals: 0 }), moves: { join } });
+      return (picks: Record<string, number>) => nextPick(game, start(game, { seed: 's', seats: 1 }).state, { seat: 1, move: 'join', picks });
+    };
+    expect(ageing(35)({})).toEqual({ ok: true, next: { name: 'age', kind: 'number', prompt: 'How old are you?', min: 16, max: 65, initial: 35 } });
+    expect(ageing(35)({ age: 20 })).toEqual({ ok: true, next: { name: 'dice', kind: 'number', min: 0, max: 3, initial: 0 } });
+    expect(() => ageing(70)({})).toThrow('Move "join" starts seat 1\'s pick age at 70, which is not a whole number from 16 to 65. Give an initial value inside the range, or leave it out.');
+    expect(() => ageing(35.5)({})).toThrow('Move "join" starts seat 1\'s pick age at 35.5, which is not a whole number from 16 to 65.');
+  });
 });

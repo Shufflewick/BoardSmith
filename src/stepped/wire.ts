@@ -31,7 +31,7 @@ export interface RulesWire {
   readonly schema: SchemaJson;
   setup(input: { readonly seed: string; readonly seats: number; readonly options: Readonly<Record<string, Json>> }): Started;
   offers(state: State<WireData>): Readonly<Record<number, SeatOffers>>;
-  nextPick(state: State<WireData>, partial: Omit<Submission, 'step'>): { readonly ok: true; readonly next: PickOffer | null } | { readonly ok: false; readonly reason: string };
+  nextPick(state: State<WireData>, partial: Omit<Submission, 'step'>): Picking<OfferBefore14> | Refused;
   play(state: State<WireData>, submission: Submission): Listed<Played<WireData, Json>>;
   undo(state: State<WireData>, rows: readonly UndoRow[], request: { readonly seat: number; readonly step: number }): Listed<Undone<WireData>>;
   canUndo(state: State<WireData>, rows: readonly UndoRow[], seat: number): true | string;
@@ -52,7 +52,7 @@ export interface RulesWire {
   /** A seat's moves in a world, worked out from the partitions the seat sees: none once the world has ended. */
   worldOffers(resident: Resident<Before10>, seat: number): SeatOffers;
   /** The next pick of a move in a world, or the partitions to load before asking again. */
-  worldNextPick(resident: Resident<Before10>, partial: Omit<Submission, 'step'>): { readonly ok: true; readonly next: PickOffer | null } | { readonly ok: false; readonly reason: string } | Missing;
+  worldNextPick(resident: Resident<Before10>, partial: Omit<Submission, 'step'>): Picking<OfferBefore14> | Refused | Missing;
   /** Make a move in a world, or name the partitions to load before running it again. Refused when it ends the world. */
   worldPlay(resident: Resident<Before10>, submission: Submission): WorldPlayed<Json, Before10>;
   /** Make a move in a world at the time the host stamped on it: worldPlay, plus the wakes it set and took back for the host to store. Refused when it sets a repeating wake or ends the world. */
@@ -91,6 +91,22 @@ export interface RulesWire {
   readonly optional: readonly string[];
   /** setupCarried, with the seat options each seat picked, by seat from 1: each one left out plays at its default. Throws naming the seat and option when a pick does not fit. */
   setupSeated(input: { readonly seed: string; readonly seats: number; readonly options: Readonly<Record<string, Json>>; readonly seatOptions: SeatPicks; readonly carried: Carried | null }): Started;
+  /** nextPick, whose number pick carries the `initial` value its field opens on when the rules give one. */
+  nextPickInitial(state: State<WireData>, partial: Omit<Submission, 'step'>): Picking<PickOffer> | Refused;
+  /** worldNextPick, whose number pick carries its `initial` value as nextPickInitial's does. */
+  worldNextPickInitial(resident: Resident, partial: Omit<Submission, 'step'>): Picking<PickOffer> | Refused | Missing;
+}
+
+type Picking<O> = { readonly ok: true; readonly next: O | null };
+type Refused = { readonly ok: false; readonly reason: string };
+
+// What rules wire 1 to 13 offer: a number pick without the starting value their hosts do not know.
+type OfferBefore14 = Exclude<PickOffer, { readonly kind: 'number' }> | Omit<Extract<PickOffer, { readonly kind: 'number' }>, 'initial'>;
+
+function before14<R extends { readonly ok: false }>(answer: Picking<PickOffer> | R): Picking<OfferBefore14> | R {
+  if (!answer.ok || answer.next?.kind !== 'number') return answer;
+  const { initial: _, ...next } = answer.next;
+  return { ok: true, next };
 }
 
 // What rules wire 4 to 9 carry: a world's state from before a world could end, as their hosts store no `ended`.
@@ -123,7 +139,7 @@ export function rulesWire<T, E>(rules: GameRules<T, Views, unknown, unknown, E>)
     setup: ({ seed, seats, options }) => setupFrom({ seed, seats, options, carried: null }),
     setupCarried: (input) => setupFrom(input),
     offers: (state) => offers(game, state),
-    nextPick: (state, partial) => nextPick(game, state, partial),
+    nextPick: (state, partial) => before14(nextPick(game, state, partial)),
     play: (state, submission) => listed(play(game, state, submission)),
     undo: (state, rows, request) => listed(undo(game, state, rows, request)),
     canUndo: (state, rows, seat) => canUndo(game, state, rows, seat),
@@ -135,7 +151,7 @@ export function rulesWire<T, E>(rules: GameRules<T, Views, unknown, unknown, E>)
     bot: (request) => searchMove(game, request),
     result: (state) => gameResult(game, state),
     worldOffers: (resident, seat) => worldOffers(game, resident, seat),
-    worldNextPick: (resident, partial) => worldNextPick(game, resident, partial),
+    worldNextPick: (resident, partial) => before14(worldNextPick(game, resident, partial)),
     worldPlay: (resident, submission) => unended(worldPlay(game, resident, submission)),
     worldMove: (resident, move) => once(unended(worldMove(game, resident, move))),
     worldWake: (resident, { now, ...row }) => once(unended(worldWake(game, resident, { ...row, at: now, until: now }))),
@@ -152,5 +168,7 @@ export function rulesWire<T, E>(rules: GameRules<T, Views, unknown, unknown, E>)
     worldGrant: (resident, run) => worldGrant(game, resident, run),
     optional: optionalMoves(game),
     setupSeated: (input) => setupFrom(input),
+    nextPickInitial: (state, partial) => nextPick(game, state, partial),
+    worldNextPickInitial: (resident, partial) => worldNextPick(game, resident, partial),
   };
 }

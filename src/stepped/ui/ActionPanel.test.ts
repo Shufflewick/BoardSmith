@@ -1,11 +1,12 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it } from 'vitest';
 import { defineComponent, h, nextTick, type ComponentPublicInstance } from 'vue';
-import { mount, type VueWrapper } from '@vue/test-utils';
+import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
 import ActionPanel from './ActionPanel.vue';
-import { provideSeat, type Labels } from './seat.js';
-import { defineSchema, rulesFor, start, value } from '../index.js';
-import { shapes, shapesOpening, table } from './table.test-helper.js';
+import { createSeat, provideSeat, type Labels } from './seat.js';
+import { defineSchema, nextPick, offers, rulesFor, start, value, view } from '../index.js';
+import type { TableView } from '../frame-messages.js';
+import { sent, shapes, shapesOpening, table } from './table.test-helper.js';
 
 const market = rulesFor(defineSchema({ coins: value<number>() }));
 const trade = (label: string, extra: { prompt?: string; group?: string; order?: number }) => market.move({ label, who: () => 1, ...extra }).apply(({ draft }) => {
@@ -83,6 +84,24 @@ const war = battle.game({
   },
 });
 
+// Two number picks in a row, each opening on its own starting value, the second on 0.
+const club = rulesFor(defineSchema({ joined: value<string>(), typical: value<number>() }));
+const joining = club.game({
+  name: 'Joining',
+  players: { min: 1, max: 1 },
+  setup: () => ({ joined: '', typical: 35 }),
+  moves: {
+    join: club
+      .move({ label: 'Join', who: () => 1 })
+      .number('age', ({ state }) => ({ min: 16, max: 65, initial: state.typical }))
+      .number('dice', () => ({ min: 0, max: 3, initial: 0 }))
+      .check(({ picks }) => (picks.dice === 3 ? 'Three dice is too many.' : true))
+      .apply(({ draft, picks }) => {
+        draft.joined = `${picks.age} ${picks.dice}`;
+      }),
+  },
+});
+
 // Each panel is drawn in the document, as focus needs, and taken out after its test.
 const mounted: { wrapper: VueWrapper; host: HTMLElement }[] = [];
 afterEach(() => {
@@ -115,6 +134,21 @@ async function panelOn<G, T>(game: ReturnType<typeof table<G, T>>, labels?: Labe
 }
 
 const warned: string[] = [];
+
+// A panel on a seat whose table answers picks but cannot be reached to play.
+async function unreachablePanel() {
+  const state = start(joining, { seed: 'joining', seats: 1 }).state;
+  const seat = createSeat<typeof joining>({
+    nextPick: async (partial) => sent(nextPick(joining, state, { seat: 1, ...partial })),
+    play: () => Promise.reject(new Error('socket closed')),
+    undo: () => Promise.reject(new Error('socket closed')),
+  });
+  await seat.show(sent({ ...view(joining, state, 1), offers: offers(joining, state)[1], canUndo: false }) as TableView);
+  const host = document.body.appendChild(document.createElement('div'));
+  const wrapper = mount(defineComponent({ setup: () => (provideSeat(seat), () => h(ActionPanel)) }), { attachTo: host });
+  mounted.push({ wrapper, host });
+  return { seat, wrapper };
+}
 
 describe('the action panel', () => {
   it("words each option, and the path so far, as the game's labels say from the view and the picks so far, and shows the value when they say nothing", async () => {
@@ -206,6 +240,67 @@ describe('the action panel', () => {
     await wrapper.get('form').trigger('submit');
     await game.settled();
     expect(game.state.data.done).toEqual(['bid 0']);
+  });
+
+  it("opens each number field on its pick's starting value, and keeps what the player typed or cleared when the view refreshes", async () => {
+    const { game, wrapper, press } = await panelOn(table(joining, start(joining, { seed: 'joining', seats: 1 }).state));
+    const field = () => wrapper.get<HTMLInputElement>('input[type="number"]');
+    await press('Join');
+    expect(field().element.value).toBe('35');
+    await field().setValue('');
+    await game.set(game.state);
+    await nextTick();
+    expect(field().element.value).toBe('');
+    await field().setValue('40');
+    await wrapper.get('form').trigger('submit');
+    await game.settled();
+    await nextTick();
+    expect(field().element.value).toBe('0');
+    await wrapper.get('form').trigger('submit');
+    await game.settled();
+    expect(game.state.data.joined).toBe('40 0');
+  });
+
+  it('keeps the number the rules refused in the field, so the player sees what to change', async () => {
+    const { game, wrapper, press } = await panelOn(table(joining, start(joining, { seed: 'joining', seats: 1 }).state));
+    const field = () => wrapper.get<HTMLInputElement>('input[type="number"]');
+    await press('Join');
+    await wrapper.get('form').trigger('submit');
+    await game.settled();
+    await nextTick();
+    await field().setValue('3');
+    await wrapper.get('form').trigger('submit');
+    await game.settled();
+    await nextTick();
+    expect(wrapper.get('[role="alert"]').text()).toBe('Three dice is too many.');
+    expect(field().element.value).toBe('3');
+  });
+
+  it('keeps the number sent in the field when the table cannot be reached, so trying again sends it and not the starting value', async () => {
+    const { seat, wrapper } = await unreachablePanel();
+    const field = () => wrapper.get<HTMLInputElement>('input[type="number"]');
+    await seat.start('join');
+    await nextTick();
+    await wrapper.get('form').trigger('submit');
+    await flushPromises();
+    await field().setValue('2');
+    await wrapper.get('form').trigger('submit');
+    await flushPromises();
+    expect(seat.error).toBe('The table could not be reached, so it may not have taken this. Try again.');
+    expect(field().element.value).toBe('2');
+  });
+
+  it('moves an untouched field to a new starting value when the game changes under the pick, and keeps a typed one', async () => {
+    const { game, wrapper, press } = await panelOn(table(joining, start(joining, { seed: 'joining', seats: 1 }).state));
+    const field = () => wrapper.get<HTMLInputElement>('input[type="number"]');
+    await press('Join');
+    await game.set({ ...game.state, data: { ...game.state.data, typical: 40 } });
+    await flushPromises();
+    expect(field().element.value).toBe('40');
+    await field().setValue('50');
+    await game.set({ ...game.state, data: { ...game.state.data, typical: 45 } });
+    await flushPromises();
+    expect(field().element.value).toBe('50');
   });
 
   it('ticks only the options marked for a pick of several, not what an earlier pick chose', async () => {

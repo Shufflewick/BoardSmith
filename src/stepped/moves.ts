@@ -87,8 +87,8 @@ export interface MoveBuilder<T, P, E = never, A = never> {
     options: (context: PickContext<T, P>) => { readonly from: readonly V[]; readonly min: number; readonly max: number },
     prompt?: string,
   ): Stage<V, MoveBuilder<T, Picked<P, K, readonly V[]>, E, A>>;
-  /** Pick a whole number from `min` to `max`. */
-  number<K extends string>(name: K, range: (context: PickContext<T, P>) => { readonly min: number; readonly max: number }, prompt?: string): MoveBuilder<T, Picked<P, K, number>, E, A>;
+  /** Pick a whole number from `min` to `max`, starting at `initial` when the range gives one. */
+  number<K extends string>(name: K, range: (context: PickContext<T, P>) => { readonly min: number; readonly max: number; readonly initial?: number }, prompt?: string): MoveBuilder<T, Picked<P, K, number>, E, A>;
   /** Write text from `minLength` to `maxLength` characters long. */
   text<K extends string>(name: K, limits: (context: PickContext<T, P>) => { readonly minLength: number; readonly maxLength: number }, prompt?: string): MoveBuilder<T, Picked<P, K, string>, E, A>;
   /** In a world: the partitions this move goes on to reach, loaded together instead of one run of the move at a time. A table holds every partition, so there it does nothing. */
@@ -111,7 +111,7 @@ interface Hint {
 type StageSpec =
   | { readonly kind: 'choose'; readonly options: readonly Json[] }
   | { readonly kind: 'chooseMany'; readonly from: readonly Json[]; readonly min: number; readonly max: number }
-  | { readonly kind: 'number'; readonly min: number; readonly max: number }
+  | { readonly kind: 'number'; readonly min: number; readonly max: number; readonly initial?: number }
   | { readonly kind: 'text'; readonly minLength: number; readonly maxLength: number };
 
 /** The next pick a move needs, and what may be picked. */
@@ -812,6 +812,9 @@ export function specOf(name: string, seat: number, stage: StageDefinition, conte
   const spec = (stage.kind === 'choose' ? { kind: 'choose', options: given } : { kind: stage.kind, ...given }) as StageSpec;
   if (kindOf(spec).empty(spec)) {
     throw new Error(`Move "${name}" offers seat ${seat} nothing to pick for ${stage.name}. When a pick can run out of options, say why in the move's when, or leave out the earlier choices that lead to it.`);
+  }
+  if (spec.kind === 'number' && spec.initial !== undefined && !kindOf(spec).pick(stage.name, spec, spec.initial).ok) {
+    throw new Error(`Move "${name}" starts seat ${seat}'s pick ${stage.name} at ${described(spec.initial)}, which is not a whole number from ${spec.min} to ${spec.max}. Give an initial value inside the range, or leave it out.`);
   }
   return spec;
 }
