@@ -95,23 +95,25 @@ const scoring = scoringRules.game({
   },
 });
 
-const pairSchema = defineSchema({ taken: value<readonly number[] | null>() });
-const pairRules = rulesFor(pairSchema);
-const pairing = pairRules.game({
-  name: 'Pairing',
-  players: { min: 1, max: 1 },
-  setup: () => ({ taken: null }),
-  moves: {
-    takePair: pairRules
-      .move({ label: 'Take a pair', who: (state) => (state.taken === null ? 1 : []) })
-      .chooseMany('cards', () => ({ from: Array.from({ length: 32 }, (_, i) => i), min: 2, max: 2 }))
-      .check(({ picks }) => (picks.cards.includes(0) ? 'Card 0 stays in hand.' : true))
-      .apply(({ draft, picks }) => {
-        draft.taken = picks.cards;
-      }),
-  },
-  bot: { fill: (view) => view, score: () => 0.5 },
-});
+const takenSchema = defineSchema({ taken: value<readonly number[] | null>() });
+const takenRules = rulesFor(takenSchema);
+const taking = (pick: { readonly cards: number; readonly min: number; readonly max: number }, check: (cards: readonly number[]) => boolean) =>
+  takenRules.game({
+    name: 'Taking',
+    players: { min: 1, max: 1 },
+    setup: () => ({ taken: null }),
+    moves: {
+      take: takenRules
+        .move({ label: 'Take', who: (state) => (state.taken === null ? 1 : []) })
+        .chooseMany('cards', () => ({ from: Array.from({ length: pick.cards }, (_, i) => i), min: pick.min, max: pick.max }))
+        .check(({ picks }) => (check(picks.cards) ? true : 'Those cards stay in hand.'))
+        .apply(({ draft, picks }) => {
+          draft.taken = picks.cards;
+        }),
+    },
+    bot: { fill: (view) => view, score: () => 0.5 },
+  });
+const withoutCard0 = taking({ cards: 32, min: 2, max: 2 }, (cards) => !cards.includes(0));
 
 const pointSchema = defineSchema({ point: value<number | null>() });
 const pointRules = rulesFor(pointSchema);
@@ -484,12 +486,30 @@ describe('the bot', () => {
   });
 
   it('finds an answer to a choose-many pick of many options that leaves out the first option', () => {
-    const { state } = start(pairing, { seed: 'pairing', seats: 1 });
-    expect(botMove(pairing, state, 1, 'pair').move).toBe('takePair');
+    expect(botMove(withoutCard0, start(withoutCard0, { seed: 'taking', seats: 1 }).state, 1, 'take').move).toBe('take');
+  });
+
+  it('finds an answer to a choose-many pick of many options that takes only options late in the list', () => {
+    const late = taking({ cards: 60, min: 2, max: 2 }, (cards) => cards.every((card) => card >= 40));
+    expect(botMove(late, start(late, { seed: 'taking', seats: 1 }).state, 1, 'take').move).toBe('take');
+  });
+
+  it('tries answers of every size a long choose-many pick allows', () => {
+    const answers = candidates({ name: 'cards', kind: 'chooseMany', from: Array.from({ length: 30 }, (_, i) => i), min: 1, max: 5 });
+    expect(new Set(answers.map((answer) => (answer as unknown[]).length))).toEqual(new Set([1, 2, 3, 4, 5]));
+  });
+
+  it('tries the empty answer when a choose-many pick works its min out below 0', () => {
+    expect(candidates({ name: 'cards', kind: 'chooseMany', from: [], min: -7, max: 0 })).toEqual([[]]);
   });
 
   it('plays a random game past a choose-many pick of many options that leaves out the first option', () => {
-    expect(checkHiddenInformation(pairing, { seats: 1, games: 1, plies: 1 }).positions).toBe(2);
+    expect(checkHiddenInformation(withoutCard0, { seats: 1, games: 1, plies: 1 }).positions).toBe(2);
+  });
+
+  it('plays random games past a choose-many pick whose bounds work out below 0 and between whole numbers', () => {
+    const loose = taking({ cards: 5, min: -2, max: 2.5 }, () => true);
+    expect(checkHiddenInformation(loose, { seats: 1, games: 5, plies: 1 }).positions).toBe(10);
   });
 
   it('lists the one answer at once when a pick must choose all of many options', () => {

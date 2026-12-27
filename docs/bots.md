@@ -172,7 +172,7 @@ make it and foresee it, and leave out repeats that change nothing.
 The bot tries what each pick offers:
 
 - `choose`: every option.
-- `chooseMany`: up to 30 of the allowed combinations, taken in turn by their first option so that no one option is in all of them.
+- `chooseMany`: up to 30 of the allowed combinations, spread evenly across the sizes and options it allows.
 - `number`: up to 30 values, counting up from `min`. A range wider than 30 is only searched at its
   low end.
 - `text`: one string of `minLength` copies of `x`. A bot cannot write meaningful text.

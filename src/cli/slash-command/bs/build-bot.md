@@ -113,7 +113,7 @@ field. There is nothing else to register.
   number for each.
 - Keep it cheap: it runs at the end of every playout, up to 1500 times a move at `hard` (or as many passes as `levels` sets).
 
-**What the search tries**: every option of a `choose`, up to 30 combinations of a `chooseMany` spread across its options,
+**What the search tries**: every option of a `choose`, up to 30 combinations of a `chooseMany` spread across its sizes and options,
 up to 30 values of a `number` counting up from `min`, and one string for a `text`. A `number`
 range wider than 30 is searched only at its low end, and a bot cannot write meaningful text. It
 leaves out `optional` moves, for every seat, unless a seat can make no other move. Never reshape
