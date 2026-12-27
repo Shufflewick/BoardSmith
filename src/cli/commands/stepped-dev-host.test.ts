@@ -325,14 +325,19 @@ export const game = rules.game({
     });
 
     it('runs out no later time limit for a press of the button that crossed the deadline', async () => {
-      const { page, last, pass } = await clocked(timedSource);
+      const { host, page, last, pass } = await clocked(timedSource);
       const shown = last().deadlineAt;
       await pass(30_000);
+      const other: ToPage[] = [];
+      await host.join((message) => other.push(message));
       await page.receive({ type: 'expire', deadlineAt: shown });
       expect(last()).toMatchObject({
         moves: [{ expire: 1, window: 1 }, { expire: 2, window: 1 }],
         notice: 'The time limit the bar showed has already run out or started again, so dev ran out none. Press Run out the timer again to run out the one it shows now.',
       });
+      // Only the tab that pressed the button is told (#2219).
+      expect(other.at(-1)).toMatchObject({ type: 'table', moves: { length: 2 } });
+      expect(other.at(-1)).not.toHaveProperty('notice');
     });
 
     it('lets the deadline of a window the table could not be shown after run out none', async () => {
@@ -533,7 +538,17 @@ describe("boardsmith dev's deal from the dev bar", () => {
     // An older page sends no mode, which FromPage no longer allows.
     await other.receive({ type: 'seat', seat: 1 } as unknown as FromPage);
     expect(sender.at(-1)).toMatchObject({ type: 'table', notice: 'The page sent the seat mode undefined, not one of following, seated, againstBots. Reload the page.' });
+    expect(told.slice(before)).toMatchObject([{ type: 'table' }, { type: 'table' }]);
     expect(told.slice(before).some((message) => 'notice' in message)).toBe(false);
+  });
+
+  it('tells every tab that the rules stopped, though one tab\'s message stopped them (#2219)', async () => {
+    const { host, take, edit } = await hosted();
+    await edit(rulesSource(3).replace("throw new Error('the take is broken')", 'process.exit(1)'));
+    const other: ToPage[] = [];
+    await host.join((message) => other.push(message));
+    await take(1, 3);
+    expect(other.at(-1)).toMatchObject({ type: 'notice', notice: expect.stringContaining('The table could not be shown') });
   });
 });
 

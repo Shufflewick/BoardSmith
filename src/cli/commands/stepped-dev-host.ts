@@ -283,28 +283,33 @@ export async function startSteppedDevHost(args: { readonly cwd: string; readonly
     return deadline;
   };
 
-  const show = async (notice?: string, to: Iterable<(message: ToPage) => void> = pages.keys()): Promise<void> => {
-    let message: ToPage;
+  // A refused message is told only to the page that sent it, while every page is shown the table, which the refused work may have moved on.
+  const show = async (notice?: string, to: Iterable<(message: ToPage) => void> = pages.keys(), refused?: { readonly page: (message: ToPage) => void; readonly notice: string }): Promise<void> => {
+    let message: (said: string | undefined) => ToPage;
     try {
-      const refused = await settle();
+      const unsettled = await settle();
       const seated = await seatBots();
       const shown = await call('shown');
       standing = shown.moves.slice(0, shown.at);
-      const told = [shown.notice, notice, ...refused, seated].filter((said) => said !== undefined).join(' ');
       const serverNow = Date.now();
       const deadlineAt = startTimeLimit(shown, serverNow);
       tables += 1;
       const openSeats = [...new Set(pages.values())].filter((seat) => seat !== null).sort((a, b) => a - b);
-      message = { type: 'table', ...shown, deadlineAt, serverNow, eventsId: tables, openSeats, hasBot: current.hasBot, palette, seatColours, ...(told === '' ? {} : { notice: told }) };
+      const table = { type: 'table', ...shown, deadlineAt, serverNow, eventsId: tables, openSeats, hasBot: current.hasBot, palette, seatColours } as const;
+      message = (said) => {
+        const told = [shown.notice, notice, said, ...unsettled, seated].filter((one) => one !== undefined).join(' ');
+        return told === '' ? table : { ...table, notice: told };
+      };
       clock.arm(shown.nextWake === null ? null : shown.nextWake - now(), () => void runWakes());
     } catch (error) {
       // A table that could not be shown may stand in a later window than the one the deadline was set for.
       deadlines.arm(null, () => {});
-      message = { type: 'notice', notice: `${notice === undefined ? '' : `${notice} `}The table could not be shown: ${messageOf(error)}` };
+      message = (said) => ({ type: 'notice', notice: [notice, said, `The table could not be shown: ${messageOf(error)}`].filter((one) => one !== undefined).join(' ') });
     }
     for (const page of to) {
-      if (message.type === 'table') awaitPlayback(page, message);
-      page(message);
+      const sent = message(page === refused?.page ? refused.notice : undefined);
+      if (sent.type === 'table') awaitPlayback(page, sent);
+      page(sent);
     }
   };
 
@@ -456,12 +461,12 @@ export async function startSteppedDevHost(args: { readonly cwd: string; readonly
     await show(message.mode === 'againstBots' ? noBotFor() : undefined);
   };
 
-  // The window's time ran out once: it gets no second deadline, however long it lasts, as on the platform.
-  const runOut = async (): Promise<void> => {
+  // The window's time ran out once: it gets no second deadline, however long it lasts, as on the platform. Returns why the rules refused, if they did.
+  const runOut = async (): Promise<string | undefined> => {
     const ran = await call('expire');
-    if (!ran.ok) return show(ran.reason);
+    if (!ran.ok) return ran.reason;
     if (timeLimit !== null) timeLimit = { ...timeLimit, deadline: null };
-    await show();
+    return undefined;
   };
 
   // Only the time limit still running when its turn comes runs out, and only once, even if the rules refuse its idle move.
@@ -469,21 +474,27 @@ export async function startSteppedDevHost(args: { readonly cwd: string; readonly
     inTurn(async () => {
       if (closed || timeLimit !== armed) return;
       timeLimit = { ...armed, deadline: null };
+      let refused: string | undefined;
       try {
-        await runOut();
+        refused = await runOut();
       } catch (error) {
         return show(`The time ran out, and the rules threw: ${messageOf(error)}`);
       }
+      await show(refused);
       await playOwed();
     });
 
-  const runOutShown = (deadlineAt: number | null): Promise<void> =>
-    deadlineAt === (timeLimit?.deadline ?? null) ? runOut() : show('The time limit the bar showed has already run out or started again, so dev ran out none. Press Run out the timer again to run out the one it shows now.');
+  const runOutShown = async (deadlineAt: number | null): Promise<void> => {
+    if (deadlineAt !== (timeLimit?.deadline ?? null)) throw new Error('The time limit the bar showed has already run out or started again, so dev ran out none. Press Run out the timer again to run out the one it shows now.');
+    const refused = await runOut();
+    if (refused !== undefined) throw new Error(refused);
+    await show();
+  };
 
   // The wake runs at its own time, as the engine refuses one run before it is due.
   const runNextWake = async (at: number): Promise<void> => {
     const due = await call('due');
-    if (due !== at) return show('The wake the bar showed is no longer the next one due here, so dev ran none. Press Run next wake again to run the one it shows now.');
+    if (due !== at) throw new Error('The wake the bar showed is no longer the next one due here, so dev ran none. Press Run next wake again to run the one it shows now.');
     ahead = Math.max(ahead, due - Date.now());
     await call('runDue', now());
     await show();
@@ -537,8 +548,7 @@ export async function startSteppedDevHost(args: { readonly cwd: string; readonly
                 const { requestId } = message;
                 page(current.table.stopped ? { type: 'unreachable', requestId } : { type: 'answer', requestId, result: { ok: false, reason: messageOf(error) } });
               }
-              // The refused message was the sender's, and the table stands as it was, so the other tabs are told nothing.
-              if (pages.has(page)) await show(messageOf(error), [page]);
+              await show(undefined, pages.keys(), { page, notice: messageOf(error) });
             }
           }),
         leave: () => {
