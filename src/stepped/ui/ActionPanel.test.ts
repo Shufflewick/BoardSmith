@@ -4,8 +4,9 @@ import { defineComponent, h, nextTick, type ComponentPublicInstance } from 'vue'
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
 import ActionPanel from './ActionPanel.vue';
 import { createSeat, provideSeat, type Labels } from './seat.js';
-import { defineSchema, nextPick, offers, rulesFor, start, value, view } from '../index.js';
+import { defineSchema, nextPick, offers, rulesFor, start, value, view, type GameRules } from '../index.js';
 import type { TableView } from '../frame-messages.js';
+import type { State } from '../state.js';
 import { sent, shapes, shapesOpening, table } from './table.test-helper.js';
 
 const market = rulesFor(defineSchema({ coins: value<number>() }));
@@ -102,7 +103,26 @@ const joining = club.game({
   },
 });
 
-// A number pick whose least is half the pot, so not a whole number, and whose starting value lies inside it.
+// A move whose last pick is free text, and one that takes no picks.
+const board = rulesFor(defineSchema({ note: value<string>() }));
+const noting = board.game({
+  name: 'Noting',
+  players: { min: 1, max: 1 },
+  setup: () => ({ note: '' }),
+  moves: {
+    note: board
+      .move({ label: 'Note', who: () => 1 })
+      .text('note', () => ({ minLength: 0, maxLength: 200 }))
+      .apply(({ draft, picks }) => {
+        draft.note = picks.note;
+      }),
+    clear: board.move({ label: 'Clear', who: () => 1 }).apply(({ draft }) => {
+      draft.note = '';
+    }),
+  },
+});
+
+// A number pick whose least is half the pot, so not a whole number, and whose starting value, one less than the pot, lies inside it.
 const pot = rulesFor(defineSchema({ pot: value<number>(), staked: value<number>() }));
 const staking = pot.game({
   name: 'Staking',
@@ -111,7 +131,7 @@ const staking = pot.game({
   moves: {
     stake: pot
       .move({ label: 'Stake', who: () => 1 })
-      .number('amount', ({ state }) => ({ min: state.pot / 2, max: 10, initial: 4 }))
+      .number('amount', ({ state }) => ({ min: state.pot / 2, max: 10, initial: state.pot - 1 }))
       .apply(({ draft, picks }) => {
         draft.staked = picks.amount;
       }),
@@ -168,18 +188,25 @@ async function panelOn<G, T>(game: ReturnType<typeof table<G, T>>, labels?: Labe
 const warned: string[] = [];
 
 // A panel on a seat whose table answers picks but cannot be reached to play.
-async function unreachablePanel() {
-  const state = start(joining, { seed: 'joining', seats: 1 }).state;
-  const seat = createSeat<typeof joining>({
-    nextPick: async (partial) => sent(nextPick(joining, state, { seat: 1, ...partial })),
+async function unreachablePanel<G>(game: G) {
+  const rules = game as unknown as GameRules<unknown>;
+  let state = start(rules, { seed: 'unreachable', seats: 1 }).state;
+  const seat = createSeat<G>({
+    nextPick: async (partial) => sent(nextPick(rules, state, { seat: 1, ...partial })),
     play: () => Promise.reject(new Error('socket closed')),
     undo: () => Promise.reject(new Error('socket closed')),
   });
-  await seat.show(sent({ ...view(joining, state, 1), offers: offers(joining, state)[1], canUndo: false }) as TableView);
+  const showing = () => seat.show(sent({ ...view(rules, state, 1), offers: offers(rules, state)[1], canUndo: false }) as TableView);
+  await showing();
   const host = document.body.appendChild(document.createElement('div'));
   const wrapper = mount(defineComponent({ setup: () => (provideSeat(seat), () => h(ActionPanel)) }), { attachTo: host });
   mounted.push({ wrapper, host });
-  return { seat, wrapper };
+  // Show the seat the table's state again, changed as given.
+  const reshow = (change: (now: State<unknown>) => State<unknown> = (now) => now) => {
+    state = change(state);
+    return showing();
+  };
+  return { seat, wrapper, reshow };
 }
 
 describe('the action panel', () => {
@@ -319,7 +346,7 @@ describe('the action panel', () => {
   });
 
   it('keeps the number sent in the field when the table cannot be reached, so trying again sends it and not the starting value', async () => {
-    const { seat, wrapper } = await unreachablePanel();
+    const { seat, wrapper } = await unreachablePanel(joining);
     const field = () => wrapper.get<HTMLInputElement>('input[type="number"]');
     await seat.start('join');
     await nextTick();
@@ -330,6 +357,72 @@ describe('the action panel', () => {
     await flushPromises();
     expect(seat.error).toBe('The table could not be reached, so it may not have taken this. Try again.');
     expect(field().element.value).toBe('2');
+  });
+
+  it('keeps the number sent in the field when the table cannot be reached and a later view rechecks the pick', async () => {
+    const { seat, wrapper, reshow } = await unreachablePanel(joining);
+    const field = () => wrapper.get<HTMLInputElement>('input[type="number"]');
+    await seat.start('join');
+    await nextTick();
+    await wrapper.get('form').trigger('submit');
+    await flushPromises();
+    await field().setValue('2');
+    await wrapper.get('form').trigger('submit');
+    await flushPromises();
+    await reshow();
+    await flushPromises();
+    expect(field().element.value).toBe('2');
+  });
+
+  it('keeps the text sent in the field when the table cannot be reached, so the player need not type it again', async () => {
+    const { seat, wrapper } = await unreachablePanel(noting);
+    const field = () => wrapper.get<HTMLInputElement>('input[type="text"]');
+    await seat.start('note');
+    await nextTick();
+    await field().setValue('Meet at the harbour');
+    await wrapper.get('form').trigger('submit');
+    await flushPromises();
+    expect(seat.error).toBe('The table could not be reached, so it may not have taken this. Try again.');
+    expect(field().element.value).toBe('Meet at the harbour');
+  });
+
+  it('keeps the number sent in the field when the table cannot be reached, even once the game changes its starting value', async () => {
+    const { seat, wrapper, reshow } = await unreachablePanel(staking);
+    const field = () => wrapper.get<HTMLInputElement>('input[type="number"]');
+    await seat.start('stake');
+    await nextTick();
+    expect(field().element.value).toBe('4');
+    await wrapper.get('form').trigger('submit');
+    await flushPromises();
+    await reshow((now) => ({ ...now, data: { ...(now.data as object), pot: 6 } }));
+    await flushPromises();
+    expect(field().element.value).toBe('4');
+  });
+
+  it('keeps the text sent in the field when another move also cannot reach the table', async () => {
+    const { seat, wrapper } = await unreachablePanel(noting);
+    const field = () => wrapper.get<HTMLInputElement>('input[type="text"]');
+    await seat.start('note');
+    await nextTick();
+    await field().setValue('Meet at the harbour');
+    await wrapper.get('form').trigger('submit');
+    await flushPromises();
+    await seat.start('clear');
+    await flushPromises();
+    expect(field().element.value).toBe('Meet at the harbour');
+  });
+
+  it('closes a move the table could not be reached to play once a later view shows the game moved on, so what was sent is not sent twice', async () => {
+    const { seat, wrapper, reshow } = await unreachablePanel(noting);
+    await seat.start('note');
+    await nextTick();
+    await wrapper.get<HTMLInputElement>('input[type="text"]').setValue('Meet at the harbour');
+    await wrapper.get('form').trigger('submit');
+    await flushPromises();
+    await reshow((now) => ({ ...now, steps: { 1: now.steps[1]! + 1 } }));
+    await flushPromises();
+    expect(seat.making).toBeNull();
+    expect(wrapper.find('form').exists()).toBe(false);
   });
 
   it('takes a whole number from a range whose least is not whole, starting value and typed alike, when the player presses OK', async () => {

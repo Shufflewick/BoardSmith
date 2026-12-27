@@ -82,6 +82,8 @@ export interface Making {
   readonly path: readonly Json[];
   /** The options marked so far, when the next pick takes several. */
   readonly marked: readonly Json[];
+  /** The number or text last sent for the next pick when the table could not be reached: its field starts from this, not the pick's starting value. */
+  readonly entered?: string | number;
 }
 
 /** One seat at a table: what it sees, and the move it is making, shared by its board and its action panel. */
@@ -200,6 +202,17 @@ function refreshed(current: Making, again: Next): { readonly making: Making | nu
   return { making: { ...current, next, path, marked: current.marked.filter((one) => optionsOf(next).some((option) => same(option, one))) } };
 }
 
+// A move the seat is no longer offered, as when its turn passed or the game ended, closes with no error: the player did nothing wrong. One put back after the table could not be reached to play it may have been played, so it closes once the game moves on, lest it be sent twice.
+function closedBy(current: Making, view: TableView, moved: boolean): boolean {
+  return !view.offers?.moves.some((offer) => offer.move === current.move) || (moved && current.entered !== undefined);
+}
+
+// The move open when a play could not reach the table, holding in its field the number or text sent when that play was this move's.
+function putBack(was: Making, begun: Begun, picks: Picks): Making {
+  const field = was.move === begun.move && (was.next.kind === 'number' || was.next.kind === 'text');
+  return field ? { ...was, entered: picks[was.next.name] as string | number } : was;
+}
+
 /** A seat that talks to its table through `link`. Provide it to the board and the action panel with `provideSeat`. */
 export function createSeat<G>(link: TableLink): Seat<G> {
   const shown = shallowRef<TableView | null>(null);
@@ -246,7 +259,7 @@ export function createSeat<G>(link: TableLink): Seat<G> {
     }
   };
 
-  // The move goes back to how it was when the table cannot be reached, a number field holding the number sent, so the player can send it again, unless the game has moved on since or another move has been begun.
+  // The move goes back to how it was when the table cannot be reached, a number or text field holding what was sent, so the player can send it again, unless the game has moved on since or another move has been begun.
   const play = async (begun: Begun, picks: Picks): Promise<void> => {
     const was = making.value;
     making.value = null;
@@ -257,7 +270,7 @@ export function createSeat<G>(link: TableLink): Seat<G> {
       if (!answer.ok) error.value = answer.reason;
     } catch {
       if (step() !== at) return;
-      if (asked === turn && !closes(begun.move)) making.value = was?.next.kind === 'number' ? { ...was, next: { ...was.next, initial: picks[was.next.name] as number } } : was;
+      if (asked === turn && !closes(begun.move)) making.value = was === null ? null : putBack(was, begun, picks);
       error.value = UNSURE;
     }
   };
@@ -529,9 +542,8 @@ export function createSeat<G>(link: TableLink): Seat<G> {
     show: (view, events = []) => {
       const moved = view.offers?.step !== step() || shown.value === null;
       shown.value = view;
-      // A move the seat is no longer offered, as when its turn passed or the game ended, closes with no error: the player did nothing wrong.
       const current = making.value;
-      if (current !== null && !view.offers?.moves.some((offer) => offer.move === current.move)) cancel();
+      if (current !== null && closedBy(current, view, moved)) cancel();
       if (moved) {
         error.value = null;
         firsts.value = new Map();
