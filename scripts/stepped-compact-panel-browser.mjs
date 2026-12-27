@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// A short pick lays the Action Panel out along one line on a desktop and wraps it only as the width runs out on a phone, so it never scrolls behind "More" (#2172), and each move's help and reason wait behind a "?" (#2201).
+// A short pick lays the Action Panel out along one line on a desktop and wraps it only as the width runs out on a phone, so it never scrolls behind "More" (#2172), each move's help and reason wait behind a "?" (#2201), and a text pick takes as many emoji as the rules allow (#2217).
 import { assert, check, runBrowserRegression, summarise, waitUntil } from './browser-harness.mjs';
 
 const HELP = 'Recover from your wounds at the edge of the map. '.repeat(8).trim();
@@ -8,7 +8,7 @@ const TALL = 'March the whole company to the next sector. '.repeat(80).trim();
 
 const RULES = `import { defineSchema, rulesFor, value } from 'boardsmith/stepped';
 
-const schema = defineSchema({ hired: value<string[]>() });
+const schema = defineSchema({ hired: value<string[]>(), band: value<string>() });
 const rules = rulesFor(schema);
 
 const hire = rules
@@ -28,6 +28,13 @@ const train = rules
   .number('hours', () => ({ min: 1, max: 8 }), 'How many hours to train')
   .apply(() => {});
 
+const name = rules
+  .move({ label: 'Name', who: () => [1, 2] })
+  .text('band', () => ({ minLength: 1, maxLength: 5 }), 'Name the band')
+  .apply(({ draft, picks }) => {
+    draft.band = picks.band;
+  });
+
 const rest = rules
   .move({ label: 'Rest', group: 'Camp at the edge of the map', prompt: '${HELP}', who: () => [1, 2] })
   .apply(() => {});
@@ -40,7 +47,7 @@ const march = rules
   .move({ label: 'March', prompt: '${TALL}', who: () => [1, 2] })
   .apply(() => {});
 
-export const game = rules.game({ name: 'Mercs', players: { min: 2, max: 2 }, setup: () => ({ hired: [] }), moves: { hire, scout, train, rest, recruit, march } });
+export const game = rules.game({ name: 'Mercs', players: { min: 2, max: 2 }, setup: () => ({ hired: [], band: '' }), moves: { hire, scout, train, name, rest, recruit, march } });
 `;
 
 const tableOf = (page) => page.frameLocator('iframe');
@@ -212,6 +219,18 @@ await runBrowserRegression({ script: 'stepped-compact-panel-browser.mjs', steppe
       assert(focused === 'Done', `Tab from the last MERC lands on ${focused}, not Done`);
       await desk.keyboard.press('Enter');
       await frame.getByText('["Vrbansk","Surgeon"]').waitFor({ timeout: 5_000 });
+    });
+
+    await check('1440px: a text pick takes five emoji the rules count as five characters, and six bring the rules\' refusal', async () => {
+      const field = tableOf(desk).getByRole('textbox', { name: 'Name the band' });
+      await open(desk, 'Name', 'OK');
+      await field.pressSequentially('\u{1F600}'.repeat(6));
+      assert(await field.inputValue() === '\u{1F600}'.repeat(6), `the field holds "${await field.inputValue()}", not the six emoji typed`);
+      await deskBar.getByRole('button', { name: 'OK' }).click();
+      await deskBar.getByRole('alert').filter({ hasText: 'takes text from 1 to 5 characters long.' }).waitFor({ timeout: 5_000 });
+      await field.fill('\u{1F600}'.repeat(5));
+      await deskBar.getByRole('button', { name: 'OK' }).click();
+      await tableOf(desk).getByText('\u{1F600}'.repeat(5)).waitFor({ timeout: 5_000 });
     });
     await desk.close();
 
