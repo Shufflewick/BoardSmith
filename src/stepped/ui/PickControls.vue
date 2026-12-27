@@ -75,7 +75,8 @@ const limit = computed(() => {
 const limits = computed(() => {
   const { next } = props;
   if (next.kind === 'number') return { type: 'number', required: true, min: Math.ceil(next.min), max: Math.floor(next.max) };
-  if (next.kind === 'text') return { type: 'text', minlength: next.minLength, maxlength: next.maxLength };
+  // No maxlength: the browser counts UTF-16 units, so it would stop an emoji the rules, counting code points, take.
+  if (next.kind === 'text') return { type: 'text', minlength: next.minLength };
   return {};
 });
 
