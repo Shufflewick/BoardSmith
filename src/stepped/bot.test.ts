@@ -465,6 +465,11 @@ describe('the bot', () => {
     expect(candidates({ name: 'goods', kind: 'chooseMany', from: ['gold', 'gold', 'wood'], min: 2, max: 2 })).toEqual([['gold', 'wood']]);
   });
 
+  it('lists the one answer at once when a pick must choose all of many options', () => {
+    const hits = Array.from({ length: 40 }, (_, i) => `hit${i}`);
+    expect(candidates({ name: 'hits', kind: 'chooseMany', from: hits, min: 40, max: 40 })).toEqual([hits]);
+  });
+
   it('leaves optional moves out of its search unless the game lists them as candidates', () => {
     const unlisted = fidgeting(false);
     expect(botMove(unlisted, start(unlisted, { seed: 'f', seats: 2 }).state, 1, 'f')).toEqual({ ok: true, move: 'end', picks: { now: true } });
