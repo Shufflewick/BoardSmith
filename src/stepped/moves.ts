@@ -844,7 +844,7 @@ function chosen(move: string, stage: StageDefinition, context: AnyContext, liste
   for (const [at, option] of listed.entries()) {
     const allowed = when({ ...context, option });
     if (allowed === true) options.push(option);
-    else if (typeof allowed !== 'string') throw new Error(`Move "${move}"'s when for ${stage.name} returned ${described(allowed)} for ${described(option)}. Return true, or the reason it may not be picked now.`);
+    else if (typeof allowed !== 'string' || allowed.trim() === '') throw new Error(`Move "${move}"'s when for ${stage.name} returned ${described(allowed)} for ${described(option)}. Return true, or the reason it may not be picked now.`);
     else unavailable.push({ option, at, reason: allowed });
   }
   return unavailable.length === 0 ? { kind: 'choose', options } : { kind: 'choose', options, unavailable };

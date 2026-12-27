@@ -346,5 +346,8 @@ describe('moves', () => {
     const careless = maze.move({ label: 'Walk', who: () => 1 }).choose('way', () => ['north'], { when: () => false as unknown as true }).apply(() => {});
     const unchecked = maze.game({ name: 'Maze', players: { min: 1, max: 1 }, setup: () => ({ walls: [], went: '' }), moves: { careless } });
     expect(() => nextPick(unchecked, start(unchecked, { seed: 's', seats: 1 }).state, { seat: 1, move: 'careless', picks: {} })).toThrow('Move "careless"\'s when for way returned false for "north". Return true, or the reason it may not be picked now.');
+    const silent = maze.move({ label: 'Walk', who: () => 1 }).choose('way', () => ['north'], { when: () => '' }).apply(() => {});
+    const unexplained = maze.game({ name: 'Maze', players: { min: 1, max: 1 }, setup: () => ({ walls: [], went: '' }), moves: { silent } });
+    expect(() => nextPick(unexplained, start(unexplained, { seed: 's', seats: 1 }).state, { seat: 1, move: 'silent', picks: {} })).toThrow('Move "silent"\'s when for way returned "" for "north". Return true, or the reason it may not be picked now.');
   });
 });
