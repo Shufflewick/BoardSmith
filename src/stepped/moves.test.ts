@@ -324,6 +324,16 @@ describe('moves', () => {
     expect(() => ageing(35.5)({})).toThrow('Move "join" starts seat 1\'s pick age at 35.5, which is not a whole number from 16 to 65.');
   });
 
+  it('throws naming the move and pick when a number range has no end, since a page cannot be sent Infinity', () => {
+    const bidding = (min: number, max: number) => {
+      const bid = rulesFor(schema).move({ label: 'Bid', who: () => 1 }).number('amount', () => ({ min, max })).apply(() => {});
+      const game = rulesFor(schema).game({ name: 'Test', players: { min: 1, max: 4 }, setup: () => ({ phase: 'bid', turn: 1, bids: {}, hands: {}, table: {}, deals: 0 }), moves: { bid } });
+      return () => nextPick(game, start(game, { seed: 's', seats: 1 }).state, { seat: 1, move: 'bid', picks: {} });
+    };
+    expect(bidding(1, Infinity)).toThrow('Move "bid" gives seat 1\'s pick amount the range 1 to Infinity. Give finite numbers for min and max, such as the most the seat can afford.');
+    expect(bidding(-Infinity, 0)).toThrow('Move "bid" gives seat 1\'s pick amount the range -Infinity to 0.');
+  });
+
   it('lists a choose option the rules say is unavailable with its reason, in its place, and refuses it with that reason', () => {
     const maze = rulesFor(defineSchema({ walls: value<string[]>(), went: value<string>() }));
     const walk = maze.move({ label: 'Walk', who: () => 1 })

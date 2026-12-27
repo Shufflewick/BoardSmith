@@ -827,6 +827,9 @@ const kindOf = (spec: StageSpec): Kind<StageSpec> => KINDS[spec.kind] as Kind<St
 export function specOf(name: string, seat: number, stage: StageDefinition, context: AnyContext): StageSpec {
   const given = stage.spec(context);
   const spec = (stage.kind === 'choose' ? chosen(name, stage, context, given as readonly Json[]) : { kind: stage.kind, ...given }) as StageSpec;
+  if (spec.kind === 'number' && !(Number.isFinite(spec.min) && Number.isFinite(spec.max))) {
+    throw new Error(`Move "${name}" gives seat ${seat}'s pick ${stage.name} the range ${spec.min} to ${spec.max}. Give finite numbers for min and max, such as the most the seat can afford.`);
+  }
   if (kindOf(spec).empty(spec)) {
     throw new Error(`Move "${name}" offers seat ${seat} nothing to pick for ${stage.name}. When a pick can run out of options, say why in the move's when, or leave out the earlier choices that lead to it.`);
   }
