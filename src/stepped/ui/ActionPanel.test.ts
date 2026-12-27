@@ -102,6 +102,22 @@ const joining = club.game({
   },
 });
 
+// A number pick whose least is half the pot, so not a whole number, and whose starting value lies inside it.
+const pot = rulesFor(defineSchema({ pot: value<number>(), staked: value<number>() }));
+const staking = pot.game({
+  name: 'Staking',
+  players: { min: 1, max: 1 },
+  setup: () => ({ pot: 5, staked: 0 }),
+  moves: {
+    stake: pot
+      .move({ label: 'Stake', who: () => 1 })
+      .number('amount', ({ state }) => ({ min: state.pot / 2, max: 10, initial: 4 }))
+      .apply(({ draft, picks }) => {
+        draft.staked = picks.amount;
+      }),
+  },
+});
+
 // A way known to be walled off, listed greyed out among the others, in its place.
 const maze = rulesFor(defineSchema({ walls: value<string[]>(), went: value<string>() }));
 const walking = maze.game({
@@ -314,6 +330,16 @@ describe('the action panel', () => {
     await flushPromises();
     expect(seat.error).toBe('The table could not be reached, so it may not have taken this. Try again.');
     expect(field().element.value).toBe('2');
+  });
+
+  it('takes a whole number from a range whose least is not whole, starting value and typed alike, when the player presses OK', async () => {
+    const { game, wrapper, press } = await panelOn(table(staking, start(staking, { seed: 'staking', seats: 1 }).state));
+    const field = () => wrapper.get<HTMLInputElement>('input[type="number"]');
+    await press('Stake');
+    expect(field().element.checkValidity()).toBe(true);
+    await field().setValue('5');
+    await press('OK');
+    expect(game.state.data.staked).toBe(5);
   });
 
   it('moves an untouched field to a new starting value when the game changes under the pick, and keeps a typed one', async () => {
