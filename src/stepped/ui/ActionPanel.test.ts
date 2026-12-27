@@ -379,11 +379,11 @@ describe('the action panel', () => {
     const field = () => wrapper.get<HTMLInputElement>('input[type="text"]');
     await seat.start('note');
     await nextTick();
-    await field().setValue('Meet at the docks');
+    await field().setValue('Meet at the harbour');
     await wrapper.get('form').trigger('submit');
     await flushPromises();
     expect(seat.error).toBe('The table could not be reached, so it may not have taken this. Try again.');
-    expect(field().element.value).toBe('Meet at the docks');
+    expect(field().element.value).toBe('Meet at the harbour');
   });
 
   it('keeps the number sent in the field when the table cannot be reached, even once the game changes its starting value', async () => {
@@ -404,19 +404,19 @@ describe('the action panel', () => {
     const field = () => wrapper.get<HTMLInputElement>('input[type="text"]');
     await seat.start('note');
     await nextTick();
-    await field().setValue('Meet at the docks');
+    await field().setValue('Meet at the harbour');
     await wrapper.get('form').trigger('submit');
     await flushPromises();
     await seat.start('clear');
     await flushPromises();
-    expect(field().element.value).toBe('Meet at the docks');
+    expect(field().element.value).toBe('Meet at the harbour');
   });
 
   it('closes a move the table could not be reached to play once a later view shows the game moved on, so what was sent is not sent twice', async () => {
     const { seat, wrapper, reshow } = await unreachablePanel(noting);
     await seat.start('note');
     await nextTick();
-    await wrapper.get<HTMLInputElement>('input[type="text"]').setValue('Meet at the docks');
+    await wrapper.get<HTMLInputElement>('input[type="text"]').setValue('Meet at the harbour');
     await wrapper.get('form').trigger('submit');
     await flushPromises();
     await reshow((now) => ({ ...now, steps: { 1: now.steps[1]! + 1 } }));
