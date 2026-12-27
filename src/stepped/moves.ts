@@ -809,7 +809,7 @@ interface Kind<S> {
 
 const KINDS: { readonly [K in StageSpec['kind']]: Kind<Extract<StageSpec, { kind: K }>> } = {
   choose: { empty: (spec) => spec.options.length === 0, pick: (stage, spec, item) => oneOf(stage, spec.options, item, spec.unavailable) },
-  chooseMany: { empty: (spec) => new Set(spec.from.map(key)).size < spec.min || spec.min > spec.max, pick: manyOf },
+  chooseMany: { empty: (spec) => Math.max(0, Math.ceil(spec.min)) > Math.min(Math.floor(spec.max), new Set(spec.from.map(key)).size), pick: manyOf },
   number: {
     empty: (spec) => Math.ceil(spec.min) > Math.floor(spec.max),
     pick: (stage, spec, n) =>

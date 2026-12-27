@@ -292,6 +292,14 @@ describe('moves', () => {
     expect(result.ok ? 'accepted' : result.reason).toBe('accepted');
   });
 
+  it('offers nothing to pick when a pick of several allows no whole number of options', () => {
+    const some = rulesFor(schema).move({ label: 'Some', who: () => 1 })
+      .chooseMany('few', () => ({ from: ['a', 'b', 'c'], min: 1.2, max: 1.8 }))
+      .apply(() => {});
+    const picking = rulesFor(schema).game({ name: 'Test', players: { min: 1, max: 4 }, setup: () => ({ phase: 'bid', turn: 1, bids: {}, hands: {}, table: {}, deals: 0 }), moves: { some } });
+    expect(() => nextPick(picking, start(picking, { seed: 's', seats: 1 }).state, { seat: 1, move: 'some', picks: {} })).toThrow(/nothing to pick for few/);
+  });
+
   it('counts each distinct option once when deciding whether a pick of several can be made', () => {
     const pair = rulesFor(schema).move({ label: 'Pair', who: () => 1 })
       .chooseMany('two', () => ({ from: ['a', 'a'], min: 2, max: 2 }))
