@@ -54,7 +54,7 @@
   }
 }
 
-/* A destructive move: a ring in its own ink and a plate from a pair of its own, which a theme sets on purpose, unlike --bsg-danger. After the hover rule, which it ties. */
+/* A destructive move: a ring in its own ink and a plate from a pair of its own, which a theme sets on purpose, unlike --bsg-danger. After the hover and focus rules, which these tie. */
 .bs-stepped-panel button.bs-stepped-panel__destructive {
   outline: 2px solid currentColor;
   outline-offset: -5px;
@@ -63,6 +63,19 @@
 .bs-stepped-panel button.bs-stepped-panel__destructive:not([aria-disabled='true']) {
   color: var(--bsg-destructive-ink);
   background: var(--bsg-destructive-surface);
+}
+
+@media (hover: hover) {
+  .bs-stepped-panel button.bs-stepped-panel__destructive:not([aria-disabled='true']):hover {
+    color: var(--bsg-destructive-surface);
+    background: var(--bsg-destructive-ink);
+  }
+}
+
+/* The ring thickens in its own ink, since the accent may be as light as the plate. */
+.bs-stepped-panel button.bs-stepped-panel__destructive:focus-visible {
+  outline: 4px solid currentColor;
+  outline-offset: -6px;
 }
 
 .bs-stepped-panel__mark {

@@ -9,6 +9,7 @@ import.meta.glob('/src/stepped/ui/controls.css');
 const css = readFileSync(new URL('../stepped/ui/controls.css', import.meta.url), 'utf-8').replace(/\/\*[\s\S]*?\*\//g, '');
 const RING = '.bs-stepped-panel button.bs-stepped-panel__destructive';
 const PLATE = ".bs-stepped-panel button.bs-stepped-panel__destructive:not([aria-disabled='true'])";
+const FOCUS = '.bs-stepped-panel button.bs-stepped-panel__destructive:focus-visible';
 
 describe("the Action Panel's destructive move", () => {
   it('draws a ring, so it stands apart without colour', () => {
@@ -18,6 +19,15 @@ describe("the Action Panel's destructive move", () => {
   it('is painted from its own token pair, never --bsg-danger or --bsg-warn, which a theme may point anywhere', () => {
     const { color, background } = ruleBody(css, PLATE);
     expect([color, background]).toEqual(['var(--bsg-destructive-ink)', 'var(--bsg-destructive-surface)']);
+  });
+
+  it('swaps its ink and plate under a pointing mouse, keeping the measured pair', () => {
+    const { color, background } = ruleBody(css, `${PLATE}:hover`);
+    expect([color, background]).toEqual(['var(--bsg-destructive-surface)', 'var(--bsg-destructive-ink)']);
+  });
+
+  it("draws focus in the button's own ink, which its plate is measured against, not the accent, which may match the plate", () => {
+    expect(ruleBody(css, FOCUS).outline).toMatch(/ currentColor$/);
   });
 
   for (const { name, palette } of PALETTES) {

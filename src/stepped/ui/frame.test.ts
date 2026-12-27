@@ -134,9 +134,18 @@ describe('a table page in the host frame', () => {
 
   it('refuses a labels file that words something the Action Panel does not, naming it', () => {
     document.body.innerHTML = '<div id="app"></div>';
-    for (const words of [{ options: () => 'x' }, { option: 'x' }, { destructive: 'bid' }, { destructive: [1] }]) {
+    const refused: [Record<string, unknown>, string][] = [
+      [{ options: () => 'x' }, 'options as a function'],
+      [{ option: 'x' }, 'option as a string'],
+      [{ option: ['x'] }, 'option as a list of names'],
+      [{ move: {} }, 'move as an object'],
+      [{ destructive: 'bid' }, 'destructive as a string'],
+      [{ destructive: ['bid', () => 'bid'] }, 'destructive as a list holding a function'],
+      [{ destructive: [1n] }, 'destructive as a list holding a bigint'],
+    ];
+    for (const [words, held] of refused) {
       expect(() => mountTable('#app', { labels: { default: words } })).toThrow(
-        `src/ui/labels.ts has ${Object.keys(words)[0]} as ${JSON.stringify(Object.values(words)[0]) ?? 'a function'}, but the Action Panel takes only move, prompt and option, each a function, and destructive, a list of move names.`,
+        `src/ui/labels.ts has ${held}, but the Action Panel takes only move, prompt and option, each a function, and destructive, a list of move names.`,
       );
     }
   });

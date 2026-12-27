@@ -245,11 +245,17 @@ function labelsOf(labels: Module | undefined): PanelLabels | undefined {
     const fits = name === 'destructive' ? Array.isArray(word) && word.every((move) => typeof move === 'string') : typeof word === 'function';
     if (!(name === 'destructive' || WORDED.includes(name)) || (word !== undefined && !fits)) {
       throw new Error(
-        `src/ui/labels.ts has ${name} as ${JSON.stringify(word) ?? `a ${typeof word}`}, but the Action Panel takes only move, prompt and option, each a function, and destructive, a list of move names.`,
+        `src/ui/labels.ts has ${name} as ${kindOf(word)}, but the Action Panel takes only move, prompt and option, each a function, and destructive, a list of move names.`,
       );
     }
   }
   return words as PanelLabels;
+}
+
+function kindOf(word: unknown): string {
+  if (!Array.isArray(word)) return `${typeof word === 'object' || typeof word === 'undefined' ? 'an' : 'a'} ${typeof word}`;
+  const odd = word.findIndex((entry) => typeof entry !== 'string');
+  return odd === -1 ? 'a list of names' : `a list holding ${kindOf(word[odd])}`;
 }
 
 const WORDED: readonly string[] = ['move', 'prompt', 'option'] satisfies readonly Exclude<keyof PanelLabels, 'destructive'>[];
