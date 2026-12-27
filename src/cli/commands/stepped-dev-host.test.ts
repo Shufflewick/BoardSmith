@@ -522,6 +522,19 @@ describe("boardsmith dev's deal from the dev bar", () => {
     await page.receive({ type: 'playback', holding: false });
     expect(told.filter((message) => message.type === 'table').at(-1)).toMatchObject({ openSeats: [2] });
   });
+
+  it('tells only the page whose message it refuses, not every open tab (#2219)', async () => {
+    const { host, told } = await hosted();
+    const sender: ToPage[] = [];
+    const other = await host.join((message) => sender.push(message));
+    const before = told.length;
+    await other.receive({ type: 'seat', seat: 3, mode: 'seated' });
+    expect(sender.at(-1)).toMatchObject({ type: 'table', notice: 'There is no seat 3 at this table of 2.' });
+    // An older page sends no mode, which FromPage no longer allows.
+    await other.receive({ type: 'seat', seat: 1 } as unknown as FromPage);
+    expect(sender.at(-1)).toMatchObject({ type: 'table', notice: 'The page sent the seat mode undefined, not one of following, seated, againstBots. Reload the page.' });
+    expect(told.slice(before).some((message) => 'notice' in message)).toBe(false);
+  });
 });
 
 describe("boardsmith dev's bot for a tab that stops following turns (#2205)", () => {

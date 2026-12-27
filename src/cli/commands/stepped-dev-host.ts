@@ -537,7 +537,8 @@ export async function startSteppedDevHost(args: { readonly cwd: string; readonly
                 const { requestId } = message;
                 page(current.table.stopped ? { type: 'unreachable', requestId } : { type: 'answer', requestId, result: { ok: false, reason: messageOf(error) } });
               }
-              await show(messageOf(error));
+              // The refused message was the sender's, and the table stands as it was, so the other tabs are told nothing.
+              if (pages.has(page)) await show(messageOf(error), [page]);
             }
           }),
         leave: () => {
