@@ -214,6 +214,16 @@ describe('the action panel', () => {
     expect(prompt()).toBe('Keep, 0 kept so far: What goes with y');
   });
 
+  it("marks each move the game's labels call destructive apart by more than colour: a ring, a glyph, and words a screen reader reads", async () => {
+    const { wrapper } = await panelOn(table(shapes, shapesOpening()), { destructive: ['bid'] });
+    const button = (name: string) => wrapper.findAll('.bs-stepped-panel__moves button').find((found) => found.text().includes(name))!;
+    expect(button('Bid').classes()).toContain('bs-stepped-panel__destructive');
+    expect(button('Bid').get('[aria-hidden="true"]').text()).toBe('\u26A0');
+    expect(button('Bid').get('.bs-sr-only').text()).toBe('Destructive:');
+    expect(button('Place').classes()).not.toContain('bs-stepped-panel__destructive');
+    expect(button('Place').text()).toBe('Place');
+  });
+
   it("words the pick being made from the view its picks were made against, until the table has checked them against the new one", async () => {
     const labels: Labels<typeof shapes> = { prompt: ({ pick, picks, view }) => (pick === 'more' ? `With ${picks.first}, after ${view.data.done.length} moves` : undefined) };
     const { game, wrapper, press } = await panelOn(table(shapes, shapesOpening()), labels);

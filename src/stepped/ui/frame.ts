@@ -234,7 +234,7 @@ export function connectFrame(post: (message: FramePageMessage) => void, tip?: Fi
 
 type Module = { readonly default?: unknown };
 
-// The labels module's Labels, checked, since a word the panel does not know, or one that is not a function, would be silently left out.
+// The labels module's Labels, checked, since a word the panel does not know, or one of the wrong kind, would be silently left out.
 function labelsOf(labels: Module | undefined): PanelLabels | undefined {
   if (labels === undefined) return undefined;
   const words = labels.default;
@@ -242,14 +242,27 @@ function labelsOf(labels: Module | undefined): PanelLabels | undefined {
     throw new Error('src/ui/labels.ts must default-export how the Action Panel words the game, such as `const labels: Labels<typeof game> = { move, prompt, option }; export default labels;`.');
   }
   for (const [name, word] of Object.entries(words)) {
-    if (!WORDED.includes(name) || (word !== undefined && typeof word !== 'function')) {
-      throw new Error(`src/ui/labels.ts has ${name} as a ${typeof word}, but the Action Panel words only move, prompt and option, each with a function.`);
+    if (!fits(name, word)) {
+      throw new Error(
+        `src/ui/labels.ts has ${name} as ${kindOf(word)}, but the Action Panel takes only move, prompt and option, each a function, and destructive, a list of move names.`,
+      );
     }
   }
   return words as PanelLabels;
 }
 
-const WORDED: readonly string[] = ['move', 'prompt', 'option'] satisfies readonly (keyof PanelLabels)[];
+function fits(name: string, word: unknown): boolean {
+  if (name === 'destructive') return word === undefined || (Array.isArray(word) && word.every((move) => typeof move === 'string'));
+  return WORDED.includes(name) && (word === undefined || typeof word === 'function');
+}
+
+function kindOf(word: unknown): string {
+  if (!Array.isArray(word)) return `${typeof word === 'object' || typeof word === 'undefined' ? 'an' : 'a'} ${typeof word}`;
+  const odd = word.findIndex((entry) => typeof entry !== 'string');
+  return odd === -1 ? 'a list of names' : `a list holding ${kindOf(word[odd])}`;
+}
+
+const WORDED: readonly string[] = ['move', 'prompt', 'option'] satisfies readonly Exclude<keyof PanelLabels, 'destructive'>[];
 
 // The coverage module's move names, checked, since a board it misdescribes would strand a player with the panel closed.
 function coverageOf(coverage: Module | undefined, board: Component | undefined): readonly string[] | undefined {

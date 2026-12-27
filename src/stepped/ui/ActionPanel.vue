@@ -92,7 +92,7 @@ const prompted = (): string => {
         <button type="button" @click="seat.cancel()">Cancel</button>
       </div>
     </template>
-    <MoveList v-else :named="named" />
+    <MoveList v-else :named="named" :destructive="labels?.destructive ?? []" />
     <div v-if="seat.canUndo" class="bs-stepped-panel__undo">
       <button type="button" @click="seat.undo()">Undo</button>
     </div>

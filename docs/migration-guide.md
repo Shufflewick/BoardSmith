@@ -2,6 +2,10 @@
 
 What changed in BoardSmith that a game or a build in progress has to act on, newest first.
 
+## The Action Panel can draw a move as destructive (#2213)
+
+- A game's labels may name its destructive moves, such as one that ends a player's game: `const labels: Labels<typeof game> = { destructive: ['endSurvivor'] };`. The panel draws each with a ring, a warning sign and words for a screen reader, on the theme's `--bsg-destructive-surface` and `--bsg-destructive-ink`. The element-tree engine had `.destructive()` on an action.
+
 ## A choose pick can list an option that may not be picked now, with the reason (#2212)
 
 - `.choose` takes `{ prompt, when }` in place of its prompt: `when` is handed the pick's context and each `option`, and returns `true`, or the reason it may not be picked now, such as `{ prompt: 'Which way?', when: ({ state, option }) => (state.walls.includes(option) ? 'You remember a wall that way.' : true) }`. The Action Panel greys it in its place with the reason; the rules refuse it with that reason, and it is never a board target or a bot's pick. A game that lists such an option and refuses it in a `.check` can move the rule into `when`. The element-tree engine had `disabled` on a choice.
@@ -40,7 +44,7 @@ What changed in BoardSmith that a game or a build in progress has to act on, new
 - `boardsmith smoke` runs only a real-time game's `defineRealtimeSmokeTest`.
 - A manifest no longer carries `platformProtocol` or `world.formatHash`, and `boardsmith contract` lost `--bump-protocol` and `--regenerate-format`. A host gates a bundle on `rulesWire` or `realtimeProtocol`.
 - `boardsmith.json` no longer takes `gameOptions`, `playerOptions`, `colorPalette`, `defaultTimePerTurn`, `maxWatchSeconds`, `idleAction` or `roundDeadline`; a `boardsmith/next` game states its options in its rules, and the options each seat chooses as `seatOptions` there (#2190).
-- The theme no longer defines the `--bsg-destructive-*` or drag-and-drop tokens.
+- The theme no longer defines the drag-and-drop tokens.
 
 ## The docs and the bs- skills teach only `boardsmith/next` (#2059)
 

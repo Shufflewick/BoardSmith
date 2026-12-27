@@ -57,10 +57,12 @@ export interface Labels<G> {
   readonly prompt?: (pick: LabelledPick<G>) => string | undefined;
   /** An option of a pick, handed the picks made so far; undefined shows its value. The "So far" line hands it the path built so far, which may be shorter than any option. */
   readonly option?: (option: LabelledOption<G>) => string | undefined;
+  /** The moves the panel draws as destructive, such as one that ends a player's game: set apart by a ring, a glyph and words a screen reader reads, not by colour alone. */
+  readonly destructive?: readonly MoveName<G>[];
 }
 
 /** A game's Labels, typed for no game: the panel hands them only the moves, picks and options the game offers. */
-export type PanelLabels = { readonly [K in keyof Labels<unknown>]?: (labelled: never) => string | undefined };
+export type PanelLabels = { readonly [K in Exclude<keyof Labels<unknown>, 'destructive'>]?: (labelled: never) => string | undefined } & { readonly destructive?: readonly string[] };
 
 /** The moves a board makes whole, from starting the move to its last pick, as `src/ui/coverage.ts` default-exports them. The Action Panel stays open while the seat is offered, or is making, any other. */
 export type BoardCoverage<G> = readonly MoveName<G>[];
