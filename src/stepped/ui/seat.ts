@@ -202,6 +202,17 @@ function refreshed(current: Making, again: Next): { readonly making: Making | nu
   return { making: { ...current, next, path, marked: current.marked.filter((one) => optionsOf(next).some((option) => same(option, one))) } };
 }
 
+// A move the seat is no longer offered, as when its turn passed or the game ended, closes with no error: the player did nothing wrong. One put back after the table could not be reached to play it may have been played, so it closes once the game moves on, lest it be sent twice.
+function closedBy(current: Making, view: TableView, moved: boolean): boolean {
+  return !view.offers?.moves.some((offer) => offer.move === current.move) || (moved && current.entered !== undefined);
+}
+
+// The move open when a play could not reach the table, holding in its field the number or text sent when that play was this move's.
+function putBack(was: Making, begun: Begun, picks: Picks): Making {
+  const field = was.move === begun.move && (was.next.kind === 'number' || was.next.kind === 'text');
+  return field ? { ...was, entered: picks[was.next.name] as string | number } : was;
+}
+
 /** A seat that talks to its table through `link`. Provide it to the board and the action panel with `provideSeat`. */
 export function createSeat<G>(link: TableLink): Seat<G> {
   const shown = shallowRef<TableView | null>(null);
@@ -259,7 +270,7 @@ export function createSeat<G>(link: TableLink): Seat<G> {
       if (!answer.ok) error.value = answer.reason;
     } catch {
       if (step() !== at) return;
-      if (asked === turn && !closes(begun.move)) making.value = was?.move === begun.move && (was.next.kind === 'number' || was.next.kind === 'text') ? { ...was, entered: picks[was.next.name] as string | number } : was;
+      if (asked === turn && !closes(begun.move)) making.value = was === null ? null : putBack(was, begun, picks);
       error.value = UNSURE;
     }
   };
@@ -531,11 +542,8 @@ export function createSeat<G>(link: TableLink): Seat<G> {
     show: (view, events = []) => {
       const moved = view.offers?.step !== step() || shown.value === null;
       shown.value = view;
-      // A move the seat is no longer offered, as when its turn passed or the game ended, closes with no error: the player did nothing wrong.
       const current = making.value;
-      if (current !== null && !view.offers?.moves.some((offer) => offer.move === current.move)) cancel();
-      // A move put back after the table could not be reached to play it may have been played: once the game moves on, sending it again could play it twice.
-      else if (moved && current?.entered !== undefined) cancel();
+      if (current !== null && closedBy(current, view, moved)) cancel();
       if (moved) {
         error.value = null;
         firsts.value = new Map();
