@@ -259,7 +259,7 @@ export function createSeat<G>(link: TableLink): Seat<G> {
       if (!answer.ok) error.value = answer.reason;
     } catch {
       if (step() !== at) return;
-      if (asked === turn && !closes(begun.move)) making.value = was?.next.kind === 'number' || was?.next.kind === 'text' ? { ...was, entered: picks[was.next.name] as string | number } : was;
+      if (asked === turn && !closes(begun.move)) making.value = was?.move === begun.move && (was.next.kind === 'number' || was.next.kind === 'text') ? { ...was, entered: picks[was.next.name] as string | number } : was;
       error.value = UNSURE;
     }
   };
@@ -534,6 +534,8 @@ export function createSeat<G>(link: TableLink): Seat<G> {
       // A move the seat is no longer offered, as when its turn passed or the game ended, closes with no error: the player did nothing wrong.
       const current = making.value;
       if (current !== null && !view.offers?.moves.some((offer) => offer.move === current.move)) cancel();
+      // A move put back after the table could not be reached to play it may have been played: once the game moves on, sending it again could play it twice.
+      else if (moved && current?.entered !== undefined) cancel();
       if (moved) {
         error.value = null;
         firsts.value = new Map();

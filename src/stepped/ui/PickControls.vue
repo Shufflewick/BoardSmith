@@ -23,9 +23,9 @@ watch(() => key([seat.making?.move, seat.making?.picks, props.next.name]), () =>
   sought.value = '';
   entered.value = seat.making?.entered ?? (props.next.kind === 'number' ? (props.next.initial ?? '') : '');
 }, { immediate: true });
-// The game can change under an open pick: a field the player has not touched follows the new starting value.
+// The game can change under an open pick: a field the player has not touched, and that holds nothing they sent, follows the new starting value.
 watch(() => (props.next.kind === 'number' ? props.next.initial : undefined), (now, before) => {
-  if (entered.value === (before ?? '')) entered.value = now ?? '';
+  if (seat.making?.entered === undefined && entered.value === (before ?? '')) entered.value = now ?? '';
 });
 watch([sought, () => props.next.name], () => {
   shown.value = SHOWN;
