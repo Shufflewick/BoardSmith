@@ -219,7 +219,7 @@ describe('the action panel', () => {
     const button = (name: string) => wrapper.findAll('.bs-stepped-panel__moves button').find((found) => found.text().includes(name))!;
     expect(button('Bid').classes()).toContain('bs-stepped-panel__destructive');
     expect(button('Bid').get('[aria-hidden="true"]').text()).toBe('\u26A0');
-    expect(button('Bid').get('.bs-sr-only').text()).toBe('(destructive)');
+    expect(button('Bid').get('.bs-sr-only').text()).toBe('Destructive:');
     expect(button('Place').classes()).not.toContain('bs-stepped-panel__destructive');
     expect(button('Place').text()).toBe('Place');
   });

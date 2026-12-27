@@ -44,7 +44,7 @@ const groups = computed(() => {
             :aria-describedby="why?.id"
             @click="seat.start(move)"
           >
-            <span v-if="destructive" class="bs-stepped-panel__mark" aria-hidden="true">&#9888;</span>{{ name }}<span v-if="destructive" class="bs-sr-only"> (destructive)</span>
+            <template v-if="destructive"><span class="bs-stepped-panel__mark" aria-hidden="true">&#9888;</span><span class="bs-sr-only">Destructive: </span></template>{{ name }}
           </button>
           <!-- Hidden, yet read out with the greyed button it describes. -->
           <span v-if="why" :id="why.id" class="bs-stepped-panel__reason" hidden>{{ why.reason }}</span>

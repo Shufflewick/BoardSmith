@@ -242,14 +242,18 @@ function labelsOf(labels: Module | undefined): PanelLabels | undefined {
     throw new Error('src/ui/labels.ts must default-export how the Action Panel words the game, such as `const labels: Labels<typeof game> = { move, prompt, option }; export default labels;`.');
   }
   for (const [name, word] of Object.entries(words)) {
-    const fits = name === 'destructive' ? Array.isArray(word) && word.every((move) => typeof move === 'string') : typeof word === 'function';
-    if (!(name === 'destructive' || WORDED.includes(name)) || (word !== undefined && !fits)) {
+    if (!fits(name, word)) {
       throw new Error(
         `src/ui/labels.ts has ${name} as ${kindOf(word)}, but the Action Panel takes only move, prompt and option, each a function, and destructive, a list of move names.`,
       );
     }
   }
   return words as PanelLabels;
+}
+
+function fits(name: string, word: unknown): boolean {
+  if (name === 'destructive') return word === undefined || (Array.isArray(word) && word.every((move) => typeof move === 'string'));
+  return WORDED.includes(name) && (word === undefined || typeof word === 'function');
 }
 
 function kindOf(word: unknown): string {
