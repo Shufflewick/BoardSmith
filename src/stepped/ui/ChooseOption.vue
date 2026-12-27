@@ -2,10 +2,10 @@
 import type { Json } from '../state.js';
 import { useSeat } from './seat.js';
 
+// `reason` is why the rules say the option may not be picked now, with the id its button points at.
 defineProps<{
   option: Json;
   label: string;
-  /** Why the rules say it may not be picked now, and the id its button points at; none when it may be picked. */
   reason?: { readonly id: string; readonly text: string };
 }>();
 
