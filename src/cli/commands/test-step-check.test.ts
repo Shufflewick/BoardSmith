@@ -146,6 +146,27 @@ it.each([1, 2])('claim 6 f %s', () => {});
       [4, true],
       [5, true],
       [6, false],
+      [6, false],
+    ]);
+  });
+
+  it('reads each row of an it.each table as a test titled from the values its title uses (#2220)', () => {
+    const blocks = findTestBlocks(`// Claim 1: every row.
+it.each([
+  ['claim 12 — Armory', 'armory'],
+  ['claim 13 — Engineering', 'claim 99'],
+])('%s grants its printed reward', () => {});
+it.each([{ name: 'claim 14', n: 15 }])('$name row %#, claim $n', () => {});
+it.each([2, 3])('claim %d', () => {});
+it.skip.each([['claim 20']])('%s', () => {});
+`);
+    expect(blocks.map((b) => [b.title, b.claims, b.skipped])).toEqual([
+      ['claim 12 — Armory grants its printed reward', [1, 12], false],
+      ['claim 13 — Engineering grants its printed reward', [1, 13], false],
+      ['claim 14 row 0, claim 15', [14, 15], false],
+      ['claim 2', [2], false],
+      ['claim 3', [3], false],
+      ['claim 20', [20], true],
     ]);
   });
 

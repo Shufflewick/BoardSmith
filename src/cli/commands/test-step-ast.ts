@@ -183,19 +183,52 @@ function collectBlocks(parsed: ParsedSource): RawBlock[] {
     const info = classifyCall(node);
     if (!info) return;
     const args = node.arguments as AstNode[];
-    const title = titleText(args[0]);
+    const template = titleText(args[0]);
+    const table = info.kind === 'test' ? eachTable(node) : undefined;
+    const titles = isNode(table) && table.type === 'ArrayExpression'
+      ? (table.elements as AstNode[]).map((row, index) => rowTitle(template, row, index))
+      : [template];
     const line = node.loc.start.line;
-    blocks.push({
-      kind: info.kind,
-      title,
-      line,
-      endLine: node.loc.end.line,
-      range: node.range,
-      skipped: info.skipped,
-      citationText: `${title}\n${leadingCommentText(parsed.comments, line)}`,
-    });
+    const comment = leadingCommentText(parsed.comments, line);
+    for (const title of titles) {
+      blocks.push({
+        kind: info.kind,
+        title,
+        line,
+        endLine: node.loc.end.line,
+        range: node.range,
+        skipped: info.skipped,
+        citationText: `${title}\n${comment}`,
+      });
+    }
   });
   return blocks;
+}
+
+function valueText(node: unknown): string {
+  if (isNode(node) && node.type === 'Literal' && typeof node.value === 'number') return String(node.value);
+  return literalText(node) ?? '';
+}
+
+function propertyText(object: unknown, key: string): string {
+  if (!isNode(object) || object.type !== 'ObjectExpression') return '';
+  const property = (object.properties as AstNode[]).find(
+    (p) => p.type === 'Property' && !p.computed && (identifierName(p.key) ?? literalText(p.key)) === key,
+  );
+  return valueText(property?.value);
+}
+
+// Only the placeholders a table row's title commonly uses; a value the title does not use never counts as a citation.
+function rowTitle(template: string, row: AstNode, index: number): string {
+  const items = row.type === 'ArrayExpression' ? (row.elements as AstNode[]) : [row];
+  let next = 0;
+  return template.replace(/%%|%#|%\$|%[sdif]|\$(\w+)/g, (match, key: string | undefined) => {
+    if (match === '%%') return '%';
+    if (match === '%#') return String(index);
+    if (match === '%$') return String(index + 1);
+    if (key === undefined) return valueText(items[next++]);
+    return /^\d+$/.test(key) ? valueText(items[Number(key)]) : propertyText(items[0], key);
+  });
 }
 
 function encloses(outer: RawBlock, inner: { range: [number, number] }): boolean {

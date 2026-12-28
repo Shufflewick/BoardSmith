@@ -816,9 +816,14 @@ interface MutationCheckInput {
 
 const testKey = (o: { path: string; fullName: string }) => `${o.path} > ${o.fullName}`;
 
-function blockAt(blocks: TestBlock[], line: number | undefined): TestBlock | undefined {
-  if (line === undefined) return undefined;
-  return blocks.find((b) => b.line <= line && line <= b.endLine);
+// The rows of an it.each table share one block, so a row is credited with its own title's claims and those every row cites.
+function claimsOf(blocks: TestBlock[], { line, fullName }: Outcome): number[] {
+  if (line === undefined) return [];
+  const at = blocks.filter((b) => b.line <= line && line <= b.endLine);
+  if (at.length <= 1) return at[0]?.claims ?? [];
+  const shared = at[0].claims.filter((c) => at.every((b) => b.claims.includes(c)));
+  const own = at.find((b) => fullName === b.title || fullName.endsWith(` ${b.title}`))?.claims ?? [];
+  return [...new Set([...shared, ...own])];
 }
 
 function baselineFindings(testFiles: ChunkTestFile[], baseline: RunResult & { kind: 'ran' }): TestStepFinding[] {
@@ -1175,7 +1180,7 @@ function survivorFindings(
   const blocksByPath = new Map(input.testFiles.map((f) => [f.path, findTestBlocks(f.source, f.path)]));
   const claimTests = new Map<number, Outcome[]>();
   for (const o of tracked) {
-    for (const c of blockAt(blocksByPath.get(o.path) ?? [], o.line)?.claims ?? []) {
+    for (const c of claimsOf(blocksByPath.get(o.path) ?? [], o)) {
       claimTests.set(c, [...(claimTests.get(c) ?? []), o]);
     }
   }
