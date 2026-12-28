@@ -136,9 +136,10 @@ describe('runDiffMutationCheck runs its mutants side by side (#955, #1496)', () 
     try {
       const dir = await project(3, '', { 'tests/bid.test.ts': plainTestFile('bid', BID_TESTS), 'tests/fee.test.ts': plainTestFile('fee', FEE_TESTS) });
       const logged: string[] = [];
-      await check(dir, { trials: 6, workers: 6 }, (line) => logged.push(line));
+      const result = await check(dir, { trials: 6, workers: 6 }, (line) => logged.push(line));
       expect(logged).toContain('Running 3 mutants at a time, each with 2 test workers, of a budget of 6.');
-      await expect(fs.access(join(dir, 'trials/seen'))).rejects.toThrow();
+      expect(result.summary).toEqual({ files: 1, mutants: 3, killed: 1, survived: 2, timedOut: 0, unreached: 0 });
+      expect(result.survivors).toEqual(SURVIVORS);
     } finally {
       vi.unstubAllEnvs();
     }
