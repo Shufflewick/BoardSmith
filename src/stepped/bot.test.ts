@@ -1,6 +1,6 @@
 import { types } from 'node:util';
 import { describe, expect, it } from 'vitest';
-import { checkHiddenInformation, defineSchema, perSeat, piece, play, rulesFor, searchMove, start, value, viewOf, type GameRules, type Json, type State, type Views, zone } from './index.js';
+import { checkHiddenInformation, defineSchema, handOf, perSeat, piece, play, rulesFor, searchMove, start, value, viewOf, type GameRules, type Json, type State, type Views, zone } from './index.js';
 import { checkers } from './examples/checkers.js';
 import { candidates } from './picking.js';
 
@@ -241,6 +241,49 @@ const fidgeting = (listed: boolean, stuck = false) =>
     },
   });
 
+const valued = piece({ value: value<number>() });
+const hiddenRules = rulesFor(defineSchema({ hands: perSeat(zone(valued), { see: 'owner' }), turn: value<number>(), plays: value<readonly number[]>() }));
+const playsAtScore: (readonly number[])[] = [];
+// Each seat is dealt `hand` and the game ends when every card is played. The bot's fill deals the other seat what `guess` returns, with new ids on every pass.
+const hiddenHands = (hand: readonly number[], guess: (roll: number) => readonly number[], score: (state: { readonly plays: readonly number[] }, seat: number) => number = () => 0.5) =>
+  hiddenRules.game({
+    name: 'Hidden hands',
+    players: { min: 2, max: 2 },
+    setup: ({ newId }) => {
+      const dealt = () => Object.fromEntries(hand.map((one) => [newId(), { value: one }]));
+      return { hands: { 1: dealt(), 2: dealt() }, turn: 1, plays: [] };
+    },
+    moves: {
+      play: hiddenRules
+        .move({ label: 'Play', who: (state) => (state.plays.length < hand.length * 2 ? state.turn : []) })
+        .choose('card', ({ state, seat }) => Object.keys(handOf(state.hands, seat)))
+        .apply(({ draft, seat, picks }) => {
+          const held = handOf(draft.hands, seat);
+          draft.plays = [...draft.plays, held[picks.card]!.value];
+          delete held[picks.card];
+          draft.turn = 3 - seat;
+        }),
+    },
+    bot: {
+      fill: (view, { seat, newId, random }) => {
+        const { count } = view.hands.others[3 - seat]!;
+        return { ...view, hands: { [seat]: view.hands.mine, [3 - seat]: Object.fromEntries(guess(random.next()).slice(0, count).map((one) => [newId(), { value: one }])) } };
+      },
+      score: (state, seat) => {
+        playsAtScore.push(state.plays);
+        return score(state, seat);
+      },
+      moveKey: (state, seat, { picks }) => String(handOf(state.hands, seat)[picks.card]!.value),
+      levels: { easy: { iterations: 200, depth: 1 } },
+    },
+  });
+const threeEach = hiddenHands([1, 2, 3], () => [1, 2, 3]);
+
+function hiddenBotMove(game: ReturnType<typeof hiddenHands>) {
+  playsAtScore.length = 0;
+  return botMove(game, start(game, { seed: 'hidden', seats: 2 }).state, 1, 'hidden');
+}
+
 function botMove<T, W extends Views>(game: GameRules<T, W>, state: State<T>, seat: number, seed: string) {
   const found = searchMove(game, { view: viewOf(game.schema, state as State<unknown>, seat), seats: Object.keys(state.steps).length, seat, seed, level: 'easy' });
   if (!found.ok) throw new Error(found.reason);
@@ -380,6 +423,37 @@ describe('the bot', () => {
     const { state } = start(bounded, { seed: 'bounded', seats: 2 });
     botMove(bounded, state, 1, 'bounded');
     expect(scored.map((marks) => marks.length)).toEqual([3, 3, 3, 3, 3, 3, 4, 4]);
+  });
+
+  it('revisits a move that names a piece the fill dealt when the game keys it by what matters, so the search reaches past it', () => {
+    for (const [game, deepest] of [[{ ...threeEach, bot: { ...threeEach.bot!, moveKey: undefined } }, 3], [threeEach, 6]] as const) {
+      hiddenBotMove(game);
+      expect(Math.max(...playsAtScore.map((plays) => plays.length))).toBe(deepest);
+    }
+  });
+
+  it('plays the first listed of the moves that share a key', () => {
+    hiddenBotMove({ ...threeEach, bot: { ...threeEach.bot!, moveKey: () => 'any card' } });
+    expect(playsAtScore.filter((plays) => plays.length >= 3).map((plays) => plays[1])).toEqual(expect.arrayContaining([1]));
+    expect(playsAtScore.filter((plays) => plays.length >= 3 && plays[1] !== 1)).toEqual([]);
+  });
+
+  it('tries a move the guesses rarely deal only as often as its poor scores call for, not on nearly every pass that deals it', () => {
+    let dealtRare = 0;
+    const rare = hiddenHands([1, 2], (roll) => (roll < 0.03 ? (dealtRare += 1, [1, 9]) : [1, 2]), (state, seat) => (seat === 2 && state.plays[1] === 9 ? 0 : 1));
+    hiddenBotMove({ ...rare, bot: { ...rare.bot!, levels: { easy: { iterations: 1000, depth: 1 } } } });
+    expect(playsAtScore.filter((plays) => plays[1] === 9).length).toBeLessThan((dealtRare * 2) / 3);
+  });
+
+  it('refuses a move key that is not a string, naming the seat and move', () => {
+    expect(() => hiddenBotMove({ ...threeEach, bot: { ...threeEach.bot!, moveKey: () => 5 as unknown as string } })).toThrow(
+      "Hidden hands's bot moveKey returned 5 for seat 2's play. Return a string that tells this move apart from the seat's other play moves.",
+    );
+  });
+
+  it('refuses a listed move the seat cannot make in the rules\' words, even where the move key cannot read it', () => {
+    const listing = { ...threeEach, bot: { ...threeEach.bot!, candidates: (state: { readonly hands: Readonly<Record<number, Readonly<Record<string, unknown>>>> }, seat: number) => [...Object.keys(handOf(state.hands, seat)), ...(seat === 2 ? ['gone'] : [])].map((card) => ({ move: 'play' as const, picks: { card } })) } };
+    expect(() => hiddenBotMove(listing)).toThrow("Hidden hands's bot listed a move seat 2 cannot make: ");
   });
 
   it('counts only moves with a choice toward a playout, and plays the forced moves after the last before scoring', () => {

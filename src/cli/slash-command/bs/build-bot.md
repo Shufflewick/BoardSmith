@@ -6,8 +6,9 @@ description: Give a BoardSmith game its bot opponent by writing and testing the 
 # BoardSmith Bot Instructions
 
 A game's bot is the `bot: { fill, score }` field of `rules.game` in `src/rules/index.ts`, with
-an optional `candidates` when the search needs pointing at the moves worth trying and an optional
-`levels` when the search is too slow. You do not write the bot's play. BoardSmith searches the
+an optional `candidates` when the search needs pointing at the moves worth trying, an optional
+`moveKey` when a seat's moves name pieces `fill` made up, and an optional `levels` when the search
+is too slow. You do not write the bot's play. BoardSmith searches the
 game's own moves (a Monte Carlo tree search at three levels, `easy`, `medium` and `hard`), so a bot never makes an illegal move and a rule change
 needs no bot change. Your job is two functions and the tests that prove them:
 
@@ -94,7 +95,10 @@ field. There is nothing else to register.
   differently." when the filled state would show the seat anything else.
 - A hidden zone arrives as `{ hidden: true, count }`; another seat's part of a
   `perSeat(..., { see: 'owner' })` field arrives under `others`, and the seat's own under `mine`.
-  Put that many plausible pieces there, with ids from `newId`.
+  Put that many plausible pieces there, with ids from `newId`. A move that names such a piece
+  (playing a card from another seat's hand) then needs `moveKey`: `(state, seat, move)` returning
+  what makes it the same move on every pass, such as the card's rank, or the search never looks
+  past it. Read bots.md "Revisit moves that name hidden pieces".
 - Guess what could be true: a card the seat has seen is never dealt again. `fill` runs again on
   every pass of the search with fresh random numbers, so the bot plays against many guesses.
 - Draw only from the `random` it is handed, never `Math.random`, so the same request always gives

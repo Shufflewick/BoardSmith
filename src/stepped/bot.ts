@@ -1,5 +1,5 @@
 import { SeededRandom } from '../utils/random.js';
-import { BOT_LEVELS, definitionOf, key, listOffers, optionalMoves, playInPlace, specOf, walk, type Bot, type BotLevel, type GameRules, type Move } from './moves.js';
+import { BOT_LEVELS, definitionOf, key, listOffers, optionalMoves, playInPlace, specOf, walk, type Bot, type BotLevel, type BotMove, type GameRules, type Move, type Moves } from './moves.js';
 import { availableMoves, candidates } from './picking.js';
 import { randomTools, seatRefusal, type Json, type State, type Tools } from './state.js';
 import type { Views } from './schema.js';
@@ -33,9 +33,12 @@ interface Node {
   // The total score of the seat that made this node's move, over every playout through it.
   reward: number;
   readonly children: Map<string, Node>;
+  // The passes that went on from here, and how many of them listed each move, so a move a guess left out is not explored as if it had been passed over.
+  steps: number;
+  readonly listed: Map<string, number>;
 }
 
-const node = (choice: Choice | null): Node => ({ choice, visits: 0, reward: 0, children: new Map() });
+const node = (choice: Choice | null): Node => ({ choice, visits: 0, reward: 0, children: new Map(), steps: 0, listed: new Map() });
 
 // Depth first through each available move's picks, working out each stage's options once for the picks before it. `order` sets what is tried first; `found` returning true stops the walk.
 function eachMove<T>(game: GameRules<T>, state: State<T>, seats: readonly number[], order: <X>(items: X[]) => X[], found: (choice: Choice) => boolean): void {
@@ -235,16 +238,39 @@ function descend<T, W extends Views>(game: GameRules<T, W>, bot: Bot<T, W>, stat
   const path = [root];
   let forced = 0;
   for (let at = root; ; ) {
-    const keyed = choices(game, bot, state, at === root ? [search.seat] : search.everyone).map((choice) => [key(choice)!, choice] as const);
-    if (keyed.length === 0) return { path, forced };
-    const sole = keyed.length === 1 && soleListed(game, bot, state, at === root, search.everyone);
-    const stepped = step(game, bot, state, at, keyed, search);
+    const listed = choices(game, bot, state, at === root ? [search.seat] : search.everyone);
+    if (listed.length === 0) return { path, forced };
+    const sole = listed.length === 1 && soleListed(game, bot, state, at === root, search.everyone);
+    const stepped = step(game, bot, state, at, keyedOnce(game, bot, state, listed, at === root), search);
     at = stepped.child;
     path.push(at);
     if (!sole && stepped.added) return { path, forced: 0 };
     forced = sole ? forced + 1 : 0;
     if (forced === FORCED_LIMIT) return { path, forced };
   }
+}
+
+// Each move under its key, the first listed of those sharing one. The bot's own first moves keep their whole picks, since one of them is the move it makes.
+function keyedOnce<T, W extends Views>(game: GameRules<T, W>, bot: Bot<T, W>, state: State<T>, listed: readonly Choice[], atRoot: boolean): (readonly [string, Choice])[] {
+  const keyed = new Map<string, Choice>();
+  for (const choice of listed) {
+    const known = atRoot || bot.moveKey === undefined ? key(choice)! : key([choice.seat, choice.move, moveKeyOf(game, bot, state, choice)])!;
+    if (!keyed.has(known)) keyed.set(known, choice);
+  }
+  return [...keyed];
+}
+
+function moveKeyOf<T, W extends Views>(game: GameRules<T, W>, bot: Bot<T, W>, state: State<T>, choice: Choice): string {
+  let known: unknown;
+  try {
+    known = bot.moveKey!(state.data, choice.seat, pickOf(choice) as BotMove<Moves<T>>);
+  } catch (error) {
+    // A listed move the seat cannot make is the likelier cause, and checking it says so in the rules' words.
+    checked(game, bot, state, choice);
+    throw new Error(`${game.name}'s bot moveKey failed on seat ${choice.seat}'s ${choice.move}: ${error instanceof Error ? error.message : String(error)}`, { cause: error });
+  }
+  if (typeof known !== 'string') throw new Error(`${game.name}'s bot moveKey returned ${described(known)} for seat ${choice.seat}'s ${choice.move}. Return a string that tells this move apart from the seat's other ${choice.move} moves.`);
+  return known;
 }
 
 // Whether the one move listed is the only one any seat has. At the root only the bot's seat is listed, and a candidate may not be the only move the rules offer, so those ask the rules.
@@ -255,13 +281,17 @@ const soleListed = <T, W extends Views>(game: GameRules<T, W>, bot: Bot<T, W>, s
 function step<T, W extends Views>(game: GameRules<T, W>, bot: Bot<T, W>, state: State<T>, at: Node, keyed: readonly (readonly [string, Choice])[], search: Search): { readonly child: Node; readonly added: boolean } {
   const untried = keyed.filter(([known]) => !at.children.has(known));
   const [chosen, choice] = untried.length === 0 ? bestOf(at, keyed) : bot.candidates === undefined ? search.random.pick(untried) : untried[0]!;
+  at.steps += 1;
+  for (const [known] of keyed) at.listed.set(known, (at.listed.get(known) ?? 0) + 1);
   if (untried.length > 0) at.children.set(chosen, node(structuredClone(choice)));
   makeMove(game, bot, state, choice, search.tools);
   return { child: at.children.get(chosen)!, added: untried.length > 0 };
 }
 
+// A move counts the node's visits less the passes on from here that did not list it.
 function bestOf(at: Node, keyed: readonly (readonly [string, Choice])[]): readonly [string, Choice] {
-  return keyed.reduce((a, b) => (ucb(at.children.get(b[0])!, at.visits) > ucb(at.children.get(a[0])!, at.visits) ? b : a));
+  const bound = ([known]: readonly [string, Choice]) => ucb(at.children.get(known)!, at.visits - at.steps + at.listed.get(known)!);
+  return keyed.reduce((a, b) => (bound(b) > bound(a) ? b : a));
 }
 
 function scoreOf<T, W extends Views>(game: GameRules<T, W>, bot: Bot<T, W>, state: State<T>, seat: number): number {
