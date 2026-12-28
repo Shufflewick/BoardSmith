@@ -16,7 +16,7 @@ import { provideSeat, type PanelLabels } from './seat.js';
 import type { Frame } from './frame.js';
 import '../../ui/components/sr-only.css';
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
   frame: Frame;
   board?: Component;
   // From src/ui/labels.ts.
@@ -29,7 +29,9 @@ const props = defineProps<{
   playerStats?: Component;
   // From src/ui/PlayerDetails.vue: drawn for each seat with { seat } across its open card, under the stats.
   playerDetails?: Component;
-}>();
+  // False from the rules' waitingMarker, in a game where every seat can always act.
+  marksWaiting?: boolean;
+}>(), { marksWaiting: true });
 
 const seat = props.frame.seat;
 provideSeat(seat);
@@ -54,7 +56,8 @@ const ending = computed(() => {
 });
 
 const colourOf = useSeatColors();
-const players = computed<Player[]>(() => (props.frame.roster?.players ?? []).map(({ seat: number, name }) => ({ seat: number, name, color: colourOf(number) })));
+const waited = computed(() => (props.marksWaiting ? props.frame.awaiting : []));
+const players = computed<Player[]>(() => (props.frame.roster?.players ?? []).map(({ seat: number, name }) => ({ seat: number, name, color: colourOf(number), waited: waited.value.includes(number) })));
 // The shell marks a viewer who holds no seat with -1.
 const viewerSeat = computed(() => {
   const viewer = props.frame.roster?.viewer;

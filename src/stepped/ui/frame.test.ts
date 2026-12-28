@@ -413,6 +413,71 @@ describe("the time limit's deadline on a table page", () => {
   });
 });
 
+describe('the players a table page marks as waited on (#2222)', () => {
+  const players = [{ seat: 1, name: 'Ivy' }, { seat: 2, name: 'Rook' }, { seat: 3, name: 'Wren' }];
+  const seated = (props: { readonly marksWaiting?: boolean } = {}) => {
+    const frame = connectFrame(() => {});
+    const wrapper = mount(TablePage, { props: { frame, ...props } });
+    frame.receive({ source: 'shufflewick', type: 'roster', viewer: 1, players });
+    const show = (awaiting?: unknown) => frame.receive({ source: 'shufflewick', type: 'game_state', view: { data: {}, derived: {}, offers: { step: 1, moves: [] } }, isComplete: false, winners: [], ...(awaiting === undefined ? {} : { awaiting }) });
+    const cards = () => wrapper.findAll('.player-card').map((card) => ({ seat: Number(card.attributes('data-seat')), ring: card.find('.tok .ring').exists(), waited: card.classes('is-waited'), dimmed: card.classes('is-idle'), said: card.find('.player-name-row').text() }));
+    return { frame, wrapper, show, cards };
+  };
+
+  it('rings every seat the host says it waits on, dims the rest, and tells a screen reader who is to move', async () => {
+    const page = seated();
+    page.show([2, 3]);
+    await flushPromises();
+    expect(page.cards()).toEqual([
+      { seat: 1, ring: false, waited: false, dimmed: true, said: expect.not.stringContaining('to move') },
+      { seat: 2, ring: true, waited: true, dimmed: false, said: expect.stringContaining('to move') },
+      { seat: 3, ring: true, waited: true, dimmed: false, said: expect.stringContaining('to move') },
+    ]);
+  });
+
+  it('marks and dims no one while the host waits on no seat, or sends no list, as a host built before the list does', async () => {
+    const page = seated();
+    page.show([2]);
+    page.show([]);
+    await flushPromises();
+    expect(page.cards().some(({ ring, dimmed }) => ring || dimmed)).toBe(false);
+    page.show([2]);
+    page.show();
+    await flushPromises();
+    expect(page.cards().some(({ ring, dimmed }) => ring || dimmed)).toBe(false);
+  });
+
+  it("marks no one in a game whose rules turn the marker off, whatever the host sends", async () => {
+    const page = seated({ marksWaiting: false });
+    page.show([1, 2, 3]);
+    await flushPromises();
+    expect(page.cards().some(({ ring, dimmed }) => ring || dimmed)).toBe(false);
+  });
+
+  it("keeps marking the seat it marked while the board plays a move back, so the marks never tell what the board has yet to show", async () => {
+    const page = seated();
+    let ended = () => {};
+    page.frame.seat.onEvent(() => page.frame.seat.hold('The battle is playing.', new Promise<void>((resolve) => (ended = resolve))));
+    page.show([1]);
+    page.frame.receive({ source: 'shufflewick', type: 'game_state', view: { data: {}, derived: {}, offers: { step: 2, moves: [] } }, events: [{ type: 'battle' }], eventsId: 1, isComplete: false, winners: [], awaiting: [2] });
+    await flushPromises();
+    expect(page.cards().filter(({ ring }) => ring).map(({ seat }) => seat)).toEqual([1]);
+    ended();
+    await flushPromises();
+    expect(page.cards().filter(({ ring }) => ring).map(({ seat }) => seat)).toEqual([2]);
+  });
+
+  it('ignores a list that is not of seats, saying why, and marks no one', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const page = seated();
+    page.show(['2']);
+    await flushPromises();
+    expect(page.cards().some(({ ring, dimmed }) => ring || dimmed)).toBe(false);
+    expect(error).toHaveBeenCalledWith(expect.stringContaining('awaiting must list'));
+    error.mockRestore();
+  });
+});
+
 type Added = { type: 'added'; amount: number; by: number };
 const adding = rulesFor(defineSchema({ total: value<number>() }), { events: events<Added>() });
 const counting = adding.game({

@@ -150,6 +150,19 @@ describe("a boardsmith/stepped game's table page entry", () => {
       await server.close();
     }
   });
+  it("marks no seat as waited on for a game whose rules turn the marker off, and leaves it on otherwise (#2222)", async () => {
+    const cwd = steppedProject();
+    const entryFor = async (game: GameRules<unknown>) => {
+      const server = await createServer({ ...(await steppedPageConfig(cwd, join(cwd, 'src', 'rules'), game, undefined)), appType: 'custom', logLevel: 'silent', server: { middlewareMode: true, hmr: false, watch: null } });
+      try {
+        return (await server.transformRequest('/@boardsmith/stepped-page.ts'))!.code;
+      } finally {
+        await server.close();
+      }
+    };
+    expect(await entryFor({ ...(checkers as unknown as GameRules<unknown>), waitingMarker: false })).toMatch(/mountTable\('#app', \{.* marksWaiting: false/);
+    expect(await entryFor(checkers as unknown as GameRules<unknown>)).not.toContain('marksWaiting');
+  });
 });
 
 describe("a boardsmith/stepped game's page HTML", () => {

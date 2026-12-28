@@ -33,6 +33,8 @@ export interface Frame {
   readonly actionPanelSeed: ActionPanelSeed | null;
   /** The game's first-turn tip while it shows: to a seated player who has neither dismissed it nor made a move in any game of this game, unless the host's init turned it off. */
   readonly firstTurnTip: string | null;
+  /** The seats the host says the table waits on: as they were before a playback while it runs, and none when it sends no list. */
+  readonly awaiting: readonly number[];
   dismissFirstTurnTip(): void;
   /** Take a message the host page posted; anything else is ignored. */
   receive(message: unknown): void;
@@ -95,6 +97,14 @@ function deadlineOf({ deadlineAt, serverNow, receivedAt }: GameState): number | 
   return null;
 }
 
+// The host's list of seats waited on, or none, saying why, when it is not one.
+function awaitingOf({ awaiting }: GameState): readonly number[] {
+  if (awaiting === undefined) return [];
+  if (Array.isArray(awaiting) && awaiting.every((seat) => Number.isInteger(seat) && seat >= 1)) return awaiting;
+  console.error('The host sent a game_state whose awaiting is not a list of seats, so the page marks no one as waited on. awaiting must list the seat numbers, each 1 or more, that the table waits on.');
+  return [];
+}
+
 // A finished game takes no more moves, so every seat watches it.
 const viewOf = (state: GameState): TableView => (state.isComplete ? { data: state.view.data, derived: state.view.derived } : { ...state.view, deadline: deadlineOf(state) });
 
@@ -129,6 +139,7 @@ export function connectFrame(post: (message: FramePageMessage) => void, tip?: Fi
   const roster = shallowRef<Roster | null>(null);
   const viewRoster = shallowRef<Roster | null>(null);
   const actionPanelSeed = shallowRef<ActionPanelSeed | null>(null);
+  const awaiting = shallowRef<readonly number[]>([]);
   let eventsId: number | undefined;
   // A hold that leaves the players moves leaves the bots theirs too.
   const playback = (): 'none' | 'open' | 'all' => (seat.holding === null ? 'none' : seat.holding.open.length === 0 ? 'all' : 'open');
@@ -136,7 +147,11 @@ export function connectFrame(post: (message: FramePageMessage) => void, tip?: Fi
   watch(playback, tellPlayback, { flush: 'sync' });
   // The log as it was when a playback began, so it does not tell what the board has yet to show.
   const heldLog = shallowRef<readonly string[] | null>(null);
-  watch(() => seat.holding !== null, (held) => (heldLog.value = held ? log.value : null), { flush: 'sync' });
+  const heldAwaiting = shallowRef<readonly number[] | null>(null);
+  watch(() => seat.holding !== null, (held) => {
+    heldLog.value = held ? log.value : null;
+    heldAwaiting.value = held ? awaiting.value : null;
+  }, { flush: 'sync' });
   const shownEnding = computed(() => (seat.holding === null ? ending.value : null));
   // Keyed by the wording too, so a reworded tip is news to every player.
   const tipKey = `boardsmith-first-turn-tip:${tip?.game}:${tip?.text}`;
@@ -171,8 +186,9 @@ export function connectFrame(post: (message: FramePageMessage) => void, tip?: Fi
       try {
         void seat.show(viewOf(state), state.events);
       } finally {
-        // Set after the events, whose playback keeps the log from before them.
+        // Set after the events, whose playback keeps the log and the seats waited on from before them.
         log.value = state.log ?? [];
+        awaiting.value = awaitingOf(state);
         // The host waits to hear whether a view's events started a playback before its bots move; a playback started here was told as it began.
         if ((state.events?.length ?? 0) > 0 && playback() === held) tellPlayback();
       }
@@ -226,6 +242,9 @@ export function connectFrame(post: (message: FramePageMessage) => void, tip?: Fi
     },
     get firstTurnTip() {
       return shownTip.value;
+    },
+    get awaiting() {
+      return heldAwaiting.value ?? awaiting.value;
     },
     dismissFirstTurnTip: dismissTip,
     receive,
@@ -293,10 +312,10 @@ function preferencesOf(preferences: Module | undefined): PlayerPreferences | und
   return declared as unknown as PlayerPreferences;
 }
 
-/** Mount a table page in the frame a host page holds: the game's board, if it has one, in BoardSmith's shell with the Action Panel, the players and the message log, wording moves, prompts and options as the game's labels module says, listing its preferences module's preferences in the game controls menu, and keeping the panel open for any move its coverage module does not name. */
+/** Mount a table page in the frame a host page holds: the game's board, if it has one, in BoardSmith's shell with the Action Panel, the players and the message log, wording moves, prompts and options as the game's labels module says, listing its preferences module's preferences in the game controls menu, keeping the panel open for any move its coverage module does not name, and marking the seats the table waits on unless marksWaiting is false. */
 export function mountTable(
   target: string | Element,
-  options: { readonly board?: Component; readonly labels?: Module; readonly coverage?: Module; readonly preferences?: Module; readonly playerStats?: Component; readonly playerDetails?: Component; readonly firstTurnTip?: FirstTurnTip } = {},
+  options: { readonly board?: Component; readonly labels?: Module; readonly coverage?: Module; readonly preferences?: Module; readonly playerStats?: Component; readonly playerDetails?: Component; readonly firstTurnTip?: FirstTurnTip; readonly marksWaiting?: false } = {},
 ): void {
   const labels = labelsOf(options.labels);
   const coverage = coverageOf(options.coverage, options.board);
@@ -309,6 +328,6 @@ export function mountTable(
   window.addEventListener('message', (event) => {
     if (event.source === host) frame.receive(event.data);
   });
-  createApp(TablePage, { frame, board: options.board, labels, coverage, preferences, playerStats: options.playerStats, playerDetails: options.playerDetails }).mount(target);
+  createApp(TablePage, { frame, board: options.board, labels, coverage, preferences, playerStats: options.playerStats, playerDetails: options.playerDetails, marksWaiting: options.marksWaiting !== false }).mount(target);
   host.postMessage({ source: PAGE, type: 'game_ready', hostBar: true, playback: true, revealsGameOver: true } satisfies FramePageMessage, '*');
 }

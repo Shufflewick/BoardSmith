@@ -83,7 +83,7 @@ const entryModule = (game: GameRules<unknown>, firstTurnTip: string | undefined,
     `const labels = import.meta.glob(${JSON.stringify(`/${STEPPED_LABELS}`)}, { eager: true });`,
     `const playerStats = import.meta.glob(${JSON.stringify(`/${STEPPED_PLAYER_STATS}`)}, { eager: true, import: 'default' });`,
     `const playerDetails = import.meta.glob(${JSON.stringify(`/${STEPPED_PLAYER_DETAILS}`)}, { eager: true, import: 'default' });`,
-    `mountTable('#app', { board, labels: labels[${JSON.stringify(`/${STEPPED_LABELS}`)}], coverage: covered, preferences, playerStats: playerStats[${JSON.stringify(`/${STEPPED_PLAYER_STATS}`)}], playerDetails: playerDetails[${JSON.stringify(`/${STEPPED_PLAYER_DETAILS}`)}]${firstTurnTip === undefined ? '' : `, firstTurnTip: ${JSON.stringify({ text: firstTurnTip, game: game.name })}`} });`,
+    `mountTable('#app', { board, labels: labels[${JSON.stringify(`/${STEPPED_LABELS}`)}], coverage: covered, preferences, playerStats: playerStats[${JSON.stringify(`/${STEPPED_PLAYER_STATS}`)}], playerDetails: playerDetails[${JSON.stringify(`/${STEPPED_PLAYER_DETAILS}`)}]${game.waitingMarker === false ? ', marksWaiting: false' : ''}${firstTurnTip === undefined ? '' : `, firstTurnTip: ${JSON.stringify({ text: firstTurnTip, game: game.name })}`} });`,
     '',
   ].join('\n');
 };
