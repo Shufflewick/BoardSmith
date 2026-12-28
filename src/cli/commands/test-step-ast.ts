@@ -209,11 +209,14 @@ const TS_WRAPPERS = new Set(['TSAsExpression', 'TSSatisfiesExpression', 'TSNonNu
 function constantNode(source: ScopedSource, node: unknown, depth = 0): AstNode | undefined {
   if (!isNode(node) || depth > MAX_PATH) return undefined;
   if (TS_WRAPPERS.has(node.type)) return constantNode(source, node.expression, depth + 1);
-  if (node.type !== 'Identifier') return node;
-  const def = stableVariable(source, node)?.defs[0];
-  const declarator = def?.node as unknown as AstNode | undefined;
-  if (def?.type !== 'Variable' || identifierName(declarator?.id) === undefined) return undefined;
-  return constantNode(source, declarator!.init, depth + 1);
+  return node.type === 'Identifier' ? constantNode(source, constantInit(source, node), depth + 1) : node;
+}
+
+function constantInit(source: ScopedSource, id: AstNode): unknown {
+  const def = stableVariable(source, id)?.defs[0];
+  if (def?.type !== 'Variable') return undefined;
+  const declarator = def.node as unknown as AstNode;
+  return identifierName(declarator.id) === undefined ? undefined : declarator.init;
 }
 
 function tableRows(source: ScopedSource, table: unknown, depth = 0): Array<AstNode | undefined> | undefined {
@@ -271,29 +274,44 @@ const RENDER: Readonly<Record<string, (value: string | number | boolean | null) 
 // After a number the title itself wrote, a value would read as more of that claim list.
 const ENDS_IN_CLAIM_LIST = /\d(\s*,\s*|\s*\/\s*|\s+and\s+|\s+)?$/i;
 
+interface RowValues {
+  source: ScopedSource;
+  row: AstNode | undefined;
+  items: Array<AstNode | undefined> | undefined;
+  index: number;
+  next: number;
+}
+
+const INDEX_PLACEHOLDERS: Readonly<Record<string, (index: number) => string>> = Object.freeze({
+  '%%': () => '%',
+  '%#': (index) => String(index),
+  '%$': (index) => String(index + 1),
+});
+
+function placeholderText(values: RowValues, text: string, key: string | undefined): string | undefined {
+  if (text in INDEX_PLACEHOLDERS) return INDEX_PLACEHOLDERS[text](values.index);
+  const node = key === undefined
+    ? values.items?.[values.next++]
+    : pathNode(values.source, /^\d/.test(key) ? values.row : values.items?.[0], key.split('.'));
+  const value = node === undefined ? undefined : primitive(values.source, node);
+  return value === undefined ? undefined : RENDER[key === undefined ? text[1] : '$'](value);
+}
+
 // Vitest's title placeholders, read from the row's literal values; one this check cannot read stays as written.
 function rowTitle(source: ScopedSource, template: string, row: AstNode | undefined, index: number): { title: string; citation: string } {
   const literalRow = constantNode(source, row);
   const items = literalRow?.type === 'ArrayExpression' ? tableRows(source, literalRow) : literalRow ? [literalRow] : undefined;
-  let next = 0;
+  const values: RowValues = { source, row: literalRow, items, index, next: 0 };
   let title = '';
   let citation = '';
   let last = 0;
   for (const match of template.matchAll(/%%|%[#$sdifjoOc]|\$([$\p{ID_Continue}.]+)/gu)) {
     const segment = template.slice(last, match.index);
     last = match.index + match[0].length;
-    const [text, key] = match;
-    let rendered: string | undefined;
-    if (text === '%%') rendered = '%';
-    else if (text === '%#') rendered = String(index);
-    else if (text === '%$') rendered = String(index + 1);
-    else {
-      const node = key === undefined ? items?.[next++] : /^\d/.test(key) ? pathNode(source, literalRow, key.split('.')) : pathNode(source, items?.[0], key.split('.'));
-      const value = node === undefined ? undefined : primitive(source, node);
-      rendered = value === undefined ? undefined : RENDER[key === undefined ? text[1] : '$'](value);
-    }
-    title += segment + (rendered ?? text);
-    citation += segment + (rendered !== undefined && text !== '%%' && ENDS_IN_CLAIM_LIST.test(segment) ? '; ' : '') + (rendered ?? text);
+    const rendered = placeholderText(values, match[0], match[1]);
+    const breaksList = rendered !== undefined && ENDS_IN_CLAIM_LIST.test(segment);
+    title += segment + (rendered ?? match[0]);
+    citation += segment + (breaksList ? '; ' : '') + (rendered ?? match[0]);
   }
   const tail = template.slice(last);
   return { title: title + tail, citation: citation + tail };
