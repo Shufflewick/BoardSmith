@@ -170,6 +170,28 @@ it.skip.each([['claim 20']])('%s', () => {});
     ]);
   });
 
+  it('reads every row of a constant, spread or describe-level table, and placeholders that take a value or a path (#2220 review)', () => {
+    const blocks = findTestBlocks(`const MORE = [['claim 3']] as const;
+const ROWS = [['claim 1'], ...MORE] as const;
+it.each(ROWS)('%s', () => {});
+it.for([[{ bid: 3 }, 'claim 7']])('%j %s', () => {});
+it.each([{ rule: { claim: 'claim 8' } }])('$rule.claim', () => {});
+it.each([[2.9]])('claim %i', () => {});
+describe.each([['claim 4'], ['claim 5']])('%s', () => {
+  it('claim 6 scores', () => {});
+});
+`);
+    expect(blocks.map((b) => b.claims)).toEqual([[1], [3], [7], [8], [2], [4, 6], [5, 6]]);
+  });
+
+  it('does not let a row value extend a claim list the title began (#2220 review)', () => {
+    const blocks = findTestBlocks(`it.each([[2], [3]])('claim 12 %d players can start', () => {});
+it.each([[1, 2]])('claims %d and %d', () => {});
+it.each([[true]])('claim 12 %s 4', () => {});
+`);
+    expect(blocks.map((b) => b.claims)).toEqual([[12], [12], [1, 2], [12]]);
+  });
+
   it('does not take a comment separated from the test by code', () => {
     const blocks = findTestBlocks(`// Claim 9: unrelated
 const x = 1;

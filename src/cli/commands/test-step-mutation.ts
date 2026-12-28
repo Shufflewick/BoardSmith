@@ -816,14 +816,10 @@ interface MutationCheckInput {
 
 const testKey = (o: { path: string; fullName: string }) => `${o.path} > ${o.fullName}`;
 
-// The rows of an it.each table share one block, so a row is credited with its own title's claims and those every row cites.
-function claimsOf(blocks: TestBlock[], { line, fullName }: Outcome): number[] {
-  if (line === undefined) return [];
-  const at = blocks.filter((b) => b.line <= line && line <= b.endLine);
-  if (at.length <= 1) return at[0]?.claims ?? [];
-  const shared = at[0].claims.filter((c) => at.every((b) => b.claims.includes(c)));
-  const own = at.find((b) => fullName === b.title || fullName.endsWith(` ${b.title}`))?.claims ?? [];
-  return [...new Set([...shared, ...own])];
+// The tests a table runs share one place in the file, so the nth outcome there is the nth block there, in vitest's order.
+function blocksAt(blocks: TestBlock[], line: number | undefined): TestBlock[] {
+  const first = line === undefined ? undefined : blocks.find((b) => b.line <= line && line <= b.endLine);
+  return first === undefined ? [] : blocks.filter((b) => b.line === first.line && b.endLine === first.endLine);
 }
 
 function baselineFindings(testFiles: ChunkTestFile[], baseline: RunResult & { kind: 'ran' }): TestStepFinding[] {
@@ -1179,8 +1175,13 @@ function survivorFindings(
   const notJudged = (o: Outcome) => judgements.get(testKey(o))?.kind === 'not-judged';
   const blocksByPath = new Map(input.testFiles.map((f) => [f.path, findTestBlocks(f.source, f.path)]));
   const claimTests = new Map<number, Outcome[]>();
+  const seen = new Map<TestBlock, number>();
   for (const o of tracked) {
-    for (const c of claimsOf(blocksByPath.get(o.path) ?? [], o)) {
+    const at = blocksAt(blocksByPath.get(o.path) ?? [], o.line);
+    if (at.length === 0) continue;
+    const ordinal = seen.get(at[0]) ?? 0;
+    seen.set(at[0], ordinal + 1);
+    for (const c of at[ordinal % at.length].claims) {
       claimTests.set(c, [...(claimTests.get(c) ?? []), o]);
     }
   }
