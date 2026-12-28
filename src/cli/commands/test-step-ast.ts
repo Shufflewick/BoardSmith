@@ -163,60 +163,183 @@ function leadingCommentText(comments: Comment[], line: number): string {
   return parts.join('\n');
 }
 
+interface Row {
+  title: string;
+  citationText: string;
+}
+
 interface RawBlock {
   kind: 'test' | 'suite';
-  title: string;
   line: number;
   endLine: number;
   range: [number, number];
   skipped: boolean;
-  citationText: string;
+  rows: Row[];
 }
 
-function collectBlocks(parsed: ParsedSource): RawBlock[] {
+function collectBlocks(source: ScopedSource): RawBlock[] {
   const blocks: RawBlock[] = [];
-  walk(parsed.ast, (node, ancestors) => {
+  walk(source.ast, (node, ancestors) => {
     if (node.type !== 'CallExpression') return;
     // In it.each(table)(title, fn) and it.skipIf(cond)(title, fn) the inner call only builds the test; the outer call carries the title.
     const parent = ancestors[ancestors.length - 1];
     if (parent?.type === 'CallExpression' && parent.callee === node) return;
     const info = classifyCall(node);
     if (!info) return;
-    const args = node.arguments as AstNode[];
-    const title = titleText(args[0]);
+    const template = titleText(argAt(node, 0));
+    const table = eachTable(node, TABLE_METHODS);
+    const rows = table === undefined ? undefined : tableRows(source, table);
+    const titles = rows === undefined ? [{ title: template, citation: template }] : rows.map((row, index) => rowTitle(source, template, row, index));
     const line = node.loc.start.line;
+    const comment = leadingCommentText(source.comments, line);
     blocks.push({
       kind: info.kind,
-      title,
       line,
       endLine: node.loc.end.line,
       range: node.range,
       skipped: info.skipped,
-      citationText: `${title}\n${leadingCommentText(parsed.comments, line)}`,
+      rows: titles.map(({ title, citation }) => ({ title, citationText: `${citation}\n${comment}` })),
     });
   });
   return blocks;
+}
+
+const TS_WRAPPERS = new Set(['TSAsExpression', 'TSSatisfiesExpression', 'TSNonNullExpression', 'TSTypeAssertion']);
+
+function constantNode(source: ScopedSource, node: unknown, depth = 0): AstNode | undefined {
+  if (!isNode(node) || depth > MAX_PATH) return undefined;
+  if (TS_WRAPPERS.has(node.type)) return constantNode(source, node.expression, depth + 1);
+  return node.type === 'Identifier' ? constantNode(source, constantInit(source, node), depth + 1) : node;
+}
+
+function constantInit(source: ScopedSource, id: AstNode): unknown {
+  const def = stableVariable(source, id)?.defs[0];
+  if (def?.type !== 'Variable') return undefined;
+  const declarator = def.node as unknown as AstNode;
+  return identifierName(declarator.id) === undefined ? undefined : declarator.init;
+}
+
+function tableRows(source: ScopedSource, table: unknown, depth = 0): Array<AstNode | undefined> | undefined {
+  const array = constantNode(source, table);
+  if (array?.type !== 'ArrayExpression' || depth > MAX_PATH) return undefined;
+  const rows: Array<AstNode | undefined> = [];
+  for (const element of array.elements as Array<AstNode | null>) {
+    if (element?.type !== 'SpreadElement') rows.push(element ?? undefined);
+    else {
+      const spread = tableRows(source, element.argument, depth + 1);
+      if (spread === undefined) return undefined;
+      rows.push(...spread);
+    }
+  }
+  return rows;
+}
+
+function pathNode(source: ScopedSource, start: AstNode | undefined, keys: string[]): AstNode | undefined {
+  let node = start;
+  for (const key of keys) {
+    const at = constantNode(source, node);
+    if (at?.type === 'ArrayExpression') node = elementAt(at, key);
+    else if (at?.type === 'ObjectExpression') {
+      const property = (at.properties as AstNode[]).find((p) => p.type === 'Property' && staticKey(p.key, p.computed) === key);
+      node = property?.value as AstNode | undefined;
+    } else return undefined;
+  }
+  return node;
+}
+
+function primitive(source: ScopedSource, node: unknown): string | number | boolean | null | undefined {
+  const at = constantNode(source, node);
+  if (at?.type === 'UnaryExpression' && at.operator === '-') {
+    const n = primitive(source, at.argument);
+    return typeof n === 'number' ? -n : undefined;
+  }
+  if (at?.type === 'Literal' && (at.value === null || ['string', 'number', 'boolean'].includes(typeof at.value))) {
+    return at.value as string | number | boolean | null;
+  }
+  return literalText(at);
+}
+
+const RENDER: Readonly<Record<string, (value: string | number | boolean | null) => string | undefined>> = Object.freeze({
+  s: String,
+  d: (v) => (typeof v === 'number' ? String(v) : undefined),
+  f: (v) => (typeof v === 'number' ? String(v) : undefined),
+  i: (v) => (typeof v === 'number' ? String(Math.trunc(v)) : undefined),
+  j: (v) => JSON.stringify(v),
+  o: (v) => JSON.stringify(v),
+  O: (v) => JSON.stringify(v),
+  c: () => '',
+  $: String,
+});
+
+// After a number the title itself wrote, a value would read as more of that claim list.
+const ENDS_IN_CLAIM_LIST = /\d(\s*,\s*|\s*\/\s*|\s+and\s+|\s+)?$/i;
+
+interface RowValues {
+  source: ScopedSource;
+  row: AstNode | undefined;
+  items: Array<AstNode | undefined> | undefined;
+  index: number;
+  next: number;
+}
+
+const INDEX_PLACEHOLDERS: Readonly<Record<string, (index: number) => string>> = Object.freeze({
+  '%%': () => '%',
+  '%#': (index) => String(index),
+  '%$': (index) => String(index + 1),
+});
+
+function placeholderText(values: RowValues, text: string, key: string | undefined): string | undefined {
+  if (text in INDEX_PLACEHOLDERS) return INDEX_PLACEHOLDERS[text](values.index);
+  const node = key === undefined
+    ? values.items?.[values.next++]
+    : pathNode(values.source, /^\d/.test(key) ? values.row : values.items?.[0], key.split('.'));
+  const value = node === undefined ? undefined : primitive(values.source, node);
+  return value === undefined ? undefined : RENDER[key === undefined ? text[1] : '$'](value);
+}
+
+// Vitest's title placeholders, read from the row's literal values; one this check cannot read stays as written.
+function rowTitle(source: ScopedSource, template: string, row: AstNode | undefined, index: number): { title: string; citation: string } {
+  const literalRow = constantNode(source, row);
+  const items = literalRow?.type === 'ArrayExpression' ? tableRows(source, literalRow) : literalRow ? [literalRow] : undefined;
+  const values: RowValues = { source, row: literalRow, items, index, next: 0 };
+  let title = '';
+  let citation = '';
+  let last = 0;
+  for (const match of template.matchAll(/%%|%[#$sdifjoOc]|\$([$\p{ID_Continue}.]+)/gu)) {
+    const segment = template.slice(last, match.index);
+    last = match.index + match[0].length;
+    const rendered = placeholderText(values, match[0], match[1]);
+    const breaksList = rendered !== undefined && ENDS_IN_CLAIM_LIST.test(segment);
+    title += segment + (rendered ?? match[0]);
+    citation += segment + (breaksList ? '; ' : '') + (rendered ?? match[0]);
+  }
+  const tail = template.slice(last);
+  return { title: title + tail, citation: citation + tail };
 }
 
 function encloses(outer: RawBlock, inner: { range: [number, number] }): boolean {
   return outer.range[0] <= inner.range[0] && inner.range[1] <= outer.range[1] && outer !== inner;
 }
 
+// One block per test vitest runs, in its order: a table gives a block per row, and a test inside a describe table one per suite row.
 export function findTestBlocks(source: string, file?: string): TestBlock[] {
-  const blocks = collectBlocks(parseSource(source, file));
+  const blocks = collectBlocks(parseScoped(source, file));
   const suites = blocks.filter((b) => b.kind === 'suite');
   return blocks
     .filter((b) => b.kind === 'test')
-    .map((test) => {
+    .flatMap((test) => {
       const enclosing = suites.filter((s) => encloses(s, test));
-      const text = [test.citationText, ...enclosing.map((s) => s.citationText)].join('\n');
-      return {
-        title: test.title,
-        line: test.line,
-        endLine: test.endLine,
-        claims: scanTestCitations(text).claims,
-        skipped: test.skipped || enclosing.some((s) => s.skipped),
-      };
+      const contexts = enclosing.reduce((texts, suite) => texts.flatMap((t) => suite.rows.map((r) => `${t}\n${r.citationText}`)), ['']);
+      const skipped = test.skipped || enclosing.some((s) => s.skipped);
+      return contexts.flatMap((context) =>
+        test.rows.map((row) => ({
+          title: row.title,
+          line: test.line,
+          endLine: test.endLine,
+          claims: scanTestCitations(`${row.citationText}${context}`).claims,
+          skipped,
+        })),
+      );
     });
 }
 
@@ -456,16 +579,19 @@ function changesMember(source: ScopedSource, id: AstNode): boolean {
 const isChanged = (source: ScopedSource, variable: Variable) =>
   variable.references.some((r) => (r.isWrite() && !r.init) || changesMember(source, r.identifier as unknown as AstNode));
 
-function eachTable(call: AstNode): AstNode | undefined {
+const EACH_METHOD: ReadonlySet<string> = new Set(['each']);
+const TABLE_METHODS: ReadonlySet<string> = new Set(['each', 'for']);
+
+function eachTable(call: AstNode, methods: ReadonlySet<string>): AstNode | undefined {
   const inner = call.callee as AstNode;
   if (inner.type !== 'CallExpression' || (inner.callee as AstNode).type !== 'MemberExpression') return undefined;
-  if (calleeName(inner.callee as AstNode) !== 'each') return undefined;
+  if (!methods.has(calleeName(inner.callee as AstNode) ?? '')) return undefined;
   const { root } = calleeChain(inner);
   return root !== undefined && (TEST_NAMES.has(root) || SUITE_NAMES.has(root)) ? argAt(inner, 0) : undefined;
 }
 
 function callbackValues(call: AstNode, fn: AstNode, index: number, path: PathStep[], read: Read): Value[] {
-  const table = eachTable(call);
+  const table = eachTable(call, EACH_METHOD);
   if (table !== undefined) {
     return read(table, [EACH]).flatMap((row) => {
       if (isNode(row) && row.type === 'ArrayExpression') return read(row, [String(index), ...path]);

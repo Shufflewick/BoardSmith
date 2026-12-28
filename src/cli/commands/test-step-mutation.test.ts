@@ -695,6 +695,24 @@ it('claim 2 — tautology', () => { const high = 3; expect(high).toBe(3); });
     expect(result.findings[1].detail).toContain('tests/guards/');
   }, 60_000);
 
+  it('credits each row of an it.each table only with the claims in its own title, even one holding a value this check cannot print (#2220)', async () => {
+    const project = await makeProject({ 'vitest.config.ts': VITEST_CONFIG, 'src/rules.ts': RULES });
+    const result = await check(
+      project,
+      `import { it, expect } from 'vitest';
+import { bid } from '../src/rules';
+it.each([
+  ['claim 1 — a higher offer wins', { offer: 4 }],
+  ['claim 2 — tautology', { offer: 0 }],
+])('%s (%s)', (_title, { offer }) => { expect(offer === 0 ? true : bid(3, offer)).toBe(true); });
+`,
+    );
+    expect(result.findings.map((f) => `${f.kind} ${f.subject}`)).toEqual([
+      'claim-survives-mutation claim 2',
+      'test-survives-mutation tests/auction.test.ts > claim 2 — tautology ({ offer: 0 })',
+    ]);
+  }, 60_000);
+
   it('refuses to mutate on top of a red suite', async () => {
     const project = await makeProject({ 'vitest.config.ts': VITEST_CONFIG, 'src/rules.ts': RULES });
     const timers = killTimers();

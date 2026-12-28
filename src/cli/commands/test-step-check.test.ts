@@ -146,7 +146,50 @@ it.each([1, 2])('claim 6 f %s', () => {});
       [4, true],
       [5, true],
       [6, false],
+      [6, false],
     ]);
+  });
+
+  it('reads each row of an it.each table as a test titled from the values its title uses (#2220)', () => {
+    const blocks = findTestBlocks(`// Claim 1: every row.
+it.each([
+  ['claim 12 — Armory', 'armory'],
+  ['claim 13 — Engineering', 'claim 99'],
+])('%s grants its printed reward', () => {});
+it.each([{ name: 'claim 14', n: 15 }])('$name row %#, claim $n', () => {});
+it.each([2, 3])('claim %d', () => {});
+it.skip.each([['claim 20']])('%s', () => {});
+`);
+    expect(blocks.map((b) => [b.title, b.claims, b.skipped])).toEqual([
+      ['claim 12 — Armory grants its printed reward', [1, 12], false],
+      ['claim 13 — Engineering grants its printed reward', [1, 13], false],
+      ['claim 14 row 0, claim 15', [14, 15], false],
+      ['claim 2', [2], false],
+      ['claim 3', [3], false],
+      ['claim 20', [20], true],
+    ]);
+  });
+
+  it('reads every row of a constant, spread or describe-level table, and placeholders that take a value or a path (#2220 review)', () => {
+    const blocks = findTestBlocks(`const MORE = [['claim 3']] as const;
+const ROWS = [['claim 1'], ...MORE] as const;
+it.each(ROWS)('%s', () => {});
+it.for([[{ bid: 3 }, 'claim 7']])('%j %s', () => {});
+it.each([{ rule: { claim: 'claim 8' } }])('$rule.claim', () => {});
+it.each([[2.9]])('claim %i', () => {});
+describe.each([['claim 4'], ['claim 5']])('%s', () => {
+  it('claim 6 scores', () => {});
+});
+`);
+    expect(blocks.map((b) => b.claims)).toEqual([[1], [3], [7], [8], [2], [4, 6], [5, 6]]);
+  });
+
+  it('does not let a row value extend a claim list the title began (#2220 review)', () => {
+    const blocks = findTestBlocks(`it.each([[2], [3]])('claim 12 %d players can start', () => {});
+it.each([[1, 2]])('claims %d and %d', () => {});
+it.each([[true]])('claim 12 %s 4', () => {});
+`);
+    expect(blocks.map((b) => b.claims)).toEqual([[12], [12], [1, 2], [12]]);
   });
 
   it('does not take a comment separated from the test by code', () => {

@@ -816,9 +816,10 @@ interface MutationCheckInput {
 
 const testKey = (o: { path: string; fullName: string }) => `${o.path} > ${o.fullName}`;
 
-function blockAt(blocks: TestBlock[], line: number | undefined): TestBlock | undefined {
-  if (line === undefined) return undefined;
-  return blocks.find((b) => b.line <= line && line <= b.endLine);
+// The tests a table runs share one place in the file, so the nth outcome there is the nth block there, in vitest's order.
+function blocksAt(blocks: TestBlock[], line: number | undefined): TestBlock[] {
+  const first = line === undefined ? undefined : blocks.find((b) => b.line <= line && line <= b.endLine);
+  return first === undefined ? [] : blocks.filter((b) => b.line === first.line && b.endLine === first.endLine);
 }
 
 function baselineFindings(testFiles: ChunkTestFile[], baseline: RunResult & { kind: 'ran' }): TestStepFinding[] {
@@ -1174,8 +1175,13 @@ function survivorFindings(
   const notJudged = (o: Outcome) => judgements.get(testKey(o))?.kind === 'not-judged';
   const blocksByPath = new Map(input.testFiles.map((f) => [f.path, findTestBlocks(f.source, f.path)]));
   const claimTests = new Map<number, Outcome[]>();
+  const seen = new Map<TestBlock, number>();
   for (const o of tracked) {
-    for (const c of blockAt(blocksByPath.get(o.path) ?? [], o.line)?.claims ?? []) {
+    const at = blocksAt(blocksByPath.get(o.path) ?? [], o.line);
+    if (at.length === 0) continue;
+    const ordinal = seen.get(at[0]) ?? 0;
+    seen.set(at[0], ordinal + 1);
+    for (const c of at[ordinal % at.length].claims) {
       claimTests.set(c, [...(claimTests.get(c) ?? []), o]);
     }
   }
