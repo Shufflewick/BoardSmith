@@ -454,6 +454,19 @@ describe('the players a table page marks as waited on (#2222)', () => {
     expect(page.cards().some(({ ring, dimmed }) => ring || dimmed)).toBe(false);
   });
 
+  it("keeps marking the seat it marked while the board plays a move back, so the marks never tell what the board has yet to show", async () => {
+    const page = seated();
+    let ended = () => {};
+    page.frame.seat.onEvent(() => page.frame.seat.hold('The battle is playing.', new Promise<void>((resolve) => (ended = resolve))));
+    page.show([1]);
+    page.frame.receive({ source: 'shufflewick', type: 'game_state', view: { data: {}, derived: {}, offers: { step: 2, moves: [] } }, events: [{ type: 'battle' }], eventsId: 1, isComplete: false, winners: [], awaiting: [2] });
+    await flushPromises();
+    expect(page.cards().filter(({ ring }) => ring).map(({ seat }) => seat)).toEqual([1]);
+    ended();
+    await flushPromises();
+    expect(page.cards().filter(({ ring }) => ring).map(({ seat }) => seat)).toEqual([2]);
+  });
+
   it('ignores a list that is not of seats, saying why, and marks no one', async () => {
     const error = vi.spyOn(console, 'error').mockImplementation(() => {});
     const page = seated();

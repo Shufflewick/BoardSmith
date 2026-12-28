@@ -57,6 +57,7 @@ const visiblePlayers = computed<Player[]>(() => {
   const take = (p: Player) => { if (chosen.size < MAX_ROWS) chosen.add(p.seat); };
 
   for (const p of props.players) if (p.seat === props.playerSeat) take(p);
+  for (const p of props.players) if (p.waited === true) take(p);
   for (const p of props.players) if (p.connected === true) take(p);
   for (const p of props.players) take(p);
 
@@ -180,6 +181,7 @@ defineSlots<{
         :title="stripTitle(player)"
       >
         <PlayerToken
+          class="seat-token"
           :name="player.name"
           :seat="player.seat"
           :color="player.color"
@@ -205,7 +207,7 @@ defineSlots<{
       role="listitem"
     >
       <div class="player-token-wrap">
-        <PlayerToken :name="player.name" :seat="player.seat" :color="player.color" :size="38" :out="player.out !== undefined" :acting="player.waited === true" />
+        <PlayerToken class="seat-token" :name="player.name" :seat="player.seat" :color="player.color" :size="38" :out="player.out !== undefined" :acting="player.waited === true" />
         <slot name="player-token-extra" :player="player"></slot>
       </div>
 
@@ -288,14 +290,14 @@ defineSlots<{
 }
 
 /* Scaled, not resized, so the phone's bar keeps its height; the margin keeps its ring off a neighbour beside it. */
-.is-waited :deep(.tok) {
+.is-waited .seat-token {
   transform: scale(1.15);
 }
-.strip-tokens .is-waited :deep(.tok) {
+.strip-tokens .is-waited .seat-token {
   margin-inline: 4px;
 }
 
-.is-idle :deep(.tok) {
+.is-idle .seat-token {
   opacity: 0.45;
 }
 

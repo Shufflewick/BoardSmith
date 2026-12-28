@@ -33,7 +33,7 @@ export interface Frame {
   readonly actionPanelSeed: ActionPanelSeed | null;
   /** The game's first-turn tip while it shows: to a seated player who has neither dismissed it nor made a move in any game of this game, unless the host's init turned it off. */
   readonly firstTurnTip: string | null;
-  /** The seats the host says the table waits on now; none when it sends no list. */
+  /** The seats the host says the table waits on: as they were before a playback while it runs, and none when it sends no list. */
   readonly awaiting: readonly number[];
   dismissFirstTurnTip(): void;
   /** Take a message the host page posted; anything else is ignored. */
@@ -147,7 +147,11 @@ export function connectFrame(post: (message: FramePageMessage) => void, tip?: Fi
   watch(playback, tellPlayback, { flush: 'sync' });
   // The log as it was when a playback began, so it does not tell what the board has yet to show.
   const heldLog = shallowRef<readonly string[] | null>(null);
-  watch(() => seat.holding !== null, (held) => (heldLog.value = held ? log.value : null), { flush: 'sync' });
+  const heldAwaiting = shallowRef<readonly number[] | null>(null);
+  watch(() => seat.holding !== null, (held) => {
+    heldLog.value = held ? log.value : null;
+    heldAwaiting.value = held ? awaiting.value : null;
+  }, { flush: 'sync' });
   const shownEnding = computed(() => (seat.holding === null ? ending.value : null));
   // Keyed by the wording too, so a reworded tip is news to every player.
   const tipKey = `boardsmith-first-turn-tip:${tip?.game}:${tip?.text}`;
@@ -176,15 +180,15 @@ export function connectFrame(post: (message: FramePageMessage) => void, tip?: Fi
     server_unreachable: ({ requestId }) => settled(requestId)?.reject(new Error(`The host could not reach the table for request ${requestId}.`)),
     game_state: (state) => {
       ending.value = state.isComplete ? { winners: state.winners } : null;
-      awaiting.value = awaitingOf(state);
       viewRoster.value = roster.value;
       const held = playback();
       if (typeof state.eventsId === 'number') eventsId = state.eventsId;
       try {
         void seat.show(viewOf(state), state.events);
       } finally {
-        // Set after the events, whose playback keeps the log from before them.
+        // Set after the events, whose playback keeps the log and the seats waited on from before them.
         log.value = state.log ?? [];
+        awaiting.value = awaitingOf(state);
         // The host waits to hear whether a view's events started a playback before its bots move; a playback started here was told as it began.
         if ((state.events?.length ?? 0) > 0 && playback() === held) tellPlayback();
       }
@@ -240,7 +244,7 @@ export function connectFrame(post: (message: FramePageMessage) => void, tip?: Fi
       return shownTip.value;
     },
     get awaiting() {
-      return awaiting.value;
+      return heldAwaiting.value ?? awaiting.value;
     },
     dismissFirstTurnTip: dismissTip,
     receive,

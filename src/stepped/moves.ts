@@ -400,7 +400,7 @@ type GameDefinition<T, W extends Views, Shared, Mine, E, O extends GameOptions, 
 type GameSetup<T, O extends GameOptions, SO extends SeatOptions, CS, CP> = (tools: SetupTools & { readonly options: OptionValues<O>; readonly seatOptions: SeatOptionValues<SO> } & CarriedTools<CS, CP>) => DeepReadonly<T>;
 
 /** What an author writes for a persistent world: a game whose seats are its wanderers, played until its rules end it. */
-type WorldDefinition<T, W extends Views, Shared, Mine, E, M extends Moves<T>, A> = Pick<GameRules<T, W, Shared, Mine, E, M>, 'name' | 'moves' | 'derived'> & {
+type WorldDefinition<T, W extends Views, Shared, Mine, E, M extends Moves<T>, A> = Pick<GameRules<T, W, Shared, Mine, E, M>, 'name' | 'moves' | 'derived' | 'waitingMarker'> & {
   /** How many seats the world holds, numbered from 1. */
   readonly seats: number;
   readonly setup: (tools: SetupTools) => DeepReadonly<T>;
@@ -493,7 +493,7 @@ function checkTutorial(name: string, seats: number, hasBot: boolean, tutorial: T
   if (botless !== undefined) throw new Error(`${name}’s lesson "${botless.id}" has the bot play, but ${name} has no bot. Give its rules.game a bot, or leave the lesson’s bot out.`);
 }
 
-const worldKeys: Record<keyof WorldDefinition<unknown, Views, unknown, unknown, unknown, Moves<unknown>, never>, true> = { name: true, moves: true, derived: true, seats: true, setup: true, after: true, presence: true, referral: true, wakes: true };
+const worldKeys: Record<keyof WorldDefinition<unknown, Views, unknown, unknown, unknown, Moves<unknown>, never>, true> = { name: true, moves: true, derived: true, waitingMarker: true, seats: true, setup: true, after: true, presence: true, referral: true, wakes: true };
 
 // `boardsmith dev` bundles rules without a type check, so a key the world type refuses must be refused here too.
 function checkWorldKeys(definition: { readonly name: string }): void {

@@ -77,10 +77,15 @@ describe('a game states its name, its players and its options once', () => {
     );
   });
 
+  it('lets a world, whose seats can often all act at once, turn the waiting marker off (#2222 review F2)', () => {
+    const setup = () => ({ target: 0, mode: '', tally: 0, turn: 1 });
+    expect(rules.world({ name: 'Lasting', seats: 2, setup, moves: {}, waitingMarker: false }).waitingMarker).toBe(false);
+  });
+
   it.each(['timer', 'work', 'bot', 'tutorial', 'result', 'mvoes'])('refuses %s in a world when the rules load, as a key rules.world does not take (#2191 review F1)', (key) => {
     const setup = () => ({ target: 0, mode: '', tally: 0, turn: 1 });
     expect(() => rules.world({ name: 'Lasting', seats: 2, setup, moves: {}, ...({ [key]: {} } as {}) })).toThrow(
-      `Lasting declares ${key}, which rules.world does not take. It takes name, moves, derived, seats, setup, after, presence, referral and wakes; leave ${key} out.`,
+      `Lasting declares ${key}, which rules.world does not take. It takes name, moves, derived, waitingMarker, seats, setup, after, presence, referral and wakes; leave ${key} out.`,
     );
   });
 
