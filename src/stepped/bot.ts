@@ -1,5 +1,5 @@
 import { SeededRandom } from '../utils/random.js';
-import { BOT_LEVELS, definitionOf, key, listOffers, optionalMoves, playInPlace, specOf, walk, type Bot, type BotLevel, type GameRules, type Move } from './moves.js';
+import { BOT_LEVELS, definitionOf, key, listOffers, optionalMoves, playInPlace, specOf, walk, type Bot, type BotLevel, type BotMove, type GameRules, type Move, type Moves } from './moves.js';
 import { availableMoves, candidates } from './picking.js';
 import { randomTools, seatRefusal, type Json, type State, type Tools } from './state.js';
 import type { Views } from './schema.js';
@@ -235,7 +235,7 @@ function descend<T, W extends Views>(game: GameRules<T, W>, bot: Bot<T, W>, stat
   const path = [root];
   let forced = 0;
   for (let at = root; ; ) {
-    const keyed = choices(game, bot, state, at === root ? [search.seat] : search.everyone).map((choice) => [key(choice)!, choice] as const);
+    const keyed = choices(game, bot, state, at === root ? [search.seat] : search.everyone).map((choice) => [treeKey(bot, state, choice, at === root), choice] as const);
     if (keyed.length === 0) return { path, forced };
     const sole = keyed.length === 1 && soleListed(game, bot, state, at === root, search.everyone);
     const stepped = step(game, bot, state, at, keyed, search);
@@ -246,6 +246,10 @@ function descend<T, W extends Views>(game: GameRules<T, W>, bot: Bot<T, W>, stat
     if (forced === FORCED_LIMIT) return { path, forced };
   }
 }
+
+// The bot's own first moves keep their whole picks, since one of them is the move it makes.
+const treeKey = <T, W extends Views>(bot: Bot<T, W>, state: State<T>, choice: Choice, atRoot: boolean): string =>
+  atRoot || bot.moveKey === undefined ? key(choice)! : key([choice.seat, choice.move, bot.moveKey(state.data, choice.seat, pickOf(choice) as BotMove<Moves<T>>)])!;
 
 // Whether the one move listed is the only one any seat has. At the root only the bot's seat is listed, and a candidate may not be the only move the rules offer, so those ask the rules.
 const soleListed = <T, W extends Views>(game: GameRules<T, W>, bot: Bot<T, W>, state: State<T>, atRoot: boolean, everyone: readonly number[]): boolean =>

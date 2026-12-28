@@ -99,8 +99,10 @@ returns a whole state for the rules to search on. `tools` holds `seat`, `seats`,
   this: if the seat would see the filled state differently, the search throws
   "...'s bot filled in seat N's view as a state the seat would see differently."
 - A hidden zone arrives as `{ hidden: true, count }`, and another seat's part of a
-  `perSeat(..., { see: 'owner' })` field arrives in `others`. Put that many plausible pieces there.
-  Ids of hidden pieces are never shown, so any id from `newId` will do.
+  `perSeat(..., { see: 'owner' })` field arrives in `others`. Put that many plausible pieces there,
+  with ids from `newId`. Those ids differ on every pass, so a move that names one, such as playing
+  a card from the other seat's hand, is a new move to the search each time and it never looks past
+  it. Give the bot a `moveKey` (see [Revisit moves that name hidden pieces](#revisit-moves-that-name-hidden-pieces)).
 - Fill is called again for every pass of the search, with fresh random numbers, so the bot plays
   against many guesses rather than one. Make guesses that could be true: cards already seen should
   not be dealt again.
@@ -214,6 +216,30 @@ bot: {
   refuse throws "...'s bot listed a move seat N cannot make: ..." with the rules' reason.
 - Write the move's name `as const`, as above, so TypeScript checks it and its picks.
 - When the bot's seat has one move listed, the bot makes it without searching.
+
+## Revisit moves that name hidden pieces
+
+`moveKey(state, seat, move)` is optional. The search learns which moves are good by trying the same
+move again on later passes and looking further past it each time. It knows a move by its name and
+picks, so a move naming a piece `fill` made up has new picks on every pass, and the search never
+reaches past it: in a game of hidden hands, its lookahead is random play. `moveKey` returns what
+makes such a move the same move on every pass, such as the card's rank:
+
+```ts
+bot: {
+  fill,
+  score,
+  moveKey: (state, seat, { picks }) => String(handOf(state.hands, seat)[picks.card]!.rank),
+},
+```
+
+- It is asked for every seat's moves below the bot's own first one, in the state before the move.
+  The bot's own first move is always known by its picks, since it is the move the bot makes.
+- The search adds the seat and the move's name to the key, so return only what tells apart the
+  moves of one name.
+- Moves with the same key are one move to the search, which plays the first of them this pass
+  lists. Key by what matters to the game: two cards of one rank may be one move, two suits may not
+  if a flush can score.
 
 ## How the platform runs it
 

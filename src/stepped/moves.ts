@@ -364,6 +364,8 @@ export interface Bot<T, W extends Views, M = Moves<T>> {
   score(state: DeepReadonly<T>, seat: number): number;
   /** The only moves the search tries for a seat that has a move to make, most promising first, in place of every move the rules offer. Each is checked as a seat's submission would be. */
   candidates?(state: DeepReadonly<T>, seat: number): readonly BotMove<M>[];
+  /** What makes a seat's move below the bot's own first one the same move on every pass, such as a card's rank in place of the id `fill` made up for it. The search keys it with the seat and the move's name, and plays the move as the current pass lists it. */
+  moveKey?(state: DeepReadonly<T>, seat: number, move: BotMove<M>): string;
   /** The search's work at each level this game sets, in place of the default: its passes (`iterations`) and the most moves with a choice a playout makes before it is scored (`depth`), forced moves played besides. A count, not a clock, so a position gets the same move on every machine. */
   readonly levels?: { readonly [L in BotLevel]?: BotSearch };
 }

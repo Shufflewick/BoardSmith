@@ -1,6 +1,6 @@
 import { types } from 'node:util';
 import { describe, expect, it } from 'vitest';
-import { checkHiddenInformation, defineSchema, perSeat, piece, play, rulesFor, searchMove, start, value, viewOf, type GameRules, type Json, type State, type Views, zone } from './index.js';
+import { checkHiddenInformation, defineSchema, handOf, perSeat, piece, play, rulesFor, searchMove, start, value, viewOf, type GameRules, type Json, type State, type Views, zone } from './index.js';
 import { checkers } from './examples/checkers.js';
 import { candidates } from './picking.js';
 
@@ -241,6 +241,41 @@ const fidgeting = (listed: boolean, stuck = false) =>
     },
   });
 
+const valued = piece({ value: value<number>() });
+const hiddenRules = rulesFor(defineSchema({ hands: perSeat(zone(valued), { see: 'owner' }), turn: value<number>(), played: value<number>() }));
+const playedAtScore: number[] = [];
+// Each seat holds a 1, 2 and 3. The bot's fill guesses the other seat's values the same way on every pass, but gives its cards new ids each time.
+const hiddenHands = hiddenRules.game({
+  name: 'Hidden hands',
+  players: { min: 2, max: 2 },
+  setup: ({ newId }) => {
+    const hand = () => Object.fromEntries([1, 2, 3].map((one) => [newId(), { value: one }]));
+    return { hands: { 1: hand(), 2: hand() }, turn: 1, played: 0 };
+  },
+  moves: {
+    play: hiddenRules
+      .move({ label: 'Play', who: (state) => (state.played < 6 ? state.turn : []) })
+      .choose('card', ({ state, seat }) => Object.keys(handOf(state.hands, seat)))
+      .apply(({ draft, seat, picks }) => {
+        delete handOf(draft.hands, seat)[picks.card];
+        draft.played += 1;
+        draft.turn = 3 - seat;
+      }),
+  },
+  bot: {
+    fill: (view, { seat, newId }) => {
+      const { count } = view.hands.others[3 - seat]!;
+      return { ...view, hands: { [seat]: view.hands.mine, [3 - seat]: Object.fromEntries([1, 2, 3].slice(0, count).map((one) => [newId(), { value: one }])) } };
+    },
+    score: (state) => {
+      playedAtScore.push(state.played);
+      return 0.5;
+    },
+    moveKey: (state, seat, { picks }) => String(handOf(state.hands, seat)[picks.card]!.value),
+    levels: { easy: { iterations: 200, depth: 1 } },
+  },
+});
+
 function botMove<T, W extends Views>(game: GameRules<T, W>, state: State<T>, seat: number, seed: string) {
   const found = searchMove(game, { view: viewOf(game.schema, state as State<unknown>, seat), seats: Object.keys(state.steps).length, seat, seed, level: 'easy' });
   if (!found.ok) throw new Error(found.reason);
@@ -380,6 +415,15 @@ describe('the bot', () => {
     const { state } = start(bounded, { seed: 'bounded', seats: 2 });
     botMove(bounded, state, 1, 'bounded');
     expect(scored.map((marks) => marks.length)).toEqual([3, 3, 3, 3, 3, 3, 4, 4]);
+  });
+
+  it('revisits a move that names a piece the fill dealt when the game keys it by what matters, so the search reaches past it', () => {
+    for (const [game, deepest] of [[{ ...hiddenHands, bot: { ...hiddenHands.bot!, moveKey: undefined } }, 3], [hiddenHands, 6]] as const) {
+      playedAtScore.length = 0;
+      const { state } = start(game, { seed: 'hidden', seats: 2 });
+      botMove(game, state, 1, 'hidden');
+      expect(Math.max(...playedAtScore)).toBe(deepest);
+    }
   });
 
   it('counts only moves with a choice toward a playout, and plays the forced moves after the last before scoring', () => {
