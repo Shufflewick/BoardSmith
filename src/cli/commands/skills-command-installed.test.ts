@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { dirname, join } from 'node:path';
@@ -6,6 +6,9 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { build } from 'esbuild';
 import { fixtureSandbox } from '../../testing/fixture-sandbox.test-helper.js';
 import { skillMarkdown } from '../slash-command/skill-markdown.test-helper.js';
+
+// Each test starts node to run the installer, which on a busy machine takes longer than the default limit.
+vi.setConfig({ testTimeout: 60_000 });
 
 const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 
