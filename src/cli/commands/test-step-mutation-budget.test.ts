@@ -61,6 +61,14 @@ afterAll(leaveTrial);
 ${body}
 `;
 
+const plainTestFile = (name: string, body: string) => `import { it, expect } from 'vitest';
+import { ${name} } from '../src/rules';
+${body}
+`;
+
+const BID_TESTS = "it('a higher offer wins', () => { expect(bid(3, 4)).toBe(true); });\nit('an equal offer loses', () => { expect(bid(3, 3)).toBe(false); });";
+const FEE_TESTS = "it('a fee exists', () => { expect(typeof fee).toBe('function'); });";
+
 const trialsLive = (t: Seen) => new Set(t.live.map((l) => dirname(l.mutantPath))).size;
 
 interface Seen { mutantPath: string; mutant: string; pool: string; live: Array<{ mutantPath: string; mutant: string }> }
@@ -72,8 +80,8 @@ async function project(trials: number, poolSettings = '', tests: Record<string, 
     'vitest.config.ts': `export default { test: { include: ['tests/**/*.test.ts'], pool: 'forks', cache: false, testTimeout: 60000${poolSettings} } };\n`,
     'trials/barrier.json': JSON.stringify({ trials }),
     'tests/trial.ts': TRIAL,
-    'tests/bid.test.ts': testFile('bid', "it('a higher offer wins', () => { expect(bid(3, 4)).toBe(true); });\nit('an equal offer loses', () => { expect(bid(3, 3)).toBe(false); });"),
-    'tests/fee.test.ts': testFile('fee', "it('a fee exists', () => { expect(typeof fee).toBe('function'); });"),
+    'tests/bid.test.ts': testFile('bid', BID_TESTS),
+    'tests/fee.test.ts': testFile('fee', FEE_TESTS),
     ...tests,
   });
   await fs.symlink(INSTALLED_MODULES, join(dir, 'node_modules'), 'dir');
@@ -126,10 +134,12 @@ describe('runDiffMutationCheck runs its mutants side by side (#955, #1496)', () 
 
   it('shares the workers among the mutants that run when the budget allows more trials than there are mutants (#1496 review F2)', async () => {
     try {
-      const dir = await project(3);
+      const dir = await project(3, '', { 'tests/bid.test.ts': plainTestFile('bid', BID_TESTS), 'tests/fee.test.ts': plainTestFile('fee', FEE_TESTS) });
       const logged: string[] = [];
-      await check(dir, { trials: 6, workers: 6 }, (line) => logged.push(line));
+      const result = await check(dir, { trials: 6, workers: 6 }, (line) => logged.push(line));
       expect(logged).toContain('Running 3 mutants at a time, each with 2 test workers, of a budget of 6.');
+      expect(result.summary).toEqual({ files: 1, mutants: 3, killed: 1, survived: 2, timedOut: 0, unreached: 0 });
+      expect(result.survivors).toEqual(SURVIVORS);
     } finally {
       vi.unstubAllEnvs();
     }
