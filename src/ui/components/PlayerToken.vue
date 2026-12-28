@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // Shape comes from the seat, never a render index: lists order players differently, and an index gave one player two shapes.
-import { computed } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { seatInk } from '../utils/color-contrast';
 import { syncReducedMotionClass } from '../composables/reducedMotion.js';
 
@@ -44,13 +44,20 @@ const props = withDefaults(
     color?: string;
     /** Token size in px (square). Letter scales from this unless `--tok-glyph-size` is set. */
     size?: number;
-    /** Draws a throbbing outline in the token's own shape, so a glance finds whose turn it is. */
+    /** Draws a throbbing outline in the token's own shape, so a glance finds whose turn it is. Every acting token throbs in step. */
     acting?: boolean;
     /** Draws a cross over the token, for a seat the game has put out. */
     out?: boolean;
   }>(),
   { size: 38, acting: false, out: false },
 );
+
+const THROB_MS = 1600;
+// Set once as the ring appears, so every ring on the page is at the same point of its throb whenever it started.
+const throbDelay = ref(0);
+watch(() => props.acting, (acting) => {
+  if (acting) throbDelay.value = -(performance.now() % THROB_MS);
+}, { immediate: true });
 
 const shape = computed(() => SHAPES_BY_SEAT[props.seat - 1] ?? ROUNDED_SQUARE);
 
@@ -85,7 +92,7 @@ const CROSS = 'M20 20 80 80M80 20 20 80';
     }"
     aria-hidden="true"
   >
-    <svg v-if="acting" class="ring" viewBox="0 0 100 100"><path :d="shape.d" /></svg>
+    <svg v-if="acting" class="ring" viewBox="0 0 100 100" :style="{ animationDuration: `${THROB_MS}ms`, animationDelay: `${throbDelay}ms` }"><path :d="shape.d" /></svg>
     <svg class="shape" viewBox="0 0 100 100"><path :d="shape.d" /></svg>
     <span
       class="ini"
@@ -121,7 +128,7 @@ const CROSS = 'M20 20 80 80M80 20 20 80';
 .tok .ring {
   z-index: -1;
   pointer-events: none;
-  animation: tok-throb 1.6s ease-in-out infinite;
+  animation: tok-throb ease-in-out infinite;
 }
 .tok .ring path {
   fill: var(--bsg-accent);
@@ -144,6 +151,9 @@ const CROSS = 'M20 20 80 80M80 20 20 80';
 }
 .bs-reduce-motion .tok .ring {
   animation: none;
+}
+.bs-reduce-motion .tok .ring path {
+  stroke-width: 10px;
 }
 .tok .ini {
   position: absolute;

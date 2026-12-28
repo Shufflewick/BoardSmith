@@ -166,6 +166,8 @@ async function assertDetailsSpanCard(page) {
   assert(drawn.details.top >= drawn.above, `the details start at ${drawn.details.top}px, above the end of the token, name and stats at ${drawn.above}px`);
   assert(Math.abs(empty.inner.bottom - empty.above) < 1, `a card with no details keeps ${empty.inner.bottom - empty.above}px for them`);
 }
+// Which seats a list of players marks as waited on, ringed or dimmed, in seat order.
+const waitMarks = (page, selector) => tableOf(page).locator(selector).evaluateAll((all) => all.map((seat) => ({ waited: seat.classList.contains('is-waited'), idle: seat.classList.contains('is-idle'), ring: seat.querySelector('.tok .ring') !== null })));
 const cards = (page) => tableOf(page).locator('.side-scroll .player-card').evaluateAll((all) => all.map((card) => card.querySelector('.player-name').textContent + (card.querySelector('.you-badge') ? ' (You)' : '')));
 
 await runBrowserRegression({ script: 'stepped-table-browser.mjs', stepped: { files: { 'src/rules/index.ts': RULES, 'src/ui/Board.vue': BOARD, 'src/ui/PlayerStats.vue': STATS, 'src/ui/PlayerDetails.vue': DETAILS, 'src/ui/coverage.ts': COVERAGE, 'src/ui/preferences.ts': PREFERENCES, 'boardsmith.json': CONFIG } }, actionPanel: 'never chosen', engines: ['chromium', 'webkit'] }, async ({ launch, hostUrl }) => {
@@ -175,6 +177,10 @@ await runBrowserRegression({ script: 'stepped-table-browser.mjs', stepped: { fil
     await check('desktop: the sidebar names each seat the dev host holds and marks the one this tab plays', async () => {
       const named = await waitUntil(() => cards(desktop), (seen) => seen.length === 2);
       assert(JSON.stringify(named) === JSON.stringify(['Seat 1 (You)', 'Seat 2']), `the cards read ${JSON.stringify(named)}`);
+    });
+    await check('desktop: the seat the table waits on has a ringed token and the other a dimmed one (#2222)', async () => {
+      const marks = await waitUntil(() => waitMarks(desktop, '.side-scroll .player-card'), (seen) => seen.length === 2);
+      assert(JSON.stringify(marks) === JSON.stringify([{ waited: true, idle: false, ring: true }, { waited: false, idle: true, ring: false }]), `the cards are marked ${JSON.stringify(marks)}`);
     });
     await check("desktop: a game's player details span the card below the token, name and stats, and take no room when they draw nothing (#2197)", () => assertDetailsSpanCard(desktop));
     await check("desktop: a board reads the time limit's deadline on its own clock, and the same one after its page reloads", async () => {
@@ -305,6 +311,10 @@ await runBrowserRegression({ script: 'stepped-table-browser.mjs', stepped: { fil
       assert(await tableOf(phone).locator('[aria-label="Message log"]').getByText('Seat 1 took 3.').isVisible(), 'the open menu does not show the log');
       await toggle.click();
       assert((await toggle.locator('[data-bs-unread]').count()) === 0, 'the menu button still counts lines the player has seen');
+    });
+    await check("phone: once seat 1 has moved, the strip rings seat 2's token, the seat the table now waits on, and dims seat 1's (#2222)", async () => {
+      const strip = await waitUntil(() => waitMarks(phone, '.mobile-strip__players .pt'), (seen) => seen[1]?.waited === true);
+      assert(JSON.stringify(strip) === JSON.stringify([{ waited: false, idle: true, ring: false }, { waited: true, idle: false, ring: true }]), `the strip is marked ${JSON.stringify(strip)}`);
     });
     await check("phone: a game's player details span the open menu's card, and stay out of the strip (#2197)", async () => {
       const toggle = tableOf(phone).locator('[data-testid="bs-menu-toggle"]');

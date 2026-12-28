@@ -81,6 +81,8 @@ export type FrameHostMessage =
       readonly eventsId?: number;
       readonly isComplete: boolean;
       readonly winners: readonly number[];
+      /** The seats the table waits on now: each with an available move the rules' `optional` list does not name, as a host asks a bot to move. The page marks their tokens; left out, it marks none. */
+      readonly awaiting?: readonly number[];
       /** When the time limit running now runs out, on the host's clock; null or absent when none runs. */
       readonly deadlineAt?: number | null;
       /** The host's clock when it sent this state, which a deadline needs. */

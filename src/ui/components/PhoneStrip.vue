@@ -136,8 +136,9 @@ defineExpose({ focusToggle: () => toggleEl.value?.focus() });
     justify-content: flex-start;
     overflow-x: auto;
     scrollbar-width: none;
-    padding: 3px;
-    margin: -3px;
+    /* Room inside the scroller for an enlarged, ringed token, which it would clip. */
+    padding: 8px;
+    margin: -8px;
   }
   .mobile-strip--extra-beside :deep(.strip-tokens .pt) {
     grid-auto-flow: column;

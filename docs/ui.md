@@ -481,6 +481,8 @@ The host names the players. On Shufflewick a seat shows its player's name; `boar
 
 The names are for display only. They give no seat any view or move: what a seat sees and may do comes from the table, as ever.
 
+The page marks the seats the table waits on: each one with a move open that is not `optional` (see [Move options](./rules.md#move-options)). In the phone strip, the rail and the player cards, each such seat's token is enlarged with a ring that pulses, every one in step when several seats are waited on at once, and the other seats' tokens are dimmed. With reduced motion the ring holds still and thick. A screen reader hears "to move" after each waited seat's name. While the table waits on no seat, as when the game is over or the platform runs work, nothing is marked or dimmed, and a host that sends no list of seats waited on gets no marker. In a game where every seat can always act, give `rules.game` `waitingMarker: false` and the page marks no one.
+
 ### Player stats: `src/ui/PlayerStats.vue`
 
 A game where each player has a score, health or gear can show it beside their name, with no room taken from the board. Add `src/ui/PlayerStats.vue`, exactly that path. The shell draws it once for each seat the host names: in the phone strip and the collapsed rail beside or under each token with `compact` true, and in each player card (the sidebar, and the phone's drawer) with `compact` false. It takes two props, `seat`, the seat it is drawn for, and `compact`, and reads the viewer's view from `useSeat`, as the board does. For the Three in a Row game above, the squares each seat has marked:

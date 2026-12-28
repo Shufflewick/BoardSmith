@@ -69,7 +69,7 @@ function showFrame(fresh: boolean): void {
   const seatFrame = seatPage(shown, seat).frame;
   if (seatFrame === undefined) return;
   const { events, ...rest } = seatFrame;
-  toFrame({ type: 'game_state', ...rest, deadlineAt: shown.deadlineAt, serverNow: shown.serverNow, receivedAt, ...(fresh && events.length > 0 ? { events, eventsId: shown.eventsId } : {}) });
+  toFrame({ type: 'game_state', ...rest, awaiting: shown.awaiting, deadlineAt: shown.deadlineAt, serverNow: shown.serverNow, receivedAt, ...(fresh && events.length > 0 ? { events, eventsId: shown.eventsId } : {}) });
 }
 
 // The page applies a theme sent again without a reload, so a colour picked in the bar shows at once.

@@ -19,6 +19,8 @@ export interface Player extends SeatIdentity {
   connected?: boolean;
   /** Set while the game has put this seat out: the label said with its name, such as "Fell". */
   out?: string;
+  /** Set while the game waits on this seat: its token is enlarged and ringed, and every seat not waited on is dimmed. */
+  waited?: boolean;
 }
 
 /**
@@ -96,6 +98,11 @@ function judgeNames(): void {
 }
 
 const stripTitle = (player: Player) => (player.out === undefined ? player.name : `${player.name}: ${player.out}`);
+const stripSaid = (player: Player) => (player.waited === true ? `${stripTitle(player)}, to move` : stripTitle(player));
+
+// Dimming only says something while some seat is waited on.
+const anyWaited = computed(() => props.players.some((player) => player.waited === true));
+const waitClass = (player: Player) => ({ 'is-waited': player.waited === true, 'is-idle': anyWaited.value && player.waited !== true });
 
 const nameStyle = (player: Player) => (colorNames.value.has(player.seat) ? { color: player.color } : undefined);
 
@@ -168,6 +175,7 @@ defineSlots<{
         v-for="player in visiblePlayers"
         :key="player.seat"
         class="pt"
+        :class="waitClass(player)"
         :style="$slots['player-strip-extra'] && { gridTemplateRows: `${STRIP_TOKEN}px` }"
         :title="stripTitle(player)"
       >
@@ -177,8 +185,9 @@ defineSlots<{
           :color="player.color"
           :size="STRIP_TOKEN"
           :out="player.out !== undefined"
+          :acting="player.waited === true"
         />
-        <span class="bs-sr-only">{{ stripTitle(player) }}</span>
+        <span class="bs-sr-only">{{ stripSaid(player) }}</span>
         <slot name="player-strip-extra" :player="player"></slot>
       </span>
     </div>
@@ -190,13 +199,13 @@ defineSlots<{
       v-for="player in visiblePlayers"
       :key="player.seat"
       class="player-card"
-      :class="{ 'color-stripe': hasStripe(player), 'is-out': player.out !== undefined }"
+      :class="{ 'color-stripe': hasStripe(player), 'is-out': player.out !== undefined, ...waitClass(player) }"
       :style="stripeStyle(player)"
       :data-seat="player.seat"
       role="listitem"
     >
       <div class="player-token-wrap">
-        <PlayerToken :name="player.name" :seat="player.seat" :color="player.color" :size="38" :out="player.out !== undefined" />
+        <PlayerToken :name="player.name" :seat="player.seat" :color="player.color" :size="38" :out="player.out !== undefined" :acting="player.waited === true" />
         <slot name="player-token-extra" :player="player"></slot>
       </div>
 
@@ -205,6 +214,7 @@ defineSlots<{
           <span class="player-name" :style="nameStyle(player)">{{ player.name }}</span>
           <span v-if="player.out !== undefined" class="out-label">{{ player.out }}</span>
           <span v-if="player.seat === playerSeat" class="you-badge">(You)</span>
+          <span v-if="player.waited === true" class="bs-sr-only">, to move</span>
           <span
             v-if="player.connected !== undefined"
             class="conn-status"
@@ -275,6 +285,18 @@ defineSlots<{
 
 .player-info {
   min-width: 0;
+}
+
+/* Scaled, not resized, so the phone's bar keeps its height; the margin keeps its ring off a neighbour beside it. */
+.is-waited :deep(.tok) {
+  transform: scale(1.15);
+}
+.strip-tokens .is-waited :deep(.tok) {
+  margin-inline: 4px;
+}
+
+.is-idle :deep(.tok) {
+  opacity: 0.45;
 }
 
 .player-details {

@@ -257,6 +257,8 @@ export interface GameRules<T, W extends Views = Views, Shared = unknown, Mine = 
   readonly timer?: (state: DeepReadonly<T>) => Timer<IdleMove<M>> | null;
   /** Long work the game hands the platform, by name, whose result the platform applies as its own move. */
   readonly work?: Readonly<Record<string, Work<T>>>;
+  /** False in a game where every seat can always act, so the page marks no seat as the one the table waits on. */
+  readonly waitingMarker?: false;
   /** How a bot plays this game, when one can. */
   readonly bot?: Bot<T, W, M>;
   /** A tutorial: the moves a learner makes, one step at a time, from a position of its own. */
