@@ -77,6 +77,8 @@ export const game = rules.game({
       const others = Object.entries(view.hands.others).map(([other, hidden]) => [other, deal(hidden.count)]);
       return { ...view, deck: deal(view.deck.count), hands: { ...Object.fromEntries(others), [seat]: view.hands.mine } };
     },
+    // The other seat's cards get new ids on every pass, so the search knows a play by the card's rank.
+    moveKey: (state, seat, { picks }) => String(handOf(state.hands, seat)[picks.card]!.rank),
     score: (state, seat) => {
       const lead = state.points[seat]! - state.points[nextSeat(seat, 2)]!;
       if (state.played === HAND * 2) return lead > 0 ? 1 : lead < 0 ? 0 : 0.5;
@@ -240,6 +242,8 @@ bot: {
 - Moves with the same key are one move to the search, which plays the first of them this pass
   lists. Key by what matters to the game: two cards of one rank may be one move, two suits may not
   if a flush can score.
+- Return a string. Anything else throws "...'s bot moveKey returned ...", and a `moveKey` that
+  throws is reported with the seat and move it was asked about.
 
 ## How the platform runs it
 

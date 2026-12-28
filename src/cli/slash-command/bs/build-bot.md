@@ -6,8 +6,9 @@ description: Give a BoardSmith game its bot opponent by writing and testing the 
 # BoardSmith Bot Instructions
 
 A game's bot is the `bot: { fill, score }` field of `rules.game` in `src/rules/index.ts`, with
-an optional `candidates` when the search needs pointing at the moves worth trying and an optional
-`levels` when the search is too slow. You do not write the bot's play. BoardSmith searches the
+an optional `candidates` when the search needs pointing at the moves worth trying, an optional
+`moveKey` when a seat's moves name pieces `fill` made up, and an optional `levels` when the search
+is too slow. You do not write the bot's play. BoardSmith searches the
 game's own moves (a Monte Carlo tree search at three levels, `easy`, `medium` and `hard`), so a bot never makes an illegal move and a rule change
 needs no bot change. Your job is two functions and the tests that prove them:
 
