@@ -147,7 +147,7 @@ describe('dev bundles the rules against the project\'s own boardsmith, whatever 
     mkdirSync(join(project, 'src', 'rules'), { recursive: true });
     writeFileSync(join(project, 'src', 'rules', 'index.ts'), "export { game } from '@boardsmith/engine/stepped';");
     const installed = tempTree('bs-dev-other-boardsmith-');
-    writeFileSync(join(installed, 'package.json'), JSON.stringify({ name: '@boardsmith/engine', type: 'module', exports: { './stepped': './stepped.js' } }));
+    writeFileSync(join(installed, 'package.json'), JSON.stringify({ name: '@boardsmith/engine', type: 'module', bin: { boardsmith: './bin/boardsmith.js' }, exports: { './stepped': './stepped.js' } }));
     writeFileSync(join(installed, 'stepped.js'), "export const game = { name: 'Other', schema: { kind: 'schema' }, setup() {}, moves: {}, players: { min: 2, max: 2 } };");
     linkBoardsmith(join(project, 'node_modules'), installed);
     const cli = realpathSync.native(fileURLToPath(new URL('../../..', import.meta.url)));

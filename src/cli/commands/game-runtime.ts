@@ -8,7 +8,8 @@ import type { GameRules } from '../../stepped/index.js';
 import type { RealtimeGame } from '../../realtime/index.js';
 import type { InputValue } from '../../realtime/protocol.js';
 import { requireRulesIndex, resolveRulesDir } from '../lib/game-project.js';
-import { INSTALLED_BOARDSMITH_DIR, PACKAGE_NAME } from '../lib/project-paths.js';
+import { PACKAGE_NAME } from '../lib/project-paths.js';
+import { readIfExistsSync } from '../lib/read-if-exists.js';
 import { withCommandBuildDir } from '../lib/command-build-dir.js';
 import { getProjectContext } from '../lib/project-context.js';
 import { moduleStateViolations } from '../lib/module-state.js';
@@ -149,26 +150,41 @@ export function cliSourceFile(pathUnderCli: string): string {
   return packageSourceFile(join('cli', pathUnderCli));
 }
 
-function installedBoardsmith(rulesPath: string): string | undefined {
-  for (let dir = rulesPath; ; dir = dirname(dir)) {
-    const candidate = join(dir, INSTALLED_BOARDSMITH_DIR);
-    if (existsSync(candidate)) return realpathSync.native(candidate);
+interface EngineCopy {
+  name: string;
+  dir: string;
+}
+
+// Known by the command it provides, since a copy made before the rename has another package name (#2231).
+function engineCopyHolding(file: string): EngineCopy | undefined {
+  for (let dir = dirname(file); ; dir = dirname(dir)) {
+    const raw = readIfExistsSync(join(dir, 'package.json'), (path) => readFileSync(path, 'utf-8'));
+    if (raw !== undefined) {
+      const { name, bin } = JSON.parse(raw) as { name: string; bin?: { boardsmith?: string } };
+      // The case on disk, so a link or a command typed in other case on macOS is still the same install.
+      return bin?.boardsmith === undefined ? undefined : { name, dir: realpathSync.native(dir) };
+    }
     if (dirname(dir) === dir) return undefined;
   }
 }
 
 // Each install brings its own engine, and a bundle must hold exactly one (#696).
-function requireOneBoardsmith(rulesPath: string, inputs: readonly string[]): void {
-  const game = installedBoardsmith(rulesPath);
+function requireOneBoardsmith(inputs: readonly string[]): void {
   const cliAsBundled = realpathSync(resolve(dirname(cliSourceFile('cli.ts')), '..', '..'));
-  // The case on disk, so a link or a command typed in other case on macOS is still the same install.
+  const fromCli = (input: string): boolean => input.startsWith(cliAsBundled + sep);
+  if (!inputs.some(fromCli)) return;
   const cli = realpathSync.native(cliAsBundled);
-  if (game === undefined || game === cli || !inputs.some((input) => input.startsWith(cliAsBundled + sep))) return;
+  const other = inputs.filter((input) => !fromCli(input)).map(engineCopyHolding).find((copy) => copy !== undefined && copy.dir !== cli);
+  if (other === undefined) return;
+  const why =
+    `This game's rules import ${other.name} from ${other.dir}, but this boardsmith command runs from ${cli}. ` +
+    'The command builds its own code into the rules bundle, so the bundle would hold two copies of the engine. ';
   throw new Error(
-    `This game's rules import ${PACKAGE_NAME} from ${game}, but this boardsmith command runs from ${cli}. ` +
-      'The command builds its own code into the rules bundle, so the bundle would hold two copies of the engine. ' +
-      "Run the game's own boardsmith from the game's directory " +
-      `(npx boardsmith ...), or install this boardsmith into the game (npm install ${cli}).`,
+    other.name === PACKAGE_NAME
+      ? `${why}Run the game's own boardsmith from the game's directory ` +
+          `(npx boardsmith ...), or install this boardsmith into the game (npm install ${cli}).`
+      : `${why}The package is now called ${PACKAGE_NAME}: install it in the game (npm install ${cli}) ` +
+          `and change the game's imports as ${join(cli, 'docs', 'migration-guide.md')} says.`,
   );
 }
 
@@ -202,7 +218,7 @@ async function bundleForRelease(args: {
     plugins: [boardsmithResolvePlugin(args.context), rawImportPlugin],
   });
   const inputs = Object.keys(metafile.inputs).map((input) => resolve(workingDir, input));
-  if (args.context === 'standalone' && args.rulesPath !== undefined) requireOneBoardsmith(args.rulesPath, inputs);
+  if (args.context === 'standalone' && args.rulesPath !== undefined) requireOneBoardsmith(inputs);
   return { code: outputFiles[0]!.text, inputs };
 }
 
@@ -298,7 +314,7 @@ export async function buildRuntimeBundle(args: RuntimeBundleArgs): Promise<strin
     plugins: [boardsmithResolvePlugin(args.context), rawImportPlugin],
   });
   if (args.context === 'standalone') {
-    requireOneBoardsmith(args.rulesPath, Object.keys(metafile.inputs).map((input) => resolve(workingDir, input)));
+    requireOneBoardsmith(Object.keys(metafile.inputs).map((input) => resolve(workingDir, input)));
   }
   return bundlePath;
 }

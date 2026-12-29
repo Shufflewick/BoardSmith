@@ -286,7 +286,7 @@ describe('the execution context: what the tests run with besides the repository 
   });
 });
 
-const boardsmithPart = async (dir: string): Promise<string> => (await captureExecutionContext(dir)).parts.boardsmith;
+const boardsmithPart = async (dir: string): Promise<string> => (await captureExecutionContext(dir)).parts.engine;
 
 describe('the BoardSmith a game loads', () => {
   it('is resolved from the game folder upwards, the way Node resolves an import, following a link to a checkout', async () => {

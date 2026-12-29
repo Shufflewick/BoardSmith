@@ -26,6 +26,13 @@ cpSync(join(REPO, 'src'), join(otherInstall, 'src'), {
   filter: (path) => !/\.test(-helper)?\.[cm]?[jt]s$|__fixtures__/.test(path),
 });
 
+// As a game made before the package had this name still has it: a copy of the engine under another name.
+const underAnotherName = game(REPO);
+const formerEngine = join(realpathSync(underAnotherName), 'node_modules', 'former-engine');
+cpSync(otherInstall, formerEngine, { recursive: true });
+writeFileSync(join(formerEngine, 'package.json'), JSON.stringify({ ...JSON.parse(readFileSync(join(REPO, 'package.json'), 'utf-8')), name: 'former-engine' }));
+writeFileSync(join(underAnotherName, 'src', 'rules', 'index.ts'), `export { rulesFor } from 'former-engine/stepped';\n`);
+
 const linkedToThisCheckout = game(REPO);
 const linkedToOtherInstall = game(otherInstall);
 // The same checkout in other letter case, which a case-insensitive file system resolves to one directory.
@@ -35,13 +42,14 @@ const linkedToThisCheckoutMiscased = game(miscasedRepo);
 
 const cliSide = `export { isSameOrInside } from ${JSON.stringify(toPosix(cliSourceFile('lib/path-inside.ts')))};`;
 
-function bundle(project: string, exports: string[]): Promise<unknown> {
+function bundle(project: string, cliExports: string[]): Promise<unknown> {
   return buildRuntimeBundle({
     rulesPath: join(project, 'src', 'rules'),
     tempDir: tempTree('boardsmith-one-engine-build-'),
     name: 'one-engine',
     context: 'standalone',
-    exports,
+    // From the rules too, as every caller does, or esbuild leaves out the engine they import.
+    exports: ['export const rulesFor = rules.rulesFor;', ...cliExports],
   }).then(() => undefined, (error: unknown) => error);
 }
 
@@ -49,6 +57,7 @@ function bundle(project: string, exports: string[]): Promise<unknown> {
 const thisInstall = await bundle(linkedToThisCheckout, [cliSide]);
 const thisInstallMiscased = caseInsensitive ? await bundle(linkedToThisCheckoutMiscased, [cliSide]) : undefined;
 const otherInstallRefusal = await bundle(linkedToOtherInstall, [cliSide]);
+const underAnotherNameRefusal = await bundle(underAnotherName, [cliSide]);
 const otherInstallRulesOnly = await bundle(linkedToOtherInstall, []);
 // esbuild's service keeps the directory it started in, so a build after a chdir must still be checked (#1732).
 const startDir = process.cwd();
@@ -70,6 +79,12 @@ describe('buildRuntimeBundle: one boardsmith per bundle (#696)', () => {
       `This game's rules import @boardsmith/engine from ${otherInstall}, but this boardsmith command runs from ${REPO}`,
     );
     expect((otherInstallRefusal as Error).message).toContain(`npm install ${REPO}`);
+  });
+
+  it('refuses rules that import a copy of the engine under its name before the rename, saying what to change, even with @boardsmith/engine installed', () => {
+    expect(underAnotherNameRefusal).toBeInstanceOf(Error);
+    expect((underAnotherNameRefusal as Error).message).toContain(`This game's rules import former-engine from ${formerEngine}`);
+    expect((underAnotherNameRefusal as Error).message).toContain(join('docs', 'migration-guide.md'));
   });
 
   it('refuses rules from another install after the process changes directory', () => {

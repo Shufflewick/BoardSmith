@@ -14,12 +14,15 @@ const NOT_SCANNED = ['CLAUDE.md', '.fallow', 'docs/migration-guide.md', 'src/con
 
 // The package was called boardsmith until #2231. The commands, boardsmith.json, .boardsmith/ and the BoardSmith name itself stay.
 const OLD_NAME = [
-  // An import path, or a lint rule: boardsmith/ui, boardsmith\/ui in a pattern.
-  /(?<![\w.@/\\-])boardsmith\\?\/(?=[\w.$*{])/,
+  // An import path, a lint rule or the prefix of either: boardsmith/ui, boardsmith\/ui in a pattern, 'boardsmith/'.
+  /(?<![\w.@/\\-])boardsmith\\?\/(?=[\w.$*{'"`])/,
   // An installed copy, as one path, a pattern for one or the parts join takes.
   /node_modules[^\w.@]{1,6}boardsmith(?![\w-])/,
   // The bare name imported, mocked or resolved.
   /(?:\bfrom |\bimport |\b(?:import|require|mock|doMock|importActual|resolve)\()['"`]boardsmith['"`]/,
+  // The name compared with, as a string or a whole pattern.
+  /[=!]==? ?['"`]boardsmith['"`]/,
+  /\^boardsmith(?!\\?\.|[\w:-])/,
   // The name in a manifest, or a dependency on it.
   /\bname['"]?: ?['"]boardsmith['"]/,
   /\bboardsmith['"]?: ?['"`](?:file:|link:|npm:|workspace:|[\^~*]|\d+\.)/,
@@ -33,11 +36,12 @@ const OLD_NAME = [
 const oldNamesIn = (text) =>
   text.split('\n').flatMap((line, index) => (OLD_NAME.some((pattern) => pattern.test(line)) ? [{ line: index + 1, text: line.trim().slice(0, 160) }] : []));
 
+// Read here, where no test timeout applies.
+const found = trackedFiles(['.', ...NOT_SCANNED.map((path) => `:(exclude)${path}`)])
+  .flatMap((file) => oldNamesIn(readFileSync(join(ROOT, file), 'utf-8')).map(({ line, text }) => `${file}:${line}: ${text}`));
+
 describe('the package is @boardsmith/engine everywhere (#2231)', () => {
-  // Reads every tracked file, which under full-suite load on Windows passes Vitest's default. A hang guard, not a budget.
-  it('leaves its old name in no code, doc, scaffold, skill, lint rule or test', { timeout: 30_000 }, () => {
-    const found = trackedFiles(['.', ...NOT_SCANNED.map((path) => `:(exclude)${path}`)])
-      .flatMap((file) => oldNamesIn(readFileSync(join(ROOT, file), 'utf-8')).map(({ line, text }) => `${file}:${line}: ${text}`));
+  it('leaves its old name in no code, doc, scaffold, skill, lint rule or test', () => {
     expect(found, 'The package is @boardsmith/engine: write `@boardsmith/engine/stepped`, `node_modules/@boardsmith/engine` or `npm rebuild @boardsmith/engine`.').toEqual([]);
   });
 
@@ -47,6 +51,9 @@ describe('the package is @boardsmith/engine everywhere (#2231)', () => {
     "const RULE = 'boardsmith/no-network';",
     'expect(text).toMatch(/from `boardsmith\\/stepped`/);',
     '[`boardsmith/${name}`, level]',
+    "m.ruleId?.startsWith('boardsmith/')",
+    "if (pkg?.name === 'boardsmith') {",
+    'onResolve({ filter: /^boardsmith(\\/.*)?$/ }',
     "it('resolves boardsmith/* from source')",
     'Read node_modules/boardsmith/docs/ui.md.',
     '`node_modules/boardsmith` is read-only',
@@ -79,5 +86,6 @@ describe('the package is @boardsmith/engine everywhere (#2231)', () => {
     'boardsmith.json and .boardsmith/scratch/probe.mjs',
     "'/__boardsmith/realtime'",
     'vendor/boardsmith-engine-0.0.1.tgz',
+    '.toThrow(/^boardsmith\\.json has a problem/)',
   ])('allows %s', (line) => expect(oldNamesIn(line)).toEqual([]));
 });
