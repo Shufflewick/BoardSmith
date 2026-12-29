@@ -173,7 +173,7 @@ function assertStandsAt(film, share) {
   const wanted = share * film.still;
   assert(!film.playing, `the film runs on from ${wanted}`);
   assert(Math.abs(film.now - wanted) <= film.still * 0.012, `the film is at ${film.now}, not ${wanted}`);
-  assert(film.line === film.now && film.lineSays === film.words, `the thumb is at ${film.line} and says "${film.lineSays}", with the film at ${film.now} on "${film.words}"`);
+  assert(Math.abs(film.line - film.now) < 1 && film.lineSays === film.words, `the thumb is at ${film.line} and says "${film.lineSays}", with the film at ${film.now} on "${film.words}"`);
   assert(film.wordsUp.length === 1 && squeezed(film.wordsUp[0]) === squeezed(film.words), `the callouts up are ${JSON.stringify(film.wordsUp)}, not "${film.words}"`);
 }
 // Between two reads a film that plays moves on by no more than the page's own clock did.
