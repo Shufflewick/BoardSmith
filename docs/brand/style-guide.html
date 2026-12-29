@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>BoardSmith style guide</title>
+  <style>
+    :root {
+      --paper: #FFFFFF;
+      --ink: #181818;
+      --blue: #396BE3;
+      --muted: #545454;
+      --line: #DEDEDE;
+      --serif: Georgia, serif;
+      font: 100%/1.5 system-ui, sans-serif;
+      color: var(--ink);
+      background: var(--paper);
+    }
+    .dark { --paper: #181818; --ink: #FFFFFF; --muted: #C7C7C7; --line: #3C3C3C; }
+    main { max-width: 58rem; margin: 3rem auto; padding: 0 1rem; }
+    header, .signature, .sizes { display: flex; align-items: center; gap: 1rem; }
+    header { justify-content: space-between; flex-wrap: wrap; }
+    h1, h2, p, figure, dl, dd { margin: 0; }
+    h1, h2, .signature, .title, .subheading { font: bold 2rem/1.15 var(--serif); letter-spacing: -0.035em; }
+    p { max-width: 72ch; }
+    h2, .subheading { font-size: 1.5rem; }
+    h2 { margin: 2rem 0 0.5rem; }
+    a { color: inherit; font-weight: 600; text-underline-offset: 0.22em; }
+    .proof { display: grid; grid-template-columns: 1fr 1fr; margin: 1.5rem 0 1rem; }
+    figure {
+      background: var(--paper);
+      color: var(--ink);
+      border: 1px solid var(--line);
+      display: grid;
+      justify-items: center;
+      gap: 1.5rem;
+      padding: 2rem 0;
+    }
+    .signature { font-size: 2.5rem; line-height: 1; letter-spacing: -0.045em; gap: 0.25em; }
+    .signature img { width: 1.5em; height: 1.5em; }
+    .sizes { font-size: 0.875rem; color: var(--muted); gap: 0.5rem; }
+    .sizes img + img { margin-left: 0.5rem; }
+    .palette { display: grid; grid-template-columns: repeat(5, 1fr); gap: 1rem; margin-top: 1rem; }
+    .palette dt { font-weight: 600; }
+    .palette dd { display: flex; gap: 0.5rem; align-items: center; }
+    .palette dd::before {
+      content: "";
+      width: 2rem;
+      height: 1.5rem;
+      background: var(--color);
+      box-shadow: inset 0 0 0 1px #0002;
+    }
+    code, .palette dd { font: 0.875rem/1.5 ui-monospace, monospace; }
+    .labels, .palette dd { padding-top: 0.4rem; }
+    .labels, .palette dt, .type dt { font-size: 0.875rem; }
+    .labels, .type dt { color: var(--muted); }
+    .type { margin-top: 1rem; }
+    .type div {
+      display: grid;
+      grid-template-columns: 2fr 3fr;
+      align-items: center;
+      gap: 1rem;
+      border-top: 1px solid var(--line);
+      padding: 0.75rem 0;
+    }
+    .type strong { display: block; font-weight: 600; color: var(--ink); }
+    .links { font-weight: 600; font-size: 0.875rem; }
+    @media screen and (max-width: 46rem) {
+      main { margin: 1.5rem auto; }
+      h1 { font-size: clamp(1.4rem, 7vw, 2rem); }
+      .proof, .type div { grid-template-columns: 1fr; }
+      .signature { font-size: clamp(1.5rem, 8vw, 2rem); }
+      .palette { grid-template-columns: 1fr 1fr; }
+      .type div { gap: 0.4rem; }
+    }
+    @page { margin: 14mm; }
+    @media print {
+      :root { font-size: 10pt; print-color-adjust: exact; }
+      main { margin: 0; padding: 0; }
+      header a { display: none; }
+      h2 { margin-top: 1.25rem; }
+      figure { padding: 1.5rem 0; }
+      .type div { padding: 0.55rem 0; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <h1>BoardSmith style guide</h1>
+      <a href="boardsmith.svg">Open the SVG logo</a>
+    </header>
+    <div class="proof">
+      <figure>
+        <div class="signature"><img src="boardsmith.svg" alt="">BoardSmith</div>
+        <figcaption class="sizes">
+          <img src="boardsmith.svg" width="16" height="16" alt="">16px
+          <img src="boardsmith.svg" width="24" height="24" alt="">24px
+          <img src="boardsmith.svg" width="32" height="32" alt="">32px
+        </figcaption>
+      </figure>
+      <figure class="dark">
+        <div class="signature"><img src="boardsmith.svg" alt="">BoardSmith</div>
+        <figcaption class="sizes">
+          <img src="boardsmith.svg" width="16" height="16" alt="">16px
+          <img src="boardsmith.svg" width="24" height="24" alt="">24px
+          <img src="boardsmith.svg" width="32" height="32" alt="">32px
+        </figcaption>
+      </figure>
+    </div>
+    <p>Keep the flat top and rounded lower curve so the anvil reads as a B.
+      The transparent cutout lets the page show through. Use the same SVG on white and charcoal.
+      Pair a 36px mark with <strong>BoardSmith</strong> in Georgia Bold at 24px, with a 6px gap.
+      Reserve the 16px mark for browser tabs.</p>
+
+    <h2>Color</h2>
+    <p>Use cobalt only for the logo. Keep the page monochrome so game boards, cards and pieces
+      stand out in their own colors. Underline links and reverse the text and page colors for primary buttons.</p>
+    <dl class="palette">
+      <div>
+        <dt>Logo</dt>
+        <dd style="--color: var(--blue)">#396BE3</dd>
+      </div>
+      <div>
+        <dt>Page</dt>
+        <dd style="--color: var(--paper)">#FFFFFF</dd>
+        <dd class="dark" style="--color: var(--paper)">#181818</dd>
+      </div>
+      <div>
+        <dt>Text</dt>
+        <dd style="--color: var(--ink)">#181818</dd>
+        <dd class="dark" style="--color: var(--ink)">#FFFFFF</dd>
+      </div>
+      <div>
+        <dt>Captions</dt>
+        <dd style="--color: var(--muted)">#545454</dd>
+        <dd class="dark" style="--color: var(--muted)">#C7C7C7</dd>
+      </div>
+      <div>
+        <dt>Dividers</dt>
+        <dd style="--color: var(--line)">#DEDEDE</dd>
+        <dd class="dark" style="--color: var(--line)">#3C3C3C</dd>
+      </div>
+    </dl>
+    <p class="labels">Light theme first, dark theme second. Cobalt stays the same in both.</p>
+
+    <h2>Typography</h2>
+    <p>Use sentence case for headings. Set reading text flush left with about 65 characters per line.</p>
+    <dl class="type">
+      <div>
+        <dt><strong>Page title</strong>Georgia Bold · 32px / 1.15</dt>
+        <dd class="title">Build your first game</dd>
+      </div>
+      <div>
+        <dt><strong>Section heading</strong>Georgia Bold · 24px / 1.15</dt>
+        <dd class="subheading">Set up the deck</dd>
+      </div>
+      <div>
+        <dt><strong>Body</strong>system-ui · 16px / 1.5</dt>
+        <dd>Deal five cards to each player. Place the rest of the deck face down in the center of the table.</dd>
+      </div>
+      <div>
+        <dt><strong>Navigation</strong>system-ui semibold · 14px / 1.5</dt>
+        <dd class="links">Rules &nbsp; The standard kit &nbsp; Tutorials</dd>
+      </div>
+      <div>
+        <dt><strong>Code</strong>ui-monospace · 14px / 1.5</dt>
+        <dd><code>boardsmith init my-game</code></dd>
+      </div>
+    </dl>
+  </main>
+</body>
+</html>
