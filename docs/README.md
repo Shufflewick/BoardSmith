@@ -31,6 +31,8 @@ written.
 | [Real-time games](./realtime-games.md) | Games that run on a clock instead of turns, a separate model. |
 | [Type checking](./typecheck.md) | How BoardSmith type-checks its own repository with `boardsmith typecheck`, for contributors to BoardSmith. |
 
+For the BoardSmith logo, colors and typography, open `docs/brand/style-guide.html` in a browser from the source checkout.
+
 ## For LLM agents
 
 Read [Getting started](./getting-started.md) first for the project layout and the

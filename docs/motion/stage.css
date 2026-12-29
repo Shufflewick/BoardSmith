@@ -1,0 +1,112 @@
+.bsm {
+  --paper: #FFFFFF;
+  --ink: #181818;
+  --muted: #545454;
+  --line: #DEDEDE;
+  /* Game things only. The outline and card stock stay the same in both themes, as printed pieces do. */
+  --outline: #181818;
+  --card: #FFFFFF;
+  --red: #D23B2F;
+  --back: #1E7A56;
+  --seat-1: #F2B01E;
+  --seat-2: #B2578F;
+  --wood: #C99460;
+  /* Callouts and the still's numbers, and nothing else. */
+  --callout: #396BE3;
+  --on-callout: #FFFFFF;
+  position: relative;
+  width: 100%;
+  max-width: 65rem;
+  margin: 0 auto;
+  color: var(--ink);
+  background: var(--paper);
+  font: 1rem/1.5 system-ui, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  .bsm { --paper: #181818; --ink: #FFFFFF; --muted: #C7C7C7; --line: #3C3C3C; }
+}
+.bsm-title { margin: 0 0 0.75rem; font: bold 1.5rem/1.15 Georgia, serif; letter-spacing: -0.035em; }
+.bsm-art { display: block; width: 100%; height: auto; margin: 0 auto; overflow: hidden; }
+.bsm-art[data-shape="narrow"] { max-width: 30rem; }
+/* The timeline takes a row of its own when the buttons would leave it too short. */
+.bsm-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 1rem; margin-top: 0.75rem; }
+.bsm-buttons { display: flex; gap: 0.75rem; }
+/* A thin line and a small dot in a box as tall as the button. The dot's box is larger than the dot, to be easy to grab, and hangs over the ends of the line. */
+.bsm-scrub {
+  --dot: 14px;
+  --grip: 28px;
+  --over: calc((var(--grip) - var(--dot)) / 2);
+  --thumb: radial-gradient(circle, var(--ink) 6.5px, transparent 7px);
+  flex: 1 1 18rem;
+  min-width: 0;
+  height: 2.75rem;
+  margin: 0 calc(var(--over) * -1);
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  appearance: none;
+  background:
+    linear-gradient(var(--ink) 0 0) var(--over) 50% / calc(var(--dot) / 2 + var(--at) * (100% - var(--grip))) 2px no-repeat,
+    linear-gradient(var(--line) 0 0) 50% 50% / calc(100% - var(--over) * 2) 2px no-repeat;
+  touch-action: pan-y;
+  cursor: pointer;
+}
+@media (pointer: coarse) { .bsm-scrub { --grip: 44px; } }
+.bsm-scrub:focus-visible { --thumb: radial-gradient(circle, var(--ink) 6.5px, var(--paper) 7px 9.5px, var(--ink) 10px 13px, transparent 13.5px); outline: none; }
+/* A browser drops a rule whose selector names the other's thumb, so each has its own. */
+.bsm-scrub::-webkit-slider-runnable-track { height: 100%; }
+.bsm-scrub::-webkit-slider-thumb { appearance: none; width: var(--grip); height: 100%; border: 0; border-radius: 0; background: var(--thumb); box-shadow: none; }
+.bsm-scrub::-moz-range-track { height: 100%; background: none; }
+.bsm-scrub::-moz-range-thumb { width: var(--grip); height: 100%; border: 0; border-radius: 0; background: var(--thumb); }
+/* For reduced motion. The numbers match the still, and the list stays when the still goes, so that nothing jumps under the thumb. */
+.bsm-captions { display: none; margin: 1.25rem 0 0; padding-left: 1.75em; font-size: 1.125rem; line-height: 1.4; }
+.bsm-captions > li { max-width: 34em; margin-bottom: 0.4em; }
+.bsm-marks { display: none; }
+@media (prefers-reduced-motion: reduce) { .bsm-captions { display: block; } }
+.bsm[data-mode="still"] .bsm-marks { display: block; }
+.bsm[data-mode="still"] .bsm-callouts { display: none; }
+.bsm-play {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 2.75rem;
+  margin: 0;
+  padding: 0 1rem;
+  border: 2px solid var(--ink);
+  border-radius: 0.375rem;
+  color: var(--ink);
+  background: var(--paper);
+  font: 600 0.875rem/1 system-ui, sans-serif;
+  cursor: pointer;
+}
+.bsm-play:hover { color: var(--paper); background: var(--ink); }
+.bsm-play:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
+.bsm-play svg { width: 0.75rem; height: 0.75rem; fill: currentColor; }
+.bsm-play span { min-width: 2.5rem; text-align: left; }
+.bsm-speeds { display: flex; overflow: hidden; border: 2px solid var(--ink); border-radius: 0.375rem; font: 600 0.875rem/1 system-ui, sans-serif; }
+.bsm-speeds:has(:focus-visible) { outline: 3px solid var(--ink); outline-offset: 3px; }
+.bsm-speeds label { position: relative; }
+/* The radio lies unseen over its label, which shows the choice, because a phone draws a dot of its own even on a radio that has been told to look like nothing. */
+.bsm-speeds input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.bsm-speeds span { display: grid; place-items: center; min-width: 2.75rem; min-height: 2.75rem; }
+.bsm-speeds :checked + span { color: var(--paper); background: var(--ink); }
+/* The timeline and the chosen speed are drawn in backgrounds, which a system with its own colours takes away. */
+.bsm-scrub, .bsm-speeds :checked + span { forced-color-adjust: none; }
+.bsm-words { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.bsm-art text { font-family: system-ui, sans-serif; fill: var(--ink); }
+.bsm-art .serif { font-family: Georgia, serif; font-weight: bold; letter-spacing: -0.035em; }
+.bsm-art .mono { font-family: ui-monospace, monospace; font-weight: 600; }
+.bsm-art .strong { font-weight: 600; }
+.bsm-art .quiet { fill: var(--muted); }
+.bsm-art .reverse { fill: var(--paper); }
+.bsm-art .inked { fill: var(--ink); }
+.bsm-art .blue { fill: var(--callout); }
+.bsm-art .on-blue { fill: var(--on-callout); }
+.bsm-art .halo { fill: var(--paper); stroke: var(--paper); stroke-width: 6; stroke-linejoin: round; }
+.bsm-art .sheet { fill: var(--paper); stroke: var(--ink); }
+.bsm-art .rule { fill: none; stroke: var(--line); stroke-width: 2; }
+.bsm-art .ink-line { fill: none; stroke: var(--ink); stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
+.bsm-art .ghost { fill: none; stroke: var(--muted); stroke-width: 2; stroke-dasharray: 5 5; stroke-linecap: round; stroke-linejoin: round; }
+.bsm-art .piece { stroke: var(--outline); stroke-linejoin: round; }
+.bsm-art .number { fill: var(--callout); stroke: var(--paper); stroke-width: 2; }

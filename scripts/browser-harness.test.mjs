@@ -20,7 +20,7 @@ import.meta.glob(['../src/cli/commands/fixture-table.test-helper.ts']);
 // Links the browser suite's test file, which `vitest list` collects, so `--changed` runs this file (#1409).
 import.meta.glob('./browser-regressions.browser-test.mjs');
 // Links the commands the import walk starts from, so `--changed` runs this file when one changes (#1425).
-import.meta.glob(['../src/cli/commands/init.ts', '../src/cli/commands/dev.ts']);
+import.meta.glob(['../src/cli/commands/init.ts', '../src/cli/commands/dev.ts', '../docs/motion/pages.mjs']);
 // Links the scripts and setup files the walk reads, for the same reason; nothing loads (#1425).
 import.meta.glob(['./*-browser.mjs', './untracked-guard/*.mjs', '!./untracked-guard/*.test.mjs']);
 
@@ -60,7 +60,7 @@ describe('#231: the fixture game has one owner', () => {
 
   it.each(browserScripts())('%s cannot start a host or write a fixture on its own', (name) => {
     const source = read(name);
-    for (const lifetime of ['withFixtureRealtime', 'withBuiltSteppedTutorials']) {
+    for (const lifetime of ['withFixtureStepped', 'withFixtureRealtime', 'withMotionGraphics', 'withBuiltSteppedTutorials']) {
       expect(source, `${name} must not take the fixture lifetime apart`).not.toContain(lifetime);
     }
   });
@@ -164,7 +164,7 @@ function browserSuiteFiles() {
     'scripts/browser-harness.mjs', ...browserScripts().map((name) => `scripts/${name}`),
     'src/cli/commands/test.ts',
     // The fixture runs these as child processes, which no import shows.
-    'src/cli/commands/init.ts', 'src/cli/commands/dev.ts',
+    'src/cli/commands/init.ts', 'src/cli/commands/dev.ts', 'docs/motion/pages.mjs',
   ];
   const found = new Set(['bin/boardsmith.js', 'src/cli/cli.ts']);
   const walk = (path) => {
@@ -182,7 +182,7 @@ describe('#533: every browser regression runs automatically', () => {
     const step = policy.merge.extraMergeSteps.find((s) => s.name === 'browser');
     expect(step).toMatchObject({ run: 'node bin/boardsmith.js test --browser' });
     const runsFor = (path) => new RegExp(step.whenChanged).test(path);
-    for (const path of ['src/ui/components/PlayShell.vue', 'src/stepped/ui/TablePage.vue', 'src/cli/dev-host/stepped-host-main.ts', 'scripts/ordered-list-browser.mjs']) {
+    for (const path of ['src/ui/components/PlayShell.vue', 'src/stepped/ui/TablePage.vue', 'src/cli/dev-host/stepped-host-main.ts', 'scripts/ordered-list-browser.mjs', 'docs/motion/hidden-information.js']) {
       expect(runsFor(path), path).toBe(true);
     }
     const missing = browserSuiteFiles().filter((path) => !runsFor(path));

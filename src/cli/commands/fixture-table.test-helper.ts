@@ -3,7 +3,8 @@ import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSy
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
-import { dirname, extname, join, normalize } from 'node:path';
+import { dirname, extname, join, normalize, sep } from 'node:path';
+import { pathToFileURL } from 'node:url';
 
 import { linkGameModules } from '../../testing/installed-modules.test-helper.js';
 import { Started, startDev } from '../lib/started-processes.js';
@@ -19,16 +20,17 @@ interface ServedTable {
 
 type TableFiles = Readonly<Record<string, string>>;
 
+// Runs one of this checkout's scripts to its end. One that never starts has no output, only an error.
+function runScript(failure: string, args: readonly string[], options: { cwd?: string; timeout?: number } = {}): void {
+  const run = spawnSync(process.execPath, args, { ...options, encoding: 'utf8' });
+  if (run.status === 0) return;
+  const why = run.error ? run.error.message : `it exited with code ${run.status}`;
+  throw new Error(`${failure} (${why}):\n${run.stdout ?? ''}${run.stderr ?? ''}`);
+}
+
 function writeFixture(parent: string, name: string, flags: readonly string[], files: TableFiles): string {
-  const init = spawnSync(process.execPath, [join(REPO_ROOT, 'bin', 'boardsmith.js'), 'init', name, '--without-rulebook', ...flags], {
-    cwd: parent,
-    encoding: 'utf8',
-    timeout: INIT_WITHIN_MS,
-  });
-  if (init.status !== 0) {
-    const why = init.error ? init.error.message : `it exited with code ${init.status}`;
-    throw new Error(`boardsmith init could not scaffold the ${name} (${why}):\n${init.stdout}${init.stderr}`);
-  }
+  const init = [join(REPO_ROOT, 'bin', 'boardsmith.js'), 'init', name, '--without-rulebook', ...flags];
+  runScript(`boardsmith init could not scaffold the ${name}`, init, { cwd: parent, timeout: INIT_WITHIN_MS });
   const dir = join(parent, name);
   for (const [path, text] of Object.entries(files)) {
     mkdirSync(dirname(join(dir, path)), { recursive: true });
@@ -70,6 +72,17 @@ async function withFixtureProject<T>(
   } finally {
     // Every process the fixture started has exited, yet on Windows a system process outside the run can hold the fresh tree for seconds, as with the smoke copy.
     await started.finish(async () => rmSync(parent, { recursive: true, force: true, maxRetries: 15, retryDelay: 200 }));
+  }
+}
+
+// The pages docs/motion/pages.mjs builds, opened from disk as an author opens them.
+export async function withMotionGraphics<T>(body: (served: ServedTable) => Promise<T>): Promise<T> {
+  const folder = mkdtempSync(join(tmpdir(), 'bs-motion-graphics-'));
+  try {
+    runScript('docs/motion/pages.mjs could not build the motion graphics', [join(REPO_ROOT, 'docs', 'motion', 'pages.mjs'), folder]);
+    return await body({ hostUrl: pathToFileURL(folder + sep).href, fixture: folder });
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
   }
 }
 

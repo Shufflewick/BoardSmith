@@ -1,5 +1,6 @@
 {
   "entry": [
+    "docs/motion/*",
     "scripts/*-browser.mjs",
     "scripts/browser-regressions.browser-test.mjs",
     "vitest.browser.config.ts",
