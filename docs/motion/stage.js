@@ -61,7 +61,8 @@ const bsm = (() => {
   const NARROW_BELOW = 600;
   // Pacing, in milliseconds. A film says how long its movements take. It never says when words come or go.
   const PACE = { swap: 120, lead: 1000, settle: 400, base: 1000, perWord: 250, finale: 1400, restart: 500 };
-  const MOST_WORDS = 14;
+  // What the engine says is quoted whole, so a quote may be longer than words written for a film.
+  const MOST_WORDS = { written: 14, quoted: 20 };
   const wordCount = (words) => words.trim().split(/\s+/).length;
 
   const EASE = {
@@ -191,7 +192,8 @@ const bsm = (() => {
     function beat(target, words, action, { cue, mark, side = 'above', shift = 0, gap = narrow ? 9 : 10, wrap = narrow ? 210 : 230 } = {}) {
       ready('beat');
       const count = wordCount(words);
-      if (count > MOST_WORDS) throw new Error(`This callout has ${count} words and may have ${MOST_WORDS}: "${words}"`);
+      const most = MOST_WORDS[/^“.*”$/.test(words) ? 'quoted' : 'written'];
+      if (count > most) throw new Error(`This callout has ${count} words and may have ${most}: "${words}"`);
       if (cue) {
         if (!showing) throw new Error('The first beat cannot have a cue, because no words are up yet.');
         clock = motion(clock, cue);
