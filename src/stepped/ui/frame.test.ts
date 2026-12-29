@@ -5,7 +5,7 @@ import { defineComponent, h } from 'vue';
 import CheckersBoard from '../examples/CheckersBoard.vue';
 import { checkers } from '../examples/checkers.js';
 import { addressedTo, defineSchema, events, nextPick, choices, play, rulesFor, start, value, view, type GameEvent, type State } from '../index.js';
-import type { FromHost, FromPage, HostChrome, ShownView, TimeLimit } from '../../ui/host/format.js';
+import { PAGE_FORMAT_VERSION, type FromHost, type FromPage, type HostChrome, type ShownView, type TimeLimit } from '../../ui/host/format.js';
 import { connectFrame, mountTable, type FirstTurnTip, type Frame } from './frame.js';
 import { defineUi } from '../../ui/define-ui.js';
 import { definePlayerPreferences } from '../../ui/player-preferences.js';
@@ -110,7 +110,7 @@ describe('a table page in the host frame', () => {
     const host = { postMessage: vi.fn() };
     vi.spyOn(window, 'parent', 'get').mockReturnValue(host as unknown as Window);
     mountTable('#app', {});
-    expect(host.postMessage.mock.calls).toEqual([[{ boardsmith: 1, type: 'ready' }, '*']]);
+    expect(host.postMessage.mock.calls).toEqual([[{ boardsmith: PAGE_FORMAT_VERSION, type: 'ready' }, '*']]);
   });
 
   it('refuses a UI file whose default export did not come from defineUi, whose types catch a wrong name, saying what to export', () => {

@@ -8,7 +8,7 @@ import { each, flag, given, line, listOf, mapOf, matching, oneOf, optional, orNu
  * The version of the messages below, which every message carries as its `boardsmith` field. A new message or a new
  * optional field raises it, and each side passes over what it does not know.
  */
-export const PAGE_FORMAT_VERSION = 1;
+export const PAGE_FORMAT_VERSION = 2;
 /** The oldest version this BoardSmith still reads. A change that is not an addition raises it to PAGE_FORMAT_VERSION. */
 export const FIRST_PAGE_FORMAT = 1;
 
@@ -107,8 +107,8 @@ export type Answer<X = {}> = ({ readonly ok: true } & X) | { readonly ok: false;
 /** Each seat's player name, seat 1 first, one for every seat of the match; null for a seat the host does not name. */
 export type SeatNames = readonly (string | null)[];
 
-/** One thing done in a solo run, the player's or a bot's, in the order it was done: a move with its picks, or an undo. */
-export type SoloMove = { readonly seat: number; readonly move: string; readonly picks: Readonly<Record<string, Json>> } | { readonly seat: number; readonly undo: true };
+/** One thing done in a solo run, the player's or a bot's, in the order it was done: a move with its picks, `timedOut` when it was made for a seat whose time ran out, or an undo. */
+export type SoloMove = { readonly seat: number; readonly move: string; readonly picks: Readonly<Record<string, Json>>; readonly timedOut?: true } | { readonly seat: number; readonly undo: true };
 
 /** A solo run: its seed and everything done in it, which replay it exactly in the game version that made it. */
 export interface SoloRun {
@@ -202,7 +202,7 @@ const ending = where(readEnding, ({ winners, draw }) => (winners === undefined) 
 const soloMove: Reader<SoloMove> = (value, at) => {
   const { undo } = record<{ readonly undo?: unknown }>()(value, at);
   return undo === undefined
-    ? shape<Extract<SoloMove, { move: string }>>({ seat, move: line, picks: record() })(value, at)
+    ? shape<Extract<SoloMove, { move: string }>>({ seat, move: line, picks: record(), timedOut: optional(oneOf(true)) })(value, at)
     : shape<Extract<SoloMove, { undo: true }>>({ seat, undo: oneOf(true) })(value, at);
 };
 const soloRun = { seed: line, moves: listOf(soloMove) };

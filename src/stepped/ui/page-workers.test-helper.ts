@@ -19,7 +19,15 @@ export function pageWorkers<To, From>(serve: (port: WorkerPort<To, From>) => voi
     queue = queue.then(deliver);
   };
   const cross = <M>(listeners: readonly Listener<M>[], message: M, open: () => boolean) => () => {
-    if (open()) for (const listener of listeners) listener(new MessageEvent('message', { data: structuredClone(message) }));
+    if (!open()) return;
+    for (const listener of listeners) {
+      try {
+        listener(new MessageEvent('message', { data: structuredClone(message) }));
+      } catch (error) {
+        // Reported to the window, as a browser reports what a listener throws.
+        window.dispatchEvent(new ErrorEvent('error', { error, message: String(error) }));
+      }
+    }
   };
   const holds: ((held: (() => void)[] | null) => (() => void)[])[] = [];
   const ended: PageWorker<To, From>[] = [];

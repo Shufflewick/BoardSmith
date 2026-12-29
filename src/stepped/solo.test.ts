@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { SoloMove } from '../ui/host/format.js';
-import { battled, race, type Race } from './solo-games.test-helper.js';
+import { battled, crowd, race, type Race } from './solo-games.test-helper.js';
+import { defineSchema, rulesFor, value } from './index.js';
 import { createSoloRun } from './solo.js';
 
 type Run = ReturnType<typeof createSoloRun>;
@@ -138,7 +139,7 @@ describe("a solo run's work and time limit", () => {
     expect(run.timer()).toMatchObject({ window: 1, seconds: 30, idle: 'ready' });
     expect(run.expire(1)).toEqual([]);
     expect(run.expire(1)).toBeNull();
-    expect(run.run().moves).toEqual([{ seat: 1, move: 'ready', picks: {} }, { seat: 2, move: 'ready', picks: {} }]);
+    expect(run.run().moves).toEqual([{ seat: 1, move: 'ready', picks: {}, timedOut: true }, { seat: 2, move: 'ready', picks: {}, timedOut: true }]);
     settleWork(run);
     expect(createSoloRun(battled, run.run()).run()).toEqual(run.run());
   });
@@ -150,5 +151,73 @@ describe("a solo run's work and time limit", () => {
     expect(made).toBe(50);
     move(run, 'cheer');
     expect(run.step()).not.toBeNull();
+  });
+
+  it('still refuses to take back a move made because time ran out once the run is resumed', () => {
+    const run = createSoloRun(waiting, { seed: 'late', moves: [] });
+    run.expire('open');
+    for (const at of [run, createSoloRun(waiting, run.run())]) {
+      expect(at.shown().view.canUndo).toBe(false);
+      expect(at.undo({ step: stepOf(at) })).toEqual({ ok: false, reason: 'Your time ran out, so your moves before it cannot be taken back.' });
+    }
+  });
+
+  it('refuses a saved run that says time ran out when no time limit made the move', () => {
+    const saved = { seed: 'forged', moves: [{ seat: 1, move: 'cheer', picks: {}, timedOut: true as const }] };
+    expect(() => createSoloRun(battled, saved)).toThrow(/^This run cannot be resumed: move 1 /);
+    expect(() => createSoloRun(crowd, saved)).toThrow(/^This run cannot be resumed: move 1 /);
+  });
+});
+
+const waitingRules = rulesFor(defineSchema({ passes: value<number>() }));
+// The player's own moves change nobody else's, so only time running out fences them.
+const waiting = waitingRules.game({
+  name: 'Waiting',
+  players: { min: 1, max: 1 },
+  setup: () => ({ passes: 0 }),
+  timer: () => ({ window: 'open', seconds: 10, idle: 'pass' }),
+  moves: {
+    pass: waitingRules.move({ label: 'Pass', who: () => 1 }).apply(({ draft }) => {
+      draft.passes += 1;
+    }),
+  },
+});
+
+describe("a solo run's bots", () => {
+  it('take turns, so one that always has a move leaves the others theirs, on from where they were when the run was left', () => {
+    const run = createSoloRun(crowd, { seed: 'crowd', moves: [] });
+    for (let step = 0; step < 4; step += 1) run.step();
+    const seats = ({ moves }: { moves: readonly SoloMove[] }) => moves.map(({ seat }) => seat);
+    expect(seats(run.run())).toEqual([2, 3, 2, 3]);
+    const resumed = createSoloRun(crowd, { seed: 'crowd', moves: run.run().moves.slice(0, 3) });
+    resumed.step();
+    expect(resumed.run()).toEqual(run.run());
+  });
+
+  it('still wait for the player after a run they stopped in is resumed', () => {
+    const run = createSoloRun(crowd, { seed: 'patient', moves: [] });
+    settle(run);
+    expect(run.run().moves).toHaveLength(50);
+    const resumed = createSoloRun(crowd, run.run());
+    expect(resumed.step()).toBeNull();
+    move(resumed, 'cheer');
+    expect(resumed.step()).not.toBeNull();
+  });
+
+  it('end a run whose game never comes back to the player, saying so', () => {
+    const run = createSoloRun(crowd, { seed: 'endless', moves: [] });
+    move(run, 'ready');
+    expect(() => settle(run)).toThrow('The bots made 1000 moves in a row and the game never came back to you.');
+  });
+
+  it('leave a player who has only moves they need not make to choose one', () => {
+    const rules = rulesFor(defineSchema({ waves: value<number>() }));
+    const wave = rules.move({ label: 'Wave', who: () => 1, optional: true }).apply(({ draft }) => {
+      draft.waves += 1;
+    });
+    const run = createSoloRun(rules.game({ name: 'Waves', players: { min: 1, max: 1 }, setup: () => ({ waves: 0 }), moves: { wave } }), { seed: 'idle', moves: [] });
+    expect(run.step()).toBeNull();
+    move(run, 'wave');
+    expect(run.step()).toBeNull();
   });
 });

@@ -26,9 +26,9 @@ export function requestIds(): () => string {
 /**
  * Tell the page that frames this one that it is ready, again each second until it answers, and hear what it sends. Any
  * window may frame a page, so `ready` says nothing else, and everything after it goes only to, and is heard only from,
- * the origin that answered. An answer to a request that cannot be read is heard as a refusal saying why. Null on a page nothing frames.
+ * the origin that answered. An answer to a request that cannot be read is heard as a refusal saying why, and `misread` hears the type of any other message that cannot be read, and why. Null on a page nothing frames.
  */
-export function joinHost(hear: (message: FromHost) => void): Host | null {
+export function joinHost(hear: (message: FromHost) => void, misread: (type: unknown, reason: string) => void = () => {}): Host | null {
   const host = window.parent;
   if (host === window) return null;
   let origin: string | null = null;
@@ -49,8 +49,9 @@ export function joinHost(hear: (message: FromHost) => void): Host | null {
     } catch (error) {
       const reason = (error as Error).message;
       console.error(reason);
-      const { requestId } = event.data as { readonly requestId?: unknown };
-      if (origin !== null && typeof requestId === 'string') hear({ type: 'answer', requestId, result: { ok: false, reason } });
+      const { type, requestId } = event.data as { readonly type?: unknown; readonly requestId?: unknown };
+      if (typeof requestId !== 'string') misread(type, reason);
+      else if (origin !== null) hear({ type: 'answer', requestId, result: { ok: false, reason } });
       return;
     }
     if (message === null) return;

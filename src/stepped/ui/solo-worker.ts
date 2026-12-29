@@ -1,6 +1,6 @@
 import type { Answer, SoloRun, TableRequest } from '../../ui/host/format.js';
 import type { GameRules, Timer } from '../moves.js';
-import { createSoloRun } from '../solo.js';
+import { createSoloRun, thrownWords } from '../solo.js';
 import type { Json } from '../state.js';
 
 type Run = ReturnType<typeof createSoloRun<unknown, unknown>>;
@@ -76,7 +76,7 @@ export function serveSolo(game: GameRules<unknown>, port: SoloPort): void {
     try {
       act();
     } catch (error) {
-      port.postMessage({ type: 'broke', reason: said((error as Error).message) });
+      port.postMessage({ type: 'broke', reason: said(thrownWords(error)) });
     }
   };
   const clock = soloClock((window) =>
@@ -93,7 +93,7 @@ export function serveSolo(game: GameRules<unknown>, port: SoloPort): void {
       result = request.op === 'nextPick' ? at.nextPick(request.payload) : request.op === 'undo' ? at.undo(request.payload) : at.play(request.payload);
     } catch (error) {
       // The run stands as it was before the move, so the player may make another.
-      result = { ok: false, reason: (error as Error).message };
+      result = { ok: false, reason: thrownWords(error) };
     }
     if (request.op !== 'nextPick' && result.ok) {
       const { events = [] } = result;

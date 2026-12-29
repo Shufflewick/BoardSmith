@@ -15,11 +15,7 @@ export interface SoloWorker {
 type Request = Extract<FromPage, { type: 'request' }>;
 type Shown = Extract<FromSolo, { type: 'shown' }>;
 
-/**
- * Mount the table page on a run of its own in place of a host's table: the player in seat 1 and a bot in every other. The
- * host starts the run and keeps it, since a page in a frame may have no storage; the run itself is played in a worker, so
- * the page still answers while a bot searches.
- */
+// The table page on a run of its own in place of a host's table. The host starts the run and keeps it, since a page in a frame may have no storage, and a worker plays it, so the page still answers while a bot searches.
 export function mountSolo(target: string | Element, { seats, ...options }: PageOptions & { readonly seats: number }, startWorker: () => SoloWorker): void {
   let host: Host | null = null;
   let worker: SoloWorker | null = null;
@@ -54,9 +50,13 @@ export function mountSolo(target: string | Element, { seats, ...options }: PageO
     kept = run.moves.length;
     if (shown.ending !== null) host?.post({ type: 'solo_over', ending: shown.ending, ...run });
     taking = true;
-    frame.receive({ type: 'game_state', ...shown, timeLimit: deadlineAt === null ? null : { deadlineAt, serverNow: now, receivedAt: now }, ...(events.length > 0 && { events, eventsId: at }) });
-    taking = false;
-    goOn();
+    try {
+      frame.receive({ type: 'game_state', ...shown, timeLimit: deadlineAt === null ? null : { deadlineAt, serverNow: now, receivedAt: now }, ...(events.length > 0 && { events, eventsId: at }) });
+    } finally {
+      // A board that throws at an event stops no bot, as at a table.
+      taking = false;
+      goOn();
+    }
   };
 
   const failed = (reason: string): void => {
@@ -93,5 +93,7 @@ export function mountSolo(target: string | Element, { seats, ...options }: PageO
   };
 
   frame.receive({ type: 'roster', viewer: SOLO_SEAT, players: Array.from({ length: seats }, (_, index) => ({ seat: index + 1, name: index + 1 === SOLO_SEAT ? `Seat ${SOLO_SEAT}` : `Seat ${index + 1} (bot)` })) });
-  host = joinHost(fromHost);
+  host = joinHost(fromHost, (type, reason) => {
+    if (type === 'solo_start' && worker === null) failed(`This run cannot be resumed: the saved copy of it cannot be read. Start a new run. (${reason})`);
+  });
 }

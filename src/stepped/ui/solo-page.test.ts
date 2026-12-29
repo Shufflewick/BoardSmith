@@ -162,6 +162,31 @@ describe('a solo page', () => {
     expect(page.toldOf('solo_progress')[0]!.seed).toBe('new');
   });
 
+  it('tells its host when the saved run it was sent cannot be read, and takes a new one', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const page = await framedSolo();
+    await page.fromHost({ type: 'init' });
+    await page.fromHost({ type: 'solo_start', seed: 'torn', moves: [{ seat: 1, move: 'add' }] });
+    expect(page.toldOf('solo_failed')).toEqual([{ type: 'solo_failed', reason: expect.stringMatching(/^This run cannot be resumed: the saved copy of it cannot be read\. Start a new run\. \(.*picks/) }]);
+    await page.fromHost({ type: 'solo_start', seed: 'new' });
+    // A run that goes on is not ended by a message that is not for it.
+    await page.fromHost({ type: 'solo_start', seed: '' });
+    await page.press('Add one');
+    expect(page.toldOf('solo_failed')).toHaveLength(1);
+    expect(page.toldOf('solo_progress')[0]!.seed).toBe('new');
+  });
+
+  it.each([['text', 'no deck', 'no deck'], ['an error with no words', new Error(), 'the game gave no reason'], ['nothing', undefined, 'the game gave no reason']])('tells its host a run cannot start when the setup throws %s', async (_what, thrown, said) => {
+    const setup = () => {
+      throw thrown;
+    };
+    const page = await framedSolo({ ...race, setup } as never);
+    await page.fromHost({ type: 'solo_start', seed: 'broken' });
+    const [{ reason }] = page.toldOf('solo_failed') as [Told<'solo_failed'>];
+    expect(reason).toMatch(/^This run cannot start: /);
+    expect(reason).toContain(said);
+  });
+
   it('tells its host when the browser ends the worker, and answers the move it owed as one that did not reach the table', async () => {
     const page = await framedSolo();
     await page.fromHost({ type: 'solo_start', seed: 'lost' });
@@ -208,6 +233,28 @@ describe("a solo page's bots", () => {
     ends[0]!();
     await page.settled();
     expect(madeBy()).toBeGreaterThan(before + 1);
+  });
+});
+
+describe("a solo page's board", () => {
+  it('that throws while it plays a move back does not stop the bots', async () => {
+    const thrown: unknown[] = [];
+    const heard = (event: ErrorEvent) => {
+      event.preventDefault();
+      thrown.push(event.error);
+    };
+    window.addEventListener('error', heard);
+    const board = defineComponent(() => {
+      useSeat().onEvent(() => {
+        throw new Error('no such piece');
+      });
+      return () => h('p', 'Board');
+    });
+    const page = await framedSolo(race as never, { ui: { default: defineUi<typeof race>({ board }) } });
+    await page.fromHost({ type: 'solo_start', seed: 'watched', moves: [{ seat: 1, move: 'add', picks: {} }, { seat: 1, move: 'done', picks: {} }] });
+    window.removeEventListener('error', heard);
+    expect(thrown).toContainEqual(new Error('no such piece'));
+    expect(page.toldOf('solo_progress').at(-1)!.moves.at(-1)).toEqual({ seat: 2, move: 'done', picks: {} });
   });
 });
 
