@@ -6,7 +6,7 @@ import ora from 'ora';
 import { scanSandboxViolations } from '../lib/sandbox-scan.js';
 import { listFiles } from '../lib/source-files.js';
 import {
-  findUnknownKeysIn,
+  blockKeyMessages,
   paletteBackendProblem,
   unknownKeyMessages,
   ALLOWED_PLATFORM_KEYS,
@@ -284,24 +284,12 @@ export function checkTaxonomyShape(config: Record<string, unknown>): string[] {
   return issues;
 }
 
-function checkBlockKeys(
-  block: Record<string, unknown>,
-  path: string,
-  allowed: readonly string[],
-): string[] {
-  return findUnknownKeysIn(block, allowed).map(({ key, suggestion }) => (
-    suggestion
-      ? `Unknown key '${key}' in "${path}" — did you mean '${suggestion}'?`
-      : `Unknown key '${key}' in "${path}" — not a recognized field of "${path}".`
-  ));
-}
-
 function checkPlatformIdsShape(raw: unknown): string[] {
   if (raw === undefined) return [];
   if (!isRecord(raw)) {
     return ['"platforms" must be an object of platform ids, e.g. { "prod": { "gameId": "...", "publisherId": "..." } }.'];
   }
-  const issues = checkBlockKeys(raw, 'platforms', ALLOWED_PLATFORM_KEYS);
+  const issues = blockKeyMessages(raw, 'platforms', ALLOWED_PLATFORM_KEYS);
   for (const platform of ALLOWED_PLATFORM_KEYS) {
     const block = raw[platform];
     if (block === undefined) continue;
@@ -310,7 +298,7 @@ function checkPlatformIdsShape(raw: unknown): string[] {
       issues.push(`"${path}" must be an object holding this game's "gameId" and "publisherId" on ${platform}.`);
       continue;
     }
-    issues.push(...checkBlockKeys(block, path, ALLOWED_PLATFORM_ID_KEYS));
+    issues.push(...blockKeyMessages(block, path, ALLOWED_PLATFORM_ID_KEYS));
     for (const key of ALLOWED_PLATFORM_ID_KEYS) {
       if (block[key] !== undefined && typeof block[key] !== 'string') {
         issues.push(`"${path}.${key}" must be a string, as \`boardsmith publish --${platform}\` wrote it.`);

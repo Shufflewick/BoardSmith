@@ -1,8 +1,9 @@
-import { existsSync, readdirSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import type { InlineConfig, Plugin, PluginOption } from 'vite';
 import { packageSourceFile } from '../commands/game-runtime.js';
 import { toPosix } from './posix-path.js';
+import { collectSourceFiles } from './source-files.js';
 import { escapeHtml } from './project-scaffold.js';
 import { UI_ENTRY, UI_FILE } from './game-project.js';
 import { STATE_VIEW, STATE_VIEW_PARAM } from '../dev-host/state-view.js';
@@ -43,18 +44,19 @@ function pageHtml(title: string, entry: string): string {
 // A glob, not an import, so dev notices the file added or deleted while it runs.
 const entryModule = (game: GameRules<unknown>, firstTurnTip: string | undefined, serving: boolean): string => {
   const file = JSON.stringify(`/${UI_FILE}`);
-  // Dev loads the file only when it mounts it, so its "Show state, not board" works while it cannot load; a build always mounts it.
+  // Dev's "Show state, not board" works while the file cannot load; a build always mounts it.
   const mounted = serving
     ? [
         `const stateView = new URLSearchParams(location.search).get(${JSON.stringify(STATE_VIEW_PARAM)}) === ${JSON.stringify(STATE_VIEW)};`,
         `const files = import.meta.glob(${file});`,
-        `const ui = stateView ? undefined : await files[${file}]?.();`,
+        `const loading = files[${file}]?.();`,
+        "const ui = await (stateView ? loading?.catch((error) => console.warn('[boardsmith] The state view shows without src/ui/index.ts, which could not be loaded:', error)) : loading);",
       ]
     : [`const ui = import.meta.glob(${file}, { eager: true })[${file}];`];
   return [
     `import { mountTable } from ${JSON.stringify(toPosix(packageSourceFile('stepped/ui/frame.ts')))};`,
     ...mounted,
-    `mountTable('#app', { ui${game.waitingMarker === false ? ', marksWaiting: false' : ''}${firstTurnTip === undefined ? '' : `, firstTurnTip: ${JSON.stringify({ text: firstTurnTip, game: game.name })}`} });`,
+    `mountTable('#app', { ui${serving ? ', stateView' : ''}${game.waitingMarker === false ? ', marksWaiting: false' : ''}${firstTurnTip === undefined ? '' : `, firstTurnTip: ${JSON.stringify({ text: firstTurnTip, game: game.name })}`} });`,
     '',
   ].join('\n');
 };
@@ -154,11 +156,10 @@ function strayPageProblem(cwd: string, game?: GameRules<unknown>): string | unde
   const pages = game === undefined ? [UI_ENTRY] : [steppedPageFile(game), ...(game.tutorial === undefined ? [] : [STEPPED_TUTORIAL])];
   const page = pages.map((file) => join(cwd, file)).find((file) => existsSync(file));
   if (page !== undefined) return `BoardSmith builds a game's pages itself, so ${page} would never be shown. Delete it: the game's own UI is what ${UI_FILE} gives defineUi.`;
-  const folder = join(cwd, 'src', 'ui');
-  if (existsSync(join(cwd, UI_FILE)) || !existsSync(folder)) return undefined;
-  const component = readdirSync(folder).find((file) => file.endsWith('.vue'));
-  if (component === undefined) return undefined;
-  return `The page shows only what ${UI_FILE} default-exports, and there is no such file, so ${join(folder, component)} would never be shown. Create it with \`export default defineUi<typeof game>({ board: Board });\`, importing the board, or delete the component.`;
+  if (existsSync(join(cwd, UI_FILE))) return undefined;
+  const unused = collectSourceFiles(join(cwd, 'src', 'ui'))[0];
+  if (unused === undefined) return undefined;
+  return `The page shows only what ${UI_FILE} default-exports, and there is no such file, so ${unused} would never be shown. Create it with \`export default defineUi<typeof game>({ board: Board });\`, giving defineUi what the folder holds, or delete the folder's code.`;
 }
 
 // Without a game, the project is a real-time one.

@@ -21,17 +21,21 @@ interface CommonUi {
 }
 
 /** The page of a table game or a persistent world. */
-export interface TableUi<G> extends CommonUi {
-  /** The game's board. Without one the page shows the view's fields, and the Action Panel stays open. */
-  readonly board?: Component;
-  /**
-   * The moves the board makes whole, from starting the move to its last pick. The Action Panel opens by itself while
-   * the seat is offered, or is making, any other. Every move is always in the panel, one press of Actions away.
-   */
-  readonly handles?: readonly MoveName<G>[];
+export type TableUi<G> = CommonUi & {
   /** How the Action Panel words the game's moves, prompts and options. */
   readonly labels?: Labels<G>;
-}
+} & (
+  | {
+      /** The game's board. Without one the page shows the view's fields, and the Action Panel stays open. */
+      readonly board: Component;
+      /**
+       * The moves the board makes whole, from starting the move to its last pick. The Action Panel opens by itself
+       * while the seat is offered, or is making, any other. Every move is always in the panel, one press of Actions away.
+       */
+      readonly handles?: readonly MoveName<G>[];
+    }
+  | { readonly board?: undefined; readonly handles?: undefined }
+);
 
 /** The page of a real-time game. */
 export interface RealtimeUi<State, Input extends InputValue> extends CommonUi {
@@ -84,7 +88,6 @@ export interface RealtimeUi<State, Input extends InputValue> extends CommonUi {
 /** What `defineUi` takes for the game `G`, the type of the game or real-time game its rules export. */
 export type GameUi<G> = G extends RealtimeGame<infer State, infer Input> ? RealtimeUi<State, Input> : TableUi<G>;
 
-/** A table's UI typed for no game, as the page that draws any of them takes it. */
 export type AnyTableUi = Omit<TableUi<unknown>, 'labels'> & { readonly labels?: PanelLabels };
 
 // Kept so a page can tell a UI that went through defineUi, whose types catch a wrong name, from any other export.

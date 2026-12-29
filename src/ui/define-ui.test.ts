@@ -12,6 +12,8 @@ describe('defineUi, one call for every kind of game (#2227)', () => {
     expect(definedUi({ default: ui })).toBe(ui);
     // @ts-expect-error checkers has no move named jump
     defineUi<typeof checkers>({ board: Board, handles: ['jump'] });
+    // @ts-expect-error with no board, nothing handles a move
+    defineUi<typeof checkers>({ handles: ['move'] });
     // @ts-expect-error a table game's moves come from its rules, not from controls
     defineUi<typeof checkers>({ board: Board, controls: [] });
   });

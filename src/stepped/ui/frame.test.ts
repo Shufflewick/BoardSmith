@@ -127,6 +127,22 @@ describe('a table page in the host frame', () => {
     }
   });
 
+  it("shows the state in the board's place for dev's state view, keeping the rest of the game's UI (#2227)", async () => {
+    document.body.innerHTML = '<div id="app"></div>';
+    vi.spyOn(window.parent, 'postMessage').mockImplementation(() => {});
+    const preferences = definePlayerPreferences('windup', { flicker: { label: 'Slowed units flicker', default: true } });
+    const Board = defineComponent({ render: () => h('p', { 'data-testid': 'own-board' }) });
+    const ui = { default: defineUi<typeof checkers>({ board: Board, handles: ['move'], preferences }) };
+    mountTable('#app', { ui });
+    expect(document.querySelector('[data-testid="own-board"]')).not.toBeNull();
+    document.body.innerHTML = '<div id="app"></div>';
+    mountTable('#app', { ui, stateView: true });
+    expect(document.querySelector('[data-testid="own-board"]')).toBeNull();
+    document.querySelector<HTMLElement>('[aria-label="Game controls"]')!.click();
+    await flushPromises();
+    expect(document.querySelector('[role="menu"]')!.textContent).toContain('Slowed units flicker');
+  });
+
   it("lists the game's preferences in the gear beside Reduce motion and Sound, changing the ones the board reads", async () => {
     document.body.innerHTML = '<div id="app"></div>';
     vi.spyOn(window.parent, 'postMessage').mockImplementation(() => {});

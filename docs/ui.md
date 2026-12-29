@@ -56,12 +56,12 @@ Every entry is optional, so most games start with `defineUi<typeof game>({ board
 | Entry | What it is |
 |---|---|
 | `board` | The board component. See [Adding a board](#adding-a-board). |
-| `handles` | The moves the board makes whole. See [Moves the board handles](#moves-the-board-handles-handles). |
+| `handles` | The moves the board makes whole, given only with a `board`. See [Moves the board handles](#moves-the-board-handles-handles). |
 | `labels` | How the Action Panel words the game. See [Wording moves, prompts and options](#wording-moves-prompts-and-options-labels). |
 | `stats`, `details` | What each player's card shows. See [The players](#the-players). |
 | `preferences` | The game's own settings. See [Game preferences](#game-preferences). |
 
-`<typeof game>` types every entry from the rules, so a move, a pick or an option the rules do not have fails `boardsmith typecheck`. Import the game with `type` only, so no rules code is bundled into the page. The components may have any names; only `src/ui/index.ts` is looked for. `boardsmith dev` and `boardsmith build` refuse a project with a component in `src/ui` and no `src/ui/index.ts`, since nothing would show it.
+`<typeof game>` types every entry from the rules, so a move, a pick or an option the rules do not have fails `boardsmith typecheck`. Import the game with `type` only, so no rules code is bundled into the page. The components may have any names; only `src/ui/index.ts` is looked for. `boardsmith dev` and `boardsmith build` refuse a project with code in `src/ui` and no `src/ui/index.ts`, since nothing would show it.
 
 Creating or deleting `src/ui/index.ts` while `boardsmith dev` runs reloads the page with or without it. Edits to a component reach the open page straight away, keeping the game in progress.
 

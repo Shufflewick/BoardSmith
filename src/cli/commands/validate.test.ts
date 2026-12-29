@@ -218,6 +218,14 @@ describe('validate.ts checkMetadataIssues', () => {
     expect(issues[0]).toContain('src/ui/index.ts');
   });
 
+  it("rejects a leftover 'paths.ui' and names src/ui/index.ts as the replacement (#2227)", () => {
+    expect(checkMetadataIssues({ ...validConfig(), paths: { rules: 'src/rules' } })).toEqual([]);
+    expect(checkMetadataIssues({ ...validConfig(), paths: { ui: 'web' } })).toEqual([
+      "Unknown key 'ui' in \"paths\": a game's page comes from what src/ui/index.ts gives defineUi. Remove it from boardsmith.json.",
+    ]);
+    expect(checkMetadataIssues({ ...validConfig(), paths: { rule: 'src/rules' } })).toEqual(["Unknown key 'rule' in \"paths\" — did you mean 'rules'?"]);
+  });
+
   it("rejects a leftover 'scoreboard' key and says to remove it", () => {
     const issues = checkMetadataIssues({ ...validConfig(), scoreboard: { stats: ['score'] } });
     expect(issues).toHaveLength(1);

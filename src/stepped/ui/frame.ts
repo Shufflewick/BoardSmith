@@ -254,9 +254,10 @@ export function connectFrame(post: (message: FramePageMessage) => void, tip?: Fi
 /** Mount a table page in the frame a host page holds: what the game's src/ui/index.ts defines, if it has one, in BoardSmith's shell with the Action Panel, the players and the message log, marking the seats the table waits on unless marksWaiting is false. */
 export function mountTable(
   target: string | Element,
-  options: { readonly ui?: UiModule; readonly firstTurnTip?: FirstTurnTip; readonly marksWaiting?: false } = {},
+  options: { readonly ui?: UiModule; readonly firstTurnTip?: FirstTurnTip; readonly marksWaiting?: false; readonly stateView?: boolean } = {},
 ): void {
-  const ui: AnyTableUi | undefined = options.ui && definedUi(options.ui);
+  const defined: AnyTableUi | undefined = options.ui && definedUi(options.ui);
+  const ui = options.stateView === true ? { ...defined, board: undefined, handles: undefined } : defined;
   applyTheme();
   const host = window.parent;
   const frame = connectFrame((message) => {

@@ -121,6 +121,16 @@ describe('files a project holds that its page would never show (#2227)', () => {
     const game = checkers as unknown as GameRules<unknown>;
     writeFileSync(join(cwd, 'src', 'ui', 'Board.vue'), '<template><p>Board</p></template>\n');
     expect(() => refuseStrayPage(cwd, game)).toThrow(`there is no such file, so ${join(cwd, 'src', 'ui', 'Board.vue')} would never be shown. Create it with \`export default defineUi<typeof game>({ board: Board });\``);
+    rmSync(join(cwd, 'src', 'ui', 'Board.vue'));
+    for (const file of ['labels.ts', join('parts', 'Board.vue')]) {
+      mkdirSync(join(cwd, 'src', 'ui', 'parts'), { recursive: true });
+      writeFileSync(join(cwd, 'src', 'ui', file), 'export default {};\n');
+      expect(() => refuseStrayPage(cwd, game)).toThrow(`so ${join(cwd, 'src', 'ui', file)} would never be shown`);
+      rmSync(join(cwd, 'src', 'ui', file));
+    }
+    writeFileSync(join(cwd, 'src', 'ui', 'theme.css'), ':root {}\n');
+    expect(() => refuseStrayPage(cwd, game)).not.toThrow();
+    writeFileSync(join(cwd, 'src', 'ui', 'Board.vue'), '<template><p>Board</p></template>\n');
     writeFileSync(join(cwd, UI_FILE), 'export default {};\n');
     expect(() => refuseStrayPage(cwd, game)).not.toThrow();
     writeFileSync(join(cwd, 'index.html'), '<!doctype html>\n');

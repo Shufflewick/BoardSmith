@@ -35,6 +35,8 @@ export const ASSET_PATH_KEYS: readonly string[] = Object.freeze(
     .map(([key]) => key),
 );
 
+const ALLOWED_PATHS_KEYS: readonly string[] = keysOf(rootSchema.properties.paths);
+
 export const ALLOWED_PLATFORM_KEYS: readonly string[] = keysOf(rootSchema.properties.platforms);
 
 export const ALLOWED_PLATFORM_ID_KEYS: readonly string[] = keysOf(rootSchema.definitions.platformIds);
@@ -173,11 +175,33 @@ export function paletteBackendProblem(config: Record<string, unknown>): string |
 }
 
 export function unknownKeyMessages(config: Record<string, unknown>): string[] {
-  return findUnknownKeys(config).map(({ key, suggestion }) =>
+  const topLevel = findUnknownKeys(config).map(({ key, suggestion }) =>
     Object.hasOwn(RETIRED_KEY_MESSAGES, key)
       ? RETIRED_KEY_MESSAGES[key]
       : suggestion
         ? `Unknown key '${key}' — did you mean '${suggestion}'?`
         : `Unknown key '${key}' — not a recognized boardsmith.json field.`,
   );
+  return [...topLevel, ...unknownPathsMessages(config.paths)];
+}
+
+function unknownPathsMessages(paths: unknown): string[] {
+  if (typeof paths !== 'object' || paths === null) return [];
+  return blockKeyMessages(paths as Record<string, unknown>, 'paths', ALLOWED_PATHS_KEYS, {
+    ui: "Unknown key 'ui' in \"paths\": a game's page comes from what src/ui/index.ts gives defineUi. Remove it from boardsmith.json.",
+  });
+}
+
+export function blockKeyMessages(
+  block: Record<string, unknown>,
+  path: string,
+  allowed: readonly string[],
+  retired: Readonly<Record<string, string>> = {},
+): string[] {
+  return findUnknownKeysIn(block, allowed).map(({ key, suggestion }) => {
+    if (Object.hasOwn(retired, key)) return retired[key];
+    return suggestion
+      ? `Unknown key '${key}' in "${path}" — did you mean '${suggestion}'?`
+      : `Unknown key '${key}' in "${path}" — not a recognized field of "${path}".`;
+  });
 }

@@ -36,12 +36,12 @@ const UI = `import { defineUi } from 'boardsmith/ui';
 import type { game } from '../rules/index.js';
 import Board from './Board.vue';
 
-export default defineUi<typeof game>({ board: Board, handles: ['take'] });
+export default defineUi<typeof game>({ board: Board, handles: ['take'], labels: { move: () => 'Take one from the pile' } });
 `;
 
 const tableOf = (page) => page.frameLocator('iframe');
 const toggle = (page) => page.getByRole('button', { name: 'Show state, not board' });
-const panelTake = (page) => tableOf(page).locator('#bs-actionbar').getByRole('button', { name: 'Take a stone' });
+const panelTake = (page) => tableOf(page).locator('#bs-actionbar').getByRole('button', { name: 'Take one from the pile' });
 const stateStones = (page) => tableOf(page).getByRole('definition').first();
 const seatShown = (page) => page.locator('[aria-controls="dev-seat-menu"]').textContent().then((text) => text.replace('▾', '').trim());
 
