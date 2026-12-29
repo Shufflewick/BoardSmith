@@ -105,7 +105,7 @@
 
     say(seats[1].moves[TREE].under, 'Now seat\u00a01 plants a tree.', (go) => asks[1][TREE].send(go), at.words.plants);
     say(seats[2].moves[TREE].under, 'Seat\u00a02 plants one at nearly the same moment.', (go) => go.stagger(350, () => asks[2][TREE].send(go), () => { asks[1][TREE].arrive(go); show(go, asks[1][TREE].made); grow(go, 1); }), at.words.plants);
-    say(seats[2].moves[TREE].under, 'Seat\u00a01’s tree changes nothing that seat\u00a02 is offered.', (go) => go.stagger(150, ...[seats[2].moves[TOWER].off, seats[2].moves[TREE].on].map((one) => () => { go.move(one, 200, { y: -4 }, 'lift'); go.move(one, 250, { y: 0 }, 'land'); })), at.words.plants);
+    say(seats[2].moves[TREE].under, 'Seat\u00a02 is still offered the same moves.', (go) => go.stagger(150, ...[seats[2].moves[TOWER].off, seats[2].moves[TREE].on].map((one) => () => { go.move(one, 200, { y: -4 }, 'lift'); go.move(one, 250, { y: 0 }, 'land'); })), at.words.plants);
     const last = seats[2].moves[TREE].slot;
     say({ x: last.x + at.into, y: last.y + last.h }, 'So seat\u00a02’s move still goes through.', (go) => { asks[2][TREE].arrive(go); show(go, asks[2][TREE].made); grow(go, 2); }, at.words.through);
 
