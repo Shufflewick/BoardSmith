@@ -80,7 +80,7 @@ export function expire<T, E>(game: GameRules<T, Views, unknown, unknown, E>, sta
   return played.ok ? { ...played, undo: { ...played.undo, fence: 'Your time ran out, so your moves before it cannot be taken back.' } } : played;
 }
 
-/** How a table game ended, as its rules said when they ended it. */
+// How a table game ended, as its rules said when they ended it.
 export function endingOf<T>(game: Pick<GameRules<T>, 'name'>, state: TableState<T>): GameEnding {
   if (state.ending === undefined) throw new Error(`${game.name} has not ended, so it has no result yet.`);
   return state.ending;

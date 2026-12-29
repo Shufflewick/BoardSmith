@@ -618,10 +618,10 @@ export const ENDED = 'This world has ended, so nothing more can happen in it.';
 
 const STUCK = 'no seat has a move it can make, no work is running, and its rules have not ended it.';
 
-/** Thrown where a table game's rules leave a position that nothing can move on from. */
+// Thrown where a table game's rules leave a position that nothing can move on from.
 export class Stuck extends Error {}
 
-/** Refuses a table game's position that nothing can move on from: a table would wait on it forever. A world may wait for its clock, or for a player to come back. */
+// Refuses a table game's position that nothing can move on from: a table would wait on it forever. A world may wait for its clock, or for a player to come back.
 export function checkGoesOn<T>(game: GameRules<T>, state: State<T>, seatOffers?: Readonly<Record<number, SeatOffers>>): void {
   if (game.world === true || isEnded(state)) return;
   const listed = Object.entries(seatOffers ?? offers(game, state)).flatMap(([seat, { moves }]) => moves.map((offer) => ({ seat, offer })));
@@ -645,7 +645,7 @@ export function awaited<T>(game: GameRules<T>, seatOffers: SeatOffers): boolean 
   return seatOffers.moves.some((offer) => offer.available && !optional.includes(offer.move));
 }
 
-/** What the game waits on now: nothing once it has ended. */
+// What the game waits on now: nothing once it has ended.
 export function waitingIn<T>(game: GameRules<T>, state: State<T>): Waiting | null {
   return isEnded(state) ? null : waitingOn(game, state.data, seatsOf(state as State<unknown>).length);
 }
