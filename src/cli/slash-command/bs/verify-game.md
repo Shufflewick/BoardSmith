@@ -23,16 +23,16 @@ that writes staged output into a live location.
 
 Which role does each piece of work, when review may start, and what happens when a step fails:
 `${CLAUDE_SKILL_DIR}/../bs-shared/routing.md`, the one authority.
-In the designer's session nothing is written by hand: `${CLAUDE_SKILL_DIR}/../bs-shared/routing.md`
-"The Designer's Session Writes No File".
+When the designer's session writes directly and when it delegates: `${CLAUDE_SKILL_DIR}/../bs-shared/routing.md`
+"When to Delegate and When to Write Directly".
 On entry, run `npx --no-install boardsmith-pipeline agents-check` before this skill dispatches anything,
 and stop if it refuses (`${CLAUDE_SKILL_DIR}/../bs-shared/routing.md` "Before the First Dispatch").
 
-Its ledgers are written by the `boardsmith` commands it runs, and every other write this file or
-a `verify/` file has it make (the session lock, a run log entry, a Findings Ledger entry
-during repair, the provenance record, a fix `ledger-check` asks for) is a `record` dispatch. Its
-dispatches use this skill's own name as the work package, and each is recorded before it is
-launched, by the record before it, as a `### Dispatch N` entry in `design/run-log/verify-game.md`,
+Its ledgers are written by the `boardsmith` commands it runs, and this session makes its own small
+writes directly (the session lock, run log entries, a Findings Ledger entry during repair, a fix
+`ledger-check` asks for). Its dispatches use this skill's own name as the work package, and each is
+recorded directly before it is launched as a `### Dispatch N` entry in
+`design/run-log/verify-game.md`,
 created from `${CLAUDE_SKILL_DIR}/../bs-shared/templates/RUN-LOG.template.md`, which `npx --no-install boardsmith-pipeline
 ledger-check` checks exactly as it checks a chunk's. Repair of stale chunks runs through the build
 pipeline's audit and repair, so the same review gate and escalation apply there. Step 7's second
@@ -125,11 +125,11 @@ instead of a chunk slug, so a verify lock is told apart from a chunk-build lock 
 
 A lock naming the run being resumed (the same `run-id`) is refreshed and continued. Any other live,
 non-stale lock warns the user instead of silently proceeding. A lock older than 24 hours is
-reported as stale and the user confirms clearing it before a record takes it for this session. A
+reported as stale and the user confirms clearing it before this session takes it. A
 clean close (Step 9, below) releases the line to exactly `none`.
 
 The whole pass, its repairs included, is one piece of work on its own branch. Make it from `main`
-before the first record (`git switch -c verify-game main`), unless a resumed pass already has it
+before the first commit (`git switch -c verify-game main`), unless a resumed pass already has it
 checked out (`state-machine.md` "Branches and Landing").
 
 ## Step 1: Source Resolution (VERIFY-01)
@@ -342,10 +342,10 @@ pair classified, the pass closes:
   formatting its `--json`; a non-empty `errors[]` names the chunks that could not be recorded and
   does NOT fail the pass. Run it before the commit bullet below, so the write is committed.
 - Run `npx --no-install boardsmith-pipeline ledger-check`. It checks `design/run-log/verify-game.md`, the record of
-  every dispatch this pass made; a refusal goes to a record with what it names, before the commit.
+  every dispatch this pass made; fix what it names directly before the commit.
 - Commit per `${CLAUDE_SKILL_DIR}/../bs-shared/state-machine.md` ("Git Protocol").
-- Release the session lock: a record rewrites `Session Lock:` in `SKETCH.md` to exactly `none`,
-  commits it, and lands the pass's branch on `main` (`state-machine.md` "Branches and Landing").
+- Release the session lock: rewrite `Session Lock:` in `SKETCH.md` to exactly `none`,
+  commit it, and land the pass's branch on `main` (`state-machine.md` "Branches and Landing").
 
 **In source-free mode**, this Close is reached from `verify/source-free-mode.md`'s own Close, the
 recorded scope is `code-conformance-only` with the reason from `verify-source-free-check --json`,

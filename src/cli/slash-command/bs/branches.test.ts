@@ -25,9 +25,20 @@ describe('every piece of work lands on main through the merge (#1675)', () => {
     }
   });
 
-  it('the agent that writes the last record lands it, and a refusal goes back, never around', () => {
-    says(rule, 'the agent that writes its last record lands it', '`--approve <code>`', 'the designer');
+  it('the designer session closes run-log entries before landing each branch, and handles direct vs. dispatched landing refusals without deadlocking', () => {
+    says(
+      rule,
+      'The designer\'s session lands each branch',
+      'closes any final dispatch\'s run-log entry',
+      'on this session\'s own direct write',
+      'on a dispatched agent\'s work',
+      '`--approve <code>`',
+      'the designer',
+    );
     expect(rule).toMatch(/never merges a branch by hand/);
+    expect(section(read('routing.md'), 'When to Delegate and When to Write Directly')).toMatch(
+      /closes the dispatch's run-log entry.*lands the branch on `main`/,
+    );
   });
 
   it('a chunk parked at a question while others build lands as it stands', () => {
@@ -47,19 +58,19 @@ describe('every piece of work lands on main through the merge (#1675)', () => {
     says(section(read('ingest-rules.md'), 'Step 1: Scaffold + Verify'), "the repository's main branch to be `main`", '`git remote add origin <url>`');
   });
 
-  it('routing.md tells a record which branch it commits on', () => {
-    says(section(read('routing.md'), "The Designer's Session Writes No File"), RULE);
+  it('routing.md tells direct writes and records which branch they commit on', () => {
+    says(section(read('routing.md'), 'When to Delegate and When to Write Directly'), RULE);
   });
 
   it('each point where a piece of work starts or ends cites the rule', () => {
     says(section(read('ingest-rules.md'), 'Step 1: Scaffold + Verify'), '`ingest-rules`', RULE);
-    says(section(read('ingest-rules.md'), 'Step 7: Write Files'), 'lands the `ingest-rules` branch', RULE);
+    says(section(read('ingest-rules.md'), 'Step 7: Write Files'), 'land the `ingest-rules` branch', RULE);
     says(section(read('ingest/design-session.md'), 'Sign-Off (Gate-Before-Write)'), 'lands the `design-session` branch', RULE);
     says(section(read('build-game.md'), 'Step 3: The Chunk Loop'), '`chunk-<slug>`', RULE);
-    says(section(read('build-game.md'), 'Step 4: Routing a Return'), 'lands the chunk', RULE);
+    says(section(read('build-game.md'), 'Step 4: Routing a Return'), 'land the chunk', RULE);
     says(section(read('verify-game.md'), 'Step 0: State Detection'), '`git switch -c verify-game main`', RULE);
     says(section(read('orchestrate/chunk-dispatch.md'), 'How a Parallel Batch Runs'), '`batch-<slug>`', RULE);
     says(section(read('insert-chunk.md'), 'Typed by the Designer'), '`insert-chunk-<slug>`', RULE);
-    says(section(read('verify-game.md'), 'Step 9: Close'), "lands the pass's branch", RULE);
+    says(section(read('verify-game.md'), 'Step 9: Close'), "land the pass's branch", RULE);
   });
 });

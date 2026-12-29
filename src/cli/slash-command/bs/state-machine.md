@@ -347,7 +347,7 @@ Write every citation so `chunk-merge` can map it, since it stops on one it canno
   file fails it, unless its Spec Manifest marks it exempt (`build/spec.md` "Exemptions"): an exempt
   chunk passes on typecheck alone. Before `spec`, no test of its own is asked for: while every
   `chunk-<slug>/` commit is `step-investigate`, `step-redteam` or `step-ask`, or a record
-  (`chunk-<slug>/record-<what>`, `routing.md` "The Designer's Session Writes No File"), the chunk passes on typecheck alone
+  (`chunk-<slug>/record-<what>`, `routing.md` "When to Delegate and When to Write Directly"), the chunk passes on typecheck alone
   too. Those steps and every record write only files under `design/`, and verify refuses one not
   yet pushed that changed anything else. The
   full checks (the whole suite, build, validate and the verbs check) run once, before the game is
@@ -372,42 +372,48 @@ first commit. The designer's session makes it, as soon as it knows the piece is 
 piece's first record or dispatch: `git switch -c <branch> main`. Everything the piece commits,
 every record about it included, goes on that branch.
 
-| Piece of work | Branch | The record that lands it |
-|---------------|--------|--------------------------|
-| Kickoff: the rulebook through the approved sketch (`ingest-rules.md`) | `ingest-rules` | `record sketch` (Step 7) |
-| The design session (`ingest/design-session.md`) | `design-session` | `record design sign-off` |
-| A chunk built in the main checkout, bot and final acceptance included | `chunk-<slug>` | the record of its `closed` return (`build-game.md` Step 4) |
-| A parallel batch, named after its first chunk: `chunk-merge` merges each chunk's worktree branch into it | `batch-<slug>` | the record after its last chunk merged and any cross-chunk audit ruled |
-| A sketch reshape (`insert-chunk.md`), named after the reshaped chunk | `insert-chunk-<slug>` | the reshape agent's own commit |
-| A re-verification (`verify-game.md`), the repairs it dispatches included | `verify-game` | the lock release (Step 9) |
+| Piece of work | Branch | When the designer's session lands it |
+|---------------|--------|--------------------------------------|
+| Kickoff: the rulebook through the approved sketch (`ingest-rules.md`) | `ingest-rules` | after `record sketch` returns and its run-log entry closes (Step 7) |
+| The design session (`ingest/design-session.md`) | `design-session` | after `record design sign-off` returns and its run-log entry closes |
+| A chunk built in the main checkout, bot and final acceptance included | `chunk-<slug>` | after recording its `closed` return (`build-game.md` Step 4) |
+| A parallel batch, named after its first chunk: `chunk-merge` merges each chunk's worktree branch into it | `batch-<slug>` | after its last chunk merged, any cross-chunk audit ruled, and the lock updated |
+| A sketch reshape (`insert-chunk.md`), named after the reshaped chunk | `insert-chunk-<slug>` | at Close (typed directly, or after a dispatched reshape returns and its run-log entry closes) |
+| A re-verification (`verify-game.md`), the repairs it dispatches included | `verify-game` | after releasing the lock (Step 9) |
 
-**Landing.** The piece's last record writes everything that falls at that point (its outcomes,
-`RUN.md`, the lock), so the agent that writes its last record lands it, from the main checkout:
+**Landing.** The designer's session lands each branch from the main checkout, once it has written
+everything that falls at that point (outcomes, `RUN.md`, the lock) and closes any final dispatch's
+run-log entry (so no branch ever lands with a pending entry or before a bad return can be retried):
 
 1. Commit; `git status --porcelain` prints nothing.
 2. `agent-policy verify`.
 3. `agent-policy merge --summary "<what the piece adds to the game> (<branch>)"`. It lands the
    branch on `main`, pushes `main`, and deletes the branch.
 
-It returns the merge commit, or the refusal word for word. The session never merges a branch by
-hand and never patches a refusal; it routes it:
+The session never merges a branch by hand. On a refusal:
 
-- **A failed check** is a failed dispatch of the piece (`routing.md`): the piece goes back to the
-  agent that built it, the `judgement` role's for a chunk, with the refusal, to fix on its branch;
-  then the landing runs again. For a chunk built in the main checkout, `agent-policy verify` runs
-  before the record of its `closed` return (`build-game.md` Step 4), so its failed check is recorded on the chunk's own
-  dispatch as `failed`, which the ledger lets a retry name.
+- **A failed check** depends on whose write failed:
+  - **on this session's own direct write** (a typed `bs-insert-chunk` reshape, `verify-game`
+    bookkeeping, or a run-log / `FILINGS.md` / `QUESTIONS.md` / `RUN.md` write committed after a
+    chunk's pre-record `agent-policy verify` passed): fix the direct write on the branch, commit,
+    and run the landing again.
+  - **on a dispatched agent's work**: record it as a failed dispatch of the piece (`routing.md`)
+    and send the piece back to the agent that built it (the `judgement` role's for a chunk) with
+    the refusal, to fix on its branch; then run the landing again. For a chunk built in the main
+    checkout, `agent-policy verify` runs before recording its `closed` return (`build-game.md`
+    Step 4), so a failed check on the chunk's own work is recorded on the chunk's dispatch as
+    `failed`, which the ledger lets a retry name.
 - **A risk** (`--approve <code>`, such as a first `.agent-policy.json`): put the risks to the
   designer, and once they agree, the session runs the printed command itself.
 - **A missing prerequisite** (no `origin` remote, `main` behind it, `agent-policy` not installed):
   stop and give the designer the refusal's own remedy.
 
 **A piece that waits on the designer.** A serial chunk parked at a question while the run builds
-other chunks (`build-game.md` Step 4) lands as it stands, by the record that parks it, so the next
-branch carries its question and `RUN.md`'s `Open Gate:`. Its commits so far are its `investigate`,
-`redteam` and `ask`, which change only `design/`, since only those steps park a chunk. When its
-answer comes, it resumes on a new `chunk-<slug>` branch from `main`, made once the piece checked out
-then has landed, and the record of the answer is that branch's first record. A chunk of a parallel
+other chunks (`build-game.md` Step 4) lands as it stands, once the session commits the open gate,
+so the next branch carries its question and `RUN.md`'s `Open Gate:`. Its commits so far are its
+`investigate`, `redteam` and `ask`, which change only `design/`, since only those steps park a
+chunk. When its answer comes, it resumes on a new `chunk-<slug>` branch from `main`, made once the
+piece checked out then has landed, and recording the answer is that branch's first commit. A chunk of a parallel
 batch parked the same way leaves the batch: the batch lands once its other chunks have merged, and
 the parked chunk stays in its worktree until its answer comes, then lands through `chunk-merge` as
 a batch of one, on a new `batch-<slug>` branch named after it. A run that stops (`orchestrate/run-state.md` "Stop Conditions")

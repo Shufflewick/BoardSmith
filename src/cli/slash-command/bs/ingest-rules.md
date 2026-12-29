@@ -25,14 +25,14 @@ bookkeeping. An ordinary step completion is one to three sentences.
 
 Which role does each piece of work, when review may start, and what happens when a step fails:
 `${CLAUDE_SKILL_DIR}/../bs-shared/routing.md`, the one authority.
-In the designer's session nothing is written by hand: `${CLAUDE_SKILL_DIR}/../bs-shared/routing.md`
-"The Designer's Session Writes No File".
+When the designer's session writes directly and when it delegates: `${CLAUDE_SKILL_DIR}/../bs-shared/routing.md`
+"When to Delegate and When to Write Directly".
 On entry, run `npx --no-install boardsmith-pipeline agents-check` before this skill dispatches anything,
 and stop if it refuses (`${CLAUDE_SKILL_DIR}/../bs-shared/routing.md` "Before the First Dispatch").
 
 Its dispatches use the work package `ingest-rules`: reading and transcribing the rulebook is
-`judgement` work, and a bulk edit across the slices is `mechanical`. Each one is recorded before
-it is launched, by the `record` dispatch that precedes it (one record for a whole fan-out), as a
+`judgement` work, and a bulk edit across the slices is `mechanical`. Each one is recorded directly
+by this session before it is launched as a
 `### Dispatch N` entry in `design/run-log/ingest-rules.md`, created from
 `${CLAUDE_SKILL_DIR}/../bs-shared/templates/RUN-LOG.template.md`, and `npx --no-install boardsmith-pipeline ledger-check`
 checks that log exactly as it checks a chunk's.
@@ -55,13 +55,14 @@ Do not fall through to the structured interview: a designer who supplied a path 
 
 ## Context-Economics Hard Rule
 
-**The orchestrator never reads the rulebook or a slice file, at any size and at any step.** Every
-fact it needs about a slice comes from the structured summary the subagent returns
+**The orchestrator never reads the rulebook or re-reads whole slice files, at any size and at any
+step.** Every fact it needs about a slice comes from the structured summary the subagent returns
 (`citedTerms[]`, `componentMentions[]`, `visualEvidence[]`, `variants[]`), and `rulebook/INDEX.md`
 is built from those returns alone. The most tempting mistake is to "double-check by re-reading the
-slice" after a subagent returns. If something looks wrong in a returned summary, ask the designer
-or dispatch a narrower follow-up subagent of the `judgement` role (`routing.md`); never open the
-slice yourself.
+slice" after a subagent returns. If a specific line in a returned summary looks wrong, or the
+designer corrects a line, read or fix the cited lines yourself; for anything broader, ask the
+designer or dispatch a follow-up subagent of the `judgement` role (`routing.md`). Never re-read
+whole sources or whole slices.
 
 ## Where Everything This Skill Writes Goes
 
@@ -183,8 +184,8 @@ them from the designer's confirmed answers (`ingest/interview-fallback.md` "Outp
 > says, so re-read before the first action, not after.
 
 Once transcription or interview output has landed, this step assembles the following artifacts
-**from subagent-returned summaries only** (the Context-Economics Hard Rule above). This session
-writes none of them (`routing.md` "The Designer's Session Writes No File"): it dispatches the
+**from subagent-returned summaries only** (the Context-Economics Hard Rule above). Synthesis is a
+large writing job (`routing.md` "When to Delegate and When to Write Directly"): dispatch the
 `judgement` role's agent once, `Work: record synthesis`, handed the absolute path of this file and
 this step, and every accumulated return verbatim (`slicePath`, `citedTerms[]`,
 `componentMentions[]`, `visualEvidence[]`, `variants[]`, any returned edition, or on the interview
@@ -288,8 +289,8 @@ This is the **single point** where sketch state is written — no earlier step w
 or any `CHUNK.md`. Only after Step 6's explicit approval, dispatch the `judgement` role's agent
 once, `Work: record sketch`, handed the absolute path of this file and this step, the approved
 sketch exactly as the designer approved it (Steps 4-6, with their edits), and Step 3's returned
-`variants[]` listing. This session writes none of it (`routing.md` "The Designer's Session Writes
-No File"). The agent does the following, commits, and returns the paths and the commit:
+`variants[]` listing. Writing the full sketch and initial files is a large writing job
+(`routing.md` "When to Delegate and When to Write Directly"). The agent does the following, commits, and returns the paths and the commit:
 
 - Copy `${CLAUDE_SKILL_DIR}/../bs-shared/templates/SKETCH.template.md` into the game project as `SKETCH.md` and fill it with the
   approved content from Steps 4-6 (ordered chunk list with its checkpoints, the `## Design
@@ -310,13 +311,12 @@ No File"). The agent does the following, commits, and returns the paths and the 
 - `ASSETS.md` and `rulebook/00-visual-survey.md` were already written at Step 3 — do not re-copy
   or re-write them here.
 
-- Run `npx --no-install boardsmith-pipeline ledger-check`, which checks `design/run-log/ingest-rules.md`, the record of
-  every dispatch this skill made, and fix what it names. Then it lands the `ingest-rules` branch
-  on `main` (`${CLAUDE_SKILL_DIR}/../bs-shared/state-machine.md` "Branches and Landing") and
-  returns the merge commit too.
+- Commit on `ingest-rules` and return the paths and commit (do not land the branch).
 
-When it returns, run `npx --no-install boardsmith-pipeline ledger-check` again; a refusal goes to a record with what it
-names, on the next piece of work's branch, and is fixed before anything else.
+When it returns, check the return (retrying on `ingest-rules` if anything is wrong), close its
+`design/run-log/ingest-rules.md` entry, commit, run `npx --no-install boardsmith-pipeline ledger-check`
+(fixing what it names directly on `ingest-rules`), and land the `ingest-rules` branch on `main`
+(`${CLAUDE_SKILL_DIR}/../bs-shared/state-machine.md` "Branches and Landing").
 
 Fill each template's placeholders; never restate or reinvent its structure.
 

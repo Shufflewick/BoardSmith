@@ -72,9 +72,10 @@ Only after all six does the run dispatch anything.
 
 ## Writing It
 
-The orchestrator makes none of these writes itself: each is made by the record dispatch that
-falls at that point (`build-game.md` "Every Write Is a Record"), which reads the clock itself for
-every time it writes. Every write is append-only except the two sanctioned in-place fills the
+The orchestrator makes these writes directly (no subagent; `build-game.md` "What This Session
+Writes Directly"), reading the clock itself with `date -u +%Y-%m-%dT%H:%M:%SZ` for every time it
+writes and committing chunk records as `chunk-<slug>/record-<what>`. Every write is append-only
+except the two sanctioned in-place fills the
 template documents (an entry's `Finished at`/`Outcome`/`Detail`, and the three run-level lines)
 and the `Designer answer:` it lets a retry moved up too early gain, or lets be corrected when
 `ledger-check` refused it.
@@ -89,8 +90,8 @@ Specifically:
   Log" lists). This is what makes a mid-chunk crash visible on resume as a
   dispatch that never returned. The chunk's own steps and review rounds are logged in the same
   file by the dispatched subagent.
-- **After** each dispatch returns: the next record runs `date -u +%Y-%m-%dT%H:%M:%SZ` again and
-  fills that entry's `Finished at` with what it prints, together with `Outcome` and `Detail`, once. Never copy a time
+- **After** each dispatch returns: run `date -u +%Y-%m-%dT%H:%M:%SZ` again and
+  fill that entry's `Finished at` with what it prints, together with `Outcome` and `Detail`, once. Never copy a time
   from another entry or type one; `npx --no-install boardsmith-pipeline ledger-check` compares both times against the
   commits that recorded them and fails a time that could not have been read from the clock.
 - When a gate opens: set `Open Gate:` to that gate, or add it to the list, separated by `; `,

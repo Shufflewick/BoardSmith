@@ -75,8 +75,8 @@ current folder, and it leaves out `git init`, the scaffold commit on `main` and 
 `.agent-policy.json` a fresh `init` writes, because the repository, its history and its merge
 already exist. Commit the scaffold on the `ingest-rules` branch (`ingest-rules.md` Step 1) once it
 is verified. A repository with no `.agent-policy.json` needs one before that branch can land
-(`state-machine.md` "Branches and Landing"): ask the designer, and only with their yes have a record add `{ "preset":
-"boardsmith-game" }` on the branch. Never scaffold
+(`state-machine.md` "Branches and Landing"): ask the designer, and only with their yes write
+`{ "preset": "boardsmith-game" }` on the branch and commit. Never scaffold
 elsewhere and copy the tree in: that drops the `pre-commit` hook, and nothing reports it missing.
 It refuses, with nothing changed, in two cases:
 
@@ -157,8 +157,8 @@ error, and what to fix) — never proceed past a failing step assuming it will "
    Never use plain `tsc`: it cannot type a `.vue` import, so once the game has a board
    (`src/ui/Board.vue`) it reports TS2307.
 
-   If errors occur, this session does not fix them (`routing.md` "The Designer's Session Writes No
-   File"): dispatch the `judgement` role's agent, `Work: scaffold fix`, handed the typecheck output
+   If errors occur, fix a one-line issue directly and commit, or for a larger compile error
+   dispatch the `judgement` role's agent, `Work: scaffold fix`, handed the typecheck output
    verbatim, to fix the specific issue and commit, then run `boardsmith typecheck` again here. A
    second failure follows `routing.md` "When a Step Fails".
 
@@ -196,9 +196,8 @@ sketch writing) writes its artifacts into this directory, never the parent.
 ## The Display Name and the Listing
 
 Once the verification sequence has passed and the `ingest-rules` branch exists (`ingest-rules.md`
-says when it is made), have one record (`routing.md` "The Designer's Session Writes No File"), as
-the `mechanical` role's agent, make these edits on that branch, quoting the designer's Display Name
-in its brief:
+says when it is made), make these small edits directly on that branch and commit (`routing.md`
+"When to Delegate and When to Write Directly"):
 
 - **The display name.** `init` writes it by round-tripping the kebab-case argument through
   `toDisplayName`, which is lossy for any name with punctuation or nonstandard casing: "The Duke's
