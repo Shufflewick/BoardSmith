@@ -15,9 +15,9 @@
           view: (i) => ({ x: 1 + i * 121.5, y: 141, w: 113, h: 172 }), name: { x: 9, y: 18, size: 13.3 },
           small: 30, row: { 1: 71, 2: 144 }, first: 23, step: 22, tag: { x: 45, y: -34 }, tagSize: 13.3, rowPawn: { x: 18, y: -24, size: 0.54 },
           hollow: 'stroke-width:1.5;stroke-dasharray:3 3.5',
-          // The words about the hands lie over the deck. The king crosses the rows below it, so its words wait under them and point up past the end of seat 2's hand.
-          words: { own: { side: 'above', gap: 77, wrap: 140 }, other: { side: 'above', gap: 7, shift: 200, wrap: 260 }, king: { side: 'below', gap: 62, wrap: 150 } },
-          mark: { own: { x: 97, y: 13 }, other: 24, watcher: { x: 71, y: 37 }, king: -26, tag: { x: 26, y: 0 } },
+          // The words about the hands lie over the deck.
+          words: { own: { side: 'above', gap: 77, wrap: 140 }, other: { side: 'above', gap: 7, shift: 200, wrap: 260 } },
+          mark: { own: { x: 97, y: 13 }, other: 24, watcher: { x: 71, y: 37 }, tag: { x: 26, y: 0 } },
         }
       : {
           server: { x: 3, y: 3, w: 694, h: 120, line: 5 }, serverName: { x: 18, y: 29, size: 17 },
@@ -25,8 +25,8 @@
           view: (i) => ({ x: 1 + i * 236, y: 132, w: 226, h: 182 }), name: { x: 13, y: 26, size: 16 },
           small: 44, row: { 1: 70, 2: 139 }, first: 62, step: 32, tag: { x: 203, y: 0 }, tagSize: 16, rowPawn: { x: 22, y: 18, size: 0.8 },
           hollow: 'stroke-width:2;stroke-dasharray:5 5',
-          words: { own: { side: 'below', gap: 9, wrap: 160 }, other: { side: 'left', gap: 12, wrap: 200 }, king: { side: 'left', gap: 9, wrap: 140 } },
-          mark: { own: { x: 118, y: 20 }, other: 36, watcher: { x: 145, y: 20 }, king: -36, tag: { x: 0, y: 28 } },
+          words: { own: { side: 'below', gap: 24, wrap: 160 }, other: { side: 'left', gap: 12, wrap: 200 } },
+          mark: { own: { x: 118, y: 20 }, other: 36, watcher: { x: 145, y: 20 }, tag: { x: 0, y: 28 } },
         };
     const { words, mark } = at;
     const scale = at.small / at.card;
@@ -125,27 +125,27 @@
       go.move(hand, 350, { y: 0 }, 'land');
     })), { side: 'below' });
 
-    const cardsSent = narrow ? { x: pages[1].x + 42, y: pages[1].y - 2 } : { x: pageSpot(0, 1, 1).x, y: pages[0].y + at.row[1] + smallHeight / 2 + 2 };
+    const cardsSent = narrow ? { x: pages[1].x + 42, y: pages[1].y - 2 } : { x: pages[0].x + at.rowPawn.x, y: pages[0].y + at.row[1] + at.rowPawn.y };
     beat(cardsSent, 'Each seat is sent only its own.', (go) => go.stagger(250,
       () => go.stagger(110, ...own1.map((send) => () => send(go))),
       () => go.stagger(110, ...own2.map((send) => () => send(go))),
     ), { ...words.own, mark: { x: pages[0].x + mark.own.x, y: pages[0].y + mark.own.y } });
 
-    const hand1 = narrow ? { x: handSpot(1, 2).x + at.card / 2, y: at.hand[1].y - cardHeight(at.card) / 2 } : { x: at.hand[1].x + at.hand.pawn - 12, y: at.hand[1].y };
+    const hand1 = narrow ? { x: handSpot(1, 2).x + at.card / 2, y: at.hand[1].y - cardHeight(at.card) / 2 } : { x: at.hand[1].x + at.hand.pawn - 10, y: at.hand[1].y + 10 };
     beat(hand1, 'To the other seat, this hand is just a number.', (go) => go.stagger(700, () => other2.arrive(go), () => other1.arrive(go)),
       { ...words.other, mark: { x: handSpot(1, 1).x, y: at.hand[1].y + mark.other } });
 
     beat({ x: pages[2].x - 2, y: pages[2].y + at.row[2] }, 'A spectator is sent only numbers.', (go) => go.stagger(300, () => watch1.arrive(go), () => watch2.arrive(go)),
       { side: 'left', wrap: 170, mark: { x: pages[2].x + mark.watcher.x, y: pages[2].y + mark.watcher.y } });
 
-    const onTop = slotSpot(KING);
-    const kingEdge = narrow ? { x: onTop.x + 13, y: onTop.y + cardHeight(at.card) / 2 + 2 } : { x: onTop.x - at.card / 2 - 2, y: onTop.y };
-    beat(kingEdge, 'The king goes to seat\u00a01, and to no one else.', (go) => {
+    // The king leaves the deck, so the words are about the seat it goes to and point at that seat's own page.
+    const [beside, kingLands] = [pageSpot(0, 1, 2), pageSpot(0, 1, 3)];
+    beat({ x: beside.x, y: beside.y + smallHeight / 2 - 1 }, 'Only seat\u00a01 is sent the king it draws.', (go) => {
       go.move(king, 200, { y: at.deck.y - 6, s: 1.06 }, 'lift');
       go.move(king, 850, { ...handSpot(1, 3), s: 1 });
       go.wait(150);
       kingSent(go);
-    }, { ...words.king, mark: { x: handSpot(1, 3).x, y: at.hand[1].y + mark.king } });
+    }, { side: 'below', gap: 13, wrap: 200, mark: { x: kingLands.x, y: kingLands.y + smallHeight / 2 } });
 
     const rowFoot = pages[1].y + at.row[1] + smallHeight / 2;
     beat({ x: pageSpot(1, 1, 1).x, y: rowFoot + 2 }, 'Others learn only that this hand now has 4 cards.', (go) => go.stagger(450, ...[[other2, grown2], [watch1, grownWatch]].map(([was, now]) => () => {

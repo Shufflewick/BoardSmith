@@ -201,7 +201,7 @@ const bsm = (() => {
       const start = from + PACE.lead;
       const end = motion(start, action);
       clock = Math.max(end + PACE.settle, from + PACE.base + PACE.perWord * count);
-      steps.push({ words, target, from, start, end, to: clock });
+      steps.push({ words, target, tip, side, from, start, end, to: clock });
     }
     // The last step: hold the finished picture and its words, then put everything back where it began.
     function reset(action) {

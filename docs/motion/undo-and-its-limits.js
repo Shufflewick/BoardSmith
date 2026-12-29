@@ -65,7 +65,7 @@
       hop: { y: -20 },
       fence: { posts: [46, 288, 3, [0.12, 0.5, 0.88]], shut: { x: 402, y: 3 }, open: { x: 402, y: -307 }, thud: { y: -6 }, settle: 'fall', knock: { x: 6 } },
       againstFence: (from, width) => ({ x: 400 - width / 2, y: from.y }),
-      name1: { x: 463, y: 22 }, name2: { x: 463, y: 174 }, takesBack: { x: 463, y: 22 }, stays: { x: -39, y: -36 },
+      name1: { x: 463, y: 22 }, name2: { x: 463, y: 174 }, takesBack: { x: 463, y: 22 }, stays: { x: -31, y: -21 },
       words: {
         plans1: { side: 'left', wrap: 230, mark: { x: 88.5, y: 120 } },
         plans2: { side: 'left', wrap: 300, mark: { x: 188, y: 262 } },
@@ -97,7 +97,7 @@
       fence: { posts: [350, 42, 15, [0.42, 0.8]], shut: { x: 4, y: 230 }, open: { x: -366, y: 230 }, thud: { x: 3 }, settle: 'land', knock: { y: 4 } },
       againstFence: (from) => ({ x: from.x, y: 229 }),
       // The words about taking back lie over what stands still, so they point at the edge of the button instead of the name.
-      name1: { x: 76, y: 358 }, name2: { x: 198, y: 358 }, takesBack: { x: 161, y: 342 }, stays: { x: -24, y: -21 },
+      name1: { x: 76, y: 358 }, name2: { x: 198, y: 358 }, takesBack: { x: 161, y: 342 }, stays: { x: -19, y: -12 },
       words: {
         plans1: { side: 'right', wrap: 230, mark: { x: 122, y: 36 } },
         plans2: { side: 'left', wrap: 100, mark: { x: 242, y: 142 } },

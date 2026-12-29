@@ -143,11 +143,11 @@
       choices.slice(0, 2).forEach((one) => one.arrive(go, 400));
     }, { side: 'below', mark: onName(0) });
 
-    const nineAndSeven = { x: at.sheet[1][0] + at.w / 2 - onBoard.pitch * 1.5, y: at.sheet[1][1] + onBoard.y + cardHeight(onBoard.w) / 2 + 3 };
-    beat(nineAndSeven, 'The board highlights the same cards.', (go) => {
+    const seven = { x: at.sheet[1][0] + at.w / 2 - onBoard.pitch, y: at.sheet[1][1] + onBoard.y + cardHeight(onBoard.w) / 2 - 4 };
+    beat(seven, 'The board highlights the same cards.', (go) => {
       go.together(...board.slice(2).map((one) => () => one.dim(go)));
       go.stagger(300, ...board.slice(0, 2).map((one) => () => one.raise(go)));
-    }, { side: 'below', ...(narrow ? { gap: 13, shift: 60 } : { gap: 19, shift: 48 }), mark: onName(1) });
+    }, { side: 'below', ...(narrow ? { gap: 20, shift: 44 } : { gap: 26, shift: 27 }), mark: onName(1) });
 
     beat(sheetBox(2), 'A bot plays out each one and picks the best.', (go) => {
       go.stagger(600, ...bot.tries.slice(0, 2).map((one) => () => one(go)));
@@ -157,7 +157,7 @@
     beat(sheetBox(3), 'Tests play the same move in random games.', (go) => tests[0].run(go), { side: 'above', mark: onName(3) });
 
     // The pick is the only thing that changes, and the four sheets follow it in turn.
-    beat(narrow ? { x: 262, y: 66 } : { x: 105, y: 163 }, 'One change here updates all four.', (go) => {
+    beat(narrow ? { x: 170, y: 68 } : { x: 37, y: 163 }, 'One change here updates all four.', (go) => {
       if (at.open) go.move(then, 350, { y: at.open });
       go.move(extra, 300, { o: 1 }, 'even');
       go.stagger(550,
@@ -165,7 +165,7 @@
         () => board[2].raise(go),
         () => bot.tries[2](go),
         () => { tests[0].clear(go); tests[1].run(go); });
-    }, { side: 'above', wrap: 190, mark: narrow ? { x: 332, y: 79 } : { x: 150, y: 229 } });
+    }, { side: 'above', shift: narrow ? 90 : 0, wrap: 190, mark: narrow ? { x: 332, y: 79 } : { x: 150, y: 229 } });
 
     reset((go) => go.together(
       () => go.move(extra, 300, { o: 0 }, 'even'),

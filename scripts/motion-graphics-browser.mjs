@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Every film docs/motion/pages.mjs builds: its words are up for the whole of the motion they are about and cover neither it nor what they point at, nothing is cut off or too small to read, its button and timeline say what it is really doing, and only one film plays at a time.
+// Every film docs/motion/pages.mjs builds: its words are up for the whole of the motion they are about, cover neither it nor what they point at, and are left pointing at something, nothing is cut off or too small to read, its button and timeline say what it is really doing, and only one film plays at a time.
 import { assert, check, runBrowserRegression, summarise, waitUntil } from './browser-harness.mjs';
 
 const WIDTHS = [728, 390];
@@ -28,6 +28,8 @@ function inspectFilm(smallestText) {
   const shown = (node) => ({ rect: node.getBoundingClientRect(), opacity: Number(getComputedStyle(node).opacity) });
   const callouts = [...art.querySelectorAll('.bsm-callouts > g')];
   const calloutsUp = () => callouts.map((node, i) => ({ i, box: node.querySelector('rect.blue').getBoundingClientRect(), opacity: shown(node).opacity })).filter(({ opacity }) => opacity > 0.02);
+  // Fades nest, so a shape shows only when everything it is in does.
+  const visible = (node) => node === art || (shown(node).opacity > 0.02 && visible(node.parentNode));
   const actors = [...new Set(art.getAnimations({ subtree: true }).map((animation) => animation.effect.target))].filter((node) => !node.closest('.bsm-callouts'));
   const moved = (a, b) => ['left', 'top', 'right', 'bottom'].some((side) => Math.abs(a.rect[side] - b.rect[side]) > 0.05) || Math.abs(a.opacity - b.opacity) > 0.005;
 
@@ -38,9 +40,23 @@ function inspectFilm(smallestText) {
     if (!within(up[0].box, 0)) fault(`callout ${now + 1} runs off the picture`, at);
     if (overlap(up[0].box, onPage(beats[now].target), 0)) fault(`callout ${now + 1} covers what it points at`, at);
   }
+  const reading = (at) => beats.findIndex((beat) => at - STEP_MS >= beat.from && at < beat.start);
   function inspectMotion(moving, up, at) {
-    if (moving.length > 0 && !up.some(({ opacity }) => opacity > 0.99)) fault('something moves with no words up', at);
+    if (moving.length > 0 && reading(at) >= 0) fault(`something moves before callout ${reading(at) + 1} has had its second alone`, at);
     for (const { i, box } of up) if (moving.some(({ rect, opacity }) => opacity > 0.02 && overlap(box, rect, 1))) fault(`callout ${i + 1} covers something that is moving`, at);
+  }
+  // Once a beat's motion is over, its pointer has to be on a drawn thing or a sheet's edge, not on the bare inside of a sheet or the page.
+  const [REACH, BESIDE] = [8, 4];
+  const ONWARD = { above: [0, 1], below: [0, -1], left: [1, 0], right: [-1, 0] };
+  const isDrawn = (node) => art.contains(node) && node !== art && !node.closest('.bsm-callouts') && !node.matches('.rule') && visible(node);
+  function inspectPointer(at) {
+    const now = beats.findIndex((beat) => at >= beat.end && at < beat.to);
+    if (now < 0) return;
+    const { tip, side } = beats[now];
+    const [across, down] = ONWARD[side];
+    const spots = Array.from({ length: BESIDE + REACH + 1 }, (_, i) => i - BESIDE).flatMap((on) => [-BESIDE, 0, BESIDE].map((off) => onPage({ x: tip.x + across * on + down * off, y: tip.y + down * on + across * off })));
+    const met = spots.map(({ x, y }) => document.elementsFromPoint(x, y).find(isDrawn));
+    if (new Set(met).size === 1 && (met[0]?.matches('.sheet') ?? true)) fault(`callout ${now + 1} is left pointing at an empty spot`, at);
   }
   function inspectBorders(at) {
     for (const shape of art.querySelectorAll('.sheet, .ink-line')) {
@@ -51,7 +67,6 @@ function inspectFilm(smallestText) {
 
   // At the very start no callout is up yet, so whatever covers a label here covers it for good.
   film.seek(0);
-  const visible = (node) => node === art || (shown(node).opacity > 0.02 && visible(node.parentNode));
   const paints = [...art.querySelectorAll('rect, path')].filter((shape) => visible(shape) && getComputedStyle(shape).fill !== 'none');
   function inspectLabel(words) {
     const box = words.getBoundingClientRect();
@@ -59,22 +74,44 @@ function inspectFilm(smallestText) {
   }
   // A card's rank sits against its own suit, so what is printed on a piece is not a label.
   const isLabel = (words) => !words.parentNode.querySelector(':scope > .piece');
-  [...art.querySelectorAll('text')].filter((words) => visible(words) && isLabel(words)).forEach(inspectLabel);
-  for (const words of art.querySelectorAll('text')) {
+  function inspectSize(words) {
     const size = parseFloat(getComputedStyle(words).fontSize) * scale;
     if (size < smallestText) fault(`"${words.textContent}" is ${size.toFixed(1)}px, under ${smallestText}px,`, 0);
   }
+  const blue = getComputedStyle(art.querySelector('.bsm-callouts .blue')).fill;
+  function inspectColour(node) {
+    const { fill, stroke } = getComputedStyle(node);
+    if (!node.closest('.bsm-callouts, .bsm-marks') && [fill, stroke].includes(blue)) fault('something other than a callout is in the callouts’ blue', 0);
+  }
+  [...art.querySelectorAll('text')].filter((words) => visible(words) && isLabel(words)).forEach(inspectLabel);
+  art.querySelectorAll('text').forEach(inspectSize);
+  art.querySelectorAll('*').forEach(inspectColour);
   if (callouts.length !== beats.length) fault(`${callouts.length} callouts for ${beats.length} beats`, 0);
   let before;
   for (let at = 0; at < length; at += STEP_MS) {
     film.seek(at);
     const [now, up] = [actors.map(shown), calloutsUp()];
     if (before && at <= reset.from) inspectMotion(now.filter((actor, i) => moved(actor, before[i])), up, at);
+    if (at > SWAP_MS && at < reset.from && !up.some(({ opacity }) => opacity > 0.99)) fault('no words are up', at);
     inspectWords(up, at);
+    inspectPointer(at);
     if (at % 500 === 0) inspectBorders(at);
     before = now;
   }
   return [...faults.values()];
+}
+
+// Runs in the page: what is wrong with a film's words and its length.
+function inspectScript() {
+  const [SHORTEST_MS, LONGEST_MS] = [20_000, 31_000];
+  const UNSAID = /\bhosts?\b|\b(?:AI|LLMs?|npx?)\b|boardsmith\/|\w\.(?:ts|js|vue|json)\b|\w\(/i;
+  const figure = document.querySelector('.bsm');
+  const { steps, length } = figure.film.order();
+  const faults = steps.filter(({ words }) => words && !/^[“A-Z].*[.?!]”?$/.test(words)).map(({ words }) => `"${words}" is not a full sentence`);
+  const [unsaid] = figure.textContent.match(UNSAID) ?? [];
+  if (unsaid) faults.push(`"${unsaid}" is not a word for a viewer`);
+  if (length < SHORTEST_MS || length > LONGEST_MS) faults.push(`it lasts ${length / 1000}s, not about 20 to 30`);
+  return faults;
 }
 
 // Runs in the page: what each film shows and whether it really moves from one frame to the next.
@@ -150,7 +187,7 @@ async function checkFilm(page, name) {
     const film = await waitUntil(() => readOne(page), ({ playing: plays }) => plays);
     assert(film.playing, 'it does not start when it is in view');
     assertHonest([film]);
-    const faults = await page.evaluate(inspectFilm, SMALLEST_TEXT);
+    const faults = [...await page.evaluate(inspectScript), ...await page.evaluate(inspectFilm, SMALLEST_TEXT)];
     assert(faults.length === 0, faults.join('\n        '));
     const wide = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
     assert(wide <= 0, `the page scrolls sideways by ${wide}px`);
