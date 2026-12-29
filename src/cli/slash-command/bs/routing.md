@@ -69,10 +69,11 @@ A subagent works in its own context, so a dispatched skill (`bs-build-chunk` sen
 (`Work: record <what>`), record the dispatch in the run log before launch, carry verbatim
 everything the files need in its brief (the designer's words, the returned summaries, and the
 resolved absolute path of the skill file and step), and let the agent write, read the clock itself
-for any time it writes, commit on the piece's branch (landing it on `main` when it is the piece's
-last record, per `state-machine.md` "Branches and Landing"), and return the paths and the commit.
-A large writing dispatch that comes back wrong is a failed dispatch, sent back with what is wrong
-(below).
+for any time it writes, commit on the piece's branch (never landing it), and return the paths and
+the commit. When it returns, the designer's session checks the return, closes the dispatch's
+run-log entry (or records it `failed` and retries on the still-open branch if it came back wrong,
+below), commits, and lands the branch on `main` when it is the piece's last step
+(`state-machine.md` "Branches and Landing").
 
 ## Which Agent a Role Is Dispatched As
 

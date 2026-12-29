@@ -171,8 +171,8 @@ yet. Run the design session now, in this thread with the designer, per
 `${CLAUDE_SKILL_DIR}/../bs-shared/ingest/design-session.md`: five directions as throwaway mocks
 in one gallery, the designer mixes, matches and iterates, the chosen design passes the contrast
 and colorblind checks, and the designer signs it off. It is one piece of work, on the
-`design-session` branch, and its sign-off record lands it (`state-machine.md` "Branches and
-Landing"). The mocks and the checks are dispatched; the
+`design-session` branch, and this session lands it after sign-off (`state-machine.md` "Branches
+and Landing"). The mocks, checks and sign-off writes are dispatched; the
 conversation and the sign-off happen here. If the designer is not here to sign off, the session
 stays open: write `RUN.md`'s `Open Gate:` as `design-session — sign off the game's design`, and
 stop with `Stop Reason: gate-open`. When `DESIGN.md` exists, go on.
@@ -337,7 +337,8 @@ plays those seats (`node_modules/boardsmith/docs/bots.md`). A solo game (`player
 `main` first (`state-machine.md` "Branches and Landing"), with the bot chunk's slug as the work package
 and a `### Dispatch N` entry (`Work: insert-chunk`) in that chunk's run log, to insert it ahead of final acceptance (which
 re-validates dependency order and bumps the sketch version — never edit the ordered chunk list by
-hand), then continue the loop. A persistent world has no bots: it needs no bot-opponent chunk, and
+hand), then close its run log entry, commit, land the `insert-chunk-<slug>` branch on `main`, and
+continue the loop. A persistent world has no bots: it needs no bot-opponent chunk, and
 one its sketch carries is a sketch error to remove the same way, since a world cannot have a
 `bot`. A real-time game (`boardsmith.json` `backend` is `"realtime"`) gets no bot-opponent chunk either
 (`realtime.md` "Bot"), and one its sketch carries is removed the same way.

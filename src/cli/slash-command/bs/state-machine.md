@@ -372,31 +372,37 @@ first commit. The designer's session makes it, as soon as it knows the piece is 
 piece's first record or dispatch: `git switch -c <branch> main`. Everything the piece commits,
 every record about it included, goes on that branch.
 
-| Piece of work | Branch | What lands it |
-|---------------|--------|---------------|
-| Kickoff: the rulebook through the approved sketch (`ingest-rules.md`) | `ingest-rules` | `record sketch` (Step 7) |
-| The design session (`ingest/design-session.md`) | `design-session` | `record design sign-off` |
-| A chunk built in the main checkout, bot and final acceptance included | `chunk-<slug>` | the record of its `closed` return (`build-game.md` Step 4) |
-| A parallel batch, named after its first chunk: `chunk-merge` merges each chunk's worktree branch into it | `batch-<slug>` | the lock commit after its last chunk merged and any cross-chunk audit ruled |
-| A sketch reshape (`insert-chunk.md`), named after the reshaped chunk | `insert-chunk-<slug>` | the reshape commit at Close |
-| A re-verification (`verify-game.md`), the repairs it dispatches included | `verify-game` | the lock release (Step 9) |
+| Piece of work | Branch | When the designer's session lands it |
+|---------------|--------|--------------------------------------|
+| Kickoff: the rulebook through the approved sketch (`ingest-rules.md`) | `ingest-rules` | after `record sketch` returns and its run-log entry closes (Step 7) |
+| The design session (`ingest/design-session.md`) | `design-session` | after `record design sign-off` returns and its run-log entry closes |
+| A chunk built in the main checkout, bot and final acceptance included | `chunk-<slug>` | after recording its `closed` return (`build-game.md` Step 4) |
+| A parallel batch, named after its first chunk: `chunk-merge` merges each chunk's worktree branch into it | `batch-<slug>` | after its last chunk merged, any cross-chunk audit ruled, and the lock updated |
+| A sketch reshape (`insert-chunk.md`), named after the reshaped chunk | `insert-chunk-<slug>` | at Close (typed directly, or after a dispatched reshape returns and its run-log entry closes) |
+| A re-verification (`verify-game.md`), the repairs it dispatches included | `verify-game` | after releasing the lock (Step 9) |
 
-**Landing.** The piece's last record writes everything that falls at that point (its outcomes,
-`RUN.md`, the lock), so whoever writes its last record lands it, from the main checkout:
+**Landing.** The designer's session lands each branch from the main checkout, once it has written
+everything that falls at that point (outcomes, `RUN.md`, the lock) and closes any final dispatch's
+run-log entry (so no branch ever lands with a pending entry or before a bad return can be retried):
 
 1. Commit; `git status --porcelain` prints nothing.
 2. `agent-policy verify`.
 3. `agent-policy merge --summary "<what the piece adds to the game> (<branch>)"`. It lands the
    branch on `main`, pushes `main`, and deletes the branch.
 
-It returns the merge commit, or the refusal word for word. The session never merges a branch by
-hand and never patches a refusal; it routes it:
+The session never merges a branch by hand. On a refusal:
 
-- **A failed check** is a failed dispatch of the piece (`routing.md`): the piece goes back to the
-  agent that built it, the `judgement` role's for a chunk, with the refusal, to fix on its branch;
-  then the landing runs again. For a chunk built in the main checkout, `agent-policy verify` runs
-  before the record of its `closed` return (`build-game.md` Step 4), so its failed check is recorded on the chunk's own
-  dispatch as `failed`, which the ledger lets a retry name.
+- **A failed check** depends on whose write failed:
+  - **on this session's own direct write** (a typed `bs-insert-chunk` reshape, `verify-game`
+    bookkeeping, or a run-log / `FILINGS.md` / `QUESTIONS.md` / `RUN.md` write committed after a
+    chunk's pre-record `agent-policy verify` passed): fix the direct write on the branch, commit,
+    and run the landing again.
+  - **on a dispatched agent's work**: record it as a failed dispatch of the piece (`routing.md`)
+    and send the piece back to the agent that built it (the `judgement` role's for a chunk) with
+    the refusal, to fix on its branch; then run the landing again. For a chunk built in the main
+    checkout, `agent-policy verify` runs before recording its `closed` return (`build-game.md`
+    Step 4), so a failed check on the chunk's own work is recorded on the chunk's dispatch as
+    `failed`, which the ledger lets a retry name.
 - **A risk** (`--approve <code>`, such as a first `.agent-policy.json`): put the risks to the
   designer, and once they agree, the session runs the printed command itself.
 - **A missing prerequisite** (no `origin` remote, `main` behind it, `agent-policy` not installed):

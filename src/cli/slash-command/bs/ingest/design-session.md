@@ -154,8 +154,10 @@ following, in this order, and returns the commit:
 4. Commit the gallery as it stands, as the archived reference.
 5. Set `SKETCH.md`'s `## Design Session` pointer to `signed-off`.
 
-Commit all of it in one commit naming the sign-off. Then it lands the `design-session` branch
-on `main` (`state-machine.md` "Branches and Landing"), and returns the merge commit too.
+Commit all of it in one commit naming the sign-off on `design-session`, and return the commit (do
+not land the branch). When it returns, this session checks the return (retrying on `design-session`
+if anything is wrong), closes its `design/run-log/design-session.md` entry, commits, and lands the
+`design-session` branch on `main` (`state-machine.md` "Branches and Landing").
 
 ## Downstream
 

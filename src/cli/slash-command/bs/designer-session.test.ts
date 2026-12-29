@@ -72,10 +72,14 @@ describe("when the designer's session writes directly vs. delegates (#2241)", ()
     says(section(read('verify-game.md'), 'Model Routing'), 'small writes directly');
   });
 
-  it('insert-chunk makes the agreed sketch edit directly when typed by the designer', () => {
+  it('insert-chunk makes the agreed sketch edit directly when typed by the designer, creating the branch only after agreement', () => {
     const reshape = section(read('insert-chunk.md'), 'Typed by the Designer');
     says(reshape, 'makes the agreed edit itself', 'no subagent', '`insert-chunk-<slug>`');
     expect(flat(reshape)).not.toMatch(/dispatches the `judgement` role/);
+    const opsIdx = flat(reshape).indexOf('operations (a) and (b)');
+    const branchIdx = flat(reshape).indexOf('make the `insert-chunk-<slug>` branch');
+    expect(opsIdx).toBeGreaterThan(-1);
+    expect(branchIdx).toBeGreaterThan(opsIdx);
   });
 
   it('one-line lookups and fixes read or fix cited lines directly while keeping the ban on re-reading whole sources', () => {
@@ -89,11 +93,14 @@ describe("when the designer's session writes directly vs. delegates (#2241)", ()
       'read and fix the cited lines',
       'Never re-read the whole slice',
     );
+    const investigate = section(read('build/investigate.md'), 'The Orchestrator Never Re-Opens Whole Sources');
     says(
-      section(read('build/investigate.md'), 'The Orchestrator Never Re-Opens Whole Sources'),
+      investigate,
       'never re-reads this chunk\'s whole sources',
-      'read or fix the cited lines directly',
+      'read the cited source lines directly (never editing source files)',
+      'fix a one-line quote or citation slip in `CHUNK.md` yourself',
     );
+    expect(flat(investigate)).not.toMatch(/read or fix the cited lines/);
     says(
       section(read('build/redteam.md'), 'The Orchestrator Never Re-Opens Whole Sources'),
       'never re-reads the chunk\'s whole cited slices',

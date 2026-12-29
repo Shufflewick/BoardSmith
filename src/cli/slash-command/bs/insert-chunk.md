@@ -18,12 +18,16 @@ Run any time the designer wants to add, reorder, split, or remove a chunk from t
 
 A sketch reshape is a small direct edit (`${CLAUDE_SKILL_DIR}/../bs-shared/routing.md` "When to
 Delegate and When to Write Directly"), so when the designer typed `bs-insert-chunk`, this session
-makes the agreed edit itself — no subagent. Run Steps 0a and 0, make the `insert-chunk-<slug>`
-branch from `main` (`${CLAUDE_SKILL_DIR}/../bs-shared/state-machine.md` "Branches and Landing"),
-work out the reshape with the designer through operations (a) and (b), apply operations (c), (e)
-and (d) in Write Order once they agree, and land the branch at Close. Dispatched by
-`bs-build-game` (such as inserting a missing animation or bot chunk), the dispatched agent runs the
-operations below and lands the `insert-chunk-<slug>` branch `bs-build-game` made from `main`.
+makes the agreed edit itself — no subagent. Run Steps 0a and 0 and work out the reshape with the
+designer through read-only operations (a) and (b) first; only once the reshape and its slug are
+agreed, make the `insert-chunk-<slug>` branch from `main`
+(`${CLAUDE_SKILL_DIR}/../bs-shared/state-machine.md` "Branches and Landing"), apply operations
+(c), (e) and (d) in Write Order, and land the branch at Close. If operation (a) rejects the
+reshape or the designer cancels after seeing overlaps in (b), leave `main` checked out and create
+no branch. Dispatched by `bs-build-game` (such as inserting a missing animation or bot chunk), the
+dispatched agent runs the operations below, commits on the `insert-chunk-<slug>` branch
+`bs-build-game` made from `main`, and returns the commit for `bs-build-game` to close the run-log
+entry and land.
 
 ## How to Talk to the Designer
 
@@ -158,7 +162,9 @@ Per `${CLAUDE_SKILL_DIR}/../bs-shared/state-machine.md` "Write Order": `CHUNK.md
 
 ## Close
 
-After all operations land, commit them and land the `insert-chunk-<slug>` branch on `main`
-(`state-machine.md` "Branches and Landing"). Then print the exact next command: most reshapes end with
-`bs-build-chunk` (to continue building), but if more reshaping is queued in the same
-conversation, the next command is another `bs-insert-chunk`.
+After all operations land, commit them. When typed by the designer, land the `insert-chunk-<slug>`
+branch on `main` (`state-machine.md` "Branches and Landing"), then print the exact next command:
+most reshapes end with `bs-build-chunk` (to continue building), but if more reshaping is queued in
+the same conversation, the next command is another `bs-insert-chunk`. When dispatched by
+`bs-build-game`, return the commit so `bs-build-game` can close the run-log entry and land the
+branch.

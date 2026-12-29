@@ -311,13 +311,12 @@ sketch exactly as the designer approved it (Steps 4-6, with their edits), and St
 - `ASSETS.md` and `rulebook/00-visual-survey.md` were already written at Step 3 — do not re-copy
   or re-write them here.
 
-- Run `npx --no-install boardsmith-pipeline ledger-check`, which checks `design/run-log/ingest-rules.md`, the record of
-  every dispatch this skill made, and fix what it names. Then it lands the `ingest-rules` branch
-  on `main` (`${CLAUDE_SKILL_DIR}/../bs-shared/state-machine.md` "Branches and Landing") and
-  returns the merge commit too.
+- Commit on `ingest-rules` and return the paths and commit (do not land the branch).
 
-When it returns, run `npx --no-install boardsmith-pipeline ledger-check` again; fix what it names
-directly on the next piece of work's branch before anything else.
+When it returns, check the return (retrying on `ingest-rules` if anything is wrong), close its
+`design/run-log/ingest-rules.md` entry, commit, run `npx --no-install boardsmith-pipeline ledger-check`
+(fixing what it names directly on `ingest-rules`), and land the `ingest-rules` branch on `main`
+(`${CLAUDE_SKILL_DIR}/../bs-shared/state-machine.md` "Branches and Landing").
 
 Fill each template's placeholders; never restate or reinvent its structure.
 
