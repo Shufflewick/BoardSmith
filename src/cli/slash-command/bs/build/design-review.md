@@ -142,8 +142,9 @@ browser-automation tooling this session provides: navigate to the dev host URL, 
 the colour scheme as above, and capture. Do not hardcode a browser tool name in this file: the
 tool names differ between agent harnesses and between sessions. The proven
 fallback, if no browser tool is otherwise available: Playwright headless, from the game's own
-`@playwright/test` (if the game does not list it, run `npm install -D @playwright/test`, then
-`npx boardsmith install-browser`) — launch Chromium,
+`@playwright/test`, or, when the game does not list it, from a copy installed in a temporary folder
+outside the project (`npm install @playwright/test`, then `npx playwright install chromium`, both
+run there), so the review changes nothing in the game — launch Chromium,
 `page.goto()` the address `boardsmith dev` printed, with `?seat=1` added, use `page.frames()` to reach the table
 iframe, then screenshot each of the 6 combinations from there.
 

@@ -7,6 +7,7 @@ import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { styleText } from 'node:util';
 import { build } from 'esbuild';
+import { boardsmithPackageRoot } from '../lib/boardsmith-version.js';
 import { Started, startDev, tail } from '../lib/started-processes.js';
 import { gitNames } from '../lib/git-output.js';
 import { requireProjectUi, SMOKE_SPEC_PATH } from '../lib/game-project.js';
@@ -23,15 +24,27 @@ const WALK_START_LIMIT_MS = 600_000;
 
 const INSTALL_BROWSER = '`boardsmith install-browser`';
 
-function playwrightTestDir(projectDir: string): string {
+const readManifest = (path: string) => JSON.parse(readFileSync(path, 'utf-8')) as { version: string; peerDependencies?: Record<string, string> };
+
+function projectPlaywright(projectDir: string): { dir: string; version: string } {
+  let manifest: string;
   try {
-    return dirname(createRequire(join(projectDir, 'package.json')).resolve('@playwright/test/package.json'));
+    manifest = createRequire(join(projectDir, 'package.json')).resolve('@playwright/test/package.json');
   } catch {
     throw new Error(
       `BoardSmith's browser commands run the project's own Playwright, and ${projectDir} has none installed.\n` +
         'Install it with: npm install -D @playwright/test',
     );
   }
+  const { version } = readManifest(manifest);
+  const oldest = readManifest(join(boardsmithPackageRoot(), 'package.json')).peerDependencies!['@playwright/test'].replace('>=', '');
+  if (version.localeCompare(oldest, 'en', { numeric: true }) < 0) {
+    throw new Error(
+      `${projectDir} has Playwright ${version}, and BoardSmith's browser commands need ${oldest} or newer.\n` +
+        'Upgrade it with: npm install -D @playwright/test@latest',
+    );
+  }
+  return { dir: dirname(manifest), version };
 }
 
 interface PlaywrightChromium {
@@ -41,8 +54,7 @@ interface PlaywrightChromium {
 }
 
 export async function playwrightChromium(projectDir: string): Promise<PlaywrightChromium> {
-  const dir = playwrightTestDir(projectDir);
-  const { version } = JSON.parse(await fs.readFile(join(dir, 'package.json'), 'utf-8')) as { version: string };
+  const { dir, version } = projectPlaywright(projectDir);
   // Dynamic import: Playwright is loaded only by a command that drives a browser.
   const { chromium } = (await import(pathToFileURL(join(dir, 'index.mjs')).href)) as typeof import('@playwright/test');
   return { version, executable: chromium.executablePath(), chromium };
@@ -60,7 +72,7 @@ export function browserProblem(browser: { version: string; executable: string })
 }
 
 export async function installBrowserCommand(): Promise<void> {
-  const cli = join(playwrightTestDir(process.cwd()), 'cli.js');
+  const cli = join(projectPlaywright(process.cwd()).dir, 'cli.js');
   const child = spawn(process.execPath, [cli, 'install', 'chromium', '--no-shell'], { stdio: 'inherit' });
   const [code] = (await once(child, 'exit')) as [number | null];
   if (code !== 0) {
@@ -111,7 +123,7 @@ async function removeCopy(projectDir: string, copy: string): Promise<void> {
 }
 
 async function bundleSpec(copy: string, work: string): Promise<string | VerifyCheckOutcome> {
-  const entry = pathToFileURL(join(playwrightTestDir(copy), 'index.mjs')).href;
+  const entry = pathToFileURL(join(projectPlaywright(copy).dir, 'index.mjs')).href;
   try {
     await build({
       entryPoints: [join(copy, SMOKE_SPEC_PATH)],
@@ -242,7 +254,7 @@ async function runWalk(
   // Playwright keys its transform cache by file path and never evicts it, so each run's copy holds its own (#2095).
   const env = { PWTEST_CACHE_DIR: join(work, 'playwright-cache') };
   // Its own group: Playwright's runner dies at once on SIGTERM while its workers ignore it and go on writing into the copy (#1648).
-  const walk = started.spawn([join(playwrightTestDir(copy), 'cli.js'), 'test', '--config', configPath], copy, env, { ownGroup: true });
+  const walk = started.spawn([join(projectPlaywright(copy).dir, 'cli.js'), 'test', '--config', configPath], copy, env, { ownGroup: true });
   logLines(walk.child.stdout!, log);
   const [code] = (await once(walk.child, 'exit')) as [number | null];
   return verdict(await readPlaywrightReport(join(work, 'report.json')), code, walk.output());

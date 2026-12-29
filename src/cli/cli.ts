@@ -128,7 +128,7 @@ export function createProgram(): Command {
 
   program
     .command('install-browser')
-    .description("Download the Chromium build this project's Playwright drives, for the smoke test (one time per machine)")
+    .description("Download the Chromium build this project's Playwright drives, for the smoke test (run it in the project's folder, once per Playwright version)")
     .action(installBrowserCommand);
 
   program

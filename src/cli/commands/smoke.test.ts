@@ -104,6 +104,16 @@ describe('boardsmith smoke', () => {
     expect(existsSync(join(dir, '.boardsmith', 'smoke'))).toBe(false);
   });
 
+  it('refuses a Playwright older than BoardSmith is tested with, saying how to upgrade it (#2225)', async () => {
+    const dir = await smokeProject({}, REALTIME);
+    const installed = join(dir, 'node_modules', '@playwright', 'test');
+    rmSync(installed);
+    mkdirSync(installed);
+    writeFileSync(join(installed, 'package.json'), JSON.stringify({ name: '@playwright/test', version: '1.9.0' }));
+
+    await expect(runSmoke({ projectDir: dir, log: quiet })).rejects.toThrow(/has Playwright 1\.9\.0, .*\nUpgrade it with: npm install -D @playwright\/test@latest/);
+  });
+
   it('stops boardsmith dev and the browser run, and removes its copy, when it is interrupted', async () => {
     const dir = await smokeProject({}, REALTIME);
     // The IPC channel carries the stop on Windows, where a signal from another process ends smoke before its handler.

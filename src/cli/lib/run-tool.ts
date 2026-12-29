@@ -79,7 +79,7 @@ function spawnTool(
       stdio: output === 'inherit' ? 'inherit' : output === 'capture' ? ['inherit', 'pipe', 'inherit'] : ['inherit', 'pipe', 'pipe'],
     });
 
-    // Decoded once at the end: a chunk boundary can split a UTF-8 character, and a mangled one changed a dupes baseline key (#241).
+    // Decoded once at the end: a chunk boundary can split a UTF-8 character (#241).
     const stdoutChunks: Buffer[] = [];
     const logged = typeof output === 'object' ? teeIntoLog(child, output.log) : undefined;
     if (output === 'capture') {
