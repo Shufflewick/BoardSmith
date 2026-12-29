@@ -292,6 +292,8 @@ const bsm = (() => {
 
   const calm = matchMedia('(prefers-reduced-motion: reduce)');
   const asked = new URLSearchParams(location.search).get('t');
+  // How fast every film on the page runs, where 1 is the pace it was made at.
+  let speed = 1;
 
   // Only one film plays at a time: the one most in view, or the topmost when tied. Using a film's button or timeline gives it the turn instead.
   const IN_VIEW = 0.4;
@@ -345,6 +347,10 @@ const bsm = (() => {
         player.held = true;
         give();
       },
+      pace(rate) {
+        speed = rate;
+        players.forEach((player) => player.pace());
+      },
     };
   })();
 
@@ -357,6 +363,7 @@ const bsm = (() => {
     const captions = figure.querySelector('.bsm-captions');
     const scrub = figure.querySelector('.bsm-scrub');
     const button = figure.querySelector('.bsm-play');
+    const speeds = figure.querySelectorAll('.bsm-speeds input');
     const title = figure.querySelector('.bsm-title').textContent;
     let animations = [];
     let order;
@@ -368,8 +375,9 @@ const bsm = (() => {
     const now = () => Number(animations[0]?.currentTime ?? 0) % order.length;
     // Start times, not play() and pause(): WebKit loses its place when an animation is moved before its pause() has settled.
     function seek(ms) {
-      const began = moving ? document.timeline.currentTime - ms : null;
+      const began = moving ? document.timeline.currentTime - ms / speed : null;
       for (const animation of animations) {
+        animation.playbackRate = speed;
         animation.startTime = began;
         if (!moving) animation.currentTime = ms;
       }
@@ -388,6 +396,11 @@ const bsm = (() => {
       frame = requestAnimationFrame(follow);
     }
 
+    function pace() {
+      for (const choice of speeds) choice.checked = Number(choice.value) === speed;
+      seek(now());
+    }
+
     function build() {
       animations.forEach((animation) => animation.cancel());
       const [width, height] = sizes[shape];
@@ -402,7 +415,7 @@ const bsm = (() => {
       animations = order.actors.flatMap((actor) => actor.animate(order.length));
     }
 
-    const player = { held: asked !== null, dragged: false, on: false, share: 0, top: () => art.getBoundingClientRect().top, run };
+    const player = { held: asked !== null, dragged: false, on: false, share: 0, top: () => art.getBoundingClientRect().top, run, pace };
     // With reduced motion, a film without the turn shows its still.
     const modeFor = (turn) => (calm.matches && !turn && asked === null ? 'still' : 'motion');
     function showButton() {
@@ -433,6 +446,7 @@ const bsm = (() => {
     run(false);
     if (asked !== null) seek(Number(asked));
     button.addEventListener('click', () => turns.press(player));
+    for (const choice of speeds) choice.addEventListener('change', () => turns.pace(Number(choice.value)));
 
     function scrubTo(at, dragged) {
       turns.scrub(player, dragged);

@@ -35,7 +35,12 @@ const figure = ([name, title, words]) => `<figure class="bsm" data-film="${name}
   <svg class="bsm-art" aria-hidden="true"></svg>
   <div class="bsm-foot">
     <input class="bsm-scrub" type="range" aria-label="${title} timeline" autocomplete="off">
-    <button class="bsm-play" type="button"></button>
+    <div class="bsm-buttons">
+      <button class="bsm-play" type="button"></button>
+      <div class="bsm-speeds" role="radiogroup" aria-label="Playback speed">
+        ${[0.5, 1, 1.5].map((speed) => `<label><input type="radio" name="${name}-speed" value="${speed}" autocomplete="off"${speed === 1 ? ' checked' : ''}><span>${speed}×</span></label>`).join('')}
+      </div>
+    </div>
   </div>
   <ol class="bsm-captions" aria-hidden="true"></ol>
 </figure>`;

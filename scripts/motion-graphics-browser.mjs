@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Every film docs/motion/pages.mjs builds: its words are up for the whole of the motion they are about, cover neither it nor what they point at, and are left pointing at something, nothing is cut off or too small to read, its button and timeline say what it is really doing, and only one film plays at a time.
+// Every film docs/motion/pages.mjs builds: its words are up for the whole of the motion they are about, cover neither it nor what they point at, and are left pointing at something, nothing is cut off or too small to read, its button, timeline and speeds say what it is really doing, and only one film plays at a time.
 import { assert, check, runBrowserRegression, summarise, waitUntil } from './browser-harness.mjs';
 
 const WIDTHS = [728, 390];
@@ -137,6 +137,8 @@ async function readFilms() {
       button: button.textContent, buttonLabel: button.getAttribute('aria-label'),
       line: Number(line.value), end: Number(line.max), lineLabel: line.getAttribute('aria-label'), lineSays: line.getAttribute('aria-valuetext'),
       words: steps.findLast((step) => step.words && step.from <= now).words, wordsUp: up.map((callout) => callout.textContent),
+      speed: Number(figure.querySelector('.bsm-speeds :checked')?.value),
+      rates: [...new Set(figure.querySelector('.bsm-art').getAnimations({ subtree: true }).map(({ playbackRate }) => playbackRate))],
       mode: figure.dataset.mode, numbers: figure.querySelectorAll('.bsm-marks > g').length, list: figure.querySelectorAll('.bsm-captions > li').length,
     };
   });
@@ -147,8 +149,16 @@ const readOne = async (page) => (await read(page))[0];
 const playing = (films) => films.findIndex((film) => film.playing);
 const press = (page, i = 0) => page.locator('.bsm-play').nth(i).evaluate((button) => button.click());
 const line = (page, i = 0) => page.locator('.bsm-scrub').nth(i);
+// Chooses a speed on one film, and returns how far that moves the first film's picture.
+const choose = (page, speed, i = 0) =>
+  page.locator('.bsm-speeds').nth(i).locator(`[value="${speed}"]`).evaluate((radio) => {
+    const { film } = document.querySelector('.bsm');
+    const before = film.now();
+    radio.click();
+    return film.now() - before;
+  });
 
-// The button, its label and the timeline agree with the film. A frame may pass between reading the film and reading its thumb.
+// The button, its label, the timeline and the chosen speed agree with the film, whose every part runs at one rate. A frame may pass between reading the film and reading its thumb.
 function assertHonest(films) {
   assert(films.filter((film) => film.playing).length <= 1, `${films.filter((film) => film.playing).map(({ name }) => name).join(' and ')} play at once`);
   for (const film of films) {
@@ -156,6 +166,7 @@ function assertHonest(films) {
     assert(film.button === word && film.buttonLabel === `${word} ${film.title}`, `${film.name}: its button says "${film.button}" (${film.buttonLabel}) while the film ${film.playing ? 'plays' : 'is stopped'}`);
     assert(film.end === film.still && Math.abs(film.line - Math.min(film.now, film.still)) < 100, `${film.name}: its thumb is at ${film.line} of ${film.end}, and the film at ${film.now} of ${film.still}`);
     assert(film.lineSays === film.words && film.lineLabel.includes(film.title), `${film.name}: its timeline, "${film.lineLabel}", says "${film.lineSays}" during "${film.words}"`);
+    assert(film.rates.length === 1 && film.rates[0] === film.speed, `${film.name}: its speed says ${film.speed}, and it runs at ${film.rates.join(' and ')}`);
   }
 }
 
@@ -184,6 +195,12 @@ function assertStandsAt(film, share) {
 function assertCarriedOn(before, after, from = before.now) {
   const [ran, passed] = [after.now - from, after.clock - before.clock];
   assert(after.playing && ran > 0 && ran <= passed + 50, `the film went from ${from} to ${after.now} while ${passed}ms passed, and ${after.playing ? 'plays' : 'is stopped'}`);
+}
+
+// The film's clock and the page's are read in the same frame, so the one is an exact share of the other.
+function assertRunsAt(speed, before, after) {
+  const [ran, passed] = [after.now - before.now, after.clock - before.clock];
+  assert(after.playing && passed > 0 && Math.abs(ran - passed * speed) < 1, `at ${speed} the film runs ${ran}ms while ${passed}ms pass, and ${after.playing ? 'plays' : 'is stopped'}`);
 }
 
 async function checkFilm(page, name) {
@@ -278,12 +295,67 @@ async function checkTurns(page, names, width) {
   });
 }
 
+// Runs in the page: what is wrong with where each film's controls are.
+function inspectControls(oneRow) {
+  const TOUCH = 44;
+  const beside = (one, next) => Math.abs(one.top + one.bottom - next.top - next.bottom) < 2 && next.left > one.right - 1;
+  const inRow = (row) => row.every((one, i) => i === 0 || beside(row[i - 1], one));
+  const stacked = (timeline, buttons, figure) => inRow(buttons) && timeline.bottom <= buttons[0].top && timeline.width >= figure.clientWidth;
+  return [...document.querySelectorAll('.bsm')].flatMap((figure) => {
+    const controls = [...figure.querySelectorAll('.bsm-foot :is(input, button)')].map((control) => control.getBoundingClientRect());
+    const [timeline, ...buttons] = controls;
+    const wanted = {
+      'it lacks a button and three speeds after its timeline': buttons.length === 4,
+      'a control is too small to touch': controls.every(({ width, height }) => Math.min(width, height) >= TOUCH),
+      'a control runs off the page': controls.every(({ left, right }) => left >= 0 && right <= innerWidth),
+      [`its timeline and buttons are not ${oneRow ? 'on one row' : 'on a row each'}`]: oneRow ? inRow(controls) : stacked(timeline, buttons, figure),
+    };
+    return Object.keys(wanted).filter((fault) => !wanted[fault]).map((fault) => `${figure.dataset.film}: ${fault}`);
+  });
+}
+
+async function checkSpeeds(page, width) {
+  await check('all films: the timeline, the button and the speeds fit, on one row when there is room', async () => {
+    const faults = await page.evaluate(inspectControls, width >= 728);
+    assert(faults.length === 0, faults.join('\n        '));
+  });
+  await check('all films: a speed chosen on one film runs every film at that rate, from the very place it has reached', async () => {
+    const start = await waitUntil(() => read(page), (films) => playing(films) === 0);
+    assert(start.every(({ speed }) => speed === 1), 'the films do not start at 1×');
+    for (const speed of [0.5, 1.5, 1]) {
+      const jump = await choose(page, speed, 1);
+      assert(Math.abs(jump) < 1, `choosing ${speed} moves the picture by ${jump}ms`);
+      const films = await read(page);
+      assertHonest(films);
+      assert(films.every((film) => film.speed === speed), `choosing ${speed} on one film leaves the others at ${films.map((film) => film.speed).join(', ')}`);
+      assertRunsAt(speed, films[0], await readOne(page));
+    }
+  });
+  await check('all films: a stopped film stays stopped when the arrow keys change the speed, and its timeline drags as before', async () => {
+    await press(page);
+    const stopped = await readOne(page);
+    await page.locator('.bsm-speeds :checked').first().focus();
+    await page.keyboard.press('ArrowRight');
+    const faster = await read(page);
+    assertHonest(faster);
+    assert(faster[0].speed === 1.5 && playing(faster) === -1 && faster[0].now === stopped.now, `the film goes from ${stopped.now} at 1 to ${faster[0].now} at ${faster[0].speed}, and ${faster[playing(faster)]?.name ?? 'none'} plays`);
+    await grab(page);
+    await dragTo(page, stopped.middles[2]);
+    await page.mouse.up();
+    assertStandsAt(await readOne(page), stopped.middles[2]);
+    await press(page);
+    assertRunsAt(1.5, await readOne(page), await readOne(page));
+  });
+}
+
 async function checkReducedMotion(page) {
   await check('all films: with reduced motion each shows its numbered still until its button or timeline is used, one at a time', async () => {
     const isStill = (film) => film.mode === 'still' && film.now === film.still && film.numbers === film.list && film.list > 1;
     const films = await read(page);
     assertHonest(films);
     assert(films.every((film) => isStill(film) && !film.playing), `not every film shows its still: ${JSON.stringify(films.map(({ name, mode, now }) => [name, mode, now]))}`);
+    await choose(page, 0.5);
+    assert((await read(page)).every((film) => isStill(film) && film.speed === 0.5), 'choosing a speed does not leave every still as it is');
     await grab(page, 0);
     const [{ middles }] = films;
     await dragTo(page, middles[2], 0);
@@ -347,6 +419,9 @@ await runBrowserRegression({ script: 'motion-graphics-browser.mjs', motionGraphi
       const all = await open('review', { viewport: { width, height: 700 } });
       await checkTurns(all, names, width);
       await all.close();
+      const paced = await open('review', { viewport: { width, height: 900 } });
+      await checkSpeeds(paced, width);
+      await paced.close();
       const reduced = await open('review', { viewport: { width, height: 2600 }, reducedMotion: 'reduce' });
       await checkReducedMotion(reduced);
       await reduced.close();

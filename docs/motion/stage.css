@@ -28,14 +28,16 @@
 .bsm-title { margin: 0 0 0.75rem; font: bold 1.5rem/1.15 Georgia, serif; letter-spacing: -0.035em; }
 .bsm-art { display: block; width: 100%; height: auto; margin: 0 auto; overflow: hidden; }
 .bsm-art[data-shape="narrow"] { max-width: 30rem; }
-.bsm-foot { display: flex; align-items: center; gap: 1rem; margin-top: 0.75rem; }
+/* The timeline takes a row of its own when the buttons would leave it too short. */
+.bsm-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 1rem; margin-top: 0.75rem; }
+.bsm-buttons { display: flex; gap: 0.75rem; }
 /* A thin line and a small dot in a box as tall as the button. The dot's box is larger than the dot, to be easy to grab, and hangs over the ends of the line. */
 .bsm-scrub {
   --dot: 14px;
   --grip: 28px;
   --over: calc((var(--grip) - var(--dot)) / 2);
   --thumb: radial-gradient(circle, var(--ink) 6.5px, transparent 7px);
-  flex: 1;
+  flex: 1 1 18rem;
   min-width: 0;
   height: 2.75rem;
   margin: 0 calc(var(--over) * -1);
@@ -79,6 +81,14 @@
 .bsm-play:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
 .bsm-play svg { width: 0.75rem; height: 0.75rem; fill: currentColor; }
 .bsm-play span { min-width: 2.5rem; text-align: left; }
+.bsm-speeds { display: flex; overflow: hidden; border: 2px solid var(--ink); border-radius: 0.375rem; font: 600 0.875rem/1 system-ui, sans-serif; }
+.bsm-speeds:has(:focus-visible) { outline: 3px solid var(--ink); outline-offset: 3px; }
+.bsm-speeds label { position: relative; display: grid; place-items: center; min-width: 2.75rem; min-height: 2.75rem; }
+.bsm-speeds input { position: absolute; inset: 0; margin: 0; appearance: none; outline: none; cursor: pointer; }
+.bsm-speeds span { position: relative; pointer-events: none; }
+.bsm-speeds :checked, .bsm-speeds :checked + span { color: var(--paper); background: var(--ink); }
+/* The timeline and the chosen speed are drawn in backgrounds, which a system with its own colours takes away. */
+.bsm-scrub, .bsm-speeds :checked, .bsm-speeds :checked + span { forced-color-adjust: none; }
 .bsm-words { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .bsm-art text { font-family: system-ui, sans-serif; fill: var(--ink); }
 .bsm-art .serif { font-family: Georgia, serif; font-weight: bold; letter-spacing: -0.035em; }
