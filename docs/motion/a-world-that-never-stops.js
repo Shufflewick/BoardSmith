@@ -118,7 +118,7 @@
       go.together(...[first, second].map((one) => () => sign(go, one, 0)));
       go.together(() => go.move(turn, 1500, { r: 360 }, 'even'), () => [1, 2, 3].forEach((i) => { go.wait(500); go.cut(times[i - 1], { o: 0 }); go.cut(times[i], { o: 1 }); }));
     });
-    say('out', 'This fire goes out by a move that nobody makes.', (go) => {
+    say('out', 'This fire goes out on its own when the time is up.', (go) => {
       load(go, 1, square);
       go.wait(150);
       go.together(...[flame, log].map((one) => () => go.move(one, 450, { o: 0, s: 0.3 }, 'lift')), () => go.move(timer, 300, { o: 0 }, 'even'));
