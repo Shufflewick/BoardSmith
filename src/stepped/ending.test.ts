@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { canUndo, defineSchema, due, expire, finish, nextSeat, offers, perSeat, play, rulesFor, searchMove, start, value, viewOf, worldRulesFor, type State } from './index.js';
-import { checkGame, checkHostedWorld, table, world } from './testing.js';
+import { canUndo, defineSchema, due, expire, finish, nextSeat, offers, perSeat, play, rulesFor, searchMove, start, value, viewOf, worldRulesFor, type GameRules, type State } from './index.js';
+import { checkGame, checkHostedWorld, replay, table, world } from './testing.js';
 import { rulesWire } from './wire.js';
 
 const schema = defineSchema({ phase: value<'play' | 'count'>(), turn: value<number>(), stones: value<number>(), scores: perSeat(value<number>()) });
@@ -49,6 +49,16 @@ describe('a table game ends only when its rules say so', () => {
     if (!closed.ok) throw new Error(closed.reason);
     expect(closed.changes).toContainEqual({ op: 'set', path: ['ending'], value: { winners: [2], scores: { 1: 7, 2: 0 } } });
     expect(wire.result(JSON.parse(JSON.stringify(closed.state)) as typeof state)).toEqual({ winners: [2] });
+  });
+
+  it('fails the replay of a recording whose moves now end the game another way (#2226 review F4)', () => {
+    const played = table(closing('win'), { seats: 2 });
+    expect(played.recording()).not.toHaveProperty('ending');
+    played.play(1, 'close');
+    const recording = JSON.parse(JSON.stringify(played.recording())) as ReturnType<typeof played.recording>;
+    expect(recording.ending).toEqual({ winners: [1] });
+    expect(replay(closing('win'), recording)).toMatchObject({ ending: { winners: [1] } });
+    expect(() => replay(closing('loss'), recording)).toThrow('The recording ended with {"winners":[1]}, and its moves now end with {"winners":[]}');
   });
 
   it('ends during setup, from the steps nobody chooses', () => {
@@ -103,6 +113,53 @@ describe('a table game ends only when its rules say so', () => {
     if (!closed.ok) throw new Error(closed.reason);
     expect(canUndo(game, closed.state, [closed.undo], 1)).toBe('Your last move ended the game, so it cannot be taken back.');
   });
+
+  it('refuses to take back a move without which a later one would leave the game stuck, rather than throwing (#2226 review F2)', () => {
+    const left = ({ state }: { readonly state: { readonly stones: number } }) => (state.stones > 0 ? true : 'No stones are left');
+    const pile = rules.game({
+      name: 'Pile',
+      players: two,
+      setup: (tools) => ({ ...setup(tools), stones: 1 }),
+      moves: {
+        add: rules.move({ label: 'Add', who: () => 1, when: left }).apply(({ draft }) => {
+          draft.stones += 1;
+        }),
+        take: rules.move({ label: 'Take', who: () => 2, when: left }).apply(({ draft }) => {
+          draft.stones -= 1;
+        }),
+      },
+    });
+    expect(undoAfter(pile, 'add', 'take')).toBe("Another player's move since then depends on your last move, so it cannot be taken back.");
+  });
+
+  it('refuses to take back a move without which a later one would have ended the game (#2226 review F3)', () => {
+    const vote = rules.game({
+      name: 'Vote',
+      players: two,
+      setup,
+      moves: {
+        object: rules.move({ label: 'Object', who: () => 1 }).apply(({ draft }) => {
+          draft.scores[1] = 1;
+        }),
+        close: rules.move({ label: 'Close', who: () => 2 }).apply(({ draft, end }) => {
+          if (draft.scores[1] === 0) end({ draw: true });
+        }),
+      },
+    });
+    expect(undoAfter(vote, 'object', 'close')).toBe("Another player's move since then depends on your last move, so it cannot be taken back.");
+  });
+
+  // What seat 1 is told of taking back its move once seat 2 has made its own.
+  function undoAfter<T>(game: GameRules<T>, first: string, second: string): true | string {
+    let { state } = start(game, { seed: 's', seats: 2 });
+    const rows = [first, second].map((move, index) => {
+      const played = play(game, state, { seat: index + 1, move, picks: {}, step: state.steps[index + 1]! });
+      if (!played.ok) throw new Error(played.reason);
+      state = played.state;
+      return played.undo;
+    });
+    return canUndo(game, state, rows, 1);
+  }
 
   it('stops a bot’s search at the end, though the moves would go on being offered', () => {
     let afterEnd = 0;

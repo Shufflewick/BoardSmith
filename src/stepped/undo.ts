@@ -1,5 +1,5 @@
-import { key, play, settle, skipsUndo, type GameRules, type Settled, type UndoRow } from './moves.js';
-import { applyChanges, seatRefusal, type State } from './state.js';
+import { key, play, settle, skipsUndo, Stuck, type GameRules, type Played, type Settled, type Submission, type UndoRow } from './moves.js';
+import { applyChanges, isEnded, seatRefusal, type State } from './state.js';
 
 export type Undone<T> = ({ readonly ok: true; readonly rows: readonly UndoRow[] } & Settled<T>) | { readonly ok: false; readonly reason: string };
 
@@ -7,17 +7,27 @@ type Reach = { readonly ok: true; readonly index: number } | { readonly ok: fals
 
 const refuse = (reason: string): Reach => ({ ok: false, reason });
 
+// A move that leaves the game stuck here was made from another position than its own, so it is refused rather than the rules' mistake.
+function replayed<T>(game: GameRules<T>, state: State<T>, submission: Submission): Played<T> | null {
+  try {
+    return play(game, state, submission);
+  } catch (error) {
+    if (error instanceof Stuck) return null;
+    throw error;
+  }
+}
+
 // The later moves, replayed from before the seat's move, must come out exactly as they did, and stand or not as they did: then nothing since depends on it.
 function standsWithout<T>(game: GameRules<T>, state: State<T>, rows: readonly UndoRow[], index: number): boolean {
   const later = rows.slice(index + 1);
   const undone = applyChanges(state, rows[index]!.inverses);
-  let replayed = applyChanges(state, [...[...later].reverse().flatMap((row) => row.inverses), ...rows[index]!.inverses]);
+  let reached = applyChanges(state, [...[...later].reverse().flatMap((row) => row.inverses), ...rows[index]!.inverses]);
   for (const row of later) {
-    const result = play(game, { ...replayed, nextId: row.nextId }, { seat: row.seat, move: row.move, picks: row.picks, step: replayed.steps[row.seat]! });
-    if (!result.ok || result.undo.irreversible !== row.irreversible) return false;
-    replayed = result.state;
+    const result = replayed(game, { ...reached, nextId: row.nextId }, { seat: row.seat, move: row.move, picks: row.picks, step: reached.steps[row.seat]! });
+    if (!result?.ok || result.undo.irreversible !== row.irreversible) return false;
+    reached = result.state;
   }
-  return key(replayed.data) === key(undone.data);
+  return !isEnded(reached) && key(reached.data) === key(undone.data);
 }
 
 function lastTakeBack<T>(game: GameRules<T>, rows: readonly UndoRow[], seat: number): number {

@@ -618,6 +618,9 @@ export const ENDED = 'This world has ended, so nothing more can happen in it.';
 
 const STUCK = 'no seat has a move it can make, no work is running, and its rules have not ended it.';
 
+/** Thrown where a table game's rules leave a position that nothing can move on from. */
+export class Stuck extends Error {}
+
 /** Refuses a table game's position that nothing can move on from: a table would wait on it forever. A world may wait for its clock, or for a player to come back. */
 export function checkGoesOn<T>(game: GameRules<T>, state: State<T>, seatOffers?: Readonly<Record<number, SeatOffers>>): void {
   if (game.world === true || isEnded(state)) return;
@@ -627,7 +630,7 @@ export function checkGoesOn<T>(game: GameRules<T>, state: State<T>, seatOffers?:
   if (waiting !== null && 'work' in waiting) return;
   const phase = game.phase === undefined ? '' : ` in the phase ${JSON.stringify((state.data as Record<string, unknown>)[game.phase])}`;
   const greyed = listed.flatMap(({ seat, offer }) => (offer.available ? [] : ` Seat ${seat}'s "${offer.label}" is greyed out: ${offer.reason}`))[0] ?? '';
-  throw new Error(`${game.name} is stuck${phase}: ${STUCK}${greyed}\nWhere the game is over, call end({ winners: [seats] }) or end({ draw: true }); otherwise leave some seat a move it can make.`);
+  throw new Stuck(`${game.name} is stuck${phase}: ${STUCK}${greyed}\nWhere the game is over, call end({ winners: [seats] }) or end({ draw: true }); otherwise leave some seat a move it can make.`);
 }
 
 export type Waiting = { readonly label: string; readonly reaction: ReactionOptions<unknown>; readonly seats: readonly number[] } | { readonly label: string; readonly work: string; readonly input: Json };

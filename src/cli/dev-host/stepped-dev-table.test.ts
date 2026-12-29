@@ -632,6 +632,40 @@ describe("the dev host's debug panel", () => {
       expect(table.recording().position).toBeUndefined();
     });
 
+    // Taking the last stone moves the game to a phase with no move in it, and ends it.
+    const phased = rulesFor(defineSchema({ phase: value<'play' | 'over'>(), stones: value<number>() }), { phase: 'phase' });
+    const last = phased.game({
+      name: 'Last',
+      players: { min: 1, max: 1 },
+      setup: () => ({ phase: 'play', stones: 1 }),
+      moves: {
+        take: phased.move({ label: 'Take', phase: 'play', who: () => 1 }).apply(({ draft, end }) => {
+          draft.stones -= 1;
+          if (draft.stones > 0) return;
+          draft.phase = 'over';
+          end({ winners: [1] });
+        }),
+      },
+    }) as unknown as GameRules<unknown>;
+
+    it('keeps an ended game over when the edit leaves nobody a move, plays on when it leaves one, and records the ending (#2226 review F4, F5)', () => {
+      const table = createDevTable(last, { seats: 1, seed: 'dev', options: {}, carried: null, bots: [] });
+      table.play(1, { move: 'take', picks: {}, step: 0 }, 0);
+      expect(table.recording().ending).toEqual({ winners: [1] });
+      const start = table.edit({ phase: 'over', stones: 5 });
+      expect(table.shown()).toMatchObject({ data: { phase: 'over', stones: 5 }, frames: { 1: { isComplete: true, winners: [1] } } });
+      expect(replay(last, JSON.parse(JSON.stringify(table.recording())) as ReturnType<typeof table.recording>).data).toEqual({ phase: 'over', stones: 5 });
+      expect(createDevTable(last, { seats: 1, seed: 'dev', options: {}, carried: null, bots: [], edited: start }).shown().frames[1]!.isComplete).toBe(true);
+      table.edit({ phase: 'play', stones: 5 });
+      expect(table.shown()).toMatchObject({ awaiting: [1], frames: { 1: { isComplete: false } } });
+    });
+
+    it('refuses an edit of a game still in play that leaves nobody a move, naming the edit (#2226 review F5)', () => {
+      const table = createDevTable(last, { seats: 1, seed: 'dev', options: {}, carried: null, bots: [] });
+      expect(() => table.edit({ phase: 'over', stones: 0 })).toThrow('The edit makes a position dev cannot show: Last is stuck in the phase "over"');
+      expect(table.shown().data).toEqual({ phase: 'play', stones: 1 });
+    });
+
     it('refuses an edit that leaves out a field the schema declares, naming it, and keeps the table as it was', () => {
       const table = createDevTable(game, { seats: 2, seed: 'dev', options: {}, carried: null, bots: [] });
       make(table, 1);

@@ -6,7 +6,7 @@ import type { Carried } from './carry.js';
 import type { SeatPicks } from './options.js';
 import { createLesson, lessonOf } from './tutorial.js';
 import { CLOCK_STEP_MS, checkHiddenInformation } from './hidden-check.js';
-import { createState, type DeepReadonly, type Json, type State, type WorldState } from './state.js';
+import { createState, type DeepReadonly, type Json, type State, type TableState, type WorldState } from './state.js';
 import { view, type SeatView } from './views.js';
 import type { Told } from './events.js';
 import { audienceOf, changedPartitions, partitionsOf, residentState } from './partitions.js';
@@ -78,7 +78,7 @@ function stepName(step: RecordedStep): string {
 }
 
 /** A whole state as plain JSON: its data, and the ids, random draws and steps the engine had issued. */
-export type RecordedPosition = Omit<State<unknown>, 'data'> & { readonly data: Json };
+export type RecordedPosition = Omit<TableState<unknown>, 'data'> & { readonly data: Json };
 
 /** A game played at a table: how it started, every move in order, and the position it reached. Plain JSON, so a test can keep it in a file. */
 export interface Recording {
@@ -95,6 +95,13 @@ export interface Recording {
   readonly position?: RecordedPosition;
   readonly moves: readonly RecordedStep[];
   readonly data: Json;
+  /** How the game ended, when its moves ended it. */
+  readonly ending?: GameEnding;
+}
+
+/** What a recording keeps of the position its moves reached. */
+export function reachedBy({ data, ending }: TableState<unknown>): Pick<Recording, 'data' | 'ending'> {
+  return { data: data as Json, ...(ending === undefined ? {} : { ending }) };
 }
 
 /** How a test table starts: as a table does, from a seed, options, each seat's options and what the last sitting of a campaign carried, or at a position written out as one literal. */
@@ -147,7 +154,7 @@ export function table<G>(game: G, setup: TableStart<G>): TestTable<G> {
   let state = firstState(rules, setup);
   const moves: RecordedMove[] = [];
   const attempt = (seat: number, move: string, picks: unknown = {}) => play(rules, state, { seat, move, picks: picks as Readonly<Record<string, unknown>>, step: state.steps[seat] ?? 0 });
-  const began: Omit<Recording, 'moves' | 'data'> = {
+  const began: Omit<Recording, 'moves' | 'data' | 'ending'> = {
     seats: setup.seats,
     seed: setup.seed ?? DEFAULT_SEED,
     ...(setup.data === undefined ? { options: optionsOf(setup), ...startedWith(setup) } : { position: state as RecordedPosition }),
@@ -179,7 +186,7 @@ export function table<G>(game: G, setup: TableStart<G>): TestTable<G> {
     view: (seat) => view(rules, state, seat) as SeatView<G>,
     result: () => endingOf(rules, state),
     carry: () => carryOf(rules, state),
-    recording: () => ({ ...began, moves: [...moves], data: state.data as Json }),
+    recording: () => ({ ...began, moves: [...moves], ...reachedBy(state) }),
   };
 }
 
@@ -204,6 +211,11 @@ export function replay<G>(game: G, recording: Recording): State<DataOf<G>> {
   }
   if (JSON.stringify(state.data) !== JSON.stringify(recording.data)) {
     throw new Error('The recording ended in another position than the one it recorded: the rules changed what its moves do. If the change is meant, record the game again.');
+  }
+  const { ending } = reachedBy(state);
+  if (JSON.stringify(ending) !== JSON.stringify(recording.ending)) {
+    const said = (one: GameEnding | undefined): string => (one === undefined ? 'no ending' : JSON.stringify(one));
+    throw new Error(`The recording ended with ${said(recording.ending)}, and its moves now end with ${said(ending)}: the rules changed how the game ends. If the change is meant, record the game again.`);
   }
   return state as State<DataOf<G>>;
 }

@@ -42,7 +42,8 @@ one unit of that work, its result and a timed-out seat's idle move, from
 version 3 a bot's move, from version 4 a persistent world's moves, next
 pick and play over only the partitions the host loaded, from version 5
 who won a game that has ended (read from the state's `ending`, which the
-rules' `end` sets and which also holds any scores), from version 6 a world move stamped with
+rules' `end` sets and which also holds any scores; the host stores it with the
+engine's other fields and hands it back), from version 6 a world move stamped with
 the time the host gives it and a wake the host stored, each returning the
 wakes it set and took back, from version 7 a world's handler for a seat
 that arrives, departs or leaves, returning the same, from version 8 a

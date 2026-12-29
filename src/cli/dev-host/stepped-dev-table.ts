@@ -1,9 +1,9 @@
 import { addressedTo, awaited, canUndo, carryOf, due, schemaJson, type Addressed, type BotAnswer, type BotRequest, type Carried, nextPick, offers, start, undo, view, viewOf, type FieldJson, type GameRules, type Json, type PickOffer, type PresenceChange, type SchemaJson, type SetWake, type State, type TableState, type Timer, type UndoRow } from '../../stepped/index.js';
 import type { Answer, RosterPlayer, TableView } from '../../stepped/ui/index.js';
-import { playStep, type RecordedPosition, type RecordedStep, type Recording } from '../../stepped/testing.js';
+import { playStep, reachedBy, type RecordedPosition, type RecordedStep, type Recording } from '../../stepped/testing.js';
 import { nextDue, pendingAfter } from '../../stepped/clock.js';
 import { freezeJson, isEnded, seatRefusal } from '../../stepped/state.js';
-import { checkGoesOn, undeclared } from '../../stepped/moves.js';
+import { checkGoesOn, Stuck, undeclared } from '../../stepped/moves.js';
 import { chooseOptions, chooseSeatOptions, type GameOption, type SeatOption, type SeatPicks } from '../../stepped/options.js';
 
 // What one seat's page is shown: as the Pub's play page posts it to the frame.
@@ -87,6 +87,17 @@ function editedStart(game: GameRules<unknown>, edited: RecordedPosition | null, 
   const dealt = deal.scenario === undefined ? 'its own setup' : `the scenario "${deal.scenario}"`;
   refused.push(`The edited start leaves out ${missing}, which the schema of ${game.name} declares now, so dev dealt from ${dealt} and dropped the moves made from the edit.`);
   return null;
+}
+
+// An edit of a game that has ended plays on when it leaves some seat a move, and stays over when it does not.
+function goesOn(game: GameRules<unknown>, state: RecordedPosition): boolean {
+  try {
+    checkGoesOn(game, state);
+    return true;
+  } catch (error) {
+    if (error instanceof Stuck) return false;
+    throw error;
+  }
 }
 
 // The highest whole-number id the data holds, as a key or a value, so ids issued after an edit pass every id the author wrote.
@@ -188,10 +199,7 @@ export function createDevTable(game: GameRules<unknown>, options: Deal & { reado
   let fresh: Addressed<Json>[] = [];
 
   const begin = (): Position => {
-    if (edited !== null) {
-      checkGoesOn(game, edited);
-      return { state: edited, log: [], wakes: [] };
-    }
+    if (edited !== null) return { state: edited, log: [], wakes: [] };
     const started = start(game, { ...deal, carried });
     return { state: started.state, log: started.log, wakes: [] };
   };
@@ -364,6 +372,7 @@ export function createDevTable(game: GameRules<unknown>, options: Deal & { reado
     const authored = edited !== null ? 'The edit makes' : deal.scenario === undefined ? undefined : `The scenario "${deal.scenario}" deals`;
     if (authored === undefined) return;
     try {
+      checkGoesOn(game, positions[0]!.state);
       showing();
     } catch (error) {
       throw new Error(`${authored} a position dev cannot show: ${error instanceof Error ? error.message : String(error)}`);
@@ -499,11 +508,11 @@ export function createDevTable(game: GameRules<unknown>, options: Deal & { reado
       if (game.world === true) throw new Error(`Dev edits a table game's state, not a world's: starting ${game.name} again would clear who is present and the wakes pending.`);
       const missing = undeclared(game, data);
       if (missing !== undefined) throw new Error(`The edit leaves out ${missing}, which the schema of ${game.name} declares. Give ${missing} a value.`);
-      // An edit of a game that has ended plays on from the edited data.
-      const { ending: _, ...state }: TableState<unknown> = positions[at]!.state;
+      const { ending, ...state }: TableState<unknown> = positions[at]!.state;
       // Every seat moves on a step, so a move sent from the board before the edit is refused as stale.
       const steps = Object.fromEntries(Object.entries(state.steps).map(([seat, step]) => [seat, step + 1]));
-      const from = freezeJson({ ...state, data, steps, nextId: Math.max(state.nextId, highestId(data) + 1) }, 'the edit') as unknown as RecordedPosition;
+      const open: RecordedPosition = { ...state, data, steps, nextId: Math.max(state.nextId, highestId(data) + 1) };
+      const from = freezeJson(ending === undefined || goesOn(game, open) ? open : { ...open, ending }, 'the edit') as unknown as RecordedPosition;
       startAgain(() => (edited = from));
       return from;
     },
@@ -521,8 +530,8 @@ export function createDevTable(game: GameRules<unknown>, options: Deal & { reado
       return dropped === undefined ? undefined : `Move ${dropped.index + 1} no longer plays under the changed rules, so the table stands after move ${dropped.index}: ${dropped.reason}`;
     },
     recording(): Recording {
-      if (edited !== null) return { seats: deal.seats, seed: deal.seed, position: edited, moves: moves.slice(0, at), data: positions[at]!.state.data as Json };
-      return { seats: deal.seats, seed: deal.seed, options: deal.options, ...(Object.keys(game.seatOptions).length === 0 ? {} : { seatOptions: deal.seatOptions }), ...(carried === null ? {} : { carried }), ...(deal.scenario === undefined ? {} : { scenario: deal.scenario }), moves: moves.slice(0, at), data: positions[at]!.state.data as Json };
+      if (edited !== null) return { seats: deal.seats, seed: deal.seed, position: edited, moves: moves.slice(0, at), ...reachedBy(positions[at]!.state) };
+      return { seats: deal.seats, seed: deal.seed, options: deal.options, ...(Object.keys(game.seatOptions).length === 0 ? {} : { seatOptions: deal.seatOptions }), ...(carried === null ? {} : { carried }), ...(deal.scenario === undefined ? {} : { scenario: deal.scenario }), moves: moves.slice(0, at), ...reachedBy(positions[at]!.state) };
     },
   };
 }

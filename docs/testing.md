@@ -291,8 +291,9 @@ A recording is one played game as plain JSON: how it started, every move, and th
 | `position` | The whole state it started from, when it started from a position instead of setup: its `data`, and the `nextId`, `random` and `steps` the engine had reached, so its moves issue the same ids and draws. A table started from `data` and a game saved after a dev edit record one. |
 | `moves` | Each move: `seat`, `move` and `picks`. |
 | `data` | The data the moves reached. |
+| `ending` | What the rules gave `end`, when the moves ended the game. |
 
-`replay(game, recording)` starts the table again, plays every move, and checks it reaches `data`. It throws `Move N of the recording (seat S "move") was refused: <reason>` when a move no longer plays, and "The recording ended in another position than the one it recorded: the rules changed what its moves do. If the change is meant, record the game again." when the moves play but end elsewhere.
+`replay(game, recording)` starts the table again, plays every move, and checks it reaches `data`. It throws `Move N of the recording (seat S "move") was refused: <reason>` when a move no longer plays, and "The recording ended in another position than the one it recorded: the rules changed what its moves do. If the change is meant, record the game again." when the moves play but end elsewhere. It throws too when the moves now end the game another way, such as with another winner.
 
 ### Saving a game from `boardsmith dev`
 

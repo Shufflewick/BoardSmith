@@ -15,8 +15,9 @@ database or service to provision, `boardsmith test` drives the same rules
 headlessly and checks them for leaked hidden information, and when the game is
 ready, `boardsmith publish` sends the bundle to ShufflewickPub, where a single
 account supplies the networking, the hosting and the social platform around it.
-A persistent world is written the same way, with `rules.world` in place of
-`rules.game`, and `boardsmith dev` runs it on your laptop with no network at all.
+A persistent world is written the same way, with `worldRulesFor` and `rules.world`
+in place of `rulesFor` and `rules.game`, and `boardsmith dev` runs it on your laptop
+with no network at all.
 See [Persistent worlds](./persistent-worlds.md) for what a world is and how one is
 written.
 
