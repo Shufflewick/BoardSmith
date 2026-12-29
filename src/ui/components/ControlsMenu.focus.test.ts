@@ -3,12 +3,19 @@ import { describe, it, expect, vi } from 'vitest';
 import { mount } from '@vue/test-utils';
 import ControlsMenu from './ControlsMenu.vue';
 import { definePlayerPreferences } from '../player-preferences.js';
+import { createMenuCommands, MENU_COMMANDS_KEY, type MenuCommand } from '../composables/menuCommands.js';
 
 vi.stubGlobal('matchMedia', vi.fn(() => ({
   matches: false,
   addEventListener: vi.fn(),
   removeEventListener: vi.fn(),
 })));
+
+function commands(listed: MenuCommand[]) {
+  const menu = createMenuCommands();
+  menu.register(() => listed);
+  return { [MENU_COMMANDS_KEY as symbol]: menu };
+}
 
 describe('ControlsMenu focus', () => {
   it('moves focus to the menu when its last item is removed', async () => {
@@ -38,10 +45,8 @@ describe('ControlsMenu focus', () => {
         flicker: { label: 'Flicker', options: [{ value: 'full', label: 'Full' }, { value: 'slow', label: 'Slow' }], default: 'full' },
       });
       const wrapper = mount(ControlsMenu, {
-        props: {
-          commands: [{ label: 'Deal', run: () => {} }, { label: 'Shuffle', enabled: false, run: () => {} }],
-          preferences,
-        },
+        props: { preferences },
+        global: { provide: commands([{ label: 'Deal', run: () => {} }, { label: 'Shuffle', enabled: false, run: () => {} }]) },
         attachTo: document.body,
       });
       await wrapper.find('button.menubtn').trigger('click');
@@ -98,9 +103,7 @@ describe('ControlsMenu focus', () => {
     async function openMenu() {
       const run = vi.fn();
       const wrapper = mount(ControlsMenu, {
-        props: {
-          commands: [{ label: 'Shuffle', enabled: false, run }],
-        },
+        global: { provide: commands([{ label: 'Shuffle', enabled: false, run }]) },
         attachTo: document.body,
       });
       await wrapper.find('button.menubtn').trigger('click');

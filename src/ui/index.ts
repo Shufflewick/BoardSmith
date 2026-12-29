@@ -1,5 +1,5 @@
 /// <reference path="./global.d.ts" />
-export { default as RealtimeShell } from './realtime/RealtimeShell.vue';
+export { defineUi, type GameUi, type RealtimeUi, type TableUi } from './define-ui.js';
 export type { RealtimeBoardProps, RealtimeControl } from './realtime/controls.js';
 export { default as PlayerToken } from './components/PlayerToken.vue';
 

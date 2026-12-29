@@ -8,16 +8,17 @@ const schema = defineSchema({ total: value<number>(), turn: value<number>(), kep
 type Counting = StateOf<typeof schema>;
 const rules = rulesFor(schema, { events: events<{ type: 'added'; amount: number; by: number }>() });
 const add = rules
-  .move({ label: 'Add', who: (state) => (state.total < 6 ? state.turn : []) })
+  .move({ label: 'Add', who: (state) => state.turn })
   .choose('amount', ({ state }) => [1, 2, 3].filter((amount) => state.total + amount <= 6))
-  .apply(({ draft, seat, picks, emit }) => {
+  .apply(({ draft, seat, picks, emit, end }) => {
     draft.total += picks.amount;
     emit({ type: 'added', amount: picks.amount, by: seat });
     emit({ type: 'added', amount: picks.amount, by: seat }, { to: [3 - seat] });
     draft.turn = 3 - draft.turn;
+    if (draft.total === 6) end({ winners: [seat] });
   });
 const keep = rules
-  .move({ label: 'Keep', who: (state) => (state.total < 6 ? state.turn : []) })
+  .move({ label: 'Keep', who: (state) => state.turn })
   .chooseMany('cards', () => ({ from: ['a', 'b', 'c'], min: 2, max: 2 }))
   .apply(({ draft, picks }) => {
     draft.kept = [...picks.cards];
@@ -231,7 +232,7 @@ describe('a lesson played against the bot, to a goal', () => {
       name: 'Counting',
       players: { min: 2, max: 2 },
       setup: () => start,
-      moves: { add: rules.move({ label: 'Add', who: (state) => (state.total < 6 ? [1, 2] : []) }).choose('amount', () => [1, 2]).apply(({ draft, picks }) => {
+      moves: { add: rules.move({ label: 'Add', who: () => [1, 2] }).choose('amount', () => [1, 2]).apply(({ draft, picks }) => {
         draft.total += picks.amount;
       }) },
       bot: { ...bot, candidates: () => [] },
@@ -270,8 +271,9 @@ const drill = drillRules.game({
       label: 'the battle',
       input: (state) => (state.army !== null && state.result === null ? { army: state.army } : null),
       advance: (input: { army: number }, progress: number | undefined) => (progress === undefined ? { progress: input.army } : { result: progress >= 2 ? ('held' as const) : ('broken' as const) }),
-      apply: ({ draft, result }) => {
+      apply: ({ draft, result, end }) => {
         draft.result = result;
+        end({ winners: result === 'held' ? [1] : [] });
       },
     }),
   },
@@ -310,8 +312,8 @@ describe('playLesson in a test', () => {
   });
 
   it('names the step the rules no longer let be made, and a setup that throws', () => {
-    const stuck = counting({ learner: 1, lessons: [{ id: 'stuck', title: 'Stuck', steps: [{ move: 'add', picks: { amount: 3 }, text: 'Add three.' }, { seat: 2, move: 'add', picks: { amount: 3 }, text: 'Your opponent adds three.' }, { move: 'add', picks: { amount: 1 }, text: 'Add one.' }] }] });
-    expect(() => playLesson(stuck, 'stuck')).toThrow('Step 3 of the lesson "stuck" ("Add one.") cannot be made: Add is not yours to make now.');
+    const stuck = counting({ learner: 1, lessons: [{ id: 'stuck', title: 'Stuck', steps: [{ move: 'add', picks: { amount: 3 }, text: 'Add three.' }, { move: 'add', picks: { amount: 1 }, text: 'Add one.' }] }] });
+    expect(() => playLesson(stuck, 'stuck')).toThrow('Step 2 of the lesson "stuck" ("Add one.") cannot be made: Add is not yours to make now.');
     const broken = counting({ learner: 1, lessons: [{ id: 'broken', title: 'Broken', setup: () => { throw new Error('No board.'); }, steps: [{ move: 'add', text: 'Add.' }] }] });
     expect(() => playLesson(broken, 'broken')).toThrow('The lesson "broken" could not start: No board.');
   });

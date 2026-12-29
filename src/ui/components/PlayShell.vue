@@ -1,15 +1,19 @@
 <script setup lang="ts">
 // ShufflewickPub's e2e specs select on this file's data-testids, so keep their names; classes are free to change.
-import { computed, nextTick, onScopeDispose, ref, watch, watchEffect } from 'vue';
+import { computed, nextTick, onScopeDispose, provide, ref, watch, watchEffect } from 'vue';
 import PlayersPanel, { type Player, type PlayerColorMark } from './PlayersPanel.vue';
 import PlayerToken from './PlayerToken.vue';
 import PhoneStrip from './PhoneStrip.vue';
 import SidebarFooter from './SidebarFooter.vue';
 import HostNotice from './HostNotice.vue';
-import { SHORT_LANDSCAPE_PHONE, hostConnectionNote, noticeWaiting, type ActionsState, type HostBarItem } from './shellBar.js';
+import ShellButton from './ShellButton.vue';
+import Toast from './Toast.vue';
+import { SHORT_LANDSCAPE_PHONE, barButton, hostConnectionNote, noticeWaiting, type ActionsState, type HostBarItem } from './shellBar.js';
 import type { HostAction, HostChrome } from '../hostChrome.js';
 import { handleEscape } from '../utils/escape.js';
 import { useActionPanel, type ActionPanelSeed } from '../composables/actionPanel.js';
+import { HIDE_CHROME_KEY, createHideChrome } from '../composables/hideChrome.js';
+import { MENU_COMMANDS_KEY, createMenuCommands } from '../composables/menuCommands.js';
 import { holdInert } from '../composables/inertHold.js';
 
 export interface PlayConnection {
@@ -35,8 +39,6 @@ const props = withDefaults(defineProps<{
   sidebarRail?: boolean;
   mobileExpanded?: boolean;
   isCompact?: boolean;
-  // Set while a board asks through `useHideChrome`.
-  chromeHidden?: boolean;
   // For a game that keeps running while the phone drawer is open: its controls stay usable and the drawer ends above them.
   drawerLeavesControls?: boolean;
   phoneStripExtra?: PhoneStripExtra;
@@ -78,7 +80,6 @@ defineSlots<{
   'player-stats'(props: { player: Player }): unknown;
   // Across the open card, under its token, name and stats.
   'player-details'(props: { player: Player }): unknown;
-  'player-token-extra'(props: { player: Player }): unknown;
   // Under each token in the rail, beside it in the phone strip.
   'player-strip-extra'(props: { player: Player }): unknown;
   controls(): unknown;
@@ -127,17 +128,27 @@ function keepSidebarFocus(): void {
   if (hasNoFocus(active) || phoneStrip.value?.$el.contains(active)) focusActionsControl();
 }
 
+// Provided here, above every engine's board, so what a board can ask of the shell is the same whichever draws it.
+const chrome = createHideChrome();
+provide(HIDE_CHROME_KEY, chrome);
+const chromeHidden = chrome.hidden;
+provide(MENU_COMMANDS_KEY, createMenuCommands());
+
 const actionPanel = useActionPanel();
 watch(() => props.actionPanelSeed, (seed) => {
   if (seed !== null) actionPanel.seed(seed);
 }, { immediate: true });
-const panelShown = computed(() => actionPanel.shown.value || props.actionPanelForced);
+// Over hidden chrome the panel waits for the player to press Actions, and what they press there is not the choice they keep.
+const openedOverHidden = ref(false);
+watch(chromeHidden, () => { openedOverHidden.value = false; }, { flush: 'sync' });
+const panelForced = computed(() => props.actionPanelForced && !chromeHidden.value);
+const panelShown = computed(() => (chromeHidden.value ? openedOverHidden.value : actionPanel.shown.value || panelForced.value));
 const actionsAttention = computed(() => !panelShown.value && props.mayAct);
 const actionsState = computed<ActionsState>(() => ({
-  name: props.actionPanelForced ? 'Actions, kept open' : actionsAttention.value ? 'Actions, your move' : 'Actions',
+  name: panelForced.value ? 'Actions, kept open' : actionsAttention.value ? 'Actions, your move' : 'Actions',
   attention: actionsAttention.value,
   expanded: panelShown.value,
-  forced: props.actionPanelForced,
+  forced: panelForced.value,
 }));
 
 const actionBarEl = ref<HTMLElement | null>(null);
@@ -199,29 +210,29 @@ watch(boardRegionEl, (region, _previous, onCleanup) => {
 });
 const sidebarEl = ref<HTMLElement | null>(null);
 const actionBarFrameEl = ref<HTMLElement | null>(null);
-// Closing removes focused controls and drops focus to body, so it goes to the Actions control; opening never pulls focus off the board.
-watch(panelShown, async (shown) => {
+const overHidden = ref<InstanceType<typeof ShellButton> | null>(null);
+// A phone keeps its menu button, and an open menu, over hidden chrome, so focus there stays.
+const staysOverHidden = (focused: HTMLElement) => props.isCompact && (expanded.value || focused.matches('[data-testid="bs-menu-toggle"]'));
+function focusGoes(focused: HTMLElement, hiding: boolean): boolean {
+  if (focused === overHidden.value?.$el) return true;
+  if (actionBarFrameEl.value?.contains(focused)) return !panelShown.value;
+  return hiding && sidebarEl.value?.contains(focused) === true && !staysOverHidden(focused);
+}
+// Focus on what is about to go would drop to the page: the board takes it as the chrome hides, else the Actions control; opening never pulls focus off the board.
+watch([panelShown, chromeHidden], async ([, hidden], [, wasHidden]) => {
   const focused = document.activeElement;
-  if (shown || !(focused instanceof HTMLElement) || actionBarFrameEl.value?.contains(focused) !== true) return;
+  const hiding = hidden && !wasHidden;
+  if (!(focused instanceof HTMLElement) || !focusGoes(focused, hiding)) return;
   await nextTick();
-  focusActionsControl();
+  if (hiding) boardRegionEl.value?.focus();
+  else focusActionsControl();
 });
 function focusActionsControl(): void {
-  const controls = sidebarEl.value?.querySelectorAll<HTMLElement>('[aria-controls="bs-actionbar"]') ?? [];
-  const control = [...controls].find((el) => el.closest('[inert]') === null);
+  const controls = boardViewportEl.value?.parentElement?.querySelectorAll<HTMLElement>('[aria-controls="bs-actionbar"]') ?? [];
+  const control = [...controls].find((el) => el.closest(chromeHidden.value ? '.sidebar, [inert]' : '[inert]') === null);
   if (control) control.focus();
   else phoneStrip.value?.focusToggle();
 }
-watch(() => props.chromeHidden, async (hidden) => {
-  const focused = document.activeElement;
-  if (!hidden || !(focused instanceof HTMLElement)) return;
-  // A phone keeps its menu button, and an open menu, over hidden chrome, so focus there stays.
-  const staysShown = props.isCompact && (expanded.value || focused.matches('[data-testid="bs-menu-toggle"]'));
-  const hidesFocus = actionBarFrameEl.value?.contains(focused) || (sidebarEl.value?.contains(focused) && !staysShown);
-  if (!hidesFocus) return;
-  await nextTick();
-  boardRegionEl.value?.focus();
-});
 const boardViewportEl = ref<HTMLElement | null>(null);
 
 // The space between the drawer's top and the controls, the controls' height above the bar, and the board's height above them.
@@ -298,17 +309,18 @@ function chooseHostItem(item: HostBarItem): void {
 
 // Held open, Actions says so and changes nothing.
 function toggleActions(): void {
-  if (!props.actionPanelForced) actionPanel.toggle();
+  if (chromeHidden.value) openedOverHidden.value = !openedOverHidden.value;
+  else if (!panelForced.value) actionPanel.toggle();
 }
 
 function toggleActionsFromMenu(): void {
-  if (props.actionPanelForced) return;
+  if (panelForced.value) return;
   toggleActions();
   if (expanded.value) closeDrawer();
 }
 
 // The X goes when the panel is held open, so focus on it moves to the Actions control rather than the page.
-watch(() => props.actionPanelForced, (forced) => {
+watch(panelForced, (forced) => {
   if (!forced || !closeEl.value?.contains(document.activeElement)) return;
   nextTick(focusActionsControl);
 });
@@ -324,7 +336,7 @@ const hostNoticed = computed(() => noticeWaiting(props.hostChrome));
 <template>
   <div
     class="game-shell__game"
-    :class="{ 'chrome-hidden': chromeHidden, 'action-panel-off': !panelShown, 'action-panel-forced': actionPanelForced, 'drawer-leaves-controls': drawerLeavesControls }"
+    :class="{ 'chrome-hidden': chromeHidden, 'action-panel-off': !panelShown, 'action-panel-forced': panelForced, 'drawer-leaves-controls': drawerLeavesControls }"
     :style="{ '--bsg-drawer-room': `${drawerRoom}px`, '--bsg-touch-clearance': `${touchClearance}px`, '--bsg-panel-reach': `${panelReach}px` }"
     :data-bs-host-bar="hostBarMark"
     @focusin="focusDropped = false"
@@ -381,9 +393,6 @@ const hostNoticed = computed(() => noticeWaiting(props.hostChrome));
             :seat-strip="railDrawn"
             :player-color-marks="playerColorMarks"
           >
-            <template #player-token-extra="{ player }">
-              <slot name="player-token-extra" :player="player"></slot>
-            </template>
             <template #player-stats="{ player }">
               <slot name="player-stats" :player="player"></slot>
             </template>
@@ -419,6 +428,8 @@ const hostNoticed = computed(() => noticeWaiting(props.hostChrome));
           data-testid="bs-connection"
           aria-hidden="true"
         ></span>
+        <!-- First in the board area, so the keyboard reaches it before the board; a phone keeps its menu button instead. -->
+        <ShellButton v-if="chromeHidden && !isCompact" ref="overHidden" class="actions-over-hidden" v-bind="barButton('actions', null, actionsState)" :show-label="false" @click="toggleActions" />
         <HostNotice v-if="hostNoticed" ref="hostNotice" :chrome="hostChrome!" @reload="emit('host-action', 'reload_update')" />
         <div v-if="$slots['board-notice']" ref="boardNoticeEl" class="board-notice"><slot name="board-notice" :panel-shown="panelShown"></slot></div>
         <main
@@ -458,7 +469,7 @@ const hostNoticed = computed(() => noticeWaiting(props.hostChrome));
           </div>
 
           <!-- The bar's sibling, because the bar's scroller would clip it; it sits above the bar so it takes none of the bar's width. -->
-          <button v-if="!actionPanelForced" ref="closeEl" class="bar-close" type="button" aria-label="Close actions" data-testid="bs-actionbar-close" @click="actionPanel.close">
+          <button v-if="!panelForced" ref="closeEl" class="bar-close" type="button" aria-label="Close actions" data-testid="bs-actionbar-close" @click="toggleActions">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke-linecap="round"/></svg>
           </button>
         </div>
@@ -472,6 +483,7 @@ const hostNoticed = computed(() => noticeWaiting(props.hostChrome));
       ></div>
     </div>
 
+    <Toast />
   </div>
 </template>
 
@@ -507,8 +519,8 @@ const hostNoticed = computed(() => noticeWaiting(props.hostChrome));
   }
 }
 
-/* The close tab rises above the bar, so what the bar covers of the board includes it; a panel held open, or hidden with the chrome, has no tab. */
-.game-shell__game:not(.action-panel-off, .action-panel-forced, .chrome-hidden) {
+/* The close tab rises above the bar, so what the bar covers of the board includes it; a panel held open has no tab. */
+.game-shell__game:not(.action-panel-off, .action-panel-forced) {
   --bsg-close-rise: var(--bsg-close-tab);
 }
 
@@ -584,6 +596,7 @@ const hostNoticed = computed(() => noticeWaiting(props.hostChrome));
 }
 
 .side-scroll {
+  box-sizing: border-box;
   flex: 1;
   min-height: 0;
   overflow: auto;
@@ -898,9 +911,24 @@ const hostNoticed = computed(() => noticeWaiting(props.hostChrome));
 
 
 
-.chrome-hidden .sidebar:not(.mobile-expanded),
-.chrome-hidden .actionbar-frame {
+.chrome-hidden .sidebar:not(.mobile-expanded) {
   display: none;
+}
+/* Over a game modal too, so nothing a board draws can cover the way to every move. */
+.actions-over-hidden.shell-btn {
+  position: absolute;
+  top: var(--bsg-s2);
+  left: var(--bsg-s2);
+  z-index: 33;
+  background: var(--bsg-surface);
+  border-color: var(--bsg-line);
+}
+@media not (width < 640px) {
+  /* Clear of the floating Actions button. */
+  .chrome-hidden .board-notice,
+  .chrome-hidden :deep(.host-notice) {
+    padding-left: calc(44px + 2 * var(--bsg-s2));
+  }
 }
 /* A phone keeps its menu button over the hidden chrome, so the player can still reach the menu, players and log. */
 @media (width < 640px) {
@@ -933,17 +961,16 @@ const hostNoticed = computed(() => noticeWaiting(props.hostChrome));
     display: none;
   }
 }
+/* The floating Actions button reaches over the board's corner as the sidebar's edge button does; a phone's menu button is in the other corner. */
 .game-shell__game.chrome-hidden {
-  --bsg-panel-reserved: 0px;
-  --bsg-rail-toggle-reach: 0px;
+  --bsg-rail-toggle-reach: calc(44px + var(--bsg-s2));
 }
-.chrome-hidden .board-viewport {
-  --bsg-panel-overlap: 0px;
+@media (width < 640px) {
+  .game-shell__game.chrome-hidden {
+    --bsg-rail-toggle-reach: 0px;
+  }
 }
-.chrome-hidden .boardregion {
-  scroll-padding-bottom: calc(var(--bsg-safe-bottom) + var(--bsg-touch-clearance));
-}
-.chrome-hidden .boardregion::after {
+.chrome-hidden.action-panel-off .boardregion::after {
   height: 0;
 }
 </style>

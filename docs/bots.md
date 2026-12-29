@@ -38,9 +38,9 @@ const schema = defineSchema({
 const rules = rulesFor(schema);
 
 const play = rules
-  .move({ label: 'Play a card', who: (state) => (state.played < HAND * 2 ? state.turn : []) })
+  .move({ label: 'Play a card', who: (state) => state.turn })
   .choose('card', ({ state, seat }) => Object.keys(handOf(state.hands, seat)), 'Select a card to play')
-  .apply(({ draft, seat, picks, log }) => {
+  .apply(({ draft, seat, picks, log, end }) => {
     const hand = handOf(draft.hands, seat);
     const { rank } = hand[picks.card]!;
     if (draft.top === null || rank > draft.top) draft.points[seat]! += 1;
@@ -49,6 +49,10 @@ const play = rules
     draft.top = rank;
     draft.played += 1;
     draft.turn = nextSeat(seat, 2);
+    if (draft.played < HAND * 2) return;
+    const most = Math.max(...Object.values(draft.points));
+    const winners = [1, 2].filter((one) => draft.points[one] === most);
+    end(winners.length === 1 ? { winners, scores: draft.points } : { draw: true, scores: draft.points });
   });
 
 export const game = rules.game({
@@ -121,7 +125,8 @@ accident.
 0.5 for a draw or an even position. A number outside that range throws.
 
 It is read at two kinds of position: where the game has ended, and where a playout stops before
-the end (see levels below). At an end, return the result. Before it, return your best estimate of
+the end (see levels below). At an end, return the result, worked out from the state: `score` is not
+told what the rules gave `end`. Before it, return your best estimate of
 how the seat stands; the closer the estimate, the stronger the bot. A plain material count or a
 points lead is usually enough to start with.
 

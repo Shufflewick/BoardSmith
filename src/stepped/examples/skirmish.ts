@@ -19,7 +19,7 @@ const ROUNDS = 3;
 const SEATS = [1, 2];
 
 const rules = rulesFor(schema);
-const deploying = (state: DeepReadonly<Skirmish>): number[] => (state.battle === null && state.round <= ROUNDS ? SEATS.filter((seat) => !state.ready[seat]) : []);
+const deploying = (state: DeepReadonly<Skirmish>): number[] => (state.battle === null ? SEATS.filter((seat) => !state.ready[seat]) : []);
 
 const deploy = rules
   .move({ label: 'Deploy', who: deploying })
@@ -46,11 +46,17 @@ const battle = rules.work({
     if (left.some((troops) => troops <= 0)) return { result: { winner: left[0]! > left[1]! ? 1 : left[1]! > left[0]! ? 2 : 0, ticks } };
     return { progress: { left: left.map((troops, index) => troops - (troops >= left[1 - index]! ? 1 : 2)), ticks: ticks + 1 } };
   },
-  apply: ({ draft, result, log }) => {
+  apply: ({ draft, result, log, end }) => {
     if (result.winner !== 0) draft.wins[result.winner]! += 1;
     log(result.winner === 0 ? `Round ${draft.round}: a draw.` : `Round ${draft.round}: seat ${result.winner} won.`);
     draft.battle = null;
     draft.replaySeconds = result.ticks;
+    if (draft.round === ROUNDS) {
+      const most = Math.max(...SEATS.map((seat) => draft.wins[seat]!));
+      const winners = SEATS.filter((seat) => draft.wins[seat] === most);
+      end(winners.length === 1 ? { winners, scores: draft.wins } : { draw: true, scores: draft.wins });
+      return;
+    }
     draft.round += 1;
     for (const seat of SEATS) {
       draft.ready[seat] = false;
@@ -64,7 +70,7 @@ export const skirmish = rules.game({
   players: { min: 2, max: 2 },
   setup: ({ perSeat: eachSeat }) => ({ round: 1, troops: eachSeat(() => 0), ready: eachSeat(() => false), battle: null, replaySeconds: 0, wins: eachSeat(() => 0) }),
   after: (draft) => {
-    if (draft.round <= ROUNDS && SEATS.every((seat) => draft.ready[seat])) draft.battle = { round: draft.round, troops: SEATS.map((seat) => draft.troops[seat]!) };
+    if (SEATS.every((seat) => draft.ready[seat])) draft.battle = { round: draft.round, troops: SEATS.map((seat) => draft.troops[seat]!) };
   },
   timer: (state) => (deploying(state).length === 0 ? null : { window: state.round, seconds: DEPLOY_SECONDS + state.replaySeconds, idle: 'ready' }),
   moves: { deploy, ready, cheer },

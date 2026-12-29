@@ -98,7 +98,7 @@ function countProgress(draft: Draft<Checkers>, progress: boolean): void {
 }
 
 const rules = rulesFor(schema);
-const toMove = (state: Board): number[] => (state.outcome === null ? [state.turn] : []);
+const toMove = (state: Board): number => state.turn;
 
 const move = rules
   .move({ label: 'Move', who: toMove, when: ({ state }) => (state.moved ? 'You have moved: end your turn' : true) })
@@ -123,9 +123,10 @@ const move = rules
 
 const endTurn = rules
   .move({ label: 'End Turn', who: toMove, when: ({ state }) => (state.moved ? true : 'Move a piece first') })
-  .apply(({ draft, seat }) => {
+  .apply(({ draft, seat, end }) => {
     draft.moved = false;
     startTurn(draft, nextSeat(seat, 2));
+    if (draft.outcome !== null) end(draft.outcome.kind === 'win' ? { winners: [draft.outcome.winner] } : { draw: true });
   });
 
 export const checkers = rules.game({
@@ -140,11 +141,6 @@ export const checkers = rules.game({
     return { pieces, turn: 1, moved: false, outcome: null, pliesSinceProgress: 0, positions: { [positionKey(pieces, 1)]: 1 } };
   },
   moves: { move, endTurn },
-  // The game ends only once an outcome is set.
-  result: (state) => {
-    const outcome = state.outcome!;
-    return outcome.kind === 'win' ? { winners: [outcome.winner] } : { draw: true };
-  },
   tutorial: {
     learner: 1,
     lessons: [

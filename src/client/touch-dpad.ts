@@ -37,7 +37,7 @@ export interface TouchDpad<Held = DpadDirection> {
   read(): Held | null;
   /**
    * Draw `direction` as the held arm from now on, in place of the pad's own touch, which it still reports through
-   * `onChange` and `read()`. For a page whose input comes from more than this pad, such as RealtimeShell's controls,
+   * `onChange` and `read()`. For a page whose input comes from more than this pad, such as a real-time game's controls,
    * so the pad shows the direction the page holds.
    */
   show(direction: Held | null): void;

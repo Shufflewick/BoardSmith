@@ -278,11 +278,11 @@ describe('public JSDoc (#1889)', () => {
     (publicBlocks.get(path) ?? []).map(({ pos, end }) => readFileSync(join(ROOT, path), 'utf-8').slice(pos, end)).filter((text) => text.includes(needle));
 
   it('holds the block on an exported function', () => {
-    expect(publicText('src/stepped/moves.ts', 'The way to declare a game for this schema')).not.toEqual([]);
+    expect(publicText('src/stepped/moves.ts', 'The way to declare a table game for this schema')).not.toEqual([]);
   });
 
   it('holds an exported Vue component’s props', () => {
-    expect(publicText('src/ui/realtime/RealtimeShell.vue', 'player preferences')).not.toEqual([]);
+    expect(publicText('src/ui/components/PlayerToken.vue', 'Player display name')).not.toEqual([]);
   });
 
   it('holds the members of a class an unannotated export infers', () => {

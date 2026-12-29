@@ -2167,8 +2167,8 @@ describe('the build skills teach boardsmith/stepped (#2059)', () => {
     expect(item4).toMatch(/A file pattern, `--watch` or `--changed` skips them, so this step always runs the bare command/);
     expect(item4).toMatch(/random games at the fewest and the most seats/);
   });
-  it('build/test.md says a random game that runs out of moves is not a failure, so no rest is declared', () => {
-    expect(flatRead('build/test.md')).toMatch(/A random game that runs out of moves before the game ends is not a failure/);
+  it('build/test.md says a random game with no move left and no end fails, and how a chunk before the ending stops', () => {
+    expect(flatRead('build/test.md')).toMatch(/fails as stuck\. While a later chunk still has the next step or the ending to build, call `end\(\{ draw: true \}\)`/);
   });
   it('build/final-acceptance.md counts the suite\'s tests, not the engine\'s checks, as the automated suite', () => {
     const count = flatRead('build/final-acceptance.md').split('**Test count**')[1].split('- **Deferred**')[0];

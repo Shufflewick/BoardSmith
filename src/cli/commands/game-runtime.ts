@@ -240,7 +240,7 @@ export async function loadSteppedGame(rulesPath: string, tempDir: string, contex
   if (!declaredWithStepped(game)) {
     throw new Error(
       `${join(rulesPath, 'index.ts')} must export the game as game, declared with boardsmith/stepped: ` +
-        '`export const game = rulesFor(schema).game({ ... })`, or `rulesFor(schema).world({ ... })` for a world.',
+        '`export const game = rulesFor(schema).game({ ... })`, or `worldRulesFor(schema).world({ ... })` for a world.',
     );
   }
   return game;

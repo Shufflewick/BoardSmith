@@ -7,6 +7,20 @@ What changed in BoardSmith that a game or a build in progress has to act on, new
 - BoardSmith no longer brings Playwright, so games that never open a browser from the command line do not download it. In a real-time game made before this change, run `npm install -D @playwright/test`, then `npx boardsmith install-browser` if `boardsmith smoke` says its Chromium is missing. A new `boardsmith init --realtime` project lists it already.
 - `boardsmith audit` is gone. It checked only BoardSmith's own repository.
 
+## Every game's UI goes through `defineUi` in `src/ui/index.ts` (#2227)
+
+- A table game or world with a board adds `src/ui/index.ts`: `export default defineUi<typeof game>({ board: Board, handles: ['play'] });`, with `defineUi` from `boardsmith/ui`. The page no longer looks for `Board.vue`, `coverage.ts`, `labels.ts`, `preferences.ts`, `PlayerStats.vue` or `PlayerDetails.vue`: give each to `defineUi` as `board`, `handles` (the list `coverage.ts` exported), `labels`, `preferences`, `stats` and `details`. Delete `coverage.ts`; the type `BoardCoverage` is gone. See [The game's own UI](./ui.md#the-games-own-ui-srcuiindexts).
+- A real-time game deletes its `index.html` and `src/ui/main.ts` and moves the props it gave `RealtimeShell` into `defineUi<typeof realtimeGame>({ board, controls, input, ... })`. `RealtimeShell` is no longer exported. Its slots are components: `#touch-controls` is `touchControls`, `#action-panel` is `actionPanel`, `#sidebar-extra` is `sidebar`, and `#player-strip-extra` and `#player-stats` are one `stats`, told apart by `compact`. `#player-token-extra` is gone. A seat component is given `seat`, not `player` and `playerSeat`. See [The page](./realtime-games.md#the-page).
+- `boardsmith.json` no longer takes `paths.ui`, and a real-time game's own `vite.config` no longer shapes its page.
+- **Actions** is always reachable: while a board hides the chrome with `useHideChrome`, it floats over the board's top-left corner from 640px up, and `--bsg-rail-toggle-overhang` covers it. `useHideChrome`, `useMenuCommands` and `useToast` now work in a table game's board too.
+
+## A table game ends only when its rules call `end` (#2226)
+
+- `rules.game` no longer takes `result`, and a game no longer ends because no seat is offered a move. Call `end({ winners: [seat] })`, `end({ winners: [] })` when everyone lost, or `end({ draw: true })` where the game is over: in `apply`, `after` or work's `apply`. Each may give `scores`, one number per seat. See [How a game ends](./rules.md#how-a-game-ends).
+- A position where no seat has a move it can make, no work is waiting and `end` has not been called now throws, in play and in `boardsmith test`. `who` needs no "the game is over" case any more: after `end` no seat is offered a move.
+- A persistent world declares its rules with `worldRulesFor(schema, options)` in place of `rulesFor`; `rulesFor` is for table games, and its `rules.world` is gone. A world's `end()` still takes nothing.
+- A game already in play that finished under the old rules has no `ending` in its saved state: play it again.
+
 ## The Action Panel can draw a move as destructive (#2213)
 
 - A game's labels may name its destructive moves, such as one that ends a player's game: `const labels: Labels<typeof game> = { destructive: ['endSurvivor'] };`. The panel draws each with a ring, a warning sign and words for a screen reader, on the theme's `--bsg-destructive-surface` and `--bsg-destructive-ink`. The element-tree engine had `.destructive()` on an action.

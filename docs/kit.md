@@ -52,7 +52,7 @@ The seat after `seat` at a table of `seats`, from the last seat back to 1. A sea
 
 ## A card game with the kit
 
-Each seat plays one card to a trick; the highest card of the suit led takes the trick, unless a trump was played. Every card dealt is played, then the game ends.
+Each seat plays one card to a trick; the highest card of the suit led takes the trick, unless a trump was played. Once every card dealt is played, the seats with the most tricks win.
 
 <!-- typecheck: game src/rules/index.ts -->
 ```ts
@@ -86,7 +86,6 @@ const schema = defineSchema({
   trumps: value<Suit>(),
   turn: value<number>(),
   tricks: perSeat(value<number>()),
-  over: value<boolean>(),
 });
 type Tricks = DeepReadonly<StateOf<typeof schema>>;
 
@@ -104,7 +103,7 @@ function playable(state: Tricks, seat: number): string[] {
 const rules = rulesFor(schema);
 
 const play = rules
-  .move({ label: 'Play a card', who: (state) => (state.over ? [] : state.turn) })
+  .move({ label: 'Play a card', who: (state) => state.turn })
   .choose('card', ({ state, seat }) => playable(state, seat), 'Choose a card; follow the suit led if you can')
   .apply(({ draft, seat, seats, picks, log }) => {
     const card = movePiece(handOf(draft.hands, seat), draft.trick, picks.card);
@@ -125,9 +124,8 @@ export const game = rules.game({
     trumps: random.pick(SUITS),
     turn: 1,
     tricks: eachSeat(() => 0),
-    over: false,
   }),
-  after: (draft, { random, seats, log }) => {
+  after: (draft, { random, seats, log, end }) => {
     if (Object.keys(draft.deck).length === 52) {
       const order = random.shuffle(Object.keys(draft.deck));
       order.slice(0, HAND * seats).forEach((id, i) => movePiece(draft.deck, handOf(draft.hands, (i % seats) + 1), id));
@@ -144,7 +142,9 @@ export const game = rules.game({
     draft.tricks[winner]! += 1;
     draft.turn = winner;
     log(`Seat ${winner} takes the trick.`);
-    draft.over = Object.keys(handOf(draft.hands, winner)).length === 0;
+    if (Object.keys(handOf(draft.hands, winner)).length > 0) return;
+    const most = Math.max(...Object.values(draft.tricks));
+    end({ winners: Object.keys(draft.tricks).map(Number).filter((seat) => draft.tricks[seat] === most), scores: draft.tricks });
   },
   moves: { play },
 });
@@ -220,7 +220,6 @@ const rook = piece({ seat: value<number>(), square: value<string>() });
 const schema = defineSchema({
   rooks: zone(rook),
   turn: value<number>(),
-  winner: value<number | null>(),
 });
 type Rooks = DeepReadonly<StateOf<typeof schema>>;
 
@@ -249,13 +248,13 @@ const goal = (seat: number): number => (seat === 1 ? 0 : LAST_ROW);
 const rules = rulesFor(schema);
 
 const move = rules
-  .move({ label: 'Move a rook', who: (state) => (state.winner === null ? state.turn : []) })
+  .move({ label: 'Move a rook', who: (state) => state.turn })
   .choose('rook', ({ state, seat }) => movable(state, seat), 'Choose a rook')
   .choose('to', ({ state, picks }) => destinations(state, picks.rook), 'Choose where it goes')
-  .apply(({ draft, seat, picks }) => {
+  .apply(({ draft, seat, picks, end }) => {
     draft.rooks[picks.rook]!.square = picks.to;
     const next = nextSeat(seat, 2);
-    if (board.cell(picks.to).row === goal(seat) || movable(draft, next).length === 0) draft.winner = seat;
+    if (board.cell(picks.to).row === goal(seat) || movable(draft, next).length === 0) end({ winners: [seat] });
     else draft.turn = next;
   });
 
@@ -269,7 +268,7 @@ export const rooks = rules.game({
       if (row === LAST_ROW) placed[newId()] = { seat: 1, square: at };
       if (row === 0) placed[newId()] = { seat: 2, square: at };
     }
-    return { rooks: placed, turn: 1, winner: null };
+    return { rooks: placed, turn: 1 };
   },
   moves: { move },
 });
@@ -300,7 +299,6 @@ const schema = defineSchema({
   // The seat whose stone is on each cell, by cell name.
   stones: value<Record<string, number>>(),
   turn: value<number>(),
-  winner: value<number | null>(),
 });
 
 const starts = (seat: number, { row, col }: Cell): boolean => (seat === 1 ? row === 0 : col === 0);
@@ -326,18 +324,18 @@ function joined(stones: Readonly<Record<string, number>>, seat: number): boolean
 const rules = rulesFor(schema);
 
 const place = rules
-  .move({ label: 'Place a stone', who: (state) => (state.winner === null ? state.turn : []) })
+  .move({ label: 'Place a stone', who: (state) => state.turn })
   .choose('cell', ({ state }) => board.cells.filter((at) => state.stones[at] === undefined), 'Choose an empty cell')
-  .apply(({ draft, seat, picks }) => {
+  .apply(({ draft, seat, picks, end }) => {
     draft.stones[picks.cell] = seat;
-    if (joined(draft.stones, seat)) draft.winner = seat;
+    if (joined(draft.stones, seat)) end({ winners: [seat] });
     else draft.turn = nextSeat(seat, 2);
   });
 
 export const hex = rules.game({
   name: 'Hex',
   players: { min: 2, max: 2 },
-  setup: () => ({ stones: {}, turn: 1, winner: null }),
+  setup: () => ({ stones: {}, turn: 1 }),
   moves: { place },
 });
 ```

@@ -100,8 +100,10 @@ export const epinephrine = rules.game({
     dying: [],
     buried: [],
   }),
-  // The turn passes once the attacker has no attacks left; never while a shot is being asked about.
-  after: (draft) => {
+  // A side with no MERCs left has lost, and the turn passes once the attacker has no attacks left; never while a shot is being asked about.
+  after: (draft, { end }) => {
+    const standing = new Set(Object.values(draft.mercs).map(({ seat }) => sideOf(seat)));
+    if (standing.size === 1) return end({ winners: [1, 2, 3].filter((seat) => standing.has(sideOf(seat))) });
     if (draft.attacks > 0) return;
     draft.turn = (draft.turn % 3) + 1;
     draft.attacks = ATTACKS;

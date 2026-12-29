@@ -4,7 +4,7 @@ import { checkers } from './examples/checkers.js';
 import { cribbage } from './examples/cribbage.js';
 import { hall } from './examples/hall.js';
 import { skirmish } from './examples/skirmish.js';
-import { defineSchema, piece, rulesFor, value, zone } from './index.js';
+import { defineSchema, piece, rulesFor, value, worldRulesFor, zone } from './index.js';
 import { checkGame, checkHostedWorld, replay, table, type RecordedStep } from './testing.js';
 
 const jumps = {
@@ -103,11 +103,6 @@ describe('the boardsmith/stepped test kit', () => {
     );
   });
 
-  it('asks every random game it plays to an end who won, and fails on a result the engine refuses', () => {
-    const schema = defineSchema({ over: value<boolean>() });
-    const game = rulesFor(schema).game({ name: 'Instant', players: { min: 2, max: 2 }, setup: () => ({ over: true }), moves: {}, result: () => ({ winners: [5] }) });
-    expect(() => checkGame(game, { maxStateBytes: 1_000_000, games: 1 })).toThrow("In random game 0 (seed \"check:2:0\") after 0 moves: Instant's result names seat 5 as a winner");
-  });
 });
 
 describe("the engine's checks of a world", () => {
@@ -117,7 +112,7 @@ describe("the engine's checks of a world", () => {
 
   it("fails a world whose who or when reads a partition the seat does not see, which a host would have to load to list a seat's moves", () => {
     const schema = defineSchema({ rooms: zone(piece({ seenBy: value<number[]>(), visitors: value<number>() }), { see: 'each' }) });
-    const rules = rulesFor(schema);
+    const rules = worldRulesFor(schema);
     const peek = rules.move({ label: 'Peek', who: () => [1, 2], when: ({ state }) => (state.rooms['b']!.visitors > 0 ? true : 'Nobody has been to b.') }).apply(() => {});
     const nosy = rules.world({ name: 'Nosy', seats: 2, setup: () => ({ rooms: { a: { seenBy: [1, 2], visitors: 0 }, b: { seenBy: [2], visitors: 0 } } }), moves: { peek } });
     expect(() => checkHostedWorld(nosy, { games: 1 })).toThrow("In the hosted world after 0 moves: A move's who or when read rooms/b, which seat 1 does not see.");

@@ -2,7 +2,7 @@
 
 **Documentation:** Read `node_modules/boardsmith/docs/kit.md` ("Grids", "A hex grid") and `node_modules/boardsmith/docs/ui.md` before using this recipe.
 
-This recipe is a whole small game written with `boardsmith/stepped`: the rules below are `src/rules/index.ts` and the board is `src/ui/Board.vue`. Take the parts the game needs; the rulebook decides the rules.
+This recipe is a whole small game written with `boardsmith/stepped`: the rules below are `src/rules/index.ts` and the board is `src/ui/Board.vue`, which `src/ui/index.ts` gives the page. Take the parts the game needs; the rulebook decides the rules.
 
 ## Rules (src/rules/index.ts)
 
@@ -20,7 +20,6 @@ const schema = defineSchema({
   // The seat whose stone is on each cell, by cell name; an empty cell is not a key.
   stones: value<Record<string, number>>(),
   turn: value<number>(),
-  winner: value<number | null>(),
 });
 
 // Seat 1 joins the top row to the bottom row; seat 2 the left column to the right.
@@ -47,19 +46,19 @@ function joined(stones: Readonly<Record<string, number>>, seat: number): boolean
 const rules = rulesFor(schema);
 
 const place = rules
-  .move({ label: 'Place a stone', who: (state) => (state.winner === null ? state.turn : []) })
+  .move({ label: 'Place a stone', who: (state) => state.turn })
   .choose('cell', ({ state }) => board.cells.filter((at) => state.stones[at] === undefined), 'Choose an empty cell')
-  .apply(({ draft, seat, picks, log }) => {
+  .apply(({ draft, seat, picks, log, end }) => {
     draft.stones[picks.cell] = seat;
     log(`Seat ${seat} placed a stone on ${picks.cell}.`);
-    if (joined(draft.stones, seat)) draft.winner = seat;
+    if (joined(draft.stones, seat)) end({ winners: [seat] });
     else draft.turn = nextSeat(seat, 2);
   });
 
 export const game = rules.game({
   name: 'Hex',
   players: { min: 2, max: 2 },
-  setup: () => ({ stones: {}, turn: 1, winner: null }),
+  setup: () => ({ stones: {}, turn: 1 }),
   moves: { place },
 });
 ```
@@ -144,18 +143,17 @@ const viewBox = `0 0 ${WIDTH * (SIZE + (SIZE - 1) / 2)} ${1.5 * SIZE + 0.5}`;
 </style>
 ```
 
-## Coverage (src/ui/coverage.ts)
+## The page (src/ui/index.ts)
 
-The board makes every move from start to finish, so the page starts with the Action Panel closed (node_modules/boardsmith/docs/ui.md "Declaring what the board makes").
+The board makes every move from start to finish, so `handles` lists them all and the page starts with the Action Panel closed (node_modules/boardsmith/docs/ui.md "Moves the board handles").
 
-<!-- typecheck: game src/ui/coverage.ts -->
+<!-- typecheck: game src/ui/index.ts -->
 ```ts
-import type { BoardCoverage } from 'boardsmith/stepped/ui';
+import { defineUi } from 'boardsmith/ui';
 import type { game } from '../rules/index.js';
+import Board from './Board.vue';
 
-const coverage: BoardCoverage<typeof game> = ['place'];
-
-export default coverage;
+export default defineUi<typeof game>({ board: Board, handles: ['place'] });
 ```
 
 ## Key Rules

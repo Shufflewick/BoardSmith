@@ -15,8 +15,9 @@ database or service to provision, `boardsmith test` drives the same rules
 headlessly and checks them for leaked hidden information, and when the game is
 ready, `boardsmith publish` sends the bundle to ShufflewickPub, where a single
 account supplies the networking, the hosting and the social platform around it.
-A persistent world is written the same way, with `rules.world` in place of
-`rules.game`, and `boardsmith dev` runs it on your laptop with no network at all.
+A persistent world is written the same way, with `worldRulesFor` and `rules.world`
+in place of `rulesFor` and `rules.game`, and `boardsmith dev` runs it on your laptop
+with no network at all.
 See [Persistent worlds](./persistent-worlds.md) for what a world is and how one is
 written.
 
@@ -124,7 +125,6 @@ const schema = defineSchema({
   top: value<string>(),
   suit: value<Suit>(),
   turn: value<number>(),
-  winner: value<number | null>(),
 });
 ```
 
@@ -133,7 +133,7 @@ const schema = defineSchema({
 - `stock` is seen by nobody: every seat sees only `{ hidden: true, count }`.
 - `hands` holds one zone per seat. With `see: 'owner'` a seat sees its own as
   `hands.mine` and the others as `hands.others`, each a count.
-- `discard`, `top`, `suit`, `turn` and `winner` are seen by everyone.
+- `discard`, `top`, `suit` and `turn` are seen by everyone.
 - State is plain JSON. A field that may be empty is `| null`, never optional.
 
 ### Setup with a shuffled deck
@@ -150,7 +150,7 @@ setup: (tools) => {
   const top = order[tools.seats * HAND_SIZE]!;
   const discard: Record<string, StandardCard> = {};
   const { suit } = movePiece(stock, discard, top);
-  return { stock, hands, discard, top, suit, turn: 1, winner: null };
+  return { stock, hands, discard, top, suit, turn: 1 };
 },
 ```
 
@@ -178,7 +178,7 @@ const playEight = rules
 ```
 
 - `who` returns the seat (or seats) offered the move, or `[]` for nobody.
-  `toPlay` offers every move to the seat whose turn it is until there is a winner.
+  `toPlay` offers every move to the seat whose turn it is.
 - Each `choose` is a pick. Its options are worked out from the state and the
   picks before it, and the engine refuses anything that is not one of them, so
   `apply` never sees an illegal card. The pick kinds are `choose`, `chooseMany`,
@@ -195,15 +195,15 @@ that move, and clicking any other card starts `playCard`.
 ### The after hook and the end of the game
 
 `after` runs after setup and after every accepted move, for the steps nobody
-chooses. Here it declares the winner and refills the stock:
+chooses. Here it ends the game for the winner and refills the stock:
 
 ```ts
-after: (draft, { log }) => {
+after: (draft, { log, end }) => {
   for (let seat = 1; seat <= seatsAt(draft); seat += 1) {
-    if (draft.winner === null && Object.keys(handOf(draft.hands, seat)).length === 0) {
-      draft.winner = seat;
-      log(`Seat ${seat} played their last card and wins.`);
-    }
+    if (Object.keys(handOf(draft.hands, seat)).length > 0) continue;
+    log(`Seat ${seat} played their last card and wins.`);
+    end({ winners: [seat] });
+    return;
   }
   if (Object.keys(draft.stock).length > 0 || Object.keys(draft.discard).length === 1) return;
   for (const id of Object.keys(draft.discard)) if (id !== draft.top) movePiece(draft.discard, draft.stock, id);
@@ -211,11 +211,11 @@ after: (draft, { log }) => {
 },
 ```
 
-The game is over when no seat is offered any move. Once `winner` is set, `who`
-returns `[]` for every move, so the game ends. Keep the outcome in the state, as
-`winner` does here, and show it on your board. To tell the host who won, declare
-`result` on the game (see [How a game ends](./rules.md#how-a-game-ends)). The
-built page says only "The game is over."
+A game ends only when its rules call `end`, which says who won. After it no seat
+is offered a move, and the page says "The game is over." and names the winners.
+`end` also takes a draw, a loss for everyone and each seat's score. A game that
+leaves every seat without a move and never calls `end` is stuck, and throws (see
+[How a game ends](./rules.md#how-a-game-ends)).
 
 ### The message log
 
@@ -248,7 +248,6 @@ const schema = defineSchema({
   top: value<string>(),
   suit: value<Suit>(),
   turn: value<number>(),
-  winner: value<number | null>(),
 });
 type State = DeepReadonly<StateOf<typeof schema>>;
 type Table = Draft<StateOf<typeof schema>>;
@@ -278,7 +277,7 @@ function lay(draft: Table, seat: number, id: string, suit: Suit | null): Standar
 }
 
 const rules = rulesFor(schema);
-const toPlay = (state: State) => (state.winner === null ? state.turn : []);
+const toPlay = (state: State) => state.turn;
 
 const playCard = rules
   .move({ label: 'Play a card', who: toPlay, when: ({ state, seat }) => (playable(state, seat, false).length > 0 ? true : 'No card in your hand matches the pile') })
@@ -326,15 +325,15 @@ export const game = rules.game({
     const top = order[tools.seats * HAND_SIZE]!;
     const discard: Record<string, StandardCard> = {};
     const { suit } = movePiece(stock, discard, top);
-    return { stock, hands, discard, top, suit, turn: 1, winner: null };
+    return { stock, hands, discard, top, suit, turn: 1 };
   },
   // After setup and after every move: the seat that emptied its hand wins, and an empty stock is refilled from the pile.
-  after: (draft, { log }) => {
+  after: (draft, { log, end }) => {
     for (let seat = 1; seat <= seatsAt(draft); seat += 1) {
-      if (draft.winner === null && Object.keys(handOf(draft.hands, seat)).length === 0) {
-        draft.winner = seat;
-        log(`Seat ${seat} played their last card and wins.`);
-      }
+      if (Object.keys(handOf(draft.hands, seat)).length > 0) continue;
+      log(`Seat ${seat} played their last card and wins.`);
+      end({ winners: [seat] });
+      return;
     }
     if (Object.keys(draft.stock).length > 0 || Object.keys(draft.discard).length === 1) return;
     for (const id of Object.keys(draft.discard)) if (id !== draft.top) movePiece(draft.discard, draft.stock, id);
@@ -362,7 +361,7 @@ typed from the rules, so a misspelt move or pick is a type error.
 - `refusal(seat, move, picks)` returns the reason a move is refused, and throws
   if it is accepted.
 - `data` is the whole state; `view(seat)` is what that seat sees; `offers(seat)`
-  lists its moves.
+  lists its moves; `result()` is how the game ended.
 
 <!-- typecheck: game tests/game.test.ts -->
 ```ts
@@ -381,7 +380,6 @@ const position = {
   top: 'p',
   suit: 'H',
   turn: 1,
-  winner: null,
 } as const;
 
 describe('Crazy Eights', () => {
@@ -430,7 +428,7 @@ describe('Crazy Eights', () => {
   it('ends the game when a seat lays its last card', () => {
     const played = table(game, { seats: 2, data: { ...position, hands: { ...position.hands, 1: { a: { rank: 9, suit: 'H' } } } } });
     played.play(1, 'playCard', { card: 'a' });
-    expect(played.data.winner).toBe(1);
+    expect(played.result()).toEqual({ winners: [1] });
     expect(played.offers(2).moves).toEqual([]);
   });
 });
@@ -545,9 +543,8 @@ says when undo is allowed.
 
 ## Add a board
 
-The page uses `src/ui/Board.vue` when it exists. Adding or deleting the file
-while `boardsmith dev` runs reloads the page with or without it. The board and the Action Panel
-share one seat, from `useSeat`, so a pick made on either shows on both:
+The board is a Vue component, `src/ui/Board.vue`, and `src/ui/index.ts` gives it to
+the page. The board and the Action Panel share one seat, from `useSeat`, so a pick made on either shows on both:
 
 - `seat.view` is the seat's view, typed from the rules (`null` until the first
   one arrives).
@@ -666,20 +663,22 @@ and sends picks through it, and the engine checks every pick again. Every move
 can still be made from the Action Panel, which **Actions** opens under the
 board.
 
-The board makes all three moves from start to finish, so say so in
-`src/ui/coverage.ts`. The page then starts with the Action Panel closed and
-the board on the whole screen; it holds the panel open for any move the file
-leaves out:
+`src/ui/index.ts` gives the page the board, and lists in `handles` the moves it
+makes from start to finish, here all three. The page then starts with the Action
+Panel closed and the board on the whole screen; the panel opens by itself for any
+move the list leaves out:
 
-<!-- typecheck: game src/ui/coverage.ts -->
+<!-- typecheck: game src/ui/index.ts -->
 ```ts
-import type { BoardCoverage } from 'boardsmith/stepped/ui';
+import { defineUi } from 'boardsmith/ui';
 import type { game } from '../rules/index.js';
+import Board from './Board.vue';
 
-const coverage: BoardCoverage<typeof game> = ['playCard', 'playEight', 'draw'];
-
-export default coverage;
+export default defineUi<typeof game>({ board: Board, handles: ['playCard', 'playEight', 'draw'] });
 ```
+
+Adding or deleting this file while `boardsmith dev` runs reloads the page with or
+without the board.
 
 `boardsmith typecheck` checks the board against the rules' types, so a renamed
 field or move fails the type check (and `boardsmith verify`), not a game in
@@ -817,7 +816,7 @@ boardsmith publish --prod --publisher <slug>   # shufflewick.pub, where players 
   platform-run work.
 - [The standard kit](./kit.md): cards and decks, hands, moving pieces, turn order,
   square and hex grids.
-- [The game page](./ui.md): the Action Panel, `src/ui/Board.vue`, `useSeat`, and
+- [The game page](./ui.md): the Action Panel, `src/ui/index.ts`, `useSeat`, and
   playing on a phone.
 - [Testing](./testing.md): the test kit, what `boardsmith test` checks by itself,
   recordings, `boardsmith verify` and `boardsmith validate`.

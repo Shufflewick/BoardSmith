@@ -1,4 +1,4 @@
-import { defineSchema, perSeat, rulesFor, value, wakes, type Json } from '../index.js';
+import { defineSchema, perSeat, worldRulesFor, value, wakes, type Json } from '../index.js';
 
 // example-rts's slow burn as a world: kindle asks to be woken when the logs reach the fire, the clock runs settleBurn, douse takes the wake back.
 
@@ -20,7 +20,7 @@ function burnArgs(stored: Json): Burn {
   throw new Error(`A burn names the seat whose logs burn, from 1 to ${SETTLERS}; this one gives ${JSON.stringify(stored)}.`);
 }
 
-const rules = rulesFor(schema, { wakes: wakes<{ settleBurn: Burn }>() });
+const rules = worldRulesFor(schema, { wakes: wakes<{ settleBurn: Burn }>() });
 const settlers = () => Array.from({ length: SETTLERS }, (_, i) => i + 1);
 
 const gather = rules.move({ label: 'Gather', who: settlers }).apply(({ draft, seat }) => {

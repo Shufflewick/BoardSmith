@@ -1,9 +1,10 @@
 export { value, piece, zone, perSeat, defineSchema, schemaJson, schemaFromJson } from './schema.js';
 export type { FaceDown, FaceUp, Field, FieldJson, Hidden, PieceKind, Schema, SchemaJson, SeatRecord, StateOf, Views, WorldViewsOf } from './schema.js';
 export { createState, edit, applyChanges } from './state.js';
-export type { State, WorldState, Draft, DeepReadonly, Json, Change, Edit, Random, Tools, SetupTools, WorldEnd } from './state.js';
-export { rulesFor, start, offers, nextPick, play, awaited } from './moves.js';
-export type { GameEvent, Move, Moves, MovesOf, PicksOf, MoveBuilder, MoveOptions, MoveContext, PickContext, ApplyContext, GameRules, Players, Rules, Offer, SeatOffers, Derived, Submission, Played, PickOffer, Loads, UndoRow, Settled, Reaction, ReactionOptions, Work, WorkOptions, WorkContext, Advanced, Timer, IdleMove, Bot, BotLevel, BotMove, Tutorial, Lesson, LessonGoal, LessonOutcome, GameResult } from './moves.js';
+export type { State, WorldState, Draft, DeepReadonly, Json, Change, Edit, Random, Tools, SetupTools, TableState } from './state.js';
+export type { GameEnding, GameResult, TableEnd, WorldEnd } from './ending.js';
+export { rulesFor, worldRulesFor, start, offers, nextPick, play, awaited } from './moves.js';
+export type { GameEvent, Move, Moves, MovesOf, PicksOf, MoveBuilder, MoveOptions, MoveContext, PickContext, ApplyContext, GameRules, Players, Rules, WorldRules, Offer, SeatOffers, Derived, Submission, Played, PickOffer, Loads, UndoRow, Settled, Reaction, ReactionOptions, Work, WorkOptions, WorkContext, Advanced, Timer, IdleMove, Bot, BotLevel, BotMove, Tutorial, Lesson, LessonGoal, LessonOutcome } from './moves.js';
 export { searchMove } from './bot.js';
 export type { BotAnswer, BotRequest } from './bot.js';
 export { due, advance, finish, expire, carryOf } from './platform.js';

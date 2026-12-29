@@ -35,20 +35,19 @@ import {
   type Draft,
   type StandardCard,
   type StateOf,
+  type TableEnd,
 } from 'boardsmith/stepped';
 
 // A card on the table remembers who played it.
 const playedCard = piece({ ...cardFields, by: value<number>() });
 
 export const schema = defineSchema({
-  phase: value<'playing' | 'over'>(),
   target: value<number>(),
   turn: value<number>(),
   deck: zone(standardCard, { see: 'nobody' }),
   hands: perSeat(zone(standardCard), { see: 'owner' }),
   table: zone(playedCard),
   scores: perSeat(value<number>()),
-  winners: value<number[]>(),
 });
 export type Race = StateOf<typeof schema>;
 type Read = DeepReadonly<Race>;
@@ -65,8 +64,8 @@ function holdsPair(state: Read, seat: number): boolean {
   return new Set(ranks).size < ranks.length;
 }
 
-// Move cards from a seat's hand to the table, and score them.
-function playCards(draft: Draft<Race>, seat: number, ids: readonly string[], points: (sum: number) => number): StandardCard[] {
+// Move cards from a seat's hand to the table, and score them. Reaching the target wins at once.
+function playCards({ draft, seat, end }: { draft: Draft<Race>; seat: number } & TableEnd, ids: readonly string[], points: (sum: number) => number): StandardCard[] {
   const hand = handOf(draft.hands, seat);
   const cards = ids.map((id) => {
     const { rank, suit } = hand[id]!;
@@ -75,21 +74,18 @@ function playCards(draft: Draft<Race>, seat: number, ids: readonly string[], poi
     return { rank, suit };
   });
   draft.scores[seat]! += points(cards.reduce((sum, card) => sum + card.rank, 0));
-  if (draft.scores[seat]! >= draft.target) {
-    draft.phase = 'over';
-    draft.winners = [seat];
-  }
+  if (draft.scores[seat]! >= draft.target) end({ winners: [seat], scores: draft.scores });
   draft.turn = nextSeat(seat, seatsOf(draft).length);
   return cards;
 }
 
-const rules = rulesFor(schema, { phase: 'phase', events: events<RaceEvent>() });
+const rules = rulesFor(schema, { events: events<RaceEvent>() });
 
 const playCard = rules
-  .move({ label: 'Play a card', phase: 'playing', who: (state) => state.turn })
+  .move({ label: 'Play a card', who: (state) => state.turn })
   .choose('card', ({ state, seat }) => Object.keys(handOf(state.hands, seat)), 'Choose a card to play')
-  .apply(({ draft, seat, picks, emit, log }) => {
-    const cards = playCards(draft, seat, [picks.card], (sum) => sum);
+  .apply(({ draft, seat, picks, emit, log, end }) => {
+    const cards = playCards({ draft, seat, end }, [picks.card], (sum) => sum);
     emit({ type: 'played', cards, by: seat });
     log(`Seat ${seat} played ${named(cards)}.`);
   });
@@ -97,7 +93,6 @@ const playCard = rules
 const playPair = rules
   .move({
     label: 'Play a pair',
-    phase: 'playing',
     who: (state) => state.turn,
     when: ({ state, seat }) => (holdsPair(state, seat) ? true : 'You hold no pair'),
   })
@@ -106,8 +101,8 @@ const playPair = rules
     const [first, second] = picks.cards.map((id) => handOf(state.hands, seat)[id]!.rank);
     return first === second ? true : 'Choose two cards of the same rank';
   })
-  .apply(({ draft, seat, picks, emit, log }) => {
-    const cards = playCards(draft, seat, picks.cards, (sum) => sum * 2);
+  .apply(({ draft, seat, picks, emit, log, end }) => {
+    const cards = playCards({ draft, seat, end }, picks.cards, (sum) => sum * 2);
     emit({ type: 'played', cards, by: seat });
     log(`Seat ${seat} played a pair: ${named(cards)}.`);
   });
@@ -117,18 +112,15 @@ export const game = rules.game({
   players: { min: 2, max: 4 },
   options: { target: { type: 'number', label: 'Points to win', default: 40, min: 20, max: 60, step: 10 } },
   setup: ({ newId, random, perSeat: eachSeat, seats, options }) => ({
-    phase: 'playing',
     target: options.target,
     turn: random.nextInt(seats) + 1,
     deck: standardDeck(newId),
     hands: eachSeat(() => ({})),
     table: {},
     scores: eachSeat(() => 0),
-    winners: [],
   }),
   // Pass the turn past empty hands; once every hand is empty, deal again or end the game.
-  after: (draft, { random, log }) => {
-    if (draft.phase !== 'playing') return;
+  after: (draft, { random, log, end }) => {
     const seats = seatsOf(draft);
     if (seats.some((seat) => held(draft, seat) > 0)) {
       while (held(draft, draft.turn) === 0) draft.turn = nextSeat(draft.turn, seats.length);
@@ -137,8 +129,7 @@ export const game = rules.game({
     const order = random.shuffle(Object.keys(draft.deck));
     if (order.length < HAND * seats.length) {
       const best = Math.max(...seats.map((seat) => draft.scores[seat]!));
-      draft.winners = seats.filter((seat) => draft.scores[seat] === best);
-      draft.phase = 'over';
+      end({ winners: seats.filter((seat) => draft.scores[seat] === best), scores: draft.scores });
       log('The deck ran out.');
       return;
     }
@@ -149,7 +140,6 @@ export const game = rules.game({
     shared: (seen) => ({ cardsLeft: seen.deck.count }),
     mine: (seen) => ({ handTotal: Object.values(seen.hands.mine).reduce((total, card) => total + card.rank, 0) }),
   },
-  result: (state) => ({ winners: state.winners }),
 });
 ```
 
@@ -182,7 +172,7 @@ A zone is a `Record<string, Piece>` keyed by id, not an array. Give each piece a
 - `DeepReadonly<T>` is what `who`, `when`, picks and `check` read: nothing in it can be written.
 - `Draft<T>` is what `apply` and `after` write.
 
-In a draft, objects (zones, per-seat records, pieces) change in place: `draft.table[id] = card`, `delete hand[id]`, `draft.scores[seat]! += 2`. **Arrays are read-only values: replace them whole.** Write `draft.winners = [...draft.winners, seat]`, never `push`.
+In a draft, objects (zones, per-seat records, pieces) change in place: `draft.table[id] = card`, `delete hand[id]`, `draft.scores[seat]! += 2`. **Arrays are read-only values: replace them whole.** Write `draft.passed = [...draft.passed, seat]`, never `push`.
 
 The draft refuses, with a sentence saying what to do instead: `undefined` (delete the key or store `null`), class instances such as `Map` or `Date`, non-finite numbers, and keeping a draft after `apply` returns.
 
@@ -233,8 +223,10 @@ A move is declared with `rulesFor(schema).move(options)`, then its picks in orde
 function rulesFor(schema, options?: { phase?: K; events?: EventTypes<E> }): Rules;
 ```
 
-- `phase` names a string field of the state. A move may then say which phase it belongs to; a move with no `phase` belongs to every phase.
+- `phase` names a string field of the state. A move may then say which phase it belongs to; a move with no `phase` belongs to every phase. The error for a game that is stuck names the phase it is in.
 - `events` declares the events `apply` may emit (see [Events and the log](#events-and-the-message-log)).
+
+`rulesFor` is for table games. A persistent world declares its rules with `worldRulesFor` (see [Persistent worlds](./persistent-worlds.md)).
 
 ### Move options
 
@@ -298,11 +290,7 @@ const rules = rulesFor(schema);
 const bidder = (state: { readonly turn: number }) => state.turn;
 
 const bid = rules
-  .move({
-    label: 'Bid',
-    who: bidder,
-    when: ({ state, seat }) => (state.lots.length === 0 ? 'Nothing is left to bid on' : state.coins[seat]! > 0 ? true : 'You have no coins left'),
-  })
+  .move({ label: 'Bid', who: bidder })
   .choose('lot', ({ state }) => state.lots, 'Choose a lot')
   .number('coins', ({ state, seat }) => ({ min: 1, max: state.coins[seat]! }), 'How many coins')
   .text('note', () => ({ minLength: 0, maxLength: 40 }), 'A note for the table')
@@ -332,6 +320,12 @@ export const auction = rules.game({
     bids: [],
     retired: [],
   }),
+  // The auction closes once the next bidder can afford no lot, or none is left; whoever kept the most coins wins.
+  after: ({ coins, lots, turn }, { end }) => {
+    if (lots.some((lot) => lot.minimum <= coins[turn]!)) return;
+    const most = Math.max(...Object.values(coins));
+    end({ winners: [1, 2].filter((seat) => coins[seat] === most), scores: coins });
+  },
   moves: { bid, retire },
 });
 ```
@@ -353,7 +347,7 @@ interface ApplyContext<T, P, E> {
   newId(): string;
   emit(event: E, options?: { to: readonly number[] }): void;
   log(text: string, options?: { to: readonly number[] }): void;
-  end(): void;                // a world's only: see Persistent worlds
+  end(ending: GameEnding): void;  // see How a game ends
 }
 ```
 
@@ -368,35 +362,45 @@ A submission is refused, with the reason sent back to the seat, when: the seat i
 From one move declaration, with no other code:
 
 - **The Action Panel** lists the move by `label` for each seat in `who`, sorted by `order`, greyed out with the `when` reason when it may not be made. Once started, it asks for each pick in turn with the pick's prompt (or its name, when it has no prompt): a button per `choose` option (greyed, with its reason, when `when` refuses it), checkboxes for `chooseMany`, an input for `number` and `text`. Refusal reasons show in the panel. See [UI](./ui.md).
-- **A board** (`src/ui/Board.vue`) can highlight every option the seat may pick and start the right move from a click, because the page asks the rules for each available move's first pick. See [UI](./ui.md).
+- **A board** can highlight every option the seat may pick and start the right move from a click, because the page asks the rules for each available move's first pick. See [UI](./ui.md).
 - **A bot** searches the same moves and picks. See [Bots](./bots.md).
 - **`boardsmith test`** plays random games through the same moves to check hidden information and state size. See [Testing](./testing.md).
 
 ## Steps nobody chooses: after
 
 ```ts
-after?: (draft: Draft<T>, tools: { random; newId; emit; log }) => void;
+after?: (draft: Draft<T>, tools: { seats; random; newId; emit; log; end }) => void;
 ```
 
 `after` runs once after `setup` and once after every accepted move, in the same change as the move. Use it for whatever follows from the rules rather than from a choice: dealing, passing the turn past a seat that cannot play, scoring a round, starting the next phase. Card Race deals in `after`, so it deals at the start and whenever every hand is empty.
 
-`after` does not run while a reaction or work holds the game (see [Reactions](#reactions-out-of-turn)). It runs again once the last answer is made.
+`after` does not run while a reaction or work holds the game (see [Reactions](#reactions-out-of-turn)). It runs again once the last answer is made. It does not run after a move that ends the game.
 
 ## How a game ends
 
-**The game is over when no seat is offered any move and no work is waiting.** There is no call to end it: `end()` ends a persistent world ([Persistent worlds](./persistent-worlds.md#ending-a-world)), and in a game it throws. Make every move's `who` return `[]`, or move to a phase with no moves: Card Race sets `phase` to `'over'`, and no move belongs to `'over'`.
-
-A move that is offered but greyed out by `when` still counts as offered. A game where every seat has only greyed-out moves is stuck, not over.
-
-Record the outcome in your own state (`winners` above, or `outcome` in a game with draws) and show it to players in the log or the board. To tell the host who won, so the platform can record it, declare `result`, a pure function of an ended game's data:
+**A game ends when its rules call `end`, and only then.** A move's `apply`, work's `apply` and `after` (so setup too) are each handed it:
 
 ```ts
-result?: (state: DeepReadonly<T>) => { winners: readonly number[] } | { draw: true };
+end(ending: GameEnding): void;
+
+type GameEnding = ({ winners: readonly number[] } | { draw: true }) & { scores?: Record<number, number> };
 ```
 
-Card Race returns `{ winners: state.winners }`. The host asks once the game has ended, whatever ended it: a move, the platform's work or a time-out. A game with no `result`, or one that returns no winners, is a loss for every seat. A result that names a seat the table does not have, names a seat twice, or gives both winners and a draw throws, naming the mistake; `boardsmith test`'s random games ask every game they play to an end. In a test, `table(...).result()` gives the result (see [Testing](./testing.md)).
+- `end({ winners: [2] })` names every seat that won. `end({ winners: [] })` means everyone lost, as when a cooperative game is lost.
+- `end({ draw: true })` is a draw.
+- `scores` gives every seat a number, for a game that has them: `end({ winners: [seat], scores: draft.scores })`, as Card Race does.
 
-The table page's ending banner reads "The game is over." and names the winners `result` gives, in `boardsmith dev` and on the platform.
+The game ends once the run that called `end` is done: the rest of that `apply` still changes the state and writes to the log, but `after` does not run, no seat is offered a move, no work or time limit is waited on, and the move cannot be taken back. A bot's search stops there too. The host is told who won, whatever ended it: a move, the platform's work or a time-out. Calling `end` without saying who won, naming a seat the table does not have or naming one twice, leaving a seat out of `scores`, or calling `end` twice in one run throws, naming the mistake.
+
+`end` does not write to your state. When the board or a bot's `score` needs to know who won, keep it in a field too. The table page's ending banner reads "The game is over." and names the winners, in `boardsmith dev` and on the platform. In a test, `table(...).result()` gives what the game ended with (see [Testing](./testing.md)).
+
+**A game nobody can move on from is an error, not an ending.** When no seat has a move it can make, no work is waiting and the rules have not called `end`, the start or the move that led there throws, naming the phase if the game has one and a greyed-out move if one is listed:
+
+> Emptied is stuck in the phase "play": no seat has a move it can make, no work is running, and its rules have not ended it.
+
+`boardsmith test`'s random games fail on it too. A time limit does not help: when it runs out the platform makes the idle move for a seat that could make it itself. A game that waits only on its clock, such as a pause between rounds, offers its idle move as an `optional` one.
+
+A persistent world has its own `end()`, which takes nothing (see [Persistent worlds](./persistent-worlds.md#ending-a-world)).
 
 ## Campaigns: state carried between sittings
 
@@ -626,7 +630,7 @@ interface ReactionOptions<T> {
 
 <!-- typecheck: game src/rules/reaction-example.ts -->
 ```ts
-import { defineSchema, nextSeat, perSeat, rulesFor, value, type Draft, type StateOf } from 'boardsmith/stepped';
+import { defineSchema, nextSeat, perSeat, rulesFor, value, type Draft, type StateOf, type TableEnd } from 'boardsmith/stepped';
 
 const schema = defineSchema({
   turn: value<number>(),
@@ -634,23 +638,22 @@ const schema = defineSchema({
   shields: perSeat(value<number>()),
   // The seat just attacked, until the hit lands or is blocked.
   hit: value<number | null>(),
-  winner: value<number | null>(),
 });
 
 type Duel = StateOf<typeof schema>;
 
 const rules = rulesFor(schema);
 
-function land(draft: Draft<Duel>, log: (text: string) => void): void {
+function land(draft: Draft<Duel>, { log, end }: { log: (text: string) => void } & TableEnd): void {
   const seat = draft.hit!;
   draft.health[seat]! -= 1;
   draft.hit = null;
   log(`Seat ${seat} was hit.`);
-  if (draft.health[seat]! === 0) draft.winner = nextSeat(seat, 2);
+  if (draft.health[seat]! === 0) end({ winners: [nextSeat(seat, 2)] });
 }
 
 const attack = rules
-  .move({ label: 'Attack', who: (state) => (state.winner === null ? state.turn : []) })
+  .move({ label: 'Attack', who: (state) => state.turn })
   .apply(({ draft, seat }) => {
     draft.hit = nextSeat(seat, 2);
     draft.turn = nextSeat(seat, 2);
@@ -668,15 +671,15 @@ const useShield = block.move({ label: 'Block with a shield' }).apply(({ draft, s
   log(`Seat ${seat} blocked.`);
 });
 
-const takeHit = block.move({ label: 'Take the hit' }).apply(({ draft, log }) => land(draft, log));
+const takeHit = block.move({ label: 'Take the hit' }).apply(({ draft, log, end }) => land(draft, { log, end }));
 
 export const duel = rules.game({
   name: 'Duel',
   players: { min: 2, max: 2 },
-  setup: ({ perSeat: eachSeat }) => ({ turn: 1, health: eachSeat(() => 3), shields: eachSeat(() => 1), hit: null, winner: null }),
+  setup: ({ perSeat: eachSeat }) => ({ turn: 1, health: eachSeat(() => 3), shields: eachSeat(() => 1), hit: null }),
   // A seat with no shield is not asked, so its hit lands at once.
-  after: (draft, { log }) => {
-    if (draft.hit !== null) land(draft, log);
+  after: (draft, { log, end }) => {
+    if (draft.hit !== null) land(draft, { log, end });
   },
   moves: { attack, useShield, takeHit },
 });
@@ -714,13 +717,13 @@ rules.work({
   label: string;                                             // "Waiting on <label>."
   input: (state) => I | null;                                // non-null: the game waits on this work
   advance: (input: I, progress: G | undefined) => { progress?: G; result?: R };  // one bounded unit
-  apply: (context: { draft; result: R; random; newId; emit; log }) => void;
+  apply: (context: { draft; result: R; seats; random; newId; emit; log; end }) => void;
 })
 ```
 
 - While `input` returns a value, every move is paused, no timer runs and `after` does not run.
 - `advance` does one bounded unit from the input and the progress so far (`undefined` the first time), returning `{ progress }` to go on or `{ result }` when done. The platform calls it repeatedly; it stops work that has not finished after 1,000 units, so keep units large enough.
-- `apply` writes the result into the state. Then `after` runs. The result's move is fenced, so nothing before it can be taken back.
+- `apply` writes the result into the state, or ends the game with it. Then `after` runs, unless the game has ended. The result's move is fenced, so nothing before it can be taken back.
 - Register work in `rules.game({ work: { name: work } })`. A work's name may not be a move's name.
 
 <!-- typecheck: game src/rules/work-example.ts -->
@@ -739,7 +742,7 @@ type Skirmish = StateOf<typeof schema>;
 const ROUNDS = 3;
 const SEATS = [1, 2];
 const rules = rulesFor(schema);
-const deploying = (state: DeepReadonly<Skirmish>): number[] => (state.battle === null && state.round <= ROUNDS ? SEATS.filter((seat) => !state.ready[seat]) : []);
+const deploying = (state: DeepReadonly<Skirmish>): number[] => (state.battle === null ? SEATS.filter((seat) => !state.ready[seat]) : []);
 
 const deploy = rules
   .move({ label: 'Deploy', who: deploying })
@@ -761,10 +764,16 @@ const battle = rules.work({
     if (left.some((troops) => troops <= 0)) return { result: { winner: left[0]! > left[1]! ? 1 : left[1]! > left[0]! ? 2 : 0 } };
     return { progress: { left: left.map((troops, i) => troops - (troops >= left[1 - i]! ? 1 : 2)) } };
   },
-  apply: ({ draft, result, log }) => {
+  apply: ({ draft, result, log, end }) => {
     if (result.winner !== 0) draft.wins[result.winner]! += 1;
     log(result.winner === 0 ? `Round ${draft.round}: a draw.` : `Round ${draft.round}: seat ${result.winner} won.`);
     draft.battle = null;
+    if (draft.round === ROUNDS) {
+      const most = Math.max(...SEATS.map((seat) => draft.wins[seat]!));
+      const winners = SEATS.filter((seat) => draft.wins[seat] === most);
+      end(winners.length === 1 ? { winners, scores: draft.wins } : { draw: true, scores: draft.wins });
+      return;
+    }
     draft.round += 1;
     for (const seat of SEATS) {
       draft.ready[seat] = false;
@@ -778,7 +787,7 @@ export const skirmish = rules.game({
   players: { min: 2, max: 2 },
   setup: ({ perSeat: eachSeat }) => ({ round: 1, troops: eachSeat(() => 0), ready: eachSeat(() => false), battle: null, wins: eachSeat(() => 0) }),
   after: (draft) => {
-    if (draft.round <= ROUNDS && SEATS.every((seat) => draft.ready[seat])) draft.battle = { round: draft.round, troops: SEATS.map((seat) => draft.troops[seat]!) };
+    if (SEATS.every((seat) => draft.ready[seat])) draft.battle = { round: draft.round, troops: SEATS.map((seat) => draft.troops[seat]!) };
   },
   timer: (state) => (deploying(state).length === 0 ? null : { window: state.round, seconds: 30, idle: 'ready' }),
   moves: { deploy, ready },
@@ -786,7 +795,7 @@ export const skirmish = rules.game({
 });
 ```
 
-Here both seats deploy at the same time on a 30-second clock; a seat that has not readied when time runs out is readied by the platform. Once both are ready, `after` sets `battle`, the game waits on the work, and the platform fights it and applies the result.
+Here both seats deploy at the same time on a 30-second clock; a seat that has not readied when time runs out is readied by the platform. Once both are ready, `after` sets `battle`, the game waits on the work, and the platform fights it and applies the result. The third battle ends the game.
 
 **`boardsmith dev` runs work as the platform does**: as soon as the game waits on it, unit by unit to its result, which it applies as a step in the move list. Test work by doing what the platform does, with three functions from `boardsmith/stepped`: `due(game, state)` names the work the game waits on, `advance(game, { work, input, progress })` runs one unit of it, and `finish(game, state, { work, input, result })` applies the result.
 

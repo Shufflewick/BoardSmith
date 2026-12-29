@@ -14,10 +14,11 @@ import { createRealtimeLobby } from '../dev-host/realtime-lobby.js';
 import { playSteps } from '../dev-host/step-clock.js';
 import { announceHost, type HeldResource, type HostHoldings } from '../dev-host/shutdown.js';
 import { UI_ENTRY } from '../lib/game-project.js';
+import { realtimePageConfig, realtimePageHtml } from '../lib/stepped-page.js';
 import { claimWebSocketPath, devNotFoundMiddleware, resolveDevHostDir, serveDevDocuments, serveVite } from './dev-server.js';
 import { toPosix } from '../lib/posix-path.js';
 
-function realtimeDevPlugin(entryPath: string, devHostDir: string, hostConfig: { readonly game: string; readonly lobby: boolean }): VitePlugin {
+function realtimeDevPlugin(devHostDir: string, hostConfig: { readonly game: string; readonly lobby: boolean }): VitePlugin {
   const configId = 'virtual:boardsmith-realtime-host-config';
   const resolvedConfig = `\0${configId}`;
   return {
@@ -37,7 +38,7 @@ function realtimeDevPlugin(entryPath: string, devHostDir: string, hostConfig: { 
         if (url === '/' && !query.has(REALTIME_HOST_PARAM)) {
           return readFileSync(join(devHostDir, 'host.html'), 'utf-8').replace('__HOST_MAIN_SRC__', main);
         }
-        return url === '/' || url === '/index.html' ? readFileSync(entryPath, 'utf-8') : null;
+        return url === '/' || url === `/${UI_ENTRY}` ? realtimePageHtml(hostConfig.game) : null;
       });
       return devNotFoundMiddleware(
         server,
@@ -49,7 +50,7 @@ function realtimeDevPlugin(entryPath: string, devHostDir: string, hostConfig: { 
 
 export async function startRealtimeDevServer(options: {
   readonly cwd: string;
-  readonly uiPath: string;
+  readonly rulesPath: string;
   readonly displayName: string;
   readonly game: RealtimeGame<unknown, InputValue>;
   readonly seats: number;
@@ -135,14 +136,14 @@ export async function startRealtimeDevServer(options: {
   ];
   const devHostDir = resolveDevHostDir(dirname(fileURLToPath(import.meta.url)), 'realtime-host-main.ts');
   const boardsmithRoot = resolve(devHostDir, '..', '..', '..');
+  const page = await realtimePageConfig(options.cwd, options.rulesPath, options.displayName);
   const served = await options.holdings.acquire(
     () =>
       serveVite({
         config: {
-          root: options.uiPath,
-          server: { fs: { allow: [options.uiPath, options.cwd, boardsmithRoot] } },
-          plugins: [realtimeDevPlugin(join(options.uiPath, UI_ENTRY), devHostDir, { game: options.displayName, lobby: lobby !== null })],
-          optimizeDeps: { exclude: ['boardsmith/realtime', 'boardsmith/ui', 'boardsmith/client'] },
+          ...page,
+          server: { fs: { allow: [options.cwd, options.rulesPath, boardsmithRoot] } },
+          plugins: [...page.plugins, realtimeDevPlugin(devHostDir, { game: options.displayName, lobby: lobby !== null })],
         },
         projectDir: options.cwd,
         port: options.port,

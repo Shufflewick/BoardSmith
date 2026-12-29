@@ -46,7 +46,7 @@ const REALTIME_SCAFFOLD: ProjectScaffold = {
     tags: ['real-time'],
   }),
 
-  sources: (config) => realtimeScaffoldFiles(config.displayName),
+  sources: () => realtimeScaffoldFiles(),
 
   printNextSteps: (firstSteps) => {
     console.log(`${devFirst(firstSteps)}

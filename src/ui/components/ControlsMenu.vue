@@ -5,19 +5,18 @@ import type { PlayerPreferences } from '../player-preferences.js';
 import PlayerPreferenceItems from './PlayerPreferenceItems.vue';
 import MenuCommandItems from './MenuCommandItems.vue';
 import SoundMenuItems from './SoundMenuItems.vue';
-import type { MenuCommand } from '../composables/menuCommands.js';
+import { createMenuCommands, MENU_COMMANDS_KEY, type MenuCommand } from '../composables/menuCommands.js';
 import { reduceMotionPreference } from '../composables/reducedMotion.js';
 import { handednessPreference } from '../composables/handedness.js';
 import ShellIcon from './ShellIcon.vue';
 import { CONTROLS_CLOSED_KEY } from './shellBar.js';
 
-const props = withDefaults(defineProps<{
+const props = defineProps<{
   handedness?: boolean;
   preferences?: PlayerPreferences;
-  commands?: readonly MenuCommand[];
-}>(), {
-  commands: () => [],
-});
+}>();
+
+const { commands } = inject(MENU_COMMANDS_KEY, createMenuCommands, true);
 
 const builtInPreferences = computed(() => [
   reduceMotionPreference(),

@@ -13,7 +13,12 @@ const rules = rulesFor(defineSchema({ total: value<number>(), turn: value<number
 const add = rules
   .move({ label: 'Add', who: (state) => state.turn })
   .choose('amount', ({ state }) => [1, 2, 3].filter((amount) => state.total + amount <= 6))
-  .apply(({ draft, picks, emit }) => { draft.total += picks.amount; draft.turn = 3 - draft.turn; emit({ type: 'added', amount: picks.amount }); });
+  .apply(({ draft, seat, picks, emit, end }) => {
+    draft.total += picks.amount;
+    draft.turn = 3 - draft.turn;
+    emit({ type: 'added', amount: picks.amount });
+    if (draft.total === 6) end({ winners: [seat] });
+  });
 export const game = rules.game({
   name: 'Counting',
   players: { min: 2, max: 2 },

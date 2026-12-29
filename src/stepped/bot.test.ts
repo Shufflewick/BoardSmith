@@ -104,11 +104,12 @@ const taking = (pick: { readonly cards: number; readonly min: number; readonly m
     setup: () => ({ taken: null }),
     moves: {
       take: takenRules
-        .move({ label: 'Take', who: (state) => (state.taken === null ? 1 : []) })
+        .move({ label: 'Take', who: () => 1 })
         .chooseMany('cards', () => ({ from: Array.from({ length: pick.cards }, (_, i) => i), min: pick.min, max: pick.max }))
         .check(({ picks }) => (check(picks.cards) ? true : 'Those cards stay in hand.'))
-        .apply(({ draft, picks }) => {
+        .apply(({ draft, picks, end }) => {
           draft.taken = picks.cards;
+          end({ winners: [1] });
         }),
     },
     bot: { fill: (view) => view, score: () => 0.5 },
@@ -118,10 +119,11 @@ const withoutCard0 = taking({ cards: 32, min: 2, max: 2 }, (cards) => !cards.inc
 const pointSchema = defineSchema({ point: value<number | null>() });
 const pointRules = rulesFor(pointSchema);
 const placeStone = pointRules
-  .move({ label: 'Place', who: (state) => (state.point === null ? 1 : []) })
+  .move({ label: 'Place', who: () => 1 })
   .number('point', () => ({ min: 1, max: 361 }))
-  .apply(({ draft, picks }) => {
+  .apply(({ draft, picks, end }) => {
     draft.point = picks.point;
+    end({ winners: [1] });
   });
 const points = (listed: readonly number[]) =>
   pointRules.game({
@@ -141,10 +143,11 @@ const gridRules = rulesFor(gridSchema);
 const cells = Array.from({ length: 50 * 62 }, (_, i) => ({ x: i % 50, y: Math.floor(i / 50) }));
 const distance = (cell: { readonly x: number; readonly y: number }) => Math.abs(cell.x - 40) + Math.abs(cell.y - 50);
 const placeUnit = gridRules
-  .move({ label: 'Place', who: (state) => (state.placed === null ? 1 : []) })
+  .move({ label: 'Place', who: () => 1 })
   .choose('space', () => cells)
-  .apply(({ draft, picks }) => {
+  .apply(({ draft, picks, end }) => {
     draft.placed = picks.space;
+    end({ winners: [1] });
   });
 const grid = gridRules.game({
   name: 'Grid',
@@ -162,11 +165,12 @@ const grid = gridRules.game({
 const markSchema = defineSchema({ marks: value<readonly number[]>(), turn: value<number>() });
 const markRules = rulesFor(markSchema);
 const mark = markRules
-  .move({ label: 'Mark', who: (state) => (state.marks.length < 10 ? state.turn : []) })
+  .move({ label: 'Mark', who: (state) => state.turn })
   .choose('mark', () => Array.from({ length: 20 }, (_, i) => i + 1))
-  .apply(({ draft, seat, picks }) => {
+  .apply(({ draft, seat, picks, end }) => {
     draft.marks = [...draft.marks, picks.mark];
     draft.turn = 3 - seat;
+    if (draft.marks.length === 10) end({ draw: true });
   });
 const scored: (readonly number[])[] = [];
 const marking = markRules.game({
@@ -187,15 +191,16 @@ const marking = markRules.game({
 const turnSchema = defineSchema({ marks: value<readonly number[]>(), turn: value<number>(), marked: value<boolean>() });
 const turnRules = rulesFor(turnSchema);
 const markThenEnd = turnRules
-  .move({ label: 'Mark', who: (state) => (state.marks.length < 10 && !state.marked ? state.turn : []) })
+  .move({ label: 'Mark', who: (state) => (state.marked ? [] : state.turn) })
   .choose('mark', () => Array.from({ length: 20 }, (_, i) => i + 1))
   .apply(({ draft, picks }) => {
     draft.marks = [...draft.marks, picks.mark];
     draft.marked = true;
   });
-const endTurn = turnRules.move({ label: 'End turn', who: (state) => (state.marked ? state.turn : []) }).apply(({ draft, seat }) => {
+const endTurn = turnRules.move({ label: 'End turn', who: (state) => (state.marked ? state.turn : []) }).apply(({ draft, seat, end }) => {
   draft.marked = false;
   draft.turn = 3 - seat;
+  if (draft.marks.length === 10) end({ draw: true });
 });
 const turnsScored: { readonly marks: number; readonly marked: boolean }[] = [];
 const turnTaking = (listed: boolean) =>

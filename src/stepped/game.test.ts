@@ -1,5 +1,5 @@
 import { describe, expect, expectTypeOf, it } from 'vitest';
-import { defineSchema, nextPick, play, rulesFor, start, value } from './index.js';
+import { defineSchema, nextPick, play, rulesFor, start, value, worldRulesFor } from './index.js';
 
 const schema = defineSchema({ target: value<number>(), mode: value<string>(), tally: value<number>(), turn: value<number>() });
 const rules = rulesFor(schema);
@@ -38,6 +38,7 @@ describe('a game states its name, its players and its options once', () => {
       options: { rate: { type: 'number', label: 'Rate', default: 0.3, min: 0.1, max: 1, step: 0.1 } },
       setup: ({ options }) => ({ target: options.rate, mode: '', tally: 0, turn: 1 }),
       moves: {},
+      after: (_, { end }) => end({ draw: true }),
     });
     expect(start(tenths, { seed: 's', seats: 1, options: { rate: 0.7 } }).state.data.target).toBe(0.7);
     expect(() => start(tenths, { seed: 's', seats: 1, options: { rate: 0.75 } })).toThrow('takes a number from 0.1 to 1 in steps of 0.1, not 0.75');
@@ -72,19 +73,19 @@ describe('a game states its name, its players and its options once', () => {
   it('refuses scenarios in a world when the rules load, since dev bundles them without a type check (#2191)', () => {
     const setup = () => ({ target: 0, mode: '', tally: 0, turn: 1 });
     // @ts-expect-error a world cannot declare scenarios: it has one lasting state
-    expect(() => rules.world({ name: 'Lasting', seats: 2, setup, scenarios: { late: setup }, moves: {} })).toThrow(
+    expect(() => worldRulesFor(schema).world({ name: 'Lasting', seats: 2, setup, scenarios: { late: setup }, moves: {} })).toThrow(
       'Lasting declares scenarios, but a world cannot: it has one lasting state, not tables dealt from a setup. Leave scenarios out.',
     );
   });
 
   it('lets a world, whose seats can often all act at once, turn the waiting marker off (#2222 review F2)', () => {
     const setup = () => ({ target: 0, mode: '', tally: 0, turn: 1 });
-    expect(rules.world({ name: 'Lasting', seats: 2, setup, moves: {}, waitingMarker: false }).waitingMarker).toBe(false);
+    expect(worldRulesFor(schema).world({ name: 'Lasting', seats: 2, setup, moves: {}, waitingMarker: false }).waitingMarker).toBe(false);
   });
 
   it.each(['timer', 'work', 'bot', 'tutorial', 'result', 'mvoes'])('refuses %s in a world when the rules load, as a key rules.world does not take (#2191 review F1)', (key) => {
     const setup = () => ({ target: 0, mode: '', tally: 0, turn: 1 });
-    expect(() => rules.world({ name: 'Lasting', seats: 2, setup, moves: {}, ...({ [key]: {} } as {}) })).toThrow(
+    expect(() => worldRulesFor(schema).world({ name: 'Lasting', seats: 2, setup, moves: {}, ...({ [key]: {} } as {}) })).toThrow(
       `Lasting declares ${key}, which rules.world does not take. It takes name, moves, derived, waitingMarker, seats, setup, after, presence, referral and wakes; leave ${key} out.`,
     );
   });
@@ -150,19 +151,5 @@ describe('dev and test refuse rules that are not pure', () => {
   it('names the setup when it calls Math.random', () => {
     const shuffled = rules.game({ name: 'Impure', players: { min: 1, max: 1 }, setup: () => ({ target: Math.random(), mode: '', tally: 0, turn: 1 }), moves: {} });
     expect(() => start(shuffled, { seed: 's', seats: 1 })).toThrow('The setup called Math.random.');
-  });
-});
-
-describe('a game ends by itself', () => {
-  it("throws when a game's move calls end, which only a world has", () => {
-    const resigning = rules.game({
-      name: 'Resigning',
-      players: { min: 2, max: 2 },
-      setup: () => ({ target: 0, mode: '', tally: 0, turn: 1 }),
-      moves: { resign: rules.move({ label: 'Resign', who: () => [1, 2] }).apply(({ end }) => end()) },
-    });
-    expect(() => play(resigning, start(resigning, { seed: 's', seats: 2 }).state, { seat: 1, move: 'resign', picks: {}, step: 0 })).toThrow(
-      'Resigning called end(), which ends a persistent world. A game ends by itself once no seat has a move: leave every move unavailable instead.',
-    );
   });
 });

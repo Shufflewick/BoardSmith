@@ -18,10 +18,10 @@ const build = await spawnCli(['build'], project);
 const validate = await spawnCli(['validate'], project);
 
 describe('boardsmith init --realtime (#1922)', () => {
-  it('declares the real-time backend and exports realtimeGame from the rules entry', () => {
+  it('declares the real-time backend, exports realtimeGame from the rules entry and defines its UI for it', () => {
     expect(JSON.parse(readFileSync(join(project, 'boardsmith.json'), 'utf-8')).backend).toBe('realtime');
     expect(readFileSync(join(project, 'src/rules/index.ts'), 'utf-8')).toMatch(/export const realtimeGame: RealtimeGame</);
-    expect(readFileSync(join(project, 'src/ui/main.ts'), 'utf-8')).toMatch(/h\(\s*RealtimeShell,\s*\{ game: realtimeGame,/);
+    expect(readFileSync(join(project, 'src/ui/index.ts'), 'utf-8')).toMatch(/export default defineUi<typeof realtimeGame>\(\{ board: PaintBoard, controls: CONTROLS,/);
   });
 
   it('places its touch controls by useHandedness, so the controls menu offers the choice of hand (#1951)', () => {

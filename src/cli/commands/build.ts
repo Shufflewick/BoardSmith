@@ -1,6 +1,6 @@
 import { existsSync, lstatSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync, mkdirSync, cpSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
 import { build as viteBuild } from 'vite';
 import { styleText } from 'node:util';
 import ora, { type Ora } from 'ora';
@@ -11,8 +11,8 @@ import { buildCli, CLI_ENTRY, CLI_OUTFILE } from '../lib/build-cli.js';
 import { resolveUserPath } from '../lib/user-path.js';
 import { withCommandBuildDir } from '../lib/command-build-dir.js';
 import { isSameOrInside } from '../lib/path-inside.js';
-import { realtimePagePath, requireGameProjectManifests, requireRulesIndex, requireProjectUi, resolveRulesDir } from '../lib/game-project.js';
-import { STEPPED_BOARD, STEPPED_TUTORIAL, steppedPageConfig, steppedPageFile, steppedPages, strayPageProblem } from '../lib/stepped-page.js';
+import { requireGameProjectManifests, requireRulesIndex, requireProjectUi, resolveRulesDir, UI_FILE, type GameProjectConfig } from '../lib/game-project.js';
+import { realtimePageConfig, realtimePages, refuseStrayPage, STEPPED_TUTORIAL, steppedPageConfig, steppedPageFile, steppedPages, type PageConfig } from '../lib/stepped-page.js';
 import { listFiles } from '../lib/source-files.js';
 import { coverArtPaths } from '../lib/cover-art.js';
 import { GAME_BACKENDS, paletteBackendProblem, unknownKeyMessages } from '../lib/config-schema.js';
@@ -60,7 +60,7 @@ export function readBackend(config: Record<string, unknown>): GameBackend {
   const named = GAME_BACKENDS.map((backend) => `"${backend}"`).join(' or ');
   throw new Error(
     `boardsmith.json must declare a "backend": ${named}. `
-    + '"table" is a game declared with `rulesFor(schema).game`, "world" one declared with `rulesFor(schema).world`, '
+    + '"table" is a game declared with `rulesFor(schema).game`, "world" one declared with `worldRulesFor(schema).world`, '
     + 'and "realtime" runs in every player\'s browser in step with a relay, many steps a second, with no server rules. '
     + (declared === undefined
       ? 'It has no default: what a game may promise its players follows from it.'
@@ -84,9 +84,9 @@ const STATED_IN_RULES: Readonly<Record<string, string>> = { displayName: 'name' 
 function steppedSeating(config: Record<string, unknown>, game: GameRules<unknown>): Seating {
   const backend = game.world === true ? 'world' : 'table';
   if (config.backend !== backend) {
-    const declared = backend === 'world' ? 'world' : 'game';
-    const fix = backend === 'world' ? '' : ', or declare the world with `rulesFor(schema).world`';
-    throw new Error(`boardsmith.json declares "backend": ${JSON.stringify(config.backend)}, but the rules declare a ${declared} with \`rulesFor(schema).${declared}\`. Declare "backend": "${backend}" in boardsmith.json${fix}.`);
+    const declared = backend === 'world' ? 'world with `worldRulesFor(schema).world`' : 'game with `rulesFor(schema).game`';
+    const fix = backend === 'world' ? '' : ', or declare the world with `worldRulesFor(schema).world`';
+    throw new Error(`boardsmith.json declares "backend": ${JSON.stringify(config.backend)}, but the rules declare a ${declared}. Declare "backend": "${backend}" in boardsmith.json${fix}.`);
   }
   if (backend === 'world') {
     return { backend, world: { maxPlayers: game.players.max } };
@@ -159,6 +159,22 @@ interface BuiltSurfaces {
   readonly layout: readonly string[];
 }
 
+async function buildPages(outDir: string, page: PageConfig, pages: ReadonlyMap<string, string>): Promise<void> {
+  await viteBuild({
+    ...page,
+    base: './',
+    build: {
+      ...floorBuildOptions,
+      outDir: join(outDir, 'ui'),
+      copyPublicDir: false,
+      emptyOutDir: true,
+      rolldownOptions: { input: [...pages.keys()] },
+    },
+    plugins: [...page.plugins, browserFloorCheck()],
+    logLevel: 'warn',
+  });
+}
+
 // A boardsmith/stepped game's rules, which the host runs, and its table page, built around its board.
 async function buildSteppedRules(
   project: { cwd: string; outDir: string; config: Record<string, unknown>; context: 'monorepo' | 'standalone'; rulesPath: string; game: GameRules<unknown> },
@@ -174,42 +190,24 @@ async function buildSteppedRules(
   spinner.start('Building the page...');
   const file = steppedPageFile(project.game);
   const page = await steppedPageConfig(cwd, rulesPath, project.game, manifest.firstTurnTip);
-  await viteBuild({
-    ...page,
-    base: './',
-    build: {
-      ...floorBuildOptions,
-      outDir: join(outDir, 'ui'),
-      copyPublicDir: false,
-      emptyOutDir: true,
-      rolldownOptions: { input: [...steppedPages(cwd, project.game).keys()] },
-    },
-    plugins: [...page.plugins!, browserFloorCheck()],
-    logLevel: 'warn',
-  });
+  await buildPages(outDir, page, steppedPages(cwd, project.game));
   spinner.succeed('Page built');
   const tutorial = project.game.tutorial === undefined ? [] : [`  ${STEPPED_TUTORIAL} - the tutorial, played in the browser with no server`];
-  return { manifest, layout: ['rules/  - Game rules bundle', `ui/     - The page, ${file}${existsSync(join(cwd, STEPPED_BOARD)) ? `, with ${STEPPED_BOARD}` : ''}`, ...tutorial] };
+  return { manifest, layout: ['rules/  - Game rules bundle', `ui/     - The page, ${file}${existsSync(join(cwd, UI_FILE)) ? `, with ${UI_FILE}` : ''}`, ...tutorial] };
 }
 
 // A real-time game runs only in its players' browsers, so its page bundles the simulation and there are no server rules to build.
-async function buildRealtimeSurfaces(cwd: string, outDir: string, config: Record<string, unknown>, pkg: Record<string, unknown>, spinner: Ora): Promise<BuiltSurfaces> {
+async function buildRealtimeSurfaces(
+  { cwd, outDir, config, pkg, rulesPath }: { cwd: string; outDir: string; config: GameProjectConfig; pkg: Record<string, unknown>; rulesPath: string },
+  spinner: Ora,
+): Promise<BuiltSurfaces> {
   // Loaded first so a game that fails to load leaves the output folder empty rather than unrecognisable as a build.
   const game = await loadRealtimeGame(cwd, config, 'build');
   const manifest = deriveRealtimeManifest(config, pkg, game);
+  const displayName = config.displayName || config.name;
+  if (!displayName) throw new Error('boardsmith.json gives this game no "displayName", the name players see. Add one.');
   spinner.start('Building the real-time page...');
-  await viteBuild({
-    root: dirname(realtimePagePath(cwd, config)),
-    base: './',
-    build: {
-      ...floorBuildOptions,
-      outDir: join(outDir, 'ui'),
-      copyPublicDir: false,
-      emptyOutDir: true,
-    },
-    plugins: [browserFloorCheck()],
-    logLevel: 'warn',
-  });
+  await buildPages(outDir, await realtimePageConfig(cwd, rulesPath, displayName), realtimePages(cwd, displayName));
   spinner.succeed('Real-time page built');
   return { manifest, layout: ['ui/     - The game page, with the game\'s simulation bundled in'] };
 }
@@ -322,8 +320,7 @@ async function buildProjectIn(projectDir: string, options: BuildOptions): Promis
     resolveGameVersion(config, pkg);
     requireProjectUi(cwd, config);
   }
-  const strayPage = game === undefined ? undefined : strayPageProblem(cwd, game);
-  if (strayPage !== undefined) throw new Error(strayPage);
+  refuseStrayPage(cwd, game);
   // Walked for its refusal: public/ is copied into the bundle as is, and publish cannot follow a linked folder there (#1114).
   listFiles(join(cwd, 'public'), { sourceTree: false });
   emptyBuildOutputDir(cwd, outDir);
@@ -334,7 +331,7 @@ async function buildProjectIn(projectDir: string, options: BuildOptions): Promis
 
   try {
     const built = game === undefined
-      ? await buildRealtimeSurfaces(cwd, outDir, config, pkg, spinner)
+      ? await buildRealtimeSurfaces({ cwd, outDir, config, pkg, rulesPath }, spinner)
       : await buildSteppedRules({ cwd, outDir, config, context, rulesPath, game }, spinner);
 
     const publicDir = join(cwd, 'public');

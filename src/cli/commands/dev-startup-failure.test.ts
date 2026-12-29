@@ -66,7 +66,7 @@ describe('boardsmith dev that fails during startup (#543)', () => {
     writeFileSync(config, JSON.stringify({ ...JSON.parse(readFileSync(config, 'utf8')), backend: 'world', colorPalette: [{ id: 'red', label: 'Red', hex: '#b5544e' }] }));
     writeFileSync(
       join(cwd, 'src', 'rules', 'index.ts'),
-      "import { defineSchema, rulesFor, value } from 'boardsmith/stepped';\nconst rules = rulesFor(defineSchema({ waves: value<number>() }));\nexport const game = rules.world({ name: 'Porch', seats: 2, setup: () => ({ waves: 0 }), moves: { wave: rules.move({ label: 'Wave', who: () => [1, 2] }).apply(({ draft }) => { draft.waves += 1; }) } });\n",
+      "import { defineSchema, worldRulesFor, value } from 'boardsmith/stepped';\nconst rules = worldRulesFor(defineSchema({ waves: value<number>() }));\nexport const game = rules.world({ name: 'Porch', seats: 2, setup: () => ({ waves: 0 }), moves: { wave: rules.move({ label: 'Wave', who: () => [1, 2] }).apply(({ draft }) => { draft.waves += 1; }) } });\n",
     );
 
     const ended = await spawnDev(cwd, await freePort()).ended;

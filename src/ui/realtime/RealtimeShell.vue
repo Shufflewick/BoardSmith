@@ -5,96 +5,29 @@ import { joinRealtimeHost, type RealtimeHost, type RealtimeHostNews } from '../.
 import { readHostChrome, type HostAction, type HostChrome } from '../hostChrome.js';
 import { applySafeAreaInsets } from '../safe-area.js';
 import type { InputValue } from '../../realtime/protocol.js';
-import PlayShell, { type PhoneStripExtra, type PlayConnection } from '../components/PlayShell.vue';
+import PlayShell, { type PlayConnection } from '../components/PlayShell.vue';
 import { hostConnectionNote } from '../components/shellBar.js';
-import type { Player, PlayerColorMark } from '../components/PlayersPanel.vue';
+import type { Player } from '../components/PlayersPanel.vue';
 import ControlsMenu from '../components/ControlsMenu.vue';
-import Toast from '../components/Toast.vue';
 import RealtimeControlPanel from './RealtimeControlPanel.vue';
-import { createRealtimeControls, type RealtimeBoardProps, type RealtimeControl } from './controls.js';
+import { createRealtimeControls, type RealtimeBoardProps } from './controls.js';
+import type { RealtimeUi } from '../define-ui.js';
 import { useToast } from '../composables/useToast.js';
 import { useLayoutSize } from '../composables/useLayoutSize.js';
-import { HIDE_CHROME_KEY, createHideChrome } from '../composables/hideChrome.js';
-import { MENU_COMMANDS_KEY, createMenuCommands } from '../composables/menuCommands.js';
-import type { PlayerPreferences } from '../player-preferences.js';
 import { DEFAULT_COLOR_PALETTE, orderSeats } from '../seat-defaults.js';
 import { applyTheme } from '../theme.js';
 import { syncReducedMotionClass } from '../composables/reducedMotion.js';
 import { HANDED_CONTROLS_KEY } from '../composables/handedness.js';
 import '../components/sr-only.css';
 
-const props = withDefaults(defineProps<{
-  /** The game's `realtimeGame`, from its rules entry. */
+const props = defineProps<{
   game: RealtimeGame<State, Input>;
-  /** What to call the game while the page waits for the relay. */
   displayName: string;
-  /** Every control a player has. The Action Panel shows each as a press-and-hold button, and its keys hold it too. */
-  controls: readonly RealtimeControl[];
-  /**
-   * The input to send for one step, from the controls held now or pressed since the last step, the most recently
-   * pressed first. Null sends nothing.
-   */
-  input(active: readonly string[]): Input | null;
-  /** The game's drawing surface, a component taking `RealtimeBoardProps<State>`. */
-  board: Component;
-  /**
-   * Each seat's colour, seat 1 first, on its row and token. Pass the colours the board draws seats in, so the two
-   * agree. Default: BoardSmith's seat palette.
-   */
-  seatColors?: readonly string[];
-  /** How each seat card shows its colour: a `'stripe'` down its edge, its `'name'` in that colour, or both. Default: none. */
-  playerColorMarks?: readonly PlayerColorMark[];
-  /** Where the phone strip puts `#player-strip-extra`: `'beside'` each token, or `'below'` it so more seats fit. Default `'beside'`. */
-  phoneStripExtra?: PhoneStripExtra;
-  /**
-   * How the players panel orders seats: `'seat'`, or an explicit seat list, seats left out following in seat order.
-   * Default `'seat'`.
-   */
-  playerOrder?: 'seat' | number[];
-  /**
-   * A seat's out label from the latest state, such as "Fell", or null while it is in. BoardSmith crosses an out seat's
-   * token in every view, outlines its card and strikes its name. Default: no seat is out.
-   */
-  seatOut?(seat: number, current: State): string | null;
-  /** Start with the player sidebar collapsed to its rail; the player can still open it. */
-  sidebarStartsCollapsed?: boolean;
-  /** The game's own player preferences from `definePlayerPreferences`, listed in the controls menu. */
-  preferences?: PlayerPreferences;
-}>(), {
-  seatColors: () => DEFAULT_COLOR_PALETTE,
-  playerOrder: 'seat',
-});
-
-/** The seat-panel slots' payload: the seat, the viewer's seat (null for a watcher) and the state the last step left. */
-interface SeatSlotProps {
-  player: Player;
-  playerSeat: number | null;
-  current: State;
-}
-defineSlots<{
-  /** Per-seat content under each token in the rail and beside it in the phone strip. */
-  'player-strip-extra'?(props: SeatSlotProps): unknown;
-  /** Per-seat content on an open card's info column. */
-  'player-stats'?(props: SeatSlotProps): unknown;
-  /** Per-seat content under an open card's token. */
-  'player-token-extra'?(props: SeatSlotProps): unknown;
-  /** Content under the seat list. */
-  'sidebar-extra'?(props: { current: State; players: Player[] }): unknown;
-  /** Replaces the Action Panel's control buttons; hold through `hold`, so keys, panel and board share one input state. */
-  'action-panel'?(props: { controls: readonly RealtimeControl[]; held: readonly string[]; hold: (holder: string, control: string | readonly string[] | null) => void }): unknown;
-  /**
-   * The game's touch controls, such as BoardSmith's D-pad and action button, along the bottom of the board area. They
-   * stay usable while the phone player list is open, and show only while the viewer may act, so hold no display of
-   * game state. Hold through `hold` and draw `held`, as the board does. Place them by `useHandedness()`, and the
-   * controls menu offers the player the choice of hand.
-   */
-  'touch-controls'?(props: { held: readonly string[]; hold: (holder: string, control: string | readonly string[] | null) => void }): unknown;
+  ui: RealtimeUi<State, Input>;
 }>();
 
-const state = shallowRef(createRealtimeControls(props.controls));
-watch(() => props.controls, (controls) => {
-  state.value = createRealtimeControls(controls);
-});
+const seatColors = computed(() => props.ui.seatColors ?? DEFAULT_COLOR_PALETTE);
+const controls = createRealtimeControls(props.ui.controls);
 const view = shallowRef<RealtimeView<State> | null>(null);
 // Kept apart from `view`, which changes every frame, so the chrome redraws only when one of these does.
 const current = shallowRef<State | null>(null);
@@ -110,24 +43,27 @@ const outcome = shallowRef<RealtimeOutcome | null>(null);
 const mayAct = computed(() => seat.value !== null && !botPlaysMine.value && status.value === 'playing' && stopped.value === null && outcome.value === null);
 // Holds only while the player may act, and lets go of everything the moment they may not.
 function hold(holder: string, control: string | readonly string[] | null): void {
-  if (control === null || mayAct.value) state.value.hold(holder, control);
+  if (control === null || mayAct.value) controls.hold(holder, control);
 }
 watch(mayAct, (may) => {
-  if (!may) state.value.releaseAll();
+  if (!may) controls.releaseAll();
 });
 
 const Surface = defineComponent({
   name: 'RealtimeSurface',
   setup: () => () => {
     if (view.value === null) return null;
-    const drawn: RealtimeBoardProps<State> = { view: view.value, held: state.value.held.value, hold };
-    return h(props.board, drawn);
+    const drawn: RealtimeBoardProps<State> = { view: view.value, held: controls.held.value, hold };
+    return h(props.ui.board, drawn);
   },
 });
 
+// One of the components the game may leave out, which then draws nothing.
+const GamePart = ({ part, ...given }: { readonly part: Component | undefined; readonly [prop: string]: unknown }) => (part === undefined ? null : h(part, given));
+
 // Keeps its last list while no label changes, so the panel redraws only when a seat goes out or comes back.
 const outLabels = computed<readonly (string | null)[]>((previous) => {
-  const { seatOut } = props;
+  const { seatOut } = props.ui;
   const state = seatOut === undefined ? null : current.value;
   const labels = seatOut === undefined || state === null
     ? []
@@ -139,15 +75,16 @@ const outLabels = computed<readonly (string | null)[]>((previous) => {
 function seatPlayer(seatNumber: number): Player {
   const named = names.value[seatNumber - 1]!;
   const name = bots.value.includes(seatNumber) ? `${named} (bot)` : named;
-  const player: Player = { seat: seatNumber, name, color: props.seatColors[seatNumber - 1] };
+  const player: Player = { seat: seatNumber, name, color: seatColors.value[seatNumber - 1] };
   const out = outLabels.value[seatNumber - 1] ?? null;
   return out === null ? player : { ...player, out };
 }
 
 const players = computed<Player[]>(() => {
   const all = Array.from({ length: seats.value }, (_, index) => seatPlayer(index + 1));
-  if (props.playerOrder === 'seat') return all;
-  return orderSeats(all.map((player) => player.seat), props.playerOrder).map((seatNumber) => all[seatNumber - 1]!);
+  const { playerOrder = 'seat' } = props.ui;
+  if (playerOrder === 'seat') return all;
+  return orderSeats(all.map((player) => player.seat), playerOrder).map((seatNumber) => all[seatNumber - 1]!);
 });
 const panelToken = computed(() => players.value.find((player) => player.seat === seat.value) ?? null);
 
@@ -181,11 +118,7 @@ const connection = computed<PlayConnection>(() => {
 });
 
 const layout = useLayoutSize();
-const sidebarRail = ref(props.sidebarStartsCollapsed);
-const menuCommands = createMenuCommands();
-provide(MENU_COMMANDS_KEY, menuCommands);
-const hideChrome = createHideChrome();
-provide(HIDE_CHROME_KEY, hideChrome);
+const sidebarRail = ref(props.ui.sidebarStartsCollapsed ?? false);
 const handedControls = ref(0);
 provide(HANDED_CONTROLS_KEY, handedControls);
 const mobileExpanded = ref(false);
@@ -205,7 +138,7 @@ const focusOut = (event: FocusEvent) => {
 };
 // A key the keyboard-focused control or scrolling area uses itself goes to it only, never to the game's control too.
 function gameControl(event: KeyboardEvent): string | undefined {
-  const control = state.value.keyControl(event.code);
+  const control = controls.keyControl(event.code);
   if (control === undefined || event.defaultPrevented || !mayAct.value) return undefined;
   const target = event.target instanceof Element ? event.target.closest(FOCUSABLE) : null;
   if (target === null || target === pointerFocused) return control;
@@ -241,7 +174,7 @@ function letGoOfKeys(): void {
 }
 function blurred(): void {
   taken.clear();
-  state.value.releaseAll();
+  controls.releaseAll();
 }
 
 syncReducedMotionClass();
@@ -268,15 +201,15 @@ onMounted(() => {
   window.addEventListener('blur', blurred);
   window.addEventListener('pointerdown', pointerDown, true);
   window.addEventListener('focusout', focusOut, true);
-  const colors = props.seatColors.length;
+  const colors = seatColors.value.length;
   if (colors < props.game.seats.max) {
     stopped.value = `seatColors has ${colors} colour${colors === 1 ? '' : 's'}, but this game seats up to ${props.game.seats.max} players. `
-      + 'Give RealtimeShell one colour for every seat.';
+      + 'Give defineUi one colour for every seat.';
     return;
   }
   client = startRealtime({
     game: props.game,
-    readInput: () => props.input(state.value.read()),
+    readInput: () => props.ui.input(controls.read()),
     draw: (drawn) => {
       view.value = drawn;
       current.value = drawn.current;
@@ -315,16 +248,15 @@ onUnmounted(() => {
       v-else
       :players="players"
       :player-seat="seat ?? -1"
-      :player-color-marks="playerColorMarks"
+      :player-color-marks="ui.playerColorMarks"
       :may-act="mayAct"
       :panel-token="panelToken"
       :connection="connection"
       v-model:sidebar-rail="sidebarRail"
-      :chrome-hidden="hideChrome.hidden.value"
       v-model:mobile-expanded="mobileExpanded"
       :is-compact="layout.isCompact.value"
       drawer-leaves-controls
-      :phone-strip-extra="phoneStripExtra"
+      :phone-strip-extra="ui.phoneStripExtra"
       :host-chrome="hostChrome"
       @host-action="sendHostAction"
     >
@@ -334,36 +266,32 @@ onUnmounted(() => {
         <p class="realtime-shell__notice" role="status" data-testid="bs-realtime-status">{{ notice }}</p>
       </template>
       <template #board><Surface /></template>
-      <template v-if="$slots['touch-controls']" #touch-controls>
+      <template v-if="ui.touchControls" #touch-controls>
         <div v-show="mayAct" class="realtime-shell__touch-controls">
-          <slot name="touch-controls" :held="state.held.value" :hold="hold"></slot>
+          <component :is="ui.touchControls" :held="controls.held.value" :hold="hold" />
         </div>
       </template>
       <template #controls>
-        <ControlsMenu :handedness="handedControls > 0" :preferences="preferences" :commands="menuCommands.commands.value" />
+        <ControlsMenu :handedness="handedControls > 0" :preferences="ui.preferences" />
       </template>
       <template v-if="mayAct" #action-panel>
-        <slot name="action-panel" :controls="controls" :held="state.held.value" :hold="hold">
-          <RealtimeControlPanel :controls="controls" :held="state.held.value" :hold="hold" />
-        </slot>
+        <component :is="ui.actionPanel ?? RealtimeControlPanel" :controls="ui.controls" :held="controls.held.value" :hold="hold" />
       </template>
       <template #sidebar-extra>
-        <slot name="sidebar-extra" :current="current" :players="players"></slot>
+        <GamePart :part="ui.sidebar" :current="current" :players="players" />
+      </template>
+      <template v-if="ui.stats" #player-strip-extra="{ player }">
+        <component :is="ui.stats" :seat="player.seat" :compact="true" :current="current" />
       </template>
       <template #player-stats="{ player }">
-        <slot name="player-stats" :player="player" :player-seat="seat" :current="current"></slot>
+        <GamePart :part="ui.stats" :seat="player.seat" :compact="false" :current="current" />
       </template>
-      <template #player-token-extra="{ player }">
-        <slot name="player-token-extra" :player="player" :player-seat="seat" :current="current"></slot>
-      </template>
-      <template v-if="$slots['player-strip-extra']" #player-strip-extra="{ player }">
-        <slot name="player-strip-extra" :player="player" :player-seat="seat" :current="current"></slot>
+      <template #player-details="{ player }">
+        <GamePart :part="ui.details" :seat="player.seat" :current="current" />
       </template>
     </PlayShell>
     <!-- Outside the shell, which the phone menu makes inert, so a screen reader hears the connection change whatever is open. -->
     <p class="bs-sr-only" role="status" data-testid="bs-realtime-connection">{{ hostConnection }}</p>
-
-    <Toast />
   </div>
 </template>
 

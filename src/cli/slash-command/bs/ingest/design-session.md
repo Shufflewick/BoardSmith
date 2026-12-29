@@ -162,8 +162,8 @@ if anything is wrong), closes its `design/run-log/design-session.md` entry, comm
 ## Downstream
 
 The game plays from the Action Panel alone until a chunk adds its board. That chunk writes
-`src/ui/Board.vue` from `DESIGN.md` and the theme file, importing the theme file, and the
-Action Panel stays under it in BoardSmith's shell (`node_modules/boardsmith/docs/ui.md` "Adding a board"). Every later
-UI chunk reads the same two files, and the audit's design review checks it against them and the
+`src/ui/Board.vue` from `DESIGN.md` and the theme file, importing the theme file, and gives it to
+`defineUi` in `src/ui/index.ts`. The Action Panel stays under it in BoardSmith's shell (`node_modules/boardsmith/docs/ui.md` "Adding a board"). Every later
+UI chunk reads `DESIGN.md` and the theme file too, and the audit's design review checks it against them and the
 gallery. Changing the design after sign-off is
 itself a chunk (`state-machine.md` "Restyle Rule").

@@ -1,6 +1,7 @@
-import { nextPick, offers, optionalMoves, play, start, type Advanced, type GameResult, type GameRules, type PickOffer, type Played, type SeatOffers, type Submission, type UndoRow } from './moves.js';
+import { nextPick, offers, optionalMoves, play, start, type Advanced, type GameRules, type PickOffer, type Played, type SeatOffers, type Submission, type UndoRow } from './moves.js';
 import { searchMove, type BotAnswer, type BotRequest } from './bot.js';
-import { advance, carryOf, due, expire, finish, gameResult, type Due } from './platform.js';
+import type { GameResult } from './ending.js';
+import { advance, carryOf, due, endingOf, expire, finish, type Due } from './platform.js';
 import type { Carried } from './carry.js';
 import type { SeatPicks } from './options.js';
 import { schemaJson, type SchemaJson, type Views } from './schema.js';
@@ -47,7 +48,7 @@ export interface RulesWire {
   expire(state: State<WireData>, request: { readonly seat: number; readonly window: string | number }): Listed<Played<WireData, Json>>;
   /** The move a bot makes for a seat, searched from the seat's view alone, so a player's browser can run it. */
   bot(request: BotRequest): BotAnswer;
-  /** Who won, for the host to call once the game has ended, whatever ended it: a move, the platform's work or a time-out. */
+  /** Who won, read from the ending its rules gave, for the host to call once the game has ended. It leaves out the scores, which a host reads from the state's `ending`. */
   result(state: State<WireData>): GameResult;
   /** A seat's moves in a world, worked out from the partitions the seat sees: none once the world has ended. */
   worldOffers(resident: Resident<Before10>, seat: number): SeatOffers;
@@ -162,7 +163,10 @@ export function rulesWire<T, E>(rules: GameRules<T, Views, unknown, unknown, E>)
     finish: (state, report) => listed(finish(game, state, report)),
     expire: (state, request) => listed(expire(game, state, request)),
     bot: (request) => searchMove(game, request),
-    result: (state) => gameResult(game, state),
+    result: (state) => {
+      const { scores: _, ...result } = endingOf(game, state);
+      return result;
+    },
     worldOffers: (resident, seat) => worldOffers(game, resident, seat),
     worldNextPick: (resident, partial) => before14(before15(worldNextPick(game, resident, partial))),
     worldPlay: (resident, submission) => unended(worldPlay(game, resident, submission)),

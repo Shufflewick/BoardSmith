@@ -20,8 +20,8 @@ const BOT_RULES =
 function realtimeProject(rules?: string): string {
   const cwd = tempTree('bs-dev-realtime-');
   writeFileSync(join(cwd, 'boardsmith.json'), JSON.stringify({ name: 'dash', backend: 'realtime' }));
-  writeFileSync(join(cwd, 'index.html'), '<!DOCTYPE html><html><body><canvas id="board"></canvas></body></html>\n');
-  mkdirSync(join(cwd, 'src', 'rules'), { recursive: true });
+  for (const folder of ['rules', 'ui']) mkdirSync(join(cwd, 'src', folder), { recursive: true });
+  writeFileSync(join(cwd, 'src', 'ui', 'index.ts'), 'export default {};\n');
   writeFileSync(
     join(cwd, 'src', 'rules', 'index.ts'),
     rules ?? 'export const realtimeGame = { seats: { min: 1, max: 3 }, setup: () => ({ steps: 0 }), step: (state: { steps: number }) => ({ steps: state.steps + 1 }), outcome: () => null };\n',
@@ -69,7 +69,7 @@ describe('boardsmith dev on a real-time project', () => {
     const { run, port } = await startedDev(cwd, ['--players', '2']);
     expect(run.output()).toContain('2 seat(s)');
     expect(await (await fetch(`http://127.0.0.1:${port}/`)).text()).toContain('realtime-host-main.ts');
-    expect(await (await fetch(`http://127.0.0.1:${port}/index.html`)).text()).toContain('<canvas id="board">');
+    expect(await (await fetch(`http://127.0.0.1:${port}/index.html`)).text()).toContain('/@boardsmith/realtime-page.ts');
 
     const first = await page(port);
     expect(first.heard[0]).toMatchObject({ type: 'snapshot', match: { seats: 2 }, seat: 1, base: { from: 'setup' }, steps: [] });

@@ -203,7 +203,7 @@ describe('moves', () => {
     const block = struck.move({ label: 'Block' }).apply(({ draft }) => {
       draft.hit = false;
     });
-    const game = duel.game({ name: 'Duel', players: { min: 2, max: 2 }, setup: () => ({ hit: true }), moves: { shrug, block } });
+    const game = duel.game({ name: 'Duel', players: { min: 2, max: 2 }, setup: () => ({ hit: true }), moves: { shrug, block, wait: duel.move({ label: 'Wait', who: () => 1 }).apply(() => {}) } });
     const first = start(game, { seed: 's', seats: 2 }).state;
     expect(() => play(game, first, { seat: 2, move: 'shrug', picks: {}, step: 0 })).toThrow(
       'Duel: Shrug answers a block but changed nothing, so a block still asks seat 2 and the table would wait on it forever. Make every answer change the state so that asks stops naming the seat.',

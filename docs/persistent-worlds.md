@@ -58,7 +58,7 @@ pick up lanterns, light them, and call out to the rooms next door.
 
 <!-- typecheck: game src/rules/index.ts -->
 ```ts
-import { defineSchema, perSeat, piece, rulesFor, value, zone } from 'boardsmith/stepped';
+import { defineSchema, perSeat, piece, worldRulesFor, value, zone } from 'boardsmith/stepped';
 
 const SEATS = 20;
 const everyone = Array.from({ length: SEATS }, (_, i) => i + 1);
@@ -80,7 +80,7 @@ const schema = defineSchema({
   lit: value<number>(),
 });
 
-const rules = rulesFor(schema);
+const rules = worldRulesFor(schema);
 
 const walk = rules
   .move({ label: 'Walk', who: () => everyone })
@@ -200,7 +200,7 @@ platform to wake the world: it sets a **wake**, and when the wake falls due the 
 
 <!-- typecheck: game src/rules/campfire.ts -->
 ```ts
-import { defineSchema, perSeat, rulesFor, value, wakes, type Json } from 'boardsmith/stepped';
+import { defineSchema, perSeat, worldRulesFor, value, wakes, type Json } from 'boardsmith/stepped';
 
 const SETTLERS = 4;
 const schema = defineSchema({
@@ -217,7 +217,7 @@ function burnArgs(stored: Json): Burn {
   throw new Error(`A burn names a seat from 1 to ${SETTLERS}; this one gives ${JSON.stringify(stored)}.`);
 }
 
-const rules = rulesFor(schema, { wakes: wakes<{ settleBurn: Burn }>() });
+const rules = worldRulesFor(schema, { wakes: wakes<{ settleBurn: Burn }>() });
 const settlers = () => Array.from({ length: SETTLERS }, (_, i) => i + 1);
 
 const kindle = rules
@@ -256,10 +256,10 @@ export const campfire = rules.world({
 });
 ```
 
-- **Declare the wake moves twice: their names and args in `rulesFor`, their moves in `rules.world`.**
+- **Declare the wake moves twice: their names and args in `worldRulesFor`, their moves in `rules.world`.**
   `wakes<{ settleBurn: Burn }>()` names each wake move and the args it takes, so a move's `wake`
   names only a declared wake move, with args of its type. `rules.world({ ..., wakes })` must give a
-  `rules.wake` for each one. Rules declared with wakes are a world's: they have no `rules.game`.
+  `rules.wake` for each one.
 - **`now` is the only time rules read.** A move's `apply`, a wake move and `after` get `now`: the
   time the platform stamped on the move when it arrived, or the time a wake was due when it runs.
   A world woken late works out the same result as one woken on time. `who`, `when` and picks do not
@@ -298,14 +298,14 @@ platform's grace, and `leave` when the seat is given up, before its chair goes t
 
 <!-- typecheck: game src/rules/notes.ts -->
 ```ts
-import { defineSchema, perSeat, rulesFor, value, wakes, type Json } from 'boardsmith/stepped';
+import { defineSchema, perSeat, worldRulesFor, value, wakes, type Json } from 'boardsmith/stepped';
 
 const WANDERERS = 3;
 const schema = defineSchema({
   boxes: perSeat(value<{ from: number; text: string }[]>(), { see: 'owner' }),
 });
 
-const rules = rulesFor(schema, { wakes: wakes<{ remind: number }>() });
+const rules = worldRulesFor(schema, { wakes: wakes<{ remind: number }>() });
 const wanderers = () => Array.from({ length: WANDERERS }, (_, i) => i + 1);
 
 const note = rules
@@ -370,7 +370,7 @@ once its days have passed. `season.ts` closes after thirty days, or when the ste
 
 <!-- typecheck: game src/rules/season.ts -->
 ```ts
-import { defineSchema, rulesFor, value, wakes, type Json } from 'boardsmith/stepped';
+import { defineSchema, worldRulesFor, value, wakes, type Json } from 'boardsmith/stepped';
 
 const SEASON_MS = 30 * 86_400_000;
 const schema = defineSchema({ open: value<boolean>(), points: value<Record<number, number>>() });
@@ -380,7 +380,7 @@ function noArgs(stored: Json): null {
   throw new Error(`Closing the season takes no args; this one gives ${JSON.stringify(stored)}.`);
 }
 
-const rules = rulesFor(schema, { wakes: wakes<{ close: null }>() });
+const rules = worldRulesFor(schema, { wakes: wakes<{ close: null }>() });
 const everyone = () => [1, 2, 3];
 
 export const season = rules.world({
@@ -425,8 +425,8 @@ export const season = rules.world({
   whatever the repeats still owed.
 - **Keep the final standings in your own state** and show them on the board or in the log, as
   `close` does. The platform records that the world ended, not who led it.
-- **`end()` is a world's only.** A game ends by itself once no seat has a move, so a game's move
-  that calls `end()` throws.
+- **A world's `end()` takes nothing**, as a world has no winners: giving it any is a type error, and
+  throws. A table game's `end` says who won (see [How a game ends](./rules.md#how-a-game-ends)).
 
 ## Referrals
 
@@ -438,7 +438,7 @@ inviter and gives the inviter stars for each referral:
 
 <!-- typecheck: game src/rules/frontier.ts -->
 ```ts
-import { defineSchema, perSeat, rulesFor, value } from 'boardsmith/stepped';
+import { defineSchema, perSeat, worldRulesFor, value } from 'boardsmith/stepped';
 
 const SEATS = 4;
 const schema = defineSchema({
@@ -447,7 +447,7 @@ const schema = defineSchema({
   rewards: perSeat(value<{ grants: string[]; stars: number }>(), { see: 'owner' }),
 });
 
-const rules = rulesFor(schema);
+const rules = worldRulesFor(schema);
 const everyone = () => Array.from({ length: SEATS }, (_, i) => i + 1);
 
 const settle = rules
@@ -634,7 +634,7 @@ recordings in `tests/recordings/`.
 
 A world is published like a game: `boardsmith verify`, then `boardsmith publish`
 ([Getting started](./getting-started.md)). `boardsmith build` writes the page as `dist/ui/world.html`
-(the same page a game gets, with your `src/ui/Board.vue` if you have one, see [UI](./ui.md)) and
+(the same page a game gets, with your board if you have one, see [UI](./ui.md)) and
 writes `"world": { "maxPlayers": <seats> }` into the manifest.
 
 On the platform, the world's `setup` runs once on its first visit, and from then on it keeps

@@ -110,11 +110,9 @@ describe('every dev flag refusal is a plain one-line Error naming the flag, what
 });
 
 describe('a startup failure after the flags is the same plain Error, through the shared cleanup (#1139)', () => {
-  it('"paths.ui" naming a directory that does not exist', async () => {
+  it('a real-time game with no src/ui/index.ts', async () => {
     const project = tempTree('bs-dev-ui-');
-    writeFileSync(join(project, 'boardsmith.json'), JSON.stringify({ name: 'ui-path-test', backend: 'realtime', paths: { ui: 'web' } }));
-    writeFileSync(join(project, 'index.html'), '<!doctype html>');
-    const page = join(project, 'web', 'index.html');
+    writeFileSync(join(project, 'boardsmith.json'), JSON.stringify({ name: 'no-ui-test', backend: 'realtime' }));
     const port = await new Promise<number>((resolve) => {
       const probe = createServer().listen(0, '127.0.0.1', () => {
         const { port: free } = probe.address() as { port: number };
@@ -129,7 +127,7 @@ describe('a startup failure after the flags is the same plain Error, through the
     try {
       await expectDevRefusal(
         { port: String(port) },
-        `A real-time game's page is ${page}, which does not exist. Create it, or point "paths.ui" in boardsmith.json at the directory that holds its index.html.`,
+        `A real-time game defines its board, controls and input in ${join(project, 'src', 'ui', 'index.ts')}, which does not exist. Create it with \`export default defineUi<typeof realtimeGame>({ board, controls, input });\`.`,
       );
       expect(exit).not.toHaveBeenCalled();
       expect(cleanups.runs).toBe(before + 1);

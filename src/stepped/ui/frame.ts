@@ -1,15 +1,15 @@
-import { computed, createApp, shallowRef, watch, type Component } from 'vue';
+import { computed, createApp, shallowRef, watch } from 'vue';
 import { applyTheme } from '../../ui/theme.js';
 import { applySafeAreaInsets } from '../../ui/safe-area.js';
 import { readHostChrome, type HostAction, type HostChrome } from '../../ui/hostChrome.js';
 import type { ActionPanelSeed } from '../../ui/composables/actionPanel.js';
-import type { PlayerPreferences } from '../../ui/player-preferences.js';
+import { definedUi, type AnyTableUi, type UiModule } from '../../ui/define-ui.js';
 import TablePage from './TablePage.vue';
 import { readInit } from './host-init.js';
 import { readRoster } from './roster.js';
 import type { Answer, FrameHostMessage, FramePageMessage, HostActionMessage, Roster, TableView } from '../frame-messages.js';
 import type { GameRules } from '../moves.js';
-import { createSeat, type PanelLabels, type Seat, type TableLink } from './seat.js';
+import { createSeat, type Seat, type TableLink } from './seat.js';
 
 const HOST = 'shufflewick';
 const PAGE = 'shufflewick-game';
@@ -251,75 +251,13 @@ export function connectFrame(post: (message: FramePageMessage) => void, tip?: Fi
   };
 }
 
-type Module = { readonly default?: unknown };
-
-// The labels module's Labels, checked, since a word the panel does not know, or one of the wrong kind, would be silently left out.
-function labelsOf(labels: Module | undefined): PanelLabels | undefined {
-  if (labels === undefined) return undefined;
-  const words = labels.default;
-  if (typeof words !== 'object' || words === null) {
-    throw new Error('src/ui/labels.ts must default-export how the Action Panel words the game, such as `const labels: Labels<typeof game> = { move, prompt, option }; export default labels;`.');
-  }
-  for (const [name, word] of Object.entries(words)) {
-    if (!fits(name, word)) {
-      throw new Error(
-        `src/ui/labels.ts has ${name} as ${kindOf(word)}, but the Action Panel takes only move, prompt and option, each a function, and destructive, a list of move names.`,
-      );
-    }
-  }
-  return words as PanelLabels;
-}
-
-function fits(name: string, word: unknown): boolean {
-  if (name === 'destructive') return word === undefined || (Array.isArray(word) && word.every((move) => typeof move === 'string'));
-  return WORDED.includes(name) && (word === undefined || typeof word === 'function');
-}
-
-function kindOf(word: unknown): string {
-  if (!Array.isArray(word)) return `${typeof word === 'object' || typeof word === 'undefined' ? 'an' : 'a'} ${typeof word}`;
-  const odd = word.findIndex((entry) => typeof entry !== 'string');
-  return odd === -1 ? 'a list of names' : `a list holding ${kindOf(word[odd])}`;
-}
-
-const WORDED: readonly string[] = ['move', 'prompt', 'option'] satisfies readonly Exclude<keyof PanelLabels, 'destructive'>[];
-
-// The coverage module's move names, checked, since a board it misdescribes would strand a player with the panel closed.
-function coverageOf(coverage: Module | undefined, board: Component | undefined): readonly string[] | undefined {
-  if (coverage === undefined) return undefined;
-  const moves = coverage.default;
-  if (!(Array.isArray(moves) && moves.every((move) => typeof move === 'string'))) {
-    throw new Error(
-      "src/ui/coverage.ts must default-export the names of the moves the board makes from start to finish, such as `const coverage: BoardCoverage<typeof game> = ['play']; export default coverage;`.",
-    );
-  }
-  if (board === undefined) throw new Error('src/ui/coverage.ts names the moves src/ui/Board.vue makes, but the game has no src/ui/Board.vue. Add the board, or delete src/ui/coverage.ts.');
-  return moves;
-}
-
-const DEFAULT_PREFERENCES = 'what definePlayerPreferences returns, such as `export default preferences;`.';
-
-// The preferences module's default export, checked. A file with only a named export predates this convention and its board still works, so the page draws without the menu's items.
-function preferencesOf(preferences: Module | undefined): PlayerPreferences | undefined {
-  if (preferences === undefined) return undefined;
-  const declared = preferences.default;
-  if (declared === undefined) {
-    console.error(`src/ui/preferences.ts has no default export, so the game controls menu does not list the game's preferences. Default-export ${DEFAULT_PREFERENCES}`);
-    return undefined;
-  }
-  if (!isRecord(declared) || !isRecord(declared.declarations) || typeof declared.use !== 'function') {
-    throw new Error(`src/ui/preferences.ts must default-export ${DEFAULT_PREFERENCES}`);
-  }
-  return declared as unknown as PlayerPreferences;
-}
-
-/** Mount a table page in the frame a host page holds: the game's board, if it has one, in BoardSmith's shell with the Action Panel, the players and the message log, wording moves, prompts and options as the game's labels module says, listing its preferences module's preferences in the game controls menu, keeping the panel open for any move its coverage module does not name, and marking the seats the table waits on unless marksWaiting is false. */
+/** Mount a table page in the frame a host page holds: what the game's src/ui/index.ts defines, if it has one, in BoardSmith's shell with the Action Panel, the players and the message log, marking the seats the table waits on unless marksWaiting is false. */
 export function mountTable(
   target: string | Element,
-  options: { readonly board?: Component; readonly labels?: Module; readonly coverage?: Module; readonly preferences?: Module; readonly playerStats?: Component; readonly playerDetails?: Component; readonly firstTurnTip?: FirstTurnTip; readonly marksWaiting?: false } = {},
+  options: { readonly ui?: UiModule; readonly firstTurnTip?: FirstTurnTip; readonly marksWaiting?: false; readonly stateView?: boolean } = {},
 ): void {
-  const labels = labelsOf(options.labels);
-  const coverage = coverageOf(options.coverage, options.board);
-  const preferences = preferencesOf(options.preferences);
+  const defined: AnyTableUi | undefined = options.ui && definedUi(options.ui);
+  const ui = options.stateView === true ? { ...defined, board: undefined, handles: undefined } : defined;
   applyTheme();
   const host = window.parent;
   const frame = connectFrame((message) => {
@@ -328,6 +266,6 @@ export function mountTable(
   window.addEventListener('message', (event) => {
     if (event.source === host) frame.receive(event.data);
   });
-  createApp(TablePage, { frame, board: options.board, labels, coverage, preferences, playerStats: options.playerStats, playerDetails: options.playerDetails, marksWaiting: options.marksWaiting !== false }).mount(target);
+  createApp(TablePage, { frame, ui, marksWaiting: options.marksWaiting !== false }).mount(target);
   host.postMessage({ source: PAGE, type: 'game_ready', hostBar: true, playback: true, revealsGameOver: true } satisfies FramePageMessage, '*');
 }

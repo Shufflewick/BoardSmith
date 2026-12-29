@@ -1,6 +1,7 @@
 import type { Effects } from './events.js';
+import type { WorldEnd } from './ending.js';
 import { joined, type ClockOf } from './clock.js';
-import { isSeat, type Draft, type Tools, type WorldEnd, type WorldState } from './state.js';
+import { isSeat, type Draft, type Tools, type WorldState } from './state.js';
 
 /** A referral reward the platform grants the inviter: its own id, which of the inviter's referrals it is, counted from 1, and when it was claimed. */
 export interface ReferralGrant {

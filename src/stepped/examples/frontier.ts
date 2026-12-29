@@ -1,4 +1,4 @@
-import { defineSchema, perSeat, rulesFor, value } from '../index.js';
+import { defineSchema, perSeat, worldRulesFor, value } from '../index.js';
 
 // A frontier that takes referrals: a referred settler is given a plot beside the one who invited them, and each referral the platform grants earns the inviter a star, once per grant.
 
@@ -11,7 +11,7 @@ const schema = defineSchema({
   rewards: perSeat(value<{ grants: string[]; stars: number }>(), { see: 'owner' }),
 });
 
-const rules = rulesFor(schema);
+const rules = worldRulesFor(schema);
 const everyone = () => Array.from({ length: FRONTIER_SEATS }, (_, i) => i + 1);
 
 const settle = rules

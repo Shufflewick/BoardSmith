@@ -1,6 +1,6 @@
 # The game page
 
-BoardSmith builds every game's page itself. You write no `index.html`, no `main.ts` and no `App.vue`. A game with only rules is playable as soon as it builds; a board is one optional Vue component, `src/ui/Board.vue`, that BoardSmith's shell draws with the players, the log and the Action Panel.
+BoardSmith builds every game's page itself. You write no `index.html`, no `main.ts` and no `App.vue`. A game with only rules is playable as soon as it builds. Whatever the page shows of the game's own, a board first of all, goes through one optional file, `src/ui/index.ts`, and BoardSmith's shell draws it with the players, the log and the Action Panel.
 
 This page covers what the page shows, how a board shares a move with the Action Panel, the `useSeat` API, styling, playing on a phone, and the messages the page and its host send each other. Rules are in [Writing rules](./rules.md); testing a board is in [Testing](./testing.md).
 
@@ -10,27 +10,71 @@ This page covers what the page shows, how a board shares a move with the Action 
 
 The page is BoardSmith's game shell, the same one every engine's game is drawn in, a real-time game's included. It shows:
 
-- **The board**: the game's `src/ui/Board.vue`, or with no board the game's state, every top-level field of the seat's view as `name` and its JSON. Ugly, but complete, so a game can be played and tested from its rules alone.
+- **The board**: the one the game gives [`defineUi`](#the-games-own-ui-srcuiindexts), or with no board the game's state, every top-level field of the seat's view as `name` and its JSON. Ugly, but complete, so a game can be played and tested from its rules alone.
 - **The players**: a card for each seat the host names, with "(You)" on the seat this page shows and the game's player stats when it has them (see [The players](#the-players)).
 - **The message log**: the lines the rules `log`, only those addressed to this seat, newest first. A player who has scrolled down to older lines keeps their place when a line arrives.
 - **The Action Panel**, described below, under the board while it is open.
-- **The menu**: **Actions**, which opens and closes the Action Panel, the game controls (Reduce motion, Sound and Volume, and the game's own [preferences](#game-preferences-srcuipreferencests)), and the host's items (home, help, chat, leave) when the host offers them.
+- **The menu**: **Actions**, which opens and closes the Action Panel, the game controls (Reduce motion, Sound and Volume, and the game's own [preferences](#game-preferences)), and the host's items (home, help, chat, leave) when the host offers them.
 - **An ending line** over the board once the game is over (see [Game over](#game-over)).
 
 On a window 640px wide or wider, the players, the log and the menu are in a sidebar on the left, which the player can fold to a rail of tokens. Below 640px, a strip across the top shows each seat's token and one menu button, whose badge counts new log lines and the host's unread chat; the button opens the menu in the strip's place, above a drawer with the players and the log.
 
 Do not put an `index.html` (or `world.html`, or with a tutorial `tutorial.html`) in the project root. `boardsmith dev` and `boardsmith build` refuse one, because BoardSmith's own page would be shown instead.
 
+## The game's own UI: `src/ui/index.ts`
+
+`src/ui/index.ts`, exactly that path, default-exports what `defineUi` returns. A table game, a world and a real-time game all write it; this page covers the first two, and [Real-time games](./realtime-games.md#the-page) the third. For the Three in a Row game below:
+
+<!-- typecheck: game src/ui/index.ts -->
+```ts
+import { defineUi } from 'boardsmith/ui';
+import type { Cell, game } from '../rules/index.js';
+import Board from './Board.vue';
+import Stats from './Stats.vue';
+import preferences from './preferences.js';
+
+const NAMES: Record<Cell, string> = {
+  a1: 'top left', b1: 'top middle', c1: 'top right',
+  a2: 'middle left', b2: 'centre', c2: 'middle right',
+  a3: 'bottom left', b3: 'bottom middle', c3: 'bottom right',
+};
+
+export default defineUi<typeof game>({
+  board: Board,
+  handles: ['place'],
+  labels: {
+    move: ({ view }) => (Object.keys(view.data.marks).length === 8 ? 'Place the last mark' : undefined),
+    option: ({ option }) => NAMES[option],
+  },
+  stats: Stats,
+  preferences,
+});
+```
+
+Every entry is optional, so most games start with `defineUi<typeof game>({ board: Board })`:
+
+| Entry | What it is |
+|---|---|
+| `board` | The board component. See [Adding a board](#adding-a-board). |
+| `handles` | The moves the board makes whole, given only with a `board`. See [Moves the board handles](#moves-the-board-handles-handles). |
+| `labels` | How the Action Panel words the game. See [Wording moves, prompts and options](#wording-moves-prompts-and-options-labels). |
+| `stats`, `details` | What each player's card shows. See [The players](#the-players). |
+| `preferences` | The game's own settings. See [Game preferences](#game-preferences). |
+
+`<typeof game>` types every entry from the rules, so a move, a pick or an option the rules do not have fails `boardsmith typecheck`. Import the game with `type` only, so no rules code is bundled into the page. The components may have any names; only `src/ui/index.ts` is looked for. `boardsmith dev` and `boardsmith build` refuse a project with code in `src/ui` and no `src/ui/index.ts`, since nothing would show it.
+
+Creating or deleting `src/ui/index.ts` while `boardsmith dev` runs reloads the page with or without it. Edits to a component reach the open page straight away, keeping the game in progress.
+
 ## The Action Panel
 
-The Action Panel is the text panel that holds every move a seat has. **Actions** in the menu opens it under the board, and its **X** closes it; while it is closed it takes no room at all. The player's choice is kept for every game they play on BoardSmith, from one turn and one game to the next; the host may say whether it starts open for a player who has never chosen.
+The Action Panel is the text panel that holds every move a seat has. **Actions** opens it under the board, and its **X** closes it; while it is closed it takes no room at all. **Actions** is always there, by mouse, touch and keyboard, whatever the board does or claims to do: in the menu, and over the board's top-left corner while the board has [hidden the page's chrome](#hiding-the-pages-chrome-usehidechrome) (on a phone the menu button stays instead). The player's choice is kept for every game they play on BoardSmith, from one turn and one game to the next; the host may say whether it starts open for a player who has never chosen.
 
-The page keeps the panel open, and offers no way to close it, while the board cannot offer every move the seat has now:
+Unless the board has hidden the chrome, the page keeps the panel open, and offers no way to close it, while the board cannot offer every move the seat has now:
 
 - the game has no board, or its board threw while drawing (the page then says so over the game's state);
-- the seat is offered an available move the board does not declare in `src/ui/coverage.ts` (below), or is making one.
+- the seat is offered an available move `handles` does not list (below), or is making one.
 
-Once that passes, the panel goes back to what the player chose. A board that declares every move the seat is offered starts with the panel closed, so the board has the screen.
+Once that passes, the panel goes back to what the player chose. A board that handles every move the seat is offered starts with the panel closed, so the board has the screen.
 
 The panel lists the seat's moves as buttons, in each move's `order` (lowest first), and a move with a `prompt` has a "?" beside it that opens the prompt as a tip, on hover, a tap or the keyboard. Moves with no `group` come first; each `group` follows under its name as a heading, where its first move sorts.
 
@@ -49,11 +93,11 @@ Once a move is started, the panel shows its label and the prompt of the pick it 
 
 While a path is being built (a `choose` whose options are lists, see [Paths](#paths-and-picks-of-several)) the panel shows "So far:" and the squares chosen. **Back** takes back the last square, mark or pick; **Cancel** drops the move. When the move needs no more picks it is sent.
 
-An option is shown by its value: a string or number as is, a list joined with " → ", an object as JSON. A square name like `c5` reads well; an id like `17` does not, so word such options in a labels file.
+An option is shown by its value: a string or number as is, a list joined with " → ", an object as JSON. A square name like `c5` reads well; an id like `17` does not, so word such options with `labels`.
 
-### Wording moves, prompts and options: `src/ui/labels.ts`
+### Wording moves, prompts and options: `labels`
 
-A game may add `src/ui/labels.ts`, exactly that path, whose default export says how the Action Panel words the game. Each of its three words, all optional, is handed this seat's view, typed from the rules, and returns the words, or `undefined` to keep what the rules say:
+`labels` says how the Action Panel words the game. Each of its three words, all optional, is handed this seat's view, typed from the rules, and returns the words, or `undefined` to keep what the rules say:
 
 - `move` words a move's name, in the list of moves and while it is being made, handed the move. Use it when what a move does changes with the state, as when an upgrade replaces it.
 - `prompt` words the prompt of the pick a move needs next, handed the move, the pick and the picks made so far. Without it the panel shows the rules' prompt, or the pick's name.
@@ -61,48 +105,17 @@ A game may add `src/ui/labels.ts`, exactly that path, whose default export says 
 
 It may also name, in `destructive`, the moves the panel draws as destructive, such as one that ends a player's game for good: `destructive: ['concede']`. Each is drawn with a ring, a warning sign and words for a screen reader, on the theme's `--bsg-destructive-surface` and `--bsg-destructive-ink`, so it stands apart from the moves beside it by more than colour. It changes only how the move is drawn: the rules still decide whether it may be made.
 
-<!-- typecheck: game src/ui/labels.ts -->
-```ts
-import type { Labels } from 'boardsmith/stepped/ui';
-import type { Cell, game } from '../rules/index.js';
-
-const NAMES: Record<Cell, string> = {
-  a1: 'top left', b1: 'top middle', c1: 'top right',
-  a2: 'middle left', b2: 'centre', c2: 'middle right',
-  a3: 'bottom left', b3: 'bottom middle', c3: 'bottom right',
-};
-
-// For the Three in a Row game below. A game of several moves tells them apart by move and pick.
-const labels: Labels<typeof game> = {
-  move: ({ view }) => (Object.keys(view.data.marks).length === 8 ? 'Place the last mark' : undefined),
-  option: ({ option }) => NAMES[option],
-};
-
-export default labels;
-```
-
-Import the game with `type` only, so no rules code is bundled into the page. For a pick of several (`chooseMany`) the option is one of the options it offers; for a path (a `choose` whose options are lists) it is a whole path, and the "So far:" line hands it the path built so far, which may be shorter than any option (its type allows for that). The page throws if the file has no default export, or holds anything but `move`, `prompt` and `option`, each a function, and `destructive`, a list of move names. Like the board, the file is found while `boardsmith dev` runs.
+For a pick of several (`chooseMany`) the option is one of the options it offers; for a path (a `choose` whose options are lists) it is a whole path, and the "So far:" line hands it the path built so far, which may be shorter than any option (its type allows for that). To keep the labels in a file of their own, type them there: `const labels: Labels<typeof game> = { ... }`, with `Labels` from `boardsmith/stepped/ui`.
 
 **Undo** shows while the host says the seat may take back its last move (the engine's `canUndo`, sent as the view's `canUndo`), so never to a spectator, at the end of the game, or to a seat whose last move is fenced (see "Undo" in [Writing rules](./rules.md)). It asks the table to take back this seat's last move; if the table refuses after all, the reason shows as the panel's error.
 
 Errors (a refused move, a refused undo, a table that could not be reached) show at the top of the panel with `role="alert"`, and over the board while the panel is closed. The panel shows the same way to a seat the game is not waiting on, so it can still undo and read a refusal; only a seat with an available move gets "your move" on **Actions**.
 
-### Declaring what the board makes: `src/ui/coverage.ts`
+### Moves the board handles: `handles`
 
-A game with a board adds `src/ui/coverage.ts`, exactly that path, whose default export names the moves the board makes whole: it can start the move and make every pick it needs, to the last. The names are typed from the rules:
+`handles` lists the moves the board makes whole: it can start the move and make every pick it needs, to the last. The panel stays closed for those and opens by itself for any other, so without `handles` it stays open whenever the seat has a move.
 
-<!-- typecheck: game src/ui/coverage.ts -->
-```ts
-import type { BoardCoverage } from 'boardsmith/stepped/ui';
-import type { game } from '../rules/index.js';
-
-// The Three in a Row board below places a mark with one press.
-const coverage: BoardCoverage<typeof game> = ['place'];
-
-export default coverage;
-```
-
-Name a move only when the board can make all of it. A board that starts a move but leaves a pick to the panel does not make it, and nor does one that shows a move without offering it. Without the file, the page takes it that the board makes no move, so the panel stays open whenever the seat has one. The page never guesses from what the board does. It throws when the default export is not a list of move names, or when the game has no board. Like the board, the file is found while `boardsmith dev` runs.
+List a move only when the board can make all of it. A board that starts a move but leaves a pick to the panel does not handle it, and nor does one that shows a move without offering it. A wrong entry never leaves a player stuck, since **Actions** still opens the panel with every move in it, but they have to think of pressing it. The page never guesses from what the board does.
 
 ## The rule: every move is in the Action Panel
 
@@ -110,17 +123,15 @@ Every move a player can make is in the Action Panel. The board may show only sta
 
 What a board offers must go through the seat it shares with the panel, never around it. The board and the Action Panel read and write the same `Seat` (from `useSeat()`): the same move in progress, the same picks so far, the same highlighted options, the same submit. Start a move on the board and the panel shows its prompt and the options left; pick in the panel and the board's highlights follow. The board and the panel never show different states, because there is only one.
 
-Keyboard and screen-reader players play from the Action Panel: **Actions** is a button in the menu, and the panel's moves are buttons and fields. So:
+Keyboard and screen-reader players play from the Action Panel: **Actions** is a button, and the panel's moves are buttons and fields. So:
 
-- Never hide the Action Panel, with CSS or anything else, and never cover it. The player opens and closes it with **Actions**, and the page holds it open while the board cannot make a move. CSS-hiding it still leaves it in the tab order and the accessibility tree, so it is worse than showing it.
+- Never hide the Action Panel or its **Actions** button with CSS, and never cover them. The player opens and closes it with **Actions**, and the page holds it open while the board cannot make a move. CSS-hiding it still leaves it in the tab order and the accessibility tree, so it is worse than showing it.
 - Never offer a move only on the board. If a move cannot be made from the panel, some players cannot make it.
 - Never keep a move in progress in board-only state (a `ref` of your own holding "the selected piece"). Use the seat: `pick`, `extend`, `isPicked`.
 
 ## Adding a board
 
-The board is `src/ui/Board.vue`, exactly that path, with a default export (every `.vue` file has one). The page looks for that file and nowhere else: `paths.ui` in `boardsmith.json` does not move it, and there is one board per game.
-
-Creating or deleting `src/ui/Board.vue` while `boardsmith dev` runs reloads the page with or without it. Edits to an existing board reach the open page straight away, keeping the game in progress.
+The board is one Vue component, the `board` of `defineUi`; this page calls it `src/ui/Board.vue`. There is one board per game.
 
 A board takes no props. Everything it needs comes from `useSeat`:
 
@@ -204,23 +215,20 @@ const schema = defineSchema({
   // Which seat marked each square; a square nobody marked is not a key.
   marks: value<Record<string, number>>(),
   turn: value<number>(),
-  winner: value<number | null>(),
-  over: value<boolean>(),
 });
 
 const rules = rulesFor(schema);
 
 const place = rules
-  .move({ label: 'Place a mark', who: (state) => (state.over ? [] : state.turn) })
+  .move({ label: 'Place a mark', who: (state) => state.turn })
   .choose('cell', ({ state }) => CELLS.filter((cell) => !(cell in state.marks)), 'Choose an empty square')
-  .apply(({ draft, picks, seat, log }) => {
+  .apply(({ draft, picks, seat, log, end }) => {
     draft.marks[picks.cell] = seat;
     log(`Seat ${seat} marked ${picks.cell}.`);
     if (LINES.some((line) => line.every((cell) => draft.marks[cell] === seat))) {
-      draft.winner = seat;
-      draft.over = true;
+      end({ winners: [seat] });
     } else if (Object.keys(draft.marks).length === CELLS.length) {
-      draft.over = true;
+      end({ draw: true });
     } else {
       draft.turn = nextSeat(seat, 2);
     }
@@ -229,7 +237,7 @@ const place = rules
 export const game = rules.game({
   name: 'Three in a Row',
   players: { min: 2, max: 2 },
-  setup: () => ({ marks: {}, turn: 1, winner: null, over: false }),
+  setup: () => ({ marks: {}, turn: 1 }),
   moves: { place },
 });
 ```
@@ -315,6 +323,42 @@ seat.onHanded(() => first.value?.focus());
 
 The board then takes focus on its first target, and the player picks there as on any pick.
 
+## Asking the page for more
+
+A board, or a component inside it, may call these in its `setup`. All three are from `boardsmith/ui` and work the same in a real-time game.
+
+### Hiding the page's chrome: `useHideChrome`
+
+A full-screen moment, such as a map or a cutscene, can have the whole page. The players, the log and the Action Panel are hidden while the function returns true:
+
+```ts
+const mapOpen = ref(false);
+useHideChrome(() => mapOpen.value);
+```
+
+The player can still make every move: from 640px up an **Actions** button floats over the board's top-left corner, the first thing the keyboard reaches in the board area, and on a phone the menu button stays. The Action Panel does not open by itself over a hidden page, whatever `handles` leaves out, so hide the chrome only while the board shows the player what to do next.
+
+### Commands in the menu: `useMenuCommands`
+
+The game's own commands, such as centring a map, go in the game controls menu, in a group of their own:
+
+```ts
+useMenuCommands(() => [{ label: 'Centre the map', enabled: !centred.value, run: centre }]);
+```
+
+`run` is called once the menu has closed. A command changes only the page: a move belongs in the rules, where the Action Panel offers it.
+
+### A passing message: `useToast`
+
+`useToast()` shows a line at the edge of the page for a few seconds, and a screen reader hears it:
+
+```ts
+const toast = useToast();
+toast.success('Copied the position.');
+```
+
+It has `success`, `info`, `warning` and `error`. Anything a player must not miss goes on the board or in the log.
+
 ## Styling and layout
 
 The page sets these, and a board works inside them:
@@ -339,9 +383,9 @@ To let players choose their colour, list the choices in `boardsmith.json`:
 
 Give at least one colour per seat the game can have, each with its own id and its own `hex` of `#` and six hex digits. `boardsmith build` refuses any other palette, and carries this one into the manifest. The platform's lobby offers these colours, and its host sends each seat's choice in the page's theme as `--bsg-seat-N`, so a board drawn in those tokens shows the chosen colours with no code of its own. The rules never see the palette, so a log line names a seat (`Seat 2 jumped.`), not a colour. `boardsmith dev` gives each seat a colour from the palette, which its Table setup changes, never two the same, and sends them the same way, so the board shows the lobby's colours. Only a table game takes `colorPalette`: a world seats players as they arrive, and a real-time game's page never receives a choice.
 
-### Game preferences: `src/ui/preferences.ts`
+### Game preferences
 
-A setting each player picks for themselves, such as whether battles animate, goes in the game controls menu (the gear), below Reduce motion, Sound and Volume, so the board needs no settings menu of its own. Add `src/ui/preferences.ts`, exactly that path, whose default export is what `definePlayerPreferences` returns:
+A setting each player picks for themselves, such as whether battles animate, goes in the game controls menu (the gear), below Reduce motion, Sound and Volume, so the board needs no settings menu of its own. Declare them with `definePlayerPreferences` and give the result to `defineUi` as `preferences`. Keep it in a file of its own, such as `src/ui/preferences.ts`, since the board reads it too:
 
 <!-- typecheck: game src/ui/preferences.ts -->
 ```ts
@@ -361,7 +405,7 @@ The board imports the same object (`import preferences from './preferences.js'`)
 const markAnimations = preferences.use('markAnimations');
 ```
 
-The first argument names the game the values are saved under, in the player's browser, so they last from one visit and one game to the next; keep it once players have saved any. Preferences change only how the page looks and sounds to this player: the rules, the host and the other seats never see them. The page throws if the default export is anything else. If the file has no default export, the page logs that and leaves the game's preferences out of the menu. Without the file, the menu has only its own items. Like the board, the file is found while `boardsmith dev` runs.
+The first argument names the game the values are saved under, in the player's browser, so they last from one visit and one game to the next; keep it once players have saved any. Preferences change only how the page looks and sounds to this player: the rules, the host and the other seats never see them.
 
 ## Playing on a Phone
 
@@ -444,7 +488,7 @@ Never show information only on hover. A coordinate, a card's text or why somethi
 
 The page keeps the host's safe areas clear around itself: on Shufflewick it pads its edges by the insets the host sends (`--bsg-safe-top`, `--bsg-safe-right`, `--bsg-safe-bottom` and `--bsg-safe-left`, `0px` until it does), and draws the host's items in its own menu when the host offers them. `env(safe-area-inset-*)` cannot be trusted inside the game's frame. Keep the board in the board area, in its normal flow or over the whole area as above, and do not pin anything (`position: fixed`) to the frame's edges, where a notch, a rounded corner, the home indicator, the strip or the Action Panel could cover it.
 
-At 640px and wider the button that widens and narrows the players panel sits on the panel's right edge, so it reaches over the board area's top-left corner: 13px in from its left edge (22px on a touch screen), from 14px below the top of the players panel for 26px (44px on touch), which is higher against the board while a notice shows above it. The page gives that reach to the board as `--bsg-rail-toggle-overhang`, which is `0px` below 640px, on a phone held sideways, and with the chrome hidden. Pad whatever the board draws in that corner by it rather than copying the numbers:
+At 640px and wider the button that widens and narrows the players panel sits on the panel's right edge, so it reaches over the board area's top-left corner: 13px in from its left edge (22px on a touch screen), from 14px below the top of the players panel for 26px (44px on touch), which is higher against the board while a notice shows above it. The page gives that reach to the board as `--bsg-rail-toggle-overhang`, which is `0px` below 640px and on a phone held sideways. While the board has hidden the chrome, it is the reach of the 44px **Actions** button in that corner instead, on a phone held sideways too. Pad whatever the board draws in that corner by it rather than copying the numbers:
 
 ```css
 .board__top-bar {
@@ -483,11 +527,11 @@ The names are for display only. They give no seat any view or move: what a seat 
 
 The page marks the seats the table waits on: each one with a move open that is not `optional` (see [Move options](./rules.md#move-options)). In the phone strip, the rail and the player cards, each such seat's token is enlarged with a ring that pulses, every one in step when several seats are waited on at once, and the other seats' tokens are dimmed. With reduced motion the ring holds still and thick. A screen reader hears "to move" after each waited seat's name. While the table waits on no seat, as when the game is over or the platform runs work, nothing is marked or dimmed, and a host that sends no list of seats waited on gets no marker. In a game or world where every seat can always act, give `rules.game` or `rules.world` `waitingMarker: false` and the page marks no one.
 
-### Player stats: `src/ui/PlayerStats.vue`
+### Player stats: `stats`
 
-A game where each player has a score, health or gear can show it beside their name, with no room taken from the board. Add `src/ui/PlayerStats.vue`, exactly that path. The shell draws it once for each seat the host names: in the phone strip and the collapsed rail beside or under each token with `compact` true, and in each player card (the sidebar, and the phone's drawer) with `compact` false. It takes two props, `seat`, the seat it is drawn for, and `compact`, and reads the viewer's view from `useSeat`, as the board does. For the Three in a Row game above, the squares each seat has marked:
+A game where each player has a score, health or gear can show it beside their name, with no room taken from the board: give `defineUi` a component as `stats`. The shell draws it once for each seat the host names: in the phone strip and the collapsed rail beside or under each token with `compact` true, and in each player card (the sidebar, and the phone's drawer) with `compact` false. It takes two props, `seat`, the seat it is drawn for, and `compact`, and reads the viewer's view from `useSeat`, as the board does. For the Three in a Row game above, the squares each seat has marked:
 
-<!-- typecheck: game src/ui/PlayerStats.vue -->
+<!-- typecheck: game src/ui/Stats.vue -->
 ```vue
 <script setup lang="ts">
 import { computed } from 'vue';
@@ -513,17 +557,17 @@ const marked = computed(() => Object.values(seat.view?.data.marks ?? {}).filter(
 </style>
 ```
 
-The view is the viewer's, never the seat's the component is drawn for: a card for another seat can show only what the viewer may see of it (its hidden fields are `{ hidden: true, count }`, see [A seat sees only its view](#a-seat-sees-only-its-view)), and a spectator's page shows what a spectator sees. The shell draws nothing in place of the stats until the viewer's first view comes, again when the host names another viewer, until that viewer's view comes, so a card never shows the last viewer's data, and for a seat that joins a world until a view sent with it at the table comes. A component that throws while drawing shows "The stats could not be drawn." in that seat's place (a red "!" in the strip), logs why, and is drawn again with the next view; the board and the Action Panel carry on. Keep the compact form short: it sits beside a 28px token in the phone strip. Without the file, the strip and the cards show only each seat's token and name, at their usual size. Like the board, the file is found while `boardsmith dev` runs.
+The view is the viewer's, never the seat's the component is drawn for: a card for another seat can show only what the viewer may see of it (its hidden fields are `{ hidden: true, count }`, see [A seat sees only its view](#a-seat-sees-only-its-view)), and a spectator's page shows what a spectator sees. The shell draws nothing in place of the stats until the viewer's first view comes, again when the host names another viewer, until that viewer's view comes, so a card never shows the last viewer's data, and for a seat that joins a world until a view sent with it at the table comes. A component that throws while drawing shows "The stats could not be drawn." in that seat's place (a red "!" in the strip), logs why, and is drawn again with the next view; the board and the Action Panel carry on. Keep the compact form short: it sits beside a 28px token in the phone strip. Without `stats`, the strip and the cards show only each seat's token and name, at their usual size.
 
-### Player details: `src/ui/PlayerDetails.vue`
+### Player details: `details`
 
-In a player card the stats sit beside the token, which suits a line or two of numbers. Something larger, such as a picture of a player's board or a rack of items, goes in `src/ui/PlayerDetails.vue`, exactly that path. The shell draws it in each open player card (the sidebar, and the phone's drawer), below the token, name and stats and across the card's full width, and never in the phone strip or the collapsed rail. It takes one prop, `seat`, the seat it is drawn for, and reads the viewer's view from `useSeat`. A game may have either file, both or neither.
+In a player card the stats sit beside the token, which suits a line or two of numbers. Something larger, such as a picture of a player's board or a rack of items, goes in a component given to `defineUi` as `details`. The shell draws it in each open player card (the sidebar, and the phone's drawer), below the token, name and stats and across the card's full width, and never in the phone strip or the collapsed rail. It takes one prop, `seat`, the seat it is drawn for, and reads the viewer's view from `useSeat`. A game may give either, both or neither.
 
 It follows the same rules as the stats: nothing is drawn until a view for the current viewer, with that seat at the table, has come, and a component that throws while drawing shows "The details could not be drawn." in that seat's card, logs why, and is drawn again with the next view. A component that renders nothing, as with a `v-if` on its root that is false, leaves no gap in the card; an empty element does.
 
 ## Game over
 
-The game is over when no seat is offered any move and the game waits on no platform work. Then every seat only watches: the panel lists no moves and shows no Undo, and the page shows "The game is over." over the board. The page names the winners ("Seat 2 won.") the host sends, which `boardsmith dev` and the platform take from the game's `result` (see "How a game ends" in [Writing rules](./rules.md)); a draw, or a game with no `result`, names none. Show more of the outcome on the board yourself, from state the rules keep (such as `winner` above). While the board plays back the last moves (see [Playing a move back](#playing-a-move-back)), the line waits until the playback ends.
+The game is over once its rules call `end` (see "How a game ends" in [Writing rules](./rules.md#how-a-game-ends)). Then every seat only watches: the panel lists no moves and shows no Undo, and the page shows "The game is over." over the board. The page names the winners ("Seat 2 won.") the host sends, which `boardsmith dev` and the platform take from what the rules gave `end`; a draw, or a loss for everyone, names none. Show more of the outcome, such as the scores, on the board yourself, from state the rules keep. While the board plays back the last moves (see [Playing a move back](#playing-a-move-back)), the line waits until the playback ends.
 
 ## Animations
 
@@ -560,12 +604,12 @@ seat.hold('The battle is playing.', playBattle(event), { open: ['vote', 'checkIn
 
 Those moves stay offered in the panel and on the board, and a move in progress among them is kept; every other move and Undo stay closed, and the log and the result stay held. Such a hold does not hold `boardsmith dev`'s bots or platform work, since the players may move meanwhile too. While several holds run, a move is open only if each of them leaves it open, and `seat.holding` gives the first one's reason and the moves they all leave open.
 
-A hold ends when its promise resolves or rejects (a rejection is logged), after three minutes at most (logged, since the board never ended it), and when the board unmounts: when it cannot be drawn, and when it is replaced or reloaded, as saving `src/ui/Board.vue` in `boardsmith dev` does. While it holds, the board's `pick` and `extend` are refused with its reason for the moves it closes, and `undo` always is. Several holds may run at once; the panel shows the first one's reason until they have all ended.
+A hold ends when its promise resolves or rejects (a rejection is logged), after three minutes at most (logged, since the board never ended it), and when the board unmounts: when it cannot be drawn, and when it is replaced or reloaded, as saving the board's file in `boardsmith dev` does. While it holds, the board's `pick` and `extend` are refused with its reason for the moves it closes, and `undo` always is. Several holds may run at once; the panel shows the first one's reason until they have all ended.
 
 ## What the page does not do
 
-- No more than one board, no other UI entry point, and no other paths than `src/ui/Board.vue`, `src/ui/labels.ts`, `src/ui/coverage.ts`, `src/ui/preferences.ts`, `src/ui/PlayerStats.vue` and `src/ui/PlayerDetails.vue`.
-- No layout of its own beside the shell: the board cannot move the players, the log, the menu or the Action Panel.
+- No more than one board, and no other UI entry point than `src/ui/index.ts`.
+- No layout of its own beside the shell: the board can hide the players, the log and the Action Panel ([Hiding the page's chrome](#hiding-the-pages-chrome-usehidechrome)), but not move them.
 - No drag and drop helper.
 
 ## The host frame

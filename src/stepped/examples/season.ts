@@ -1,4 +1,4 @@
-import { defineSchema, rulesFor, value, wakes, type Json } from '../index.js';
+import { defineSchema, worldRulesFor, value, wakes, type Json } from '../index.js';
 
 // A season the steward opens: it closes once thirty days have passed, when the steward calls it, or when the steward gives up their seat.
 
@@ -19,7 +19,7 @@ function noArgs(stored: Json): null {
   throw new Error(`The season's wakes take no args; this one gives ${JSON.stringify(stored)}.`);
 }
 
-const rules = rulesFor(schema, { wakes: wakes<{ noon: null; close: null }>() });
+const rules = worldRulesFor(schema, { wakes: wakes<{ noon: null; close: null }>() });
 const everyone = () => Array.from({ length: SEASON_SEATS }, (_, i) => i + 1);
 
 const open = rules

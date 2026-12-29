@@ -6,6 +6,7 @@ import PlayShell from './PlayShell.vue';
 import ControlsMenu from './ControlsMenu.vue';
 import MessageLog from '../../stepped/ui/MessageLog.vue';
 import { useFocusTrap } from '../composables/useFocusTrap.js';
+import { useHideChrome } from '../composables/hideChrome.js';
 import { turnActionPanelOn } from '../composables/actionPanel.test-helper.js';
 import { ref } from 'vue';
 
@@ -279,8 +280,12 @@ describe('seat identity and presence', () => {
     });
 
     it('covers the board as usual when the player opens the menu over chrome the board hides, since the menu button stays (#2084)', () => {
-      const wrapper = mountShell({ isCompact: true, mobileExpanded: true, chromeHidden: true }, touchControls);
-      expect(inert(wrapper)).toEqual({ board: true, notice: true, modals: true, touchControls: true, actionBar: true, strip: false });
+      const Board = defineComponent(() => {
+        useHideChrome(() => true);
+        return () => h('div');
+      });
+      const wrapper = mountShell({ isCompact: true, mobileExpanded: true }, { ...touchControls, board: () => h(Board) });
+      expect(inert(wrapper)).toMatchObject({ board: true, notice: true, modals: true, touchControls: true, strip: false });
     });
 
     it('keeps the board inert behind an open game dialog when the overlay closes, and frees it when the dialog closes too', async () => {

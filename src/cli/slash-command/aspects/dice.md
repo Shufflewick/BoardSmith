@@ -2,7 +2,7 @@
 
 **Documentation:** Read `node_modules/boardsmith/docs/rules.md` ("Randomness", "Undo") and `node_modules/boardsmith/docs/ui.md` before using this recipe. The kit has no dice: a die is a number in the schema, rolled with the `random` the engine hands `apply`.
 
-This recipe is a whole small game written with `boardsmith/stepped`: the rules below are `src/rules/index.ts` and the board is `src/ui/Board.vue`. Take the parts the game needs; the rulebook decides the rules.
+This recipe is a whole small game written with `boardsmith/stepped`: the rules below are `src/rules/index.ts` and the board is `src/ui/Board.vue`, which `src/ui/index.ts` gives the page. Take the parts the game needs; the rulebook decides the rules.
 
 ## Rules (src/rules/index.ts)
 
@@ -23,11 +23,12 @@ const schema = defineSchema({
   turnTotal: value<number>(),
   scores: perSeat(value<number>()),
   turn: value<number>(),
+  // For the board to show; `end` is what ends the game.
   winner: value<number | null>(),
 });
 type Pig = DeepReadonly<StateOf<typeof schema>>;
 
-const mover = (state: Pig): number | number[] => (state.winner === null ? state.turn : []);
+const mover = (state: Pig): number => state.turn;
 
 const rules = rulesFor(schema);
 
@@ -45,13 +46,17 @@ const roll = rules.move({ label: 'Roll the dice', who: mover }).apply(({ draft, 
 
 const hold = rules
   .move({ label: 'Hold', who: mover, when: ({ state }) => (state.turnTotal > 0 ? true : 'Roll at least once first') })
-  .apply(({ draft, seat, seats, log }) => {
+  .apply(({ draft, seat, seats, log, end }) => {
     draft.scores[seat]! += draft.turnTotal;
     log(`Seat ${seat} holds ${draft.turnTotal}, for ${draft.scores[seat]}.`);
     draft.turnTotal = 0;
     draft.dice = [];
-    if (draft.scores[seat]! >= TARGET) draft.winner = seat;
-    else draft.turn = nextSeat(seat, seats);
+    if (draft.scores[seat]! < TARGET) {
+      draft.turn = nextSeat(seat, seats);
+      return;
+    }
+    draft.winner = seat;
+    end({ winners: [seat], scores: draft.scores });
   });
 
 export const game = rules.game({
@@ -189,18 +194,17 @@ const PIPS: Record<number, number[]> = { 1: [4], 2: [0, 8], 3: [0, 4, 8], 4: [0,
 </style>
 ```
 
-## Coverage (src/ui/coverage.ts)
+## The page (src/ui/index.ts)
 
-The board makes every move from start to finish, so the page starts with the Action Panel closed (node_modules/boardsmith/docs/ui.md "Declaring what the board makes").
+The board makes every move from start to finish, so `handles` lists them all and the page starts with the Action Panel closed (node_modules/boardsmith/docs/ui.md "Moves the board handles").
 
-<!-- typecheck: game src/ui/coverage.ts -->
+<!-- typecheck: game src/ui/index.ts -->
 ```ts
-import type { BoardCoverage } from 'boardsmith/stepped/ui';
+import { defineUi } from 'boardsmith/ui';
 import type { game } from '../rules/index.js';
+import Board from './Board.vue';
 
-const coverage: BoardCoverage<typeof game> = ['roll', 'hold'];
-
-export default coverage;
+export default defineUi<typeof game>({ board: Board, handles: ['roll', 'hold'] });
 ```
 
 ## Key Rules

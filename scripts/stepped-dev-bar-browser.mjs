@@ -13,8 +13,9 @@ const RULES = `import { defineSchema, nextSeat, rulesFor, value } from 'boardsmi
 const schema = defineSchema({ stones: value<number>(), turn: value<number>() });
 const rules = rulesFor(schema);
 
-const take = rules.move({ label: 'Take a stone', who: (state) => (state.stones > 0 ? state.turn : []) }).apply(({ draft, seat, seats }) => {
+const take = rules.move({ label: 'Take a stone', who: (state) => state.turn }).apply(({ draft, seat, seats, end }) => {
   draft.stones -= 1;
+  if (draft.stones === 0) end({ winners: [seat] });
   draft.turn = nextSeat(seat, seats);
 });
 

@@ -2,7 +2,7 @@
 
 **Documentation:** Read `node_modules/boardsmith/docs/kit.md` ("Grids", "A square grid") and `node_modules/boardsmith/docs/ui.md` ("Paths and picks of several") before using this recipe.
 
-This recipe is a whole small game written with `boardsmith/stepped`: the rules below are `src/rules/index.ts` and the board is `src/ui/Board.vue`. Take the parts the game needs; the rulebook decides the rules.
+This recipe is a whole small game written with `boardsmith/stepped`: the rules below are `src/rules/index.ts` and the board is `src/ui/Board.vue`, which `src/ui/index.ts` gives the page. Take the parts the game needs; the rulebook decides the rules.
 
 ## Rules (src/rules/index.ts)
 
@@ -20,7 +20,6 @@ const pawn = piece({ seat: value<number>(), square: value<string>() });
 const schema = defineSchema({
   pawns: zone(pawn),
   turn: value<number>(),
-  winner: value<number | null>(),
 });
 type Breakthrough = DeepReadonly<StateOf<typeof schema>>;
 
@@ -51,16 +50,16 @@ const movable = (state: Breakthrough, seat: number): string[] =>
 const rules = rulesFor(schema);
 
 const advance = rules
-  .move({ label: 'Move a pawn', who: (state) => (state.winner === null ? state.turn : []) })
+  .move({ label: 'Move a pawn', who: (state) => state.turn })
   .choose('from', ({ state, seat }) => movable(state, seat), 'Choose a pawn')
   .choose('to', ({ state, seat, picks }) => destinations(state, picks.from, seat), 'Choose where it goes')
-  .apply(({ draft, seat, picks, log }) => {
+  .apply(({ draft, seat, picks, log, end }) => {
     const taken = pawnAt(draft, picks.to);
     if (taken !== undefined) delete draft.pawns[taken];
     draft.pawns[pawnAt(draft, picks.from)!]!.square = picks.to;
     log(`Seat ${seat} moved ${picks.from} to ${picks.to}${taken === undefined ? '' : ', taking a pawn'}.`);
     const next = nextSeat(seat, 2);
-    if (board.cell(picks.to).row === goalRow(seat) || movable(draft, next).length === 0) draft.winner = seat;
+    if (board.cell(picks.to).row === goalRow(seat) || movable(draft, next).length === 0) end({ winners: [seat] });
     else draft.turn = next;
   });
 
@@ -74,7 +73,7 @@ export const game = rules.game({
       if (row >= LAST_ROW - 1) pawns[newId()] = { seat: 1, square };
       if (row <= 1) pawns[newId()] = { seat: 2, square };
     }
-    return { pawns, turn: 1, winner: null };
+    return { pawns, turn: 1 };
   },
   moves: { advance },
 });
@@ -167,18 +166,17 @@ const dark = (square: string): boolean => {
 </style>
 ```
 
-## Coverage (src/ui/coverage.ts)
+## The page (src/ui/index.ts)
 
-The board makes every move from start to finish, so the page starts with the Action Panel closed (node_modules/boardsmith/docs/ui.md "Declaring what the board makes").
+The board makes every move from start to finish, so `handles` lists them all and the page starts with the Action Panel closed (node_modules/boardsmith/docs/ui.md "Moves the board handles").
 
-<!-- typecheck: game src/ui/coverage.ts -->
+<!-- typecheck: game src/ui/index.ts -->
 ```ts
-import type { BoardCoverage } from 'boardsmith/stepped/ui';
+import { defineUi } from 'boardsmith/ui';
 import type { game } from '../rules/index.js';
+import Board from './Board.vue';
 
-const coverage: BoardCoverage<typeof game> = ['advance'];
-
-export default coverage;
+export default defineUi<typeof game>({ board: Board, handles: ['advance'] });
 ```
 
 ## Key Rules

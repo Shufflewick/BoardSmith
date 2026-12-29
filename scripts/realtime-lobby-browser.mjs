@@ -1,15 +1,12 @@
 import { assert, check, recordRealtimeFrames, runBrowserRegression, summarise, waitUntil } from './browser-harness.mjs';
 
-const browserEntry = `
-import { startRealtime } from 'boardsmith/realtime';
-import { realtimeGame } from '../rules/index.js';
+const ui = `import { h } from 'vue';
+import { defineUi } from 'boardsmith/ui';
 
-const app = document.querySelector('#app');
-startRealtime({
-  game: realtimeGame,
-  readInput: () => null,
-  draw: ({ seat, seats }) => { app.textContent = seat === null ? 'Watching' : 'Seat ' + seat + ' of ' + seats; },
-  stopped: (error) => { app.textContent = error.message; },
+export default defineUi({
+  controls: [],
+  input: () => null,
+  board: ({ view }) => h('p', \`Seat \${view.seat} of \${view.seats}\`),
 });
 `;
 
@@ -26,7 +23,7 @@ async function playerAt(context, hostUrl) {
 
 await runBrowserRegression({
   script: 'realtime-lobby-browser.mjs',
-  realtime: { devFlags: ['--lobby'], files: { 'vite.config.ts': 'export default {}', 'src/ui/main.ts': browserEntry } },
+  realtime: { devFlags: ['--lobby'], files: { 'src/ui/index.ts': ui } },
 }, async ({ launch, hostUrl }) => {
   const browser = await launch();
   try {

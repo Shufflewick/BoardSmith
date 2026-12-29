@@ -105,7 +105,7 @@ export async function startSteppedDevServer(options: {
       serveVite({
         config: {
           ...page,
-          plugins: [...page.plugins!, devPlugin(options.game, devHostDir)],
+          plugins: [...page.plugins, devPlugin(options.game, devHostDir)],
           // The rules too, which boardsmith.json may keep outside the project: the tutorial page loads them in the browser.
           server: { fs: { allow: [cwd, rulesPath, resolve(devHostDir, '..', '..', '..')] } },
         },
