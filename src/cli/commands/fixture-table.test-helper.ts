@@ -1,6 +1,6 @@
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
-import { createServer } from 'node:http';
+import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { dirname, extname, join, normalize, sep } from 'node:path';
@@ -86,26 +86,39 @@ export async function withMotionGraphics<T>(body: (served: ServedTable) => Promi
   }
 }
 
-// The platform's tutorial page in miniature: it frames tutorial.html with its own query (a lesson to start), sends the safe area once the page is ready, and keeps what the page tells it in `told`.
-const TUTORIAL_HOST_PAGE = `<!doctype html><html><body style="margin:0">
-<iframe id="tutorial" style="width:100vw;height:100vh;border:0"></iframe>
+// The platform's page in miniature: it frames one of a game's pages with its own query (such as a lesson to start), answers `ready` with the safe area and then each message its own #hash lists, and keeps what the page tells it in `told`.
+const hostPage = (game: string): string => `<!doctype html><html><body style="margin:0">
+<iframe id="game" sandbox="allow-scripts allow-same-origin" allow="clipboard-write; autoplay" style="display:block;width:100vw;height:100vh;border:0"></iframe>
 <script>
 window.told = [];
-const frame = document.getElementById('tutorial');
-frame.src = 'tutorial.html' + location.search;
+const frame = document.getElementById('game');
+const game = new URL(location.pathname + location.search, ${JSON.stringify(game)});
+const answers = [{ type: 'safe_area', top: 30, right: 0, bottom: 0, left: 0 }, ...JSON.parse(decodeURIComponent(location.hash.slice(1)) || '[]')];
 addEventListener('message', (event) => {
-  if (event.source !== frame.contentWindow || event.data?.boardsmith === undefined) return;
-  told.push(event.data.type);
-  if (event.data.type === 'ready') frame.contentWindow.postMessage({ boardsmith: 1, type: 'safe_area', top: 30, right: 0, bottom: 0, left: 0 }, location.origin);
+  if (event.source !== frame.contentWindow || event.origin !== game.origin || event.data?.boardsmith === undefined) return;
+  told.push(event.data);
+  if (event.data.type === 'ready') for (const answer of answers) frame.contentWindow.postMessage({ boardsmith: 1, ...answer }, game.origin);
 });
+frame.src = game.href;
 </script></body></html>`;
 
 const CONTENT_TYPES: Readonly<Record<string, string>> = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css' };
 
+// What the platform serves a game's files with: a page may reach only its own address, and a worker, which takes its own file's policy and not its page's, no more.
+const gameHeaders = (type: string, host: string): Readonly<Record<string, string>> => ({
+  'Content-Type': type,
+  'X-Content-Type-Options': 'nosniff',
+  'Cross-Origin-Embedder-Policy': 'require-corp',
+  'Content-Security-Policy':
+    type === 'text/html'
+      ? `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self'; object-src 'none'; form-action 'self'; frame-ancestors 'self' ${host}`
+      : "default-src 'none'; script-src 'self'; connect-src 'self'; worker-src 'none'",
+});
+
 async function buildSteppedGame(parent: string, name: string, rules: string): Promise<string> {
   const dir = join(parent, name);
   mkdirSync(join(dir, 'src', 'rules'), { recursive: true });
-  writeFileSync(join(dir, 'boardsmith.json'), JSON.stringify({ name, backend: 'table', description: 'A tutorial.' }));
+  writeFileSync(join(dir, 'boardsmith.json'), JSON.stringify({ name, backend: 'table', description: 'A built game.' }));
   writeFileSync(join(dir, 'package.json'), JSON.stringify({ name }));
   writeFileSync(join(dir, 'src', 'rules', 'index.ts'), rules);
   linkGameModules(dir);
@@ -119,33 +132,39 @@ async function buildSteppedGame(parent: string, name: string, rules: string): Pr
   return join(dir, 'dist');
 }
 
-// Each boardsmith/stepped game, by name, built from its rules and its built pages served at /<name>/, with /<name>/host.html framing its tutorial.html as the platform does.
-export async function withBuiltSteppedTutorials<T>(games: Readonly<Record<string, string>>, body: (served: ServedTable) => Promise<T>): Promise<T> {
+async function listening(server: Server, host: string): Promise<string> {
+  await new Promise<void>((ready) => server.listen(0, host, ready));
+  return `http://${host}:${(server.address() as AddressInfo).port}/`;
+}
+
+// Each boardsmith/stepped game, by name, built from its rules, with /<name>/<page> on the host's address framing that built page as the platform does: from another origin and site, since a game has an address of its own.
+export async function withBuiltStepped<T>(games: Readonly<Record<string, string>>, body: (served: ServedTable) => Promise<T>): Promise<T> {
   // On macOS the temp root is a symlink, and Vite resolves the project by its real path.
-  const parent = realpathSync(mkdtempSync(join(tmpdir(), 'bs-stepped-tutorials-')));
-  try {
-    const pages = new Map<string, string>();
-    for (const [name, rules] of Object.entries(games)) pages.set(name, await buildSteppedGame(parent, name, rules));
-    const server = createServer((request, response) => {
-      const [, name = '', ...rest] = new URL(request.url ?? '/', 'http://localhost').pathname.split('/');
-      const file = normalize(rest.join('/'));
-      const folder = pages.get(name);
-      if (folder === undefined || file.startsWith('..')) return void response.writeHead(404).end();
-      try {
-        const served = file === 'host.html' ? TUTORIAL_HOST_PAGE : readFileSync(join(folder, file));
-        // The platform's policy lets a page start only a worker from its own origin, never a blob: or data: one.
-        response.writeHead(200, { 'Content-Type': CONTENT_TYPES[extname(file)] ?? 'application/octet-stream', 'Content-Security-Policy': "worker-src 'self'" }).end(served);
-      } catch {
-        response.writeHead(404).end();
-      }
-    });
-    await new Promise<void>((listening) => server.listen(0, '127.0.0.1', listening));
+  const parent = realpathSync(mkdtempSync(join(tmpdir(), 'bs-built-stepped-')));
+  let host = '';
+  let game = '';
+  const folders = new Map<string, string>();
+  const gameServer = createServer((request, response) => {
+    const [, name = '', ...rest] = new URL(request.url ?? '/', game).pathname.split('/');
+    const file = normalize(rest.join('/'));
+    const folder = folders.get(name);
+    const type = CONTENT_TYPES[extname(file)] ?? 'application/octet-stream';
+    if (folder === undefined || file.startsWith('..')) return void response.writeHead(404).end();
+    if (type === 'text/html' && request.headers['sec-fetch-dest'] !== 'iframe') return void response.writeHead(403).end();
     try {
-      return await body({ hostUrl: `http://127.0.0.1:${(server.address() as AddressInfo).port}/`, fixture: parent });
-    } finally {
-      await new Promise((closed) => server.close(closed));
+      response.writeHead(200, gameHeaders(type, new URL(host).origin)).end(readFileSync(join(folder, file)));
+    } catch {
+      response.writeHead(404).end();
     }
+  });
+  const hostServer = createServer((_request, response) => void response.writeHead(200, { 'Content-Type': 'text/html' }).end(hostPage(game)));
+  try {
+    for (const [name, rules] of Object.entries(games)) folders.set(name, await buildSteppedGame(parent, name, rules));
+    game = await listening(gameServer, '127.0.0.1');
+    host = await listening(hostServer, 'localhost');
+    return await body({ hostUrl: host, fixture: parent });
   } finally {
+    for (const server of [gameServer, hostServer]) if (server.listening) await new Promise((closed) => server.close(closed));
     rmSync(parent, { recursive: true, force: true });
   }
 }

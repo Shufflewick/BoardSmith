@@ -1,5 +1,5 @@
 {
-  "revision": 699,
+  "revision": 700,
   "history": [
     {
       "revision": 1,
@@ -3495,6 +3495,11 @@
       "revision": 699,
       "date": "2026-12-29",
       "summary": "Every game's page and the page that frames it speak one versioned message format, typed and read by boardsmith/host; FrameHostMessage and FramePageMessage are FromHost and FromPage there; HostChrome, HostAction, Answer, Roster and Viewer moved there; startRealtime takes host, from joinRealtimeHost or null (#2229)"
+    },
+    {
+      "revision": 700,
+      "date": "2026-12-29",
+      "summary": "boardsmith build writes solo.html for a table game that takes one player or has a bot: the player in seat 1 against bots in the browser, started, kept and resumed by its host with the solo messages (#2230)"
     }
   ]
 }

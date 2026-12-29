@@ -58,7 +58,7 @@ export const game = rules.game({
 });
 `;
 
-const tutorialOf = (page) => page.frameLocator('#tutorial');
+const tutorialOf = (page) => page.frameLocator('#game');
 const tableOf = (page) => tutorialOf(page).frameLocator('iframe');
 const barText = (page) => tutorialOf(page).locator('.bs-tutorial-bar__text').textContent();
 const showsStep = async (page, text) => {
@@ -71,7 +71,7 @@ const field = async (page, name) => {
 };
 // Choosing a lesson or pressing Retry reloads the table page, so the wait for that reload is armed before the act, and no read lands inside it.
 const reloadingTable = async (page, act) => {
-  const tutorial = await (await page.locator('#tutorial').elementHandle()).contentFrame();
+  const tutorial = await (await page.locator('#game').elementHandle()).contentFrame();
   await Promise.all([page.waitForEvent('framenavigated', { predicate: (frame) => frame.parentFrame() === tutorial }), act()]);
 };
 const fieldIs = async (page, name, expected) => {
@@ -91,20 +91,19 @@ const offersNoUndo = async (page) => {
 
 async function open(browser, hostUrl, name, viewport = { width: 1440, height: 900 }, search = '') {
   const page = await browser.newPage({ viewport });
-  await page.goto(new URL(`${name}/host.html${search}`, hostUrl).href);
+  await page.goto(new URL(`${name}/tutorial.html${search}`, hostUrl).href);
   await panel(page).getByRole('button').first().waitFor({ timeout: 30_000 });
   return page;
 }
 
 const GAMES = { checkers: `export { checkers as game } from ${JSON.stringify(join(STEPPED, 'examples', 'checkers.ts'))};\n`, counting: COUNTING };
 
-// Each game's host.html frames its built tutorial.html as the platform does.
-await runBrowserRegression({ script: 'stepped-tutorial-browser.mjs', steppedTutorials: GAMES, engines: ['chromium', 'webkit'] }, async ({ launch, hostUrl }) => {
+await runBrowserRegression({ script: 'stepped-tutorial-browser.mjs', builtStepped: GAMES, engines: ['chromium', 'webkit'] }, async ({ launch, hostUrl }) => {
   const browser = await launch();
   try {
     const checkers = await open(browser, hostUrl, 'checkers');
     await check('checkers: the page tells its host it is ready, and keeps the bar clear of the safe area it sends', async () => {
-      const told = await checkers.evaluate(() => window.told);
+      const told = await checkers.evaluate(() => window.told.map(({ type }) => type));
       assert(told[0] === 'ready', `the host heard ${JSON.stringify(told)}, not ready first`);
       const top = await waitUntil(() => tutorialOf(checkers).locator('.bs-tutorial-bar').evaluate((bar) => parseFloat(getComputedStyle(bar).paddingTop)), (padding) => padding >= 30);
       assert(top >= 30, `the bar's top padding is ${top}px, inside the host's 30px safe area`);
@@ -135,7 +134,7 @@ await runBrowserRegression({ script: 'stepped-tutorial-browser.mjs', steppedTuto
     await check('checkers: ending the turn passes its one lesson, offers no more moves, and tells the host lessons_passed', async () => {
       await press(checkers, 'End Turn');
       await showsStep(checkers, 'Lesson complete.');
-      const told = await waitUntil(() => checkers.evaluate(() => window.told), (seen) => seen.includes('lessons_passed'));
+      const told = await waitUntil(() => checkers.evaluate(() => window.told.map(({ type }) => type)), (seen) => seen.includes('lessons_passed'));
       assert(told.filter((type) => type === 'lessons_passed').length === 1, `the host heard ${JSON.stringify(told)}, not one lessons_passed`);
       const moves = await waitUntil(() => panel(checkers).getByRole('button').count(), (count) => count === 0);
       assert(moves === 0, `the action panel still offers ${moves} buttons, moves or Undo, once the tutorial is complete`);
@@ -193,9 +192,13 @@ await runBrowserRegression({ script: 'stepped-tutorial-browser.mjs', steppedTuto
       await showsStep(counting, 'You reached six.');
     });
     await check('counting: a move the replaced table page sends while the fresh one loads is never played in the new run (#2176)', async () => {
-      const tutorial = await (await counting.locator('#tutorial').elementHandle()).contentFrame();
+      const tutorial = await (await counting.locator('#game').elementHandle()).contentFrame();
+      // Made in the table page, so what it sends comes from that page.
+      await tableOf(counting).locator('body').evaluate(() => {
+        window.sendToTutorial = (data) => parent.postMessage(data, '*');
+      });
       await tutorial.evaluate(() => {
-        const send = document.querySelector('iframe').contentWindow.Function('data', "parent.postMessage(data, '*')");
+        const send = document.querySelector('iframe').contentWindow.sendToTutorial;
         window.fromReplacedTable = (data) => {
           try {
             send(data);

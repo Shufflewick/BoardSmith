@@ -2,6 +2,11 @@
 
 What changed in BoardSmith that a game or a build in progress has to act on, newest first.
 
+## One player can play a table game alone in the browser again (#2230)
+
+- `boardsmith build` writes `solo.html` for every table game that takes one player or has a bot, and the platform offers such a game solo. Rebuild and republish to get it; there is nothing to write. See [Playing solo](./ui.md#playing-solo).
+- Delete a `solo.html` of your own in the project root or in `public/` of such a game: build refuses it.
+
 ## Every game's page and its host speak one message format (#2229)
 
 - Rebuild and republish every game, real-time ones too: a page built before this and a host built after it cannot hear each other. Rules, boards and `defineUi` need no change.

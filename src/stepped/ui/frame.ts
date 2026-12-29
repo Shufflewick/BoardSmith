@@ -216,16 +216,26 @@ export function connectFrame(post: (message: FromPage) => void, tip?: FirstTurnT
   };
 }
 
-/** Mount a table page in the frame a host page holds: what the game's src/ui/index.ts defines, if it has one, in BoardSmith's shell with the Action Panel, the players and the message log, marking the seats the table waits on unless marksWaiting is false. */
-export function mountTable(
-  target: string | Element,
-  options: { readonly ui?: UiModule; readonly firstTurnTip?: FirstTurnTip; readonly marksWaiting?: false; readonly stateView?: boolean } = {},
-): void {
+/** What a game gives the page that shows its table. */
+export interface PageOptions {
+  readonly ui?: UiModule;
+  readonly firstTurnTip?: FirstTurnTip;
+  readonly marksWaiting?: false;
+}
+
+/** Mount the table page on what `post` reaches: what the game's src/ui/index.ts defines, if it has one, in BoardSmith's shell with the Action Panel, the players and the message log, marking the seats the table waits on unless marksWaiting is false. */
+export function mountPage(target: string | Element, options: PageOptions & { readonly stateView?: boolean }, post: (message: FromPage) => void): Frame {
   const defined: AnyTableUi | undefined = options.ui && definedUi(options.ui);
   const ui = options.stateView === true ? { ...defined, board: undefined, handles: undefined } : defined;
   applyTheme();
-  let host: Host | null = null;
-  const frame = connectFrame((message) => host?.post(message), options.firstTurnTip);
+  const frame = connectFrame(post, options.firstTurnTip);
   createApp(TablePage, { frame, ui, marksWaiting: options.marksWaiting !== false }).mount(target);
+  return frame;
+}
+
+/** Mount a table page in the frame a host page holds, whose table is the host's. */
+export function mountTable(target: string | Element, options: Parameters<typeof mountPage>[1] = {}): void {
+  let host: Host | null = null;
+  const frame = mountPage(target, options, (message) => host?.post(message));
   host = joinHost(frame.receive);
 }

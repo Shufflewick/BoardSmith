@@ -160,8 +160,8 @@ export function summarise(what) {
 async function loadFixtures(script) {
   try {
     await import('tsx');
-    const { withBuiltSteppedTutorials, withFixtureRealtime, withFixtureStepped, withMotionGraphics } = await import('../src/cli/commands/fixture-table.test-helper.ts');
-    return { withFixtureRealtime, withFixtureStepped, withBuiltSteppedTutorials, withMotionGraphics };
+    const { withBuiltStepped, withFixtureRealtime, withFixtureStepped, withMotionGraphics } = await import('../src/cli/commands/fixture-table.test-helper.ts');
+    return { withFixtureRealtime, withFixtureStepped, withBuiltStepped, withMotionGraphics };
   } catch (thrown) {
     console.error(
       'BoardSmith\'s packages cannot be found from this checkout, so the fixture game cannot be served.\n' +
@@ -174,9 +174,9 @@ async function loadFixtures(script) {
   }
 }
 
-// How a run's fixture is served, given the fixture helpers once they load: built boardsmith/stepped tutorials, a stepped table under `boardsmith dev`, the pages of docs/motion, or the real-time scaffold.
+// How a run's fixture is served, given the fixture helpers once they load: built boardsmith/stepped games, a stepped table under `boardsmith dev`, the pages of docs/motion, or the real-time scaffold.
 function fixtureServer(run) {
-  if (run.steppedTutorials !== undefined) return (fixtures, drive) => fixtures.withBuiltSteppedTutorials(run.steppedTutorials, drive);
+  if (run.builtStepped !== undefined) return (fixtures, drive) => fixtures.withBuiltStepped(run.builtStepped, drive);
   if (run.motionGraphics) return (fixtures, drive) => fixtures.withMotionGraphics(drive);
   if (run.stepped !== undefined) return (fixtures, drive) => fixtures.withFixtureStepped(drive, [], run.stepped.files);
   const { devFlags, files } = realtimeOptions(run);
@@ -187,7 +187,7 @@ function realtimeOptions(run) {
   const options = run.realtime === true ? {} : run.realtime;
   const { devFlags = [], files = {} } = options ?? {};
   if (options === null || typeof options !== 'object' || files === null || typeof files !== 'object' || !Array.isArray(devFlags)) {
-    throw new Error(`${run.script}: \`realtime\` is \`true\` or a configuration with \`devFlags\` and \`files\`, or the run names \`stepped\`, \`steppedTutorials\` or \`motionGraphics\`.`);
+    throw new Error(`${run.script}: \`realtime\` is \`true\` or a configuration with \`devFlags\` and \`files\`, or the run names \`stepped\`, \`builtStepped\` or \`motionGraphics\`.`);
   }
   return { devFlags, files };
 }

@@ -13,7 +13,7 @@ import { withCommandBuildDir } from '../lib/command-build-dir.js';
 import { isSameOrInside } from '../lib/path-inside.js';
 import { posixRelative } from '../lib/posix-path.js';
 import { requireGameProjectManifests, requireRulesIndex, requireProjectUi, resolveRulesDir, UI_ENTRY, UI_FILE, type GameProjectConfig } from '../lib/game-project.js';
-import { realtimePageConfig, realtimePages, refuseStrayPage, STEPPED_TUTORIAL, steppedPageConfig, steppedPageFile, steppedPages, type PageConfig } from '../lib/stepped-page.js';
+import { realtimePageConfig, realtimePages, refuseStrayPage, STEPPED_SOLO, STEPPED_TUTORIAL, steppedPageConfig, steppedPageFile, steppedPageFiles, steppedPages, type PageConfig } from '../lib/stepped-page.js';
 import { listFiles } from '../lib/source-files.js';
 import { coverArtPaths } from '../lib/cover-art.js';
 import { GAME_BACKENDS, paletteBackendProblem, unknownKeyMessages } from '../lib/config-schema.js';
@@ -207,8 +207,10 @@ async function buildSteppedRules(
   const page = await steppedPageConfig(cwd, rulesPath, project.game, manifest.firstTurnTip);
   await buildPages(outDir, page, steppedPages(cwd, project.game));
   spinner.succeed('Page built');
-  const tutorial = project.game.tutorial === undefined ? [] : [`${STEPPED_TUTORIAL} - The tutorial, played in the browser with no server`];
-  return ['rules.js - Game rules bundle', `${file} - The page${existsSync(join(cwd, UI_FILE)) ? `, with ${UI_FILE}` : ''}`, ...tutorial];
+  const pages = steppedPageFiles(project.game);
+  const tutorial = pages.has(STEPPED_TUTORIAL) ? [`${STEPPED_TUTORIAL} - The tutorial, played in the browser with no server`] : [];
+  const solo = pages.has(STEPPED_SOLO) ? [`${STEPPED_SOLO} - One player’s game against bots, played in the browser with no server`] : [];
+  return ['rules.js - Game rules bundle', `${file} - The page${existsSync(join(cwd, UI_FILE)) ? `, with ${UI_FILE}` : ''}`, ...tutorial, ...solo];
 }
 
 // A real-time game runs only in its players' browsers, so its page bundles the simulation and there are no server rules to build.
@@ -317,7 +319,7 @@ export async function buildProject(projectDir: string, options: BuildOptions): P
 // The files this game's build writes beside those copied from public/, which it would replace.
 function builtFiles(game: GameRules<unknown> | undefined): readonly string[] {
   if (game === undefined) return ['boardsmith.json', UI_ENTRY];
-  return ['boardsmith.json', 'rules.js', steppedPageFile(game), ...(game.tutorial === undefined ? [] : [STEPPED_TUTORIAL])];
+  return ['boardsmith.json', 'rules.js', ...steppedPageFiles(game).keys()];
 }
 
 function refuseReplaced(cwd: string, publicFiles: readonly string[], built: readonly string[]): void {

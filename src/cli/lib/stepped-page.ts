@@ -15,13 +15,22 @@ const REALTIME_ENTRY = '/@boardsmith/realtime-page.ts';
 const REALTIME_ENTRY_ID = '\0boardsmith-realtime-page';
 const TUTORIAL_ENTRY = '/@boardsmith/stepped-tutorial.ts';
 const TUTORIAL_ENTRY_ID = '\0boardsmith-stepped-tutorial';
-// Not a \0 id: Vite bundles a worker from its id with the query cut off, in a build of its own that resolves it again.
+const SOLO_ENTRY = '/@boardsmith/stepped-solo.ts';
+const SOLO_ENTRY_ID = '\0boardsmith-stepped-solo';
+// Not \0 ids: Vite bundles a worker from its id with the query cut off, in a build of its own that resolves it again.
 const LESSON_WORKER = '/@boardsmith/stepped-lesson-worker.ts';
+const SOLO_WORKER = '/@boardsmith/stepped-solo-worker.ts';
 // Vite's own plugin loads the ?worker import, the wrapper that starts the worker; this plugin loads only the worker's module.
 const WORKER_IMPORT = /[?&](?:worker|sharedworker)(?:&|$)/;
 
 // The page that plays a game's tutorial in the browser, beside the table page it frames; only a game with a tutorial has one.
 export const STEPPED_TUTORIAL = 'tutorial.html';
+
+// The page that plays one player's game in the browser against bots; the platform offers a game solo when its build has one.
+export const STEPPED_SOLO = 'solo.html';
+
+// One player can start it alone, or bots can fill its other seats.
+const playsSolo = (game: GameRules<unknown>): boolean => game.world !== true && (game.players.min === 1 || game.bot !== undefined);
 
 // The file a build ships the page as: the platform loads a world's page from world.html and a table's from index.html.
 export function steppedPageFile(game: GameRules<unknown>): string {
@@ -41,6 +50,11 @@ function pageHtml(title: string, entry: string): string {
   ].join('\n');
 }
 
+const mountOptions = (game: GameRules<unknown>, firstTurnTip: string | undefined): string =>
+  `${game.waitingMarker === false ? ', marksWaiting: false' : ''}${firstTurnTip === undefined ? '' : `, firstTurnTip: ${JSON.stringify({ text: firstTurnTip, game: game.name })}`}`;
+
+const builtUi = `const ui = import.meta.glob(${JSON.stringify(`/${UI_FILE}`)}, { eager: true })[${JSON.stringify(`/${UI_FILE}`)}];`;
+
 // A glob, not an import, so dev notices the file added or deleted while it runs.
 const entryModule = (game: GameRules<unknown>, firstTurnTip: string | undefined, serving: boolean): string => {
   const file = JSON.stringify(`/${UI_FILE}`);
@@ -52,11 +66,11 @@ const entryModule = (game: GameRules<unknown>, firstTurnTip: string | undefined,
         `const loading = files[${file}]?.();`,
         "const ui = await (stateView ? loading?.catch((error) => console.warn('[boardsmith] The state view shows without src/ui/index.ts, which could not be loaded:', error)) : loading);",
       ]
-    : [`const ui = import.meta.glob(${file}, { eager: true })[${file}];`];
+    : [builtUi];
   return [
     `import { mountTable } from ${JSON.stringify(toPosix(packageSourceFile('stepped/ui/frame.ts')))};`,
     ...mounted,
-    `mountTable('#app', { ui${serving ? ', stateView' : ''}${game.waitingMarker === false ? ', marksWaiting: false' : ''}${firstTurnTip === undefined ? '' : `, firstTurnTip: ${JSON.stringify({ text: firstTurnTip, game: game.name })}`} });`,
+    `mountTable('#app', { ui${serving ? ', stateView' : ''}${mountOptions(game, firstTurnTip)} });`,
     '',
   ].join('\n');
 };
@@ -73,25 +87,43 @@ const tutorialEntryModule = (rulesPath: string): string =>
     '',
   ].join('\n');
 
-const lessonWorkerModule = (rulesPath: string): string =>
-  [rulesImport(rulesPath), `import { serveLesson } from ${JSON.stringify(toPosix(packageSourceFile('stepped/ui/tutorial-worker.ts')))};`, 'serveLesson(game, self);', ''].join('\n');
+// The game's own table page, on a run played in a worker as a lesson is.
+const soloEntryModule = (game: GameRules<unknown>, firstTurnTip: string | undefined): string =>
+  [
+    `import { mountSolo } from ${JSON.stringify(toPosix(packageSourceFile('stepped/ui/solo-page.ts')))};`,
+    `import SoloWorker from ${JSON.stringify(`${SOLO_WORKER}?worker`)};`,
+    builtUi,
+    `mountSolo('#app', { ui, seats: ${game.players.min}${mountOptions(game, firstTurnTip)} }, () => new SoloWorker());`,
+    '',
+  ].join('\n');
 
-const isLessonWorker = (id: string): boolean => id.split('?')[0] === LESSON_WORKER;
+const workerModule = (rulesPath: string, serve: string, file: string): string =>
+  [rulesImport(rulesPath), `import { ${serve} } from ${JSON.stringify(toPosix(packageSourceFile(file)))};`, `${serve}(game, self);`, ''].join('\n');
 
 export const steppedPageHtml = (title: string): string => pageHtml(title, ENTRY);
 export const realtimePageHtml = (title: string): string => pageHtml(title, REALTIME_ENTRY);
 export const steppedTutorialHtml = (title: string): string => pageHtml(`${title}: tutorial`, TUTORIAL_ENTRY);
 
-// The pages a build ships: the table page, and the tutorial page when the game has a tutorial.
-export function steppedPages(cwd: string, game: GameRules<unknown>): ReadonlyMap<string, string> {
-  const pages = new Map([[join(cwd, steppedPageFile(game)), steppedPageHtml(game.name)]]);
-  if (game.tutorial !== undefined) pages.set(join(cwd, STEPPED_TUTORIAL), steppedTutorialHtml(game.name));
-  return pages;
+// The pages a build ships, by file: the table page, the tutorial page when the game has a tutorial, and the solo page when one player can play it.
+export function steppedPageFiles(game: GameRules<unknown>): ReadonlyMap<string, string> {
+  return new Map([
+    [steppedPageFile(game), steppedPageHtml(game.name)],
+    ...(game.tutorial === undefined ? [] : [[STEPPED_TUTORIAL, steppedTutorialHtml(game.name)] as const]),
+    ...(playsSolo(game) ? [[STEPPED_SOLO, pageHtml(`${game.name}: solo`, SOLO_ENTRY)] as const] : []),
+  ]);
 }
 
-// The page entries, generated so every game mounts its board and its tutorial the same way; each page is served as the HTML at its path.
+export const steppedPages = (cwd: string, game: GameRules<unknown>): ReadonlyMap<string, string> => new Map([...steppedPageFiles(game)].map(([file, html]) => [join(cwd, file), html]));
+
+// The page entries, generated so every game mounts its board, its tutorial and its solo page the same way; each page is served as the HTML at its path.
 function steppedPagePlugin(cwd: string, rulesPath: string, game: GameRules<unknown>, firstTurnTip: string | undefined): Plugin {
   const pages = steppedPages(cwd, game);
+  const entries = new Map([[ENTRY, ENTRY_ID], [TUTORIAL_ENTRY, TUTORIAL_ENTRY_ID], [SOLO_ENTRY, SOLO_ENTRY_ID]]);
+  const workers = new Map([
+    [LESSON_WORKER, workerModule(rulesPath, 'serveLesson', 'stepped/ui/tutorial-worker.ts')],
+    [SOLO_WORKER, workerModule(rulesPath, 'serveSolo', 'stepped/ui/solo-worker.ts')],
+  ]);
+  const workerNamed = (id: string): string | undefined => workers.get(id.split('?')[0]!);
   let serving = false;
   return {
     name: 'boardsmith:stepped-page',
@@ -99,10 +131,13 @@ function steppedPagePlugin(cwd: string, rulesPath: string, game: GameRules<unkno
     configResolved: (config) => {
       serving = config.command === 'serve';
     },
-    resolveId: (id) => (id === ENTRY ? ENTRY_ID : id === TUTORIAL_ENTRY ? TUTORIAL_ENTRY_ID : pages.has(id) || isLessonWorker(id) ? id : undefined),
+    resolveId: (id) => entries.get(id) ?? (pages.has(id) || workerNamed(id) !== undefined ? id : undefined),
     load: (id) => {
-      if (isLessonWorker(id)) return WORKER_IMPORT.test(id) ? undefined : lessonWorkerModule(rulesPath);
-      return id === ENTRY_ID ? entryModule(game, firstTurnTip, serving) : id === TUTORIAL_ENTRY_ID ? tutorialEntryModule(rulesPath) : pages.get(id);
+      const worker = workerNamed(id);
+      if (worker !== undefined) return WORKER_IMPORT.test(id) ? undefined : worker;
+      if (id === ENTRY_ID) return entryModule(game, firstTurnTip, serving);
+      if (id === TUTORIAL_ENTRY_ID) return tutorialEntryModule(rulesPath);
+      return id === SOLO_ENTRY_ID ? soloEntryModule(game, firstTurnTip) : pages.get(id);
     },
   };
 }
@@ -153,7 +188,7 @@ export async function steppedPageConfig(cwd: string, rulesPath: string, game: Ga
 export const realtimePageConfig = (cwd: string, rulesPath: string, displayName: string): Promise<PageConfig> => pageConfig(cwd, realtimePagePlugin(cwd, rulesPath, displayName));
 
 function strayPageProblem(cwd: string, game?: GameRules<unknown>): string | undefined {
-  const pages = game === undefined ? [UI_ENTRY] : [steppedPageFile(game), ...(game.tutorial === undefined ? [] : [STEPPED_TUTORIAL])];
+  const pages = game === undefined ? [UI_ENTRY] : [...steppedPageFiles(game).keys()];
   const page = pages.map((file) => join(cwd, file)).find((file) => existsSync(file));
   if (page !== undefined) return `BoardSmith builds a game's pages itself, so ${page} would never be shown. Delete it: the game's own UI is what ${UI_FILE} gives defineUi.`;
   if (existsSync(join(cwd, UI_FILE))) return undefined;

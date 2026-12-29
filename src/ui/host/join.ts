@@ -11,10 +11,14 @@ export interface Host {
 
 const READY_AGAIN_MS = 1000;
 
+export function randomText(): string {
+  // randomUUID is missing over plain HTTP.
+  return Array.from(crypto.getRandomValues(new Uint32Array(2)), (part) => part.toString(36)).join('');
+}
+
 // Names this page's requests: each page's own, so an answer the host still owes a page loaded before this one settles none of them.
 export function requestIds(): () => string {
-  // randomUUID is missing over plain HTTP.
-  const page = Array.from(crypto.getRandomValues(new Uint32Array(2)), (part) => part.toString(36)).join('');
+  const page = randomText();
   let sent = 0;
   return () => `${page}-r${++sent}`;
 }

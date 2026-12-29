@@ -134,7 +134,7 @@ export type FromPage =
   | ({ readonly type: 'request'; readonly requestId: string } & TableRequest)
   // Sent after every game_state with events and whenever it changes: `holding` while the page holds every move, which bots wait for, and `playing` while any playback runs, which the host's own result waits for.
   | { readonly type: 'playback'; readonly holding: boolean; readonly playing: boolean; readonly eventsId?: number }
-  // The table or world page shows the game's result, after any playback of the moves that led to it.
+  // The table, world or solo page shows the game's result, after any playback of the moves that led to it.
   | { readonly type: 'game_over_shown' }
   // The learner has passed every lesson of a tutorial page.
   | { readonly type: 'lessons_passed' }
@@ -144,9 +144,9 @@ export type FromPage =
   | { readonly type: 'game_over'; readonly ending: GameEnding }
   // A solo run so far, sent whole after each move so the host can keep it and resume it.
   | ({ readonly type: 'solo_progress' } & SoloRun)
-  // A solo run ended. The player's score is `ending.scores[1]`.
+  // A solo run ended; sent again when the host resumes a run that had. The player's score is `ending.scores[1]`.
   | ({ readonly type: 'solo_over'; readonly ending: GameEnding } & SoloRun)
-  // The solo run cannot start or resume, such as one saved in an older version of the game; the host may start a new one.
+  // The solo run cannot start, resume or go on, such as one saved in an older version of the game; the host may start a new one.
   | { readonly type: 'solo_failed'; readonly reason: string };
 
 /** What the page that frames a game page sends it. */

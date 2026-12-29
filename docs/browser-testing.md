@@ -12,15 +12,18 @@ share `scripts/browser-harness.mjs`. A script names its fixture in its
   `boardsmith init --realtime` in a temp directory, writes `files` over it,
   links this checkout in the way a real game installs it, and serves it with
   the real `boardsmith dev` on a free port.
-- `steppedTutorials: { <name>: <rules> }` builds each `boardsmith/stepped` game and
-  serves its built pages, with a host page that frames its tutorial as the
-  platform does.
+- `builtStepped: { <name>: <rules> }` builds each `boardsmith/stepped` game and
+  serves its built pages as the platform does: `<name>/tutorial.html` or
+  `<name>/solo.html` under the host's address is a host page that frames that
+  page from the game's own address, a different origin, with the platform's
+  response headers. The host page answers `ready` with the messages listed as
+  JSON in its `#` part, and keeps all it is told in `window.told`.
 - `motionGraphics: true` builds the pages of `docs/motion` with
   `node docs/motion/pages.mjs <folder>` and opens them from disk.
 
 The harness stops the host before it removes the project, and only then lets
 the process exit (#231). The lifetime is `withFixtureRealtime`,
-`withBuiltSteppedTutorials` and `withMotionGraphics` in `src/cli/commands/fixture-table.test-helper.ts`,
+`withBuiltStepped` and `withMotionGraphics` in `src/cli/commands/fixture-table.test-helper.ts`,
 which `src/cli/commands/fixture-table.test.ts` starts and stops in the ordinary
 suite with no browser. The scripts run from any checkout, a worktree included:
 the fixture links its packages from wherever Node resolves this checkout's

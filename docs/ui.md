@@ -6,7 +6,7 @@ This page covers what the page shows, how a board shares a move with the Action 
 
 ## What BoardSmith builds
 
-`boardsmith build` writes the page to `dist/index.html` (a world's page is `dist/world.html`; a game with a tutorial also gets `dist/tutorial.html`, see [Tutorials](./tutorials.md)). `boardsmith dev` serves the same page.
+`boardsmith build` writes the page to `dist/index.html` (a world's page is `dist/world.html`; a game with a tutorial also gets `dist/tutorial.html`, see [Tutorials](./tutorials.md), and one that a single player can play gets `dist/solo.html`, see [Playing solo](#playing-solo)). `boardsmith dev` serves the same page.
 
 The page is BoardSmith's game shell, the same one every engine's game is drawn in, a real-time game's included. It shows:
 
@@ -19,7 +19,7 @@ The page is BoardSmith's game shell, the same one every engine's game is drawn i
 
 On a window 640px wide or wider, the players, the log and the menu are in a sidebar on the left, which the player can fold to a rail of tokens. Below 640px, a strip across the top shows each seat's token and one menu button, whose badge counts new log lines and the host's unread chat; the button opens the menu in the strip's place, above a drawer with the players and the log.
 
-Do not put an `index.html` (or `world.html`, or with a tutorial `tutorial.html`) in the project root. `boardsmith dev` and `boardsmith build` refuse one, because BoardSmith's own page would be shown instead.
+Do not put an `index.html` (or `world.html`, or a `tutorial.html` or `solo.html` where the build writes one) in the project root. `boardsmith dev` and `boardsmith build` refuse one, because BoardSmith's own page would be shown instead.
 
 ## The game's own UI: `src/ui/index.ts`
 
@@ -612,6 +612,17 @@ A hold ends when its promise resolves or rejects (a rejection is logged), after 
 - No layout of its own beside the shell: the board can hide the players, the log and the Action Panel ([Hiding the page's chrome](#hiding-the-pages-chrome-usehidechrome)), but not move them.
 - No drag and drop helper.
 
+## Playing solo
+
+`boardsmith build` writes `dist/solo.html` for a table game that takes one player or has a [bot](./bots.md). It is the same page, board and Action Panel, but the game runs in the player's browser with no table and no server: the player holds seat 1, a bot plays every other seat at `medium`, and the game has the fewest seats it takes and every option at its default. You write nothing for it.
+
+- The rules, their work and the bots run in a worker, so the page still answers while a bot searches.
+- A bot moves once the board has played the last move back, one move at a time. After 50 bot moves in a row the bots wait whenever the player has a move too.
+- A time limit runs in the page as it does at a table: when it ends, each seat still offered the idle move makes it. A run that is resumed starts the current limit afresh.
+- A seed always deals the same game, and the bots answer the same moves with the same replies, so everyone given one seed plays the same challenge.
+
+A run is its seed and its move list, which the page gives its host after every move, so a player can leave and go on later with nothing kept in the browser (see [the solo messages](#the-host-frame)). `solo.html` plays only in a host's frame. `boardsmith dev` does not serve it: `boardsmith dev --bot 2` plays the same game against the bot.
+
 ## The host frame
 
 A host shows a game's page in a frame and talks to it with `postMessage`. Every page, whether a table, world, tutorial, real-time or solo game's, uses the one format described here. `boardsmith dev`, the tutorial page and Shufflewick each do the host's side; a host of your own does the same with `boardsmith/host`, which has the types, the readers and `framePage`:
@@ -677,9 +688,9 @@ From and to a real-time page, whose game runs in the page itself (see [Running u
 - `relay_address`: `{ requestId, url, names }`, from the host. `url` is a `ws:` or `wss:` address with no `#fragment`, freshly authorised for this one try (a new one-time code, say). `names` is each seat's player name, seat 1 first, one for every seat of the match; `null` names no one, and a name may not be blank. Leave it out to name no seat.
 - `game_over`: `{ ending }`, from the page when the game first ends, with the same `ending` a `game_state` has. The page sends it again after a reload, a reconnect or a repair that leaves the match ended, so take a repeat as the same result.
 
-A solo game is played in its page with nothing asked of the host, which only starts it and keeps what it says. No page BoardSmith builds sends these yet:
+A solo page plays its game in the page itself (see [Playing solo](#playing-solo)). It asks nothing of the host, which starts the run and keeps what the page says; it draws its own players and passes over `roster` and `game_state`. It also sends `game_over_shown`, when the player sees the result:
 
-- `solo_start`: `{ seed, moves }`, from the host. With neither, the page starts a new run; with `seed`, a new run from that seed, such as one every player shares; with both, it resumes a run left before.
-- `solo_progress`: `{ seed, moves }`, from the page after each move, the whole run so far. Keep the last one, and give it back in `solo_start` to resume. `moves` lists what the player and any bots did, in order: `{ seat, move, picks }`, or `{ seat, undo: true }`. The run replays exactly in the game version that made it. A player who leaves needs nothing more.
-- `solo_over`: `{ seed, moves, ending }`, from the page when the run ends. The player's score is `ending.scores[1]`.
-- `solo_failed`: `{ reason }`, from the page when it cannot start or resume the run, such as one saved in an older version of the game. The host may start a new one.
+- `solo_start`: `{ seed, moves }`, from the host. With neither, the page starts a new run; with `seed`, a new run from that seed, such as one every player shares; with both, it resumes a run left before. A page plays one run: it passes over a second `solo_start` unless the run has failed, so answering a repeated `ready` is harmless. To start another run, load the page again in a new frame.
+- `solo_progress`: `{ seed, moves }`, from the page after each move, the whole run so far. Keep the last one, and give it back in `solo_start` to resume. `moves` lists what the player and any bots did, in order: `{ seat, move, picks }`, or `{ seat, undo: true }`. The idle move made for a seat whose time ran out is listed as that seat's move. The work the game waited on is not listed. The run replays exactly in the game version that made it: set the game up with its seed and the fewest seats it takes, then before each entry run any work the game waits on, and make the entry with `play` or `undo`. A player who leaves needs nothing more.
+- `solo_over`: `{ seed, moves, ending }`, from the page when the run ends, before the board has played the last move back; wait for `game_over_shown` to show a card of your own. The player's score is `ending.scores[1]`, left out when the game gives no scores. Resuming a run that had ended sends it again, so take a repeat as the same result.
+- `solo_failed`: `{ reason }`, from the page when it cannot start, resume or go on with the run, such as one saved in an older version of the game. Show the reason, which is written for the player. The host may start a new run in the same page.
