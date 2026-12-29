@@ -12,8 +12,8 @@
     panel: { x: 430, y: 2, w: 268, h: 262 }, making: [444, 64, 19], prompt: [444, 90, 17, 'start'],
     option: (i) => ({ x: 444 + i * 84, y: 106, w: 74, h: 46 }), pileButton: (k) => ({ x: 444 + k * 126, y: 106, w: 116, h: 46 }), back: { x: 444, y: 206, w: 80, h: 40 }, cancel: { x: 534, y: 206, w: 90, h: 40 }, button: 16,
     beats: {
-      lit: { tip: { x: 43, y: 74 }, side: 'above', wrap: 200, mark: { x: 188, y: 55 } },
-      same: { tip: { x: 565, y: 153 }, side: 'below', wrap: 180, mark: { x: 565, y: 22 } },
+      lit: { tip: { x: 270, y: 60 }, side: 'right', wrap: 150, mark: { x: 188, y: 55 } },
+      same: { tip: { x: 430, y: 84 }, side: 'left', wrap: 140, mark: { x: 565, y: 22 } },
       pick: { tip: { x: 105, y: 74 }, side: 'above', wrap: 230, mark: { x: 105, y: 152 } },
       asks: { tip: { x: 430, y: 84 }, side: 'left', wrap: 140, mark: { x: 570, y: 85 } },
       back: { tip: { x: 525, y: 226 }, side: 'right', wrap: 150, mark: { x: 484, y: 190 } },
@@ -30,7 +30,7 @@
     panel: { x: 2, y: 194, w: 354, h: 108 }, making: [12, 246, 15], prompt: [346, 246, 14.5, 'end'],
     option: (i) => ({ x: 12 + i * 114, y: 256, w: 106, h: 36 }), pileButton: (k) => ({ x: 12 + k * 171, y: 256, w: 163, h: 36 }), back: { x: 212, y: 201, w: 62, h: 28 }, cancel: { x: 280, y: 201, w: 66, h: 28 }, button: 14,
     beats: {
-      lit: { tip: { x: 192, y: 97 }, side: 'below', shift: 60, wrap: 200, mark: { x: 302, y: 109 } },
+      lit: { tip: { x: 90, y: 124 }, side: 'below', wrap: 200, mark: { x: 302, y: 109 } },
       same: { tip: { x: 120, y: 194 }, side: 'above', wrap: 180, mark: { x: 124, y: 209 } },
       pick: { tip: { x: 236, y: 94 }, side: 'below', shift: 48, wrap: 126, mark: { x: 236, y: 30 } },
       asks: { tip: { x: 150, y: 194 }, side: 'above', wrap: 150, mark: { x: 170, y: 241 } },
@@ -114,7 +114,7 @@
     words('asks', 'The panel now asks for a pile.', (go) => go.stagger(150, ...pileButtons.map((one) => () => nod(go, one))));
     words('back', 'Back in the panel clears the pick on the board too.', (go) => { press(go, back); show(go, 'none'); });
     words('press', 'Picking in the panel lights up the board the same way.', (go) => { press(go, options[0][1]); show(go, '9h'); });
-    words('shows', 'The board now shows where the card may go.', (go) => nod(go, piles[0].body, piles[0].spot.y));
+    words('shows', 'The left pile is where the card may go.', (go) => nod(go, piles[0].body, piles[0].spot.y));
     words('one', 'There is one move in progress, and both show it.', (go) => go.together(
       () => nod(go, taken[1][1], slotY), () => nod(go, hand[0].body, hand[0].spot.y - 6), () => nod(go, piles[0].body, piles[0].spot.y), () => nod(go, pileButtons[0])));
 

@@ -93,14 +93,14 @@
     beat(at.hidden, 'These cards are hidden from seat\u00a01.', (go) => go.stagger(120,
       ...theirs.map((one) => () => nod(go, one, at.theirs(0).y)), ...deck.map((one) => () => nod(go, one, at.deck(0).y))), at.words.hidden);
     beat(at.tip.rule, 'This rule lets seat\u00a01 ask for any rank it holds.', (go) => offer(go, before, RANKS), at.words.rule);
-    beat(at.hidden, 'The test swaps two of the hidden cards.', (go) => swap(go, pair, spots), at.words.swap);
+    beat(at.hidden, 'As a test, two hidden cards swap places.', (go) => swap(go, pair, spots), at.words.swap);
     beat(at.tip.sees, 'What seat\u00a01 sees stays the same.', (go) => nod(go, view, 0), at.words.sees);
-    beat(at.tip.verdict, 'The same moves are offered, so the test passes.', (go) => { offer(go, after, RANKS); show(go, passes); }, at.words.pass);
+    beat(at.tip.verdict, 'The test passes, because the same moves are offered.', (go) => { offer(go, after, RANKS); show(go, passes); }, at.words.pass);
 
     beat(at.tip.secret, 'This rule secretly looks at seat\u00a02’s hand.', (go) => { show(go, look); go.wait(200); offer(go, before, ['2']); },
       { ...at.words.secret, cue: (go) => go.together(...clear().map((one) => () => go.move(one, 200, { o: 0 }, 'even'))) });
-    beat(at.hidden, 'The test swaps the same two cards again.', (go) => swap(go, pair, [spots[1], spots[0]]), at.words.again);
-    beat(at.tip.verdict, '“Seat\u00a01 is offered something that depends on what it cannot see.”', (go) => { offer(go, after, ['9']); show(go, fails); }, at.words.fail);
+    beat(at.hidden, 'The same two cards swap back.', (go) => swap(go, pair, [spots[1], spots[0]]), at.words.again);
+    beat(at.tip.verdict, 'The test says “Seat\u00a01 is offered something that depends on what it cannot see.”', (go) => { offer(go, after, ['9']); show(go, fails); }, at.words.fail);
 
     reset((go) => go.together(...[look, ...clear()].map((one) => () => go.move(one, 300, { o: 0 }, 'even')), ...columns.flatMap(Object.values).map((one) => () => { go.wait(300); go.cut(one, { y: 6 }); })));
   }

@@ -97,7 +97,8 @@
       go.move(tower, 800, stand(1, TOWER));
       go.together(...[1, 2].flatMap((seat) => [() => go.cut(seats[seat].moves[TOWER].on, { o: 0 }), () => go.cut(seats[seat].moves[TOWER].off, { o: 1 })]));
     }, at.words.asks);
-    say(seats[2].moves[TOWER].under, '“This move was made against an earlier step of the game. Look at the board again and choose again.”', (go) => {
+    // The move that comes back is what these words are about.
+    say({ ...seats[2].moves[TOWER].under, x: seats[2].moves[TOWER].home.x }, '“This move was made against an earlier step of the game. Look at the board again and choose again.”', (go) => {
       asks[2][TOWER].arrive(go);
       show(go, asks[2][TOWER].refused);
       asks[2][TOWER].comeBack(go);

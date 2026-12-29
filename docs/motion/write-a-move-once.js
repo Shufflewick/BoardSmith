@@ -144,7 +144,7 @@
     }, { side: 'below', mark: onName(0) });
 
     const seven = { x: at.sheet[1][0] + at.w / 2 - onBoard.pitch, y: at.sheet[1][1] + onBoard.y + cardHeight(onBoard.w) / 2 - 4 };
-    beat(seven, 'The board highlights the same cards.', (go) => {
+    beat(seven, 'The same cards stand out on the board.', (go) => {
       go.together(...board.slice(2).map((one) => () => one.dim(go)));
       go.stagger(300, ...board.slice(0, 2).map((one) => () => one.raise(go)));
     }, { side: 'below', ...(narrow ? { gap: 20, shift: 44 } : { gap: 26, shift: 27 }), mark: onName(1) });

@@ -129,6 +129,8 @@ async function readFilms() {
     const [button, line] = [figure.querySelector('.bsm-play'), figure.querySelector('.bsm-scrub')];
     const up = [...figure.querySelectorAll('.bsm-callouts > g')].filter((callout) => Number(getComputedStyle(callout).opacity) > 0.5);
     return {
+      // How far along the timeline the middle of each beat is, away from the moment one callout takes over from another.
+      middles: steps.filter((step) => step.words).map(({ from, to }) => (from + to) / 2 / still),
       name: figure.dataset.film, title: figure.querySelector('.bsm-title').textContent, clock, now, still, playing: now !== before[i],
       button: button.textContent, buttonLabel: button.getAttribute('aria-label'),
       line: Number(line.value), end: Number(line.max), lineLabel: line.getAttribute('aria-label'), lineSays: line.getAttribute('aria-valuetext'),
@@ -193,9 +195,10 @@ async function checkFilm(page, name) {
     assert(wide <= 0, `the page scrolls sideways by ${wide}px`);
   });
   await check(`${name}: dragging the timeline holds the film under the thumb, and letting go carries on only if it was playing`, async () => {
+    const { middles } = await readOne(page);
     await press(page);
     await grab(page);
-    for (const share of [0.25, 0.6, 0.4]) {
+    for (const share of [middles[1], middles[4], middles[2]]) {
       await dragTo(page, share);
       assertStandsAt(await readOne(page), share);
     }
@@ -204,10 +207,10 @@ async function checkFilm(page, name) {
     assertCarriedOn(held, await readOne(page));
     await press(page);
     await grab(page);
-    await dragTo(page, 0.3);
+    await dragTo(page, middles[3]);
     await page.mouse.up();
     const released = await readOne(page);
-    assertStandsAt(released, 0.3);
+    assertStandsAt(released, middles[3]);
     assertHonest([released]);
   });
   await check(`${name}: the far end of the timeline is the finished picture with its last words, not the start of the next round`, async () => {
@@ -263,11 +266,12 @@ async function checkTurns(page, names, width) {
     assertHonest(second);
     assert(playing(second) === 1, `pressing Play on ${names[1]} leaves ${names[playing(second)] ?? 'none'} playing`);
     await grab(page, 0);
-    await dragTo(page, 0.5, 0);
+    const [{ middles }] = second;
+    await dragTo(page, middles[2], 0);
     await page.mouse.up();
     const first = await read(page);
     assertHonest(first);
-    assertStandsAt(first[0], 0.5);
+    assertStandsAt(first[0], middles[2]);
     assert(playing(first) === -1, `dragging the timeline of ${names[0]} leaves ${names[playing(first)]} playing`);
   });
 }
@@ -279,10 +283,11 @@ async function checkReducedMotion(page) {
     assertHonest(films);
     assert(films.every((film) => isStill(film) && !film.playing), `not every film shows its still: ${JSON.stringify(films.map(({ name, mode, now }) => [name, mode, now]))}`);
     await grab(page, 0);
-    await dragTo(page, 0.5, 0);
+    const [{ middles }] = films;
+    await dragTo(page, middles[2], 0);
     await page.mouse.up();
     const scrubbed = await read(page);
-    assertStandsAt(scrubbed[0], 0.5);
+    assertStandsAt(scrubbed[0], middles[2]);
     assert(scrubbed[0].mode === 'motion' && scrubbed.slice(1).every(isStill), 'dragging one timeline does not swap only its still for the frame');
     await press(page, 1);
     const played = await read(page);
@@ -305,10 +310,11 @@ async function checkFinger(page) {
   };
   await check('a finger drags the timeline along, and a swipe up that begins on it only scrolls the page', async () => {
     await press(page);
-    const [[from, y], [to]] = [await spot(page), await spot(page, 0.7)];
+    const { middles } = await readOne(page);
+    const [[from, y], [to]] = [await spot(page), await spot(page, middles[4])];
     await swipe([from, y], [to - from, 3]);
     const dragged = await readOne(page);
-    assertStandsAt(dragged, 0.7);
+    assertStandsAt(dragged, middles[4]);
     await swipe(await spot(page, 0.2), [4, -200]);
     const scrolled = await waitUntil(() => page.evaluate(() => scrollY), (top) => top > 0);
     assert(scrolled > 0, 'the swipe did not scroll the page');
