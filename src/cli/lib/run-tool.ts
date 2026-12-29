@@ -1,6 +1,5 @@
 import { createWriteStream, existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { posixRelative } from './posix-path.js';
 import { spawn, type ChildProcess } from 'node:child_process';
 import { createRequire } from 'node:module';
 
@@ -16,12 +15,8 @@ interface ToolEnd {
   stdout: string;
 }
 
-// Pinned tools run from boardsmith's own install: their findings change between releases, so any other copy grades differently (#545).
-const BOARDSMITH_TOOLS: Readonly<Record<string, string>> = {
-  eslint: 'eslint',
-  fallow: 'fallow',
-  jscpd: 'jscpd',
-};
+// ESLint is pinned and runs from boardsmith's own install: its findings change between releases, so any other copy grades differently (#545).
+const BOARDSMITH_TOOL = 'eslint';
 
 // Found through the bin field, since a package's exports need not expose its bin script (eslint's does not).
 function binScript(manifestPath: string, bin: string): string | undefined {
@@ -30,20 +25,20 @@ function binScript(manifestPath: string, bin: string): string | undefined {
   return script === undefined ? undefined : join(dirname(manifestPath), script);
 }
 
-function boardsmithToolScript(bin: string, pkg: string): string {
+function boardsmithToolScript(bin: string): string {
   const require = createRequire(import.meta.url);
   let manifestPath: string;
   try {
-    manifestPath = require.resolve(`${pkg}/package.json`);
+    manifestPath = require.resolve(`${bin}/package.json`);
   } catch {
     throw new Error(
-      `boardsmith depends on ${pkg}, but its install has no copy of it.\n`
+      `boardsmith depends on ${bin}, but its install has no copy of it.\n`
       + 'Reinstall boardsmith\'s dependencies with: npm install',
     );
   }
   const script = binScript(manifestPath, bin);
   if (script === undefined) {
-    throw new Error(`boardsmith's copy of ${pkg} names no ${bin} script.\nReinstall boardsmith's dependencies with: npm install`);
+    throw new Error(`boardsmith's copy of ${bin} names no ${bin} script.\nReinstall boardsmith's dependencies with: npm install`);
   }
   return script;
 }
@@ -65,14 +60,8 @@ function workspaceToolScript(bin: string, cwd: string): string {
 }
 
 export function toolCommand(bin: string, args: string[], cwd: string): { command: string; commandArgs: string[] } {
-  const pkg = BOARDSMITH_TOOLS[bin];
-  const script = pkg === undefined ? workspaceToolScript(bin, cwd) : boardsmithToolScript(bin, pkg);
+  const script = bin === BOARDSMITH_TOOL ? boardsmithToolScript(bin) : workspaceToolScript(bin, cwd);
   return { command: process.execPath, commandArgs: [script, ...args] };
-}
-
-export function fallowCommandLine(args: string[], cwd: string): string {
-  const script = boardsmithToolScript('fallow', BOARDSMITH_TOOLS.fallow);
-  return ['node', posixRelative(cwd, script), ...args].join(' ');
 }
 
 function spawnTool(
@@ -90,7 +79,7 @@ function spawnTool(
       stdio: output === 'inherit' ? 'inherit' : output === 'capture' ? ['inherit', 'pipe', 'inherit'] : ['inherit', 'pipe', 'pipe'],
     });
 
-    // Decoded once at the end: a chunk boundary can split a UTF-8 character, and a mangled one changed a dupes baseline key (#241).
+    // Decoded once at the end: a chunk boundary can split a UTF-8 character (#241).
     const stdoutChunks: Buffer[] = [];
     const logged = typeof output === 'object' ? teeIntoLog(child, output.log) : undefined;
     if (output === 'capture') {

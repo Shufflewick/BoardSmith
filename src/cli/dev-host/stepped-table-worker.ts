@@ -50,8 +50,7 @@ export interface SteppedSearchCalls {
   search: [[request: BotRequest], BotAnswer];
 }
 
-// Called from the bundle entry dev-stepped writes, which fallow cannot see.
-// fallow-ignore-next-line unused-export
+// Called from the bundle entry dev-stepped writes.
 export function serveSteppedTable(game: GameRules<unknown> | undefined, index: string): void {
   serveRules({ game }, ({ game: loaded }, data) => {
     if (loaded === undefined) throw new Error(`${index} no longer exports a game written with boardsmith/stepped.`);

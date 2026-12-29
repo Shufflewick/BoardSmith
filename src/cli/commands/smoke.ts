@@ -24,23 +24,41 @@ const WALK_START_LIMIT_MS = 600_000;
 
 const INSTALL_BROWSER = '`boardsmith install-browser`';
 
-function playwrightTestDir(): string {
-  const require = createRequire(join(boardsmithPackageRoot(), 'package.json'));
-  return dirname(require.resolve('@playwright/test/package.json'));
+const readManifest = (path: string) => JSON.parse(readFileSync(path, 'utf-8')) as { version: string; peerDependencies?: Record<string, string> };
+
+function projectPlaywright(projectDir: string): { dir: string; version: string } {
+  let manifest: string;
+  try {
+    manifest = createRequire(join(projectDir, 'package.json')).resolve('@playwright/test/package.json');
+  } catch {
+    throw new Error(
+      `BoardSmith's browser commands run the project's own Playwright, and ${projectDir} has none installed.\n` +
+        'Install it with: npm install -D @playwright/test',
+    );
+  }
+  const { version } = readManifest(manifest);
+  const oldest = readManifest(join(boardsmithPackageRoot(), 'package.json')).peerDependencies!['@playwright/test'].replace('>=', '');
+  if (version.localeCompare(oldest, 'en', { numeric: true }) < 0) {
+    throw new Error(
+      `${projectDir} has Playwright ${version}, and BoardSmith's browser commands need ${oldest} or newer.\n` +
+        'Upgrade it with: npm install -D @playwright/test@latest',
+    );
+  }
+  return { dir: dirname(manifest), version };
 }
 
 interface PlaywrightChromium {
+  dir: string;
   version: string;
   executable: string;
   chromium: typeof import('@playwright/test').chromium;
 }
 
-export async function playwrightChromium(): Promise<PlaywrightChromium> {
-  const dir = playwrightTestDir();
-  const { version } = JSON.parse(await fs.readFile(join(dir, 'package.json'), 'utf-8')) as { version: string };
+export async function playwrightChromium(projectDir: string): Promise<PlaywrightChromium> {
+  const { dir, version } = projectPlaywright(projectDir);
   // Dynamic import: Playwright is loaded only by a command that drives a browser.
   const { chromium } = (await import(pathToFileURL(join(dir, 'index.mjs')).href)) as typeof import('@playwright/test');
-  return { version, executable: chromium.executablePath(), chromium };
+  return { dir, version, executable: chromium.executablePath(), chromium };
 }
 
 export function browserProblem(browser: { version: string; executable: string }): VerifyCheckOutcome | undefined {
@@ -50,12 +68,12 @@ export function browserProblem(browser: { version: string; executable: string })
     summary:
       `The Chromium BoardSmith's browser checks run in is not installed: Playwright ${browser.version} looks for Chromium at ` +
       `${browser.executable}, and nothing is there.`,
-    next: `Run ${INSTALL_BROWSER} (a one-time download of about 150 MB), then run the check again.`,
+    next: `Run ${INSTALL_BROWSER} in the project's folder (a one-time download of about 150 MB), then run the check again.`,
   };
 }
 
 export async function installBrowserCommand(): Promise<void> {
-  const cli = join(playwrightTestDir(), 'cli.js');
+  const cli = join(projectPlaywright(process.cwd()).dir, 'cli.js');
   const child = spawn(process.execPath, [cli, 'install', 'chromium', '--no-shell'], { stdio: 'inherit' });
   const [code] = (await once(child, 'exit')) as [number | null];
   if (code !== 0) {
@@ -105,8 +123,8 @@ async function removeCopy(projectDir: string, copy: string): Promise<void> {
   await fs.rmdir(join(projectDir, SMOKE_DIR)).catch(() => undefined);
 }
 
-async function bundleSpec(copy: string, work: string): Promise<string | VerifyCheckOutcome> {
-  const entry = pathToFileURL(join(playwrightTestDir(), 'index.mjs')).href;
+async function bundleSpec(copy: string, work: string, playwrightDir: string): Promise<string | VerifyCheckOutcome> {
+  const entry = pathToFileURL(join(playwrightDir, 'index.mjs')).href;
   try {
     await build({
       entryPoints: [join(copy, SMOKE_SPEC_PATH)],
@@ -229,6 +247,7 @@ async function runWalk(
   started: Started,
   copy: string,
   work: string,
+  playwrightDir: string,
   baseURL: string,
   log: (line: string) => void,
 ): Promise<VerifyCheckOutcome> {
@@ -237,7 +256,7 @@ async function runWalk(
   // Playwright keys its transform cache by file path and never evicts it, so each run's copy holds its own (#2095).
   const env = { PWTEST_CACHE_DIR: join(work, 'playwright-cache') };
   // Its own group: Playwright's runner dies at once on SIGTERM while its workers ignore it and go on writing into the copy (#1648).
-  const walk = started.spawn([join(playwrightTestDir(), 'cli.js'), 'test', '--config', configPath], copy, env, { ownGroup: true });
+  const walk = started.spawn([join(playwrightDir, 'cli.js'), 'test', '--config', configPath], copy, env, { ownGroup: true });
   logLines(walk.child.stdout!, log);
   const [code] = (await once(walk.child, 'exit')) as [number | null];
   return verdict(await readPlaywrightReport(join(work, 'report.json')), code, walk.output());
@@ -270,7 +289,10 @@ interface SmokeRun {
 
 export async function runSmoke(options: { projectDir: string; log: (line: string) => void }): Promise<SmokeRun> {
   const { projectDir, log } = options;
-  const cannot = specMissing(projectDir) ?? browserProblem(await playwrightChromium());
+  const missing = specMissing(projectDir);
+  if (missing) return { outcome: missing, pids: [] };
+  const playwright = await playwrightChromium(projectDir);
+  const cannot = browserProblem(playwright);
   if (cannot) return { outcome: cannot, pids: [] };
 
   const copy = await freshCopyDir(projectDir);
@@ -279,12 +301,12 @@ export async function runSmoke(options: { projectDir: string; log: (line: string
     await copyProject(projectDir, copy);
     const work = join(copy, '.smoke');
     await fs.mkdir(work, { recursive: true });
-    const spec = await bundleSpec(copy, work);
+    const spec = await bundleSpec(copy, work, playwright.dir);
     if (typeof spec !== 'string') return { outcome: spec, pids: started.pids };
     const baseURL = await startDev(started, copy, ['--no-watch']);
     if (typeof baseURL !== 'string') return { outcome: baseURL, pids: started.pids };
     log(`boardsmith dev is serving a fresh copy of the game at ${baseURL}`);
-    return { outcome: await runWalk(started, copy, work, baseURL, log), pids: started.pids };
+    return { outcome: await runWalk(started, copy, work, playwright.dir, baseURL, log), pids: started.pids };
   } finally {
     await started.finish(() => removeCopy(projectDir, copy));
   }

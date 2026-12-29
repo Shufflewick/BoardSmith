@@ -96,6 +96,33 @@ describe('boardsmith smoke', () => {
     expect(pids).toEqual([]);
   });
 
+  it("refuses a game that has not installed Playwright, saying how, rather than using BoardSmith's own copy (#2225)", async () => {
+    const dir = await smokeProject({}, REALTIME);
+    rmSync(join(dir, 'node_modules', '@playwright'), { recursive: true });
+
+    await expect(runSmoke({ projectDir: dir, log: quiet })).rejects.toThrow('npm install -D @playwright/test');
+    expect(existsSync(join(dir, '.boardsmith', 'smoke'))).toBe(false);
+  });
+
+  it('refuses a Playwright older than BoardSmith is tested with, saying how to upgrade it (#2225)', async () => {
+    const dir = await smokeProject({}, REALTIME);
+    const installed = join(dir, 'node_modules', '@playwright', 'test');
+    rmSync(installed);
+    mkdirSync(installed);
+    writeFileSync(join(installed, 'package.json'), JSON.stringify({ name: '@playwright/test', version: '1.9.0' }));
+
+    await expect(runSmoke({ projectDir: dir, log: quiet })).rejects.toThrow(/has Playwright 1\.9\.0, .*\nUpgrade it with: npm install -D @playwright\/test@latest/);
+  });
+
+  it("runs the game's Playwright throughout, not another one nearer its copy of the game (#2225)", async () => {
+    const dir = await smokeProject({}, REALTIME);
+    await writeFiles(join(dir, '.boardsmith', 'node_modules', '@playwright', 'test'), {
+      'package.json': JSON.stringify({ name: '@playwright/test', version: '1.9.0' }),
+    });
+
+    expect((await runSmoke({ projectDir: dir, log: quiet })).outcome.passed).toBe(true);
+  });
+
   it('stops boardsmith dev and the browser run, and removes its copy, when it is interrupted', async () => {
     const dir = await smokeProject({}, REALTIME);
     // The IPC channel carries the stop on Windows, where a signal from another process ends smoke before its handler.
@@ -145,8 +172,8 @@ describe('playwrightConfig (#464)', () => {
 });
 
 describe('playwrightChromium', () => {
-  it("is BoardSmith's own Playwright Chromium, the one the browser regressions launch (#533)", async () => {
-    const found = await playwrightChromium();
+  it("is the Chromium of the Playwright installed where it is asked, the one the browser regressions launch (#533)", async () => {
+    const found = await playwrightChromium(REPO_ROOT);
     expect(found.chromium).toBe(boardsmithChromium);
     expect(found.executable).toBe(boardsmithChromium.executablePath());
   });

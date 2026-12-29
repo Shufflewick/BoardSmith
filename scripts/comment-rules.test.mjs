@@ -26,13 +26,10 @@ const TOOL_READS = [
   /@ts-expect-error\b/,
   /@vitest-environment\s/,
   /^\/\/\s*Dynamic import:\s*\S/,
-  /\bfallow-ignore/,
   /\beslint-(?:disable|enable)\b.*\s--\s/s,
   /^\/\/\s*boardsmith-mutate-equivalent:/,
   /^\/\/\s*@platform-limit\s/,
 ];
-// fallow counts an export these tags mark as used.
-const VISIBILITY_TAGS_ONLY = /^\/\*\*\s*(?:@(?:internal|public|alpha|beta|expected-unused)\b\s*)+\*\/$/;
 // In a plain JavaScript file these type the signature, and removing them widens it.
 const JS_TYPE_TAG = /@(?:type|typedef|callback|template|satisfies|import)\b|@(?:param|returns?)\s*\{/;
 const citesAnything = (text) => {
@@ -117,7 +114,7 @@ const isJsDoc = (comment) => comment.script && comment.text.startsWith('/**') &&
 
 function ruleBroken(comment, publicStarts) {
   if (isJsDoc(comment)) {
-    const allowed = publicStarts.has(comment.pos) || VISIBILITY_TAGS_ONLY.test(comment.text) || (comment.javaScript && JS_TYPE_TAG.test(comment.text));
+    const allowed = publicStarts.has(comment.pos) || (comment.javaScript && JS_TYPE_TAG.test(comment.text));
     return allowed ? undefined : NOT_PUBLIC;
   }
   if (comment.text.includes('\n')) return TOO_LONG;
@@ -199,9 +196,7 @@ describe('commentFindings', () => {
       '// @ts-expect-error the test passes a wrong type on purpose',
       '/* eslint-disable no-console',
       '   -- a CLI prints */',
-      '// fallow-ignore-next-line unused-class-member',
       '// boardsmith-mutate-equivalent: <mutant> -- why',
-      '/** @internal */',
       'export const a = 1;',
     ].join('\n');
     expect(commentFindings('a.mjs', source)).toEqual([]);
@@ -222,11 +217,6 @@ describe('commentFindings', () => {
     const ruling = ['// Ruling 5: the reserve price is hidden', '// and only the seller sees it.', "it('hides', () => {});"].join('\n');
     expect(commentFindings('a.test.ts', claim)).toEqual([]);
     expect(commentFindings('a.test.ts', ruling)).toEqual([]);
-  });
-
-  it('refuses prose after a visibility tag', () => {
-    expect(commentFindings('a.ts', '/** @internal */\nexport const a = 1;')).toEqual([]);
-    expect(commentFindings('a.ts', '/** @internal Rebuilds the view. */\nexport const a = 1;')).toEqual([{ line: 1, reason: NOT_PUBLIC }]);
   });
 
   it('places the second Vue script after a character outside the BMP in the first', () => {

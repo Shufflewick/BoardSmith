@@ -78,9 +78,6 @@ describe('the CLI is the only entry point', () => {
       ['build:cli', 'build'],
       ['lint', 'lint'],
       ['lint:css', 'lint'],
-      ['audit', 'audit'],
-      ['audit:dead-code', 'audit'],
-      ['audit:duplication', 'audit'],
       ['harness:ingest', 'harness-ingest'],
     ];
 

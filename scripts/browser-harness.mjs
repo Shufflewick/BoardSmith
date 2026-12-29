@@ -8,7 +8,7 @@ const SCRIPTS = dirname(fileURLToPath(import.meta.url));
 
 async function loadChromium() {
   const { playwrightChromium, browserProblem } = await import('../src/cli/commands/smoke.ts');
-  const browser = await playwrightChromium();
+  const browser = await playwrightChromium(join(SCRIPTS, '..'));
   const problem = browserProblem(browser);
   if (problem) {
     console.error(`${problem.summary}\n  ${problem.next}`);
@@ -97,8 +97,7 @@ let engineName = 'chromium';
 let waitingOn = null;
 let lastDone = 'nothing yet';
 
-// Imported by the hang test's spawned script, which fallow cannot see.
-// fallow-ignore-next-line unused-export
+// Imported by the hang test's spawned script.
 export async function step(name, body) {
   const outer = waitingOn;
   waitingOn = name;
@@ -110,7 +109,6 @@ export async function step(name, body) {
   }
 }
 
-// fallow-ignore-next-line unused-export
 export function sayWhereOnStop() {
   process.once('SIGTERM', () => {
     console.log(waitingOn ? `\nStopped while waiting on: ${waitingOn}` : `\nStopped outside any step, after: ${lastDone}`);

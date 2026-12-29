@@ -71,6 +71,7 @@ export function generatePackageJson(config: ProjectConfig, projectPath: string):
       '@vue/test-utils': '^2.6.0',
       // Tests are type-checked and import node:fs; without this they fail TS2307 under validate while passing under test.
       '@types/node': '^22.0.0',
+      ...(config.backend === 'realtime' ? { '@playwright/test': '^1.63.0' } : {}),
     },
   };
 
@@ -90,6 +91,8 @@ export function generateTsConfig(): string {
       paths: {
         vue: ['./node_modules/vue'],
         '@vue/*': ['./node_modules/@vue/*'],
+        // A linked BoardSmith's smoke test imports Playwright, which only the game installs.
+        '@playwright/test': ['./node_modules/@playwright/test'],
       },
       strict: true,
       esModuleInterop: true,

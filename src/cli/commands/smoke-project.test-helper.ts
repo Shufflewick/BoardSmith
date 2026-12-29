@@ -12,7 +12,8 @@ export async function smokeProject(files: Record<string, string> = {}, init: Pic
   await fs.mkdir(join(modules, '.bin'), { recursive: true });
   await fs.mkdir(join(modules, '@vue'), { recursive: true });
   await fs.mkdir(join(modules, '@types'), { recursive: true });
-  for (const name of ['typescript', 'vue-tsc', 'vitest', 'jsdom', '@vue/test-utils', '@types/node']) {
+  await fs.mkdir(join(modules, '@playwright'), { recursive: true });
+  for (const name of ['typescript', 'vue-tsc', 'vitest', 'jsdom', '@vue/test-utils', '@types/node', '@playwright/test']) {
     await fs.symlink(join(INSTALLED_MODULES, name), join(modules, name), 'dir');
   }
   await fs.symlink('../vue-tsc/bin/vue-tsc.js', join(modules, '.bin', 'vue-tsc'));

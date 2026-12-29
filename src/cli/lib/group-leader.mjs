@@ -1,5 +1,3 @@
-// Reached by `spawn` from `started-processes.ts` and `catalogue-check.ts`, never by an import.
-// fallow-ignore-file unused-file
 // Stdin is a pipe from the run, so if the run dies, even by SIGKILL, the pipe closes and the whole group is killed (#1646).
 import { spawn } from 'node:child_process';
 

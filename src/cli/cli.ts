@@ -8,7 +8,6 @@ import { typecheckCommand } from './commands/typecheck.js';
 import { validateCommand } from './commands/validate.js';
 import { publishCommand } from './commands/publish.js';
 import { lintCommand } from './commands/lint.js';
-import { auditCommand } from './commands/audit.js';
 import { contractCommand } from './commands/contract.js';
 import { type SkillsTarget, userHomeTarget } from './commands/role-agent-files.js';
 import { installSkillsCommand, uninstallSkillsCommand } from './commands/skills-command.js';
@@ -129,7 +128,7 @@ export function createProgram(): Command {
 
   program
     .command('install-browser')
-    .description("Download the Chromium build this BoardSmith's Playwright drives, for the smoke test (one time per machine)")
+    .description("Download the Chromium build this project's Playwright drives, for the smoke test (run it in the project's folder, once per Playwright version)")
     .action(installBrowserCommand);
 
   program
@@ -137,29 +136,6 @@ export function createProgram(): Command {
     .description('Run every lint check this workspace configures (ESLint, Stylelint, BoardSmith pitfalls)')
     .option('--fix', 'Auto-fix what the underlying linters can fix')
     .action(lintCommand);
-
-  program
-    .command('audit')
-    .description("Audit what this branch changed (fallow), plus duplication and baseline drift")
-    .option('--changes', 'Run only the changed-files audit (fallow, baseline-aware)')
-    .option('--duplication', 'Run only the Vue template and style duplication check (jscpd, against .jscpd-accepted.json)')
-    .option('--health-baseline', 'Run only the health-baseline drift check')
-    .option(
-      '--dupes-baseline',
-      'Run only the duplication-baseline check — content, then addresses, re-addressing what matches',
-    )
-    .option('--since <ref>', "Diff against this git ref instead of fallow's detected base branch")
-    .option('--backlog', "Report the whole repository's dead code instead — informational, never a gate")
-    .option(
-      '--sweep',
-      "Sweep the whole repository for duplicate exports no baseline accepts — files tickets, never gates",
-    )
-    .option('--file-issue', 'Open a GitHub issue for each finding --sweep reports, one per finding, once')
-    .option(
-      '--rekey-dupes',
-      "Record this tree's duplication from scratch, or drop accepted entries whose duplication is gone, in both duplication records — refuses on any unaccepted duplication",
-    )
-    .action(auditCommand);
 
   program
     .command('contract')

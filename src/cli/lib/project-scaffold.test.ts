@@ -133,11 +133,20 @@ describe('generatePackageJson — the toolchain a game shares with BoardSmith', 
   it("pins each tool at BoardSmith's own range, so a game installs the versions BoardSmith is tested with (#2124)", () => {
     const own = JSON.parse(readFileSync(join(boardsmithPackageRoot(), 'package.json'), 'utf-8'));
     const ranges = { ...own.devDependencies, ...own.dependencies };
-    const parsed = JSON.parse(generatePackageJson(config, PROJECT_PATH));
+    const parsed = JSON.parse(generatePackageJson({ ...config, backend: 'realtime' }, PROJECT_PATH));
     const pins = { ...parsed.dependencies, ...parsed.devDependencies };
     const shared = Object.keys(pins).filter((name) => name in ranges);
-    expect(shared).toEqual(expect.arrayContaining(['vue', '@vitejs/plugin-vue', 'vite', 'typescript', 'vue-tsc', 'vitest', 'jsdom', '@vue/test-utils', '@types/node']));
+    expect(shared).toEqual(expect.arrayContaining(['vue', '@vitejs/plugin-vue', 'vite', 'typescript', 'vue-tsc', 'vitest', 'jsdom', '@vue/test-utils', '@types/node', '@playwright/test']));
     expect(Object.fromEntries(shared.map((name) => [name, pins[name]]))).toEqual(Object.fromEntries(shared.map((name) => [name, ranges[name]])));
+  });
+});
+
+describe('generatePackageJson: Playwright, which only the real-time smoke test runs in (#2225)', () => {
+  it('is in a real-time game and not in a table game', () => {
+    const table = JSON.parse(generatePackageJson({ ...config, backend: 'table' }, PROJECT_PATH));
+    const realtime = JSON.parse(generatePackageJson({ ...config, backend: 'realtime' }, PROJECT_PATH));
+    expect(table.devDependencies).not.toHaveProperty('@playwright/test');
+    expect(realtime.devDependencies).toHaveProperty('@playwright/test');
   });
 });
 
@@ -152,10 +161,12 @@ describe('generatePackageJson — axe-core scaffold devDependency', () => {
     expect(own.peerDependencies.vitest).toBe(own.devDependencies.vitest.replace(/^\^/, '>='));
   });
 
-  it('requires, as an optional peer, at least the jsdom it tests with, whose matchMedia the UI uses (#2124)', () => {
+  // jsdom's matchMedia is used by the UI (#2124); Playwright runs the real-time smoke test (#2225).
+  it.each(['jsdom', '@playwright/test'])('requires, as an optional peer it never installs, at least the %s it tests with', (name) => {
     const own = JSON.parse(readFileSync(join(boardsmithPackageRoot(), 'package.json'), 'utf8'));
-    expect(own.peerDependencies.jsdom).toBe(own.devDependencies.jsdom.replace(/^\^/, '>='));
-    expect(own.peerDependenciesMeta.jsdom).toEqual({ optional: true });
+    expect(own.peerDependencies[name]).toBe(own.devDependencies[name]?.replace(/^\^/, '>='));
+    expect(own.peerDependenciesMeta[name]).toEqual({ optional: true });
+    expect(own.dependencies).not.toHaveProperty([name]);
   });
 });
 
@@ -164,7 +175,7 @@ describe('single-vue guarantee — the symlinked-boardsmith duplicate-vue trap',
 
   it('aliases vue AND @vue/* to the project\'s own copies', () => {
     const parsed = JSON.parse(generateTsConfig());
-    expect(parsed.compilerOptions.paths).toEqual({
+    expect(parsed.compilerOptions.paths).toMatchObject({
       vue: ['./node_modules/vue'],
       '@vue/*': ['./node_modules/@vue/*'],
     });
@@ -213,6 +224,28 @@ describe('single-vue guarantee — the symlinked-boardsmith duplicate-vue trap',
     ];
     expect(withPin[0]).toBe(withPin[1]);
     expect(withPin[0]).toContain('game/node_modules/vue');
+  });
+});
+
+describe('a real-time game linked to a BoardSmith installed on its own, which has no Playwright (#2225)', () => {
+  it("type-checks BoardSmith's smoke test against the game's Playwright", () => {
+    const dir = tempTree('bs-scaffold-playwright-pin-');
+    const game = join(dir, 'game');
+    const playwright = join(game, 'node_modules', '@playwright', 'test');
+    mkdirSync(playwright, { recursive: true });
+    writeFileSync(join(playwright, 'package.json'), JSON.stringify({ name: '@playwright/test', types: './index.d.ts' }));
+    writeFileSync(join(playwright, 'index.d.ts'), 'export declare const test: unknown;\n');
+    // TypeScript follows the link, so it looks from BoardSmith's own folder.
+    const smoke = join(dir, 'tool', 'node_modules', 'boardsmith', 'src', 'testing', 'browser-realtime-smoke.ts');
+    mkdirSync(dirname(smoke), { recursive: true });
+    writeFileSync(smoke, "import { test } from '@playwright/test';\n");
+
+    const resolvedWith = (paths?: ts.MapLike<string[]>) =>
+      ts.resolveModuleName('@playwright/test', smoke, { moduleResolution: ts.ModuleResolutionKind.Bundler, baseUrl: game, paths }, ts.sys).resolvedModule
+        ?.resolvedFileName;
+
+    expect(resolvedWith()).toBeUndefined();
+    expect(resolvedWith(JSON.parse(generateTsConfig()).compilerOptions.paths)).toContain('game/node_modules/@playwright/test');
   });
 });
 
