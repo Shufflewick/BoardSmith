@@ -105,7 +105,8 @@ function inspectFilm(smallestText) {
 function inspectScript() {
   const [SHORTEST_MS, LONGEST_MS] = [20_000, 31_000];
   const UNSAID = /\bhosts?\b|\b(?:AI|LLMs?|npx?)\b|boardsmith\/|\w\.(?:ts|js|vue|json)\b|\w\(/i;
-  const ALLOWED = 'not an AI model';
+  // The only ways a film may speak of AI: what a bot is not, and the help that a maker may take or leave.
+  const ALLOWED = /not an AI model|With AI help|AI is optional/g;
   const figure = document.querySelector('.bsm');
   const { steps, length } = figure.film.order();
   const faults = steps.filter(({ words }) => words && !/^[“A-Z].*[.?!]”?$/.test(words)).map(({ words }) => `"${words}" is not a full sentence`);
