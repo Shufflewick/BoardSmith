@@ -4,7 +4,7 @@ import { defineComponent, h, nextTick, type ComponentPublicInstance } from 'vue'
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
 import ActionPanel from './ActionPanel.vue';
 import { createSeat, provideSeat, type Labels } from './seat.js';
-import { defineSchema, nextPick, offers, rulesFor, start, value, view, type GameRules } from '../index.js';
+import { defineSchema, nextPick, choices, rulesFor, start, value, view, type GameRules } from '../index.js';
 import type { TableView } from '../frame-messages.js';
 import type { State } from '../state.js';
 import { sent, shapes, shapesOpening, table } from './table.test-helper.js';
@@ -196,7 +196,7 @@ async function unreachablePanel<G>(game: G) {
     play: () => Promise.reject(new Error('socket closed')),
     undo: () => Promise.reject(new Error('socket closed')),
   });
-  const showing = () => seat.show(sent({ ...view(rules, state, 1), offers: offers(rules, state)[1], canUndo: false }) as TableView);
+  const showing = () => seat.show(sent({ ...view(rules, state, 1), offers: choices(rules, state)[1], canUndo: false }) as TableView);
   await showing();
   const host = document.body.appendChild(document.createElement('div'));
   const wrapper = mount(defineComponent({ setup: () => (provideSeat(seat), () => h(ActionPanel)) }), { attachTo: host });

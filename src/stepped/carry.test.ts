@@ -1,5 +1,5 @@
 import { describe, expect, expectTypeOf, it } from 'vitest';
-import { CARRY_MAX_PART_BYTES, defineSchema, rulesFor, start, value, worldRulesFor, type Carried, type Json } from './index.js';
+import { applyChanges, CARRY_MAX_PART_BYTES, defineSchema, rulesFor, start, value, worldRulesFor, type Carried, type Json } from './index.js';
 import { rulesWire } from './wire.js';
 import { table } from './testing.js';
 import { caravan } from './examples/caravan.js';
@@ -54,8 +54,8 @@ describe('what a campaign carries from one sitting to the next', () => {
     });
     const refused = 'Ending\'s carried value for seat 1 does not fit its carry: A note never starts with "!".';
     expect(table(ending, { seats: 1 }).refusal(1, 'write', { text: '!no' })).toBe(refused);
-    const { state } = rulesWire(ending).setup({ seed: 's', seats: 1, options: {} });
-    expect(rulesWire(ending).play(state, { seat: 1, move: 'write', picks: { text: '!no' }, step: 0 })).toEqual({ ok: false, reason: refused });
+    const { state } = rulesWire(ending).setup({ seed: 's', seats: 1, options: {}, seatOptions: {}, carried: null });
+    expect(rulesWire(ending).play(state, [], { seat: 1, move: 'write', picks: { text: '!no' }, step: 0 })).toEqual({ ok: false, reason: refused });
     table(ending, { seats: 1 }).play(1, 'write', { text: 'yes' });
   });
 
@@ -104,18 +104,18 @@ describe('what a campaign carries from one sitting to the next', () => {
     ).toThrow('Lasting declares carry, but a world cannot: its state already lasts. Leave carry out.');
   });
 
-  it('crosses the wire as JSON: a sitting starts from what the last carried, and the host asks once for what it leaves', () => {
+  it('crosses the wire as JSON: a sitting starts from what the last carried, which the move that ended it left', () => {
     const wire = rulesWire(caravan);
-    const first = sent(wire.setupCarried({ seed: 'w', seats: 1, options: {}, carried: null }));
-    expect(first.state).toEqual(sent(wire.setup({ seed: 'w', seats: 1, options: {} })).state);
-    let { state } = first;
+    const sitting = { seed: 'w', seats: 1, options: {}, seatOptions: {} };
+    let { state, carried } = sent(wire.setup({ ...sitting, carried: null }));
     for (const spend of [1, 1, 1]) {
-      const played = sent(wire.play(state, { seat: 1, move: 'travel', picks: { spend }, step: state.steps[1]! }));
+      expect(carried).toBeNull();
+      const played = sent(wire.play(state, [], { seat: 1, move: 'travel', picks: { spend }, step: state.steps[1]! }));
       if (!played.ok) throw new Error(played.reason);
-      state = played.state;
+      state = applyChanges(state, played.changes) as typeof state;
+      ({ carried } = played);
     }
-    const carried = sent(wire.carry(state));
     expect(carried).toEqual({ shared: 3, seats: { 1: 3 } });
-    expect(sent(wire.setupCarried({ seed: 'w', seats: 1, options: {}, carried })).state.data).toMatchObject({ supplies: 5, renown: { 1: 3 } });
+    expect(sent(wire.setup({ ...sitting, carried })).state.data).toMatchObject({ supplies: 5, renown: { 1: 3 } });
   });
 });

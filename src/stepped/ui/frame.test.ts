@@ -4,7 +4,7 @@ import { flushPromises, mount } from '@vue/test-utils';
 import { defineComponent, h } from 'vue';
 import CheckersBoard from '../examples/CheckersBoard.vue';
 import { checkers } from '../examples/checkers.js';
-import { addressedTo, defineSchema, events, nextPick, offers, play, rulesFor, start, value, view, type GameEvent, type State } from '../index.js';
+import { addressedTo, defineSchema, events, nextPick, choices, play, rulesFor, start, value, view, type GameEvent, type State } from '../index.js';
 import type { FrameHostMessage, FramePageMessage } from '../frame-messages.js';
 import { connectFrame, mountTable, type FirstTurnTip, type Frame } from './frame.js';
 import { defineUi } from '../../ui/define-ui.js';
@@ -51,7 +51,7 @@ function hostPage(first: State<unknown>, unreachable: (request: Extract<FramePag
     reply({ ok: true });
   }, options.tip);
   const showState = (canUndo = true) =>
-    frame.receive(sent({ source: 'shufflewick', type: 'game_state', view: { ...view(checkers as never, state, 1), offers: offers(checkers as never, state)[1], canUndo }, log: ['Seat 1 moved.'], isComplete: false, winners: [] }));
+    frame.receive(sent({ source: 'shufflewick', type: 'game_state', view: { ...view(checkers as never, state, 1), offers: choices(checkers as never, state)[1], canUndo }, log: ['Seat 1 moved.'], isComplete: false, winners: [] }));
   return { frame, posted, showState };
 }
 
@@ -209,7 +209,7 @@ describe('a table page in the host frame', () => {
     const pages: FramePageMessage[][] = [[], []];
     const [before, after] = pages.map((posted) => connectFrame((message) => posted.push(message))) as [Frame, Frame];
     for (const frame of [before, after]) {
-      frame.receive(sent({ source: 'shufflewick', type: 'game_state', view: { ...view(checkers as never, state, 1), offers: offers(checkers as never, state)[1], canUndo: true }, isComplete: false, winners: [] }));
+      frame.receive(sent({ source: 'shufflewick', type: 'game_state', view: { ...view(checkers as never, state, 1), offers: choices(checkers as never, state)[1], canUndo: true }, isComplete: false, winners: [] }));
     }
     void before.seat.undo();
     const undoing = after.seat.undo();
@@ -231,7 +231,7 @@ describe('a table page in the host frame', () => {
   it('says the game is over and who won, and offers no move or Undo', async () => {
     const host = hostPage(jumpPosition());
     const wrapper = mount(TablePage, { props: { frame: host.frame } });
-    host.frame.receive({ source: 'shufflewick', type: 'game_state', view: { data: {}, derived: {}, offers: { step: 4, moves: [] } }, isComplete: true, winners: [2] });
+    host.frame.receive({ source: 'shufflewick', type: 'game_state', view: { data: {}, derived: {}, offers: { step: 4, moves: [], first: {} } }, isComplete: true, winners: [2] });
     await flushPromises();
     expect(wrapper.get('.bs-stepped-page__notice--ending').text()).toBe('The game is over. Seat 2 won.');
     expect(wrapper.findAll('.bs-stepped-panel button')).toEqual([]);
@@ -338,7 +338,7 @@ describe("the game's first-turn tip on a table page", () => {
 
 describe("the time limit's deadline on a table page", () => {
   const gameState = (frame: ReturnType<typeof connectFrame>, clock: object, isComplete = false) =>
-    frame.receive({ source: 'shufflewick', type: 'game_state', view: { data: {}, derived: {}, offers: { step: 1, moves: [] } }, isComplete, winners: [], ...clock });
+    frame.receive({ source: 'shufflewick', type: 'game_state', view: { data: {}, derived: {}, offers: { step: 1, moves: [], first: {} } }, isComplete, winners: [], ...clock });
 
   it("reads the host's deadline on the page's own clock, however far apart the two clocks are", () => {
     const frame = connectFrame(() => {});
@@ -372,7 +372,7 @@ describe('the players a table page marks as waited on (#2222)', () => {
     const frame = connectFrame(() => {});
     const wrapper = mount(TablePage, { props: { frame, ...props } });
     frame.receive({ source: 'shufflewick', type: 'roster', viewer: 1, players });
-    const show = (awaiting?: unknown) => frame.receive({ source: 'shufflewick', type: 'game_state', view: { data: {}, derived: {}, offers: { step: 1, moves: [] } }, isComplete: false, winners: [], ...(awaiting === undefined ? {} : { awaiting }) });
+    const show = (awaiting?: unknown) => frame.receive({ source: 'shufflewick', type: 'game_state', view: { data: {}, derived: {}, offers: { step: 1, moves: [], first: {} } }, isComplete: false, winners: [], ...(awaiting === undefined ? {} : { awaiting }) });
     const cards = () => wrapper.findAll('.player-card').map((card) => ({ seat: Number(card.attributes('data-seat')), ring: card.find('.tok .ring').exists(), waited: card.classes('is-waited'), dimmed: card.classes('is-idle'), said: card.find('.player-name-row').text() }));
     return { frame, wrapper, show, cards };
   };
@@ -412,7 +412,7 @@ describe('the players a table page marks as waited on (#2222)', () => {
     let ended = () => {};
     page.frame.seat.onEvent(() => page.frame.seat.hold('The battle is playing.', new Promise<void>((resolve) => (ended = resolve))));
     page.show([1]);
-    page.frame.receive({ source: 'shufflewick', type: 'game_state', view: { data: {}, derived: {}, offers: { step: 2, moves: [] } }, events: [{ type: 'battle' }], eventsId: 1, isComplete: false, winners: [], awaiting: [2] });
+    page.frame.receive({ source: 'shufflewick', type: 'game_state', view: { data: {}, derived: {}, offers: { step: 2, moves: [], first: {} } }, events: [{ type: 'battle' }], eventsId: 1, isComplete: false, winners: [], awaiting: [2] });
     await flushPromises();
     expect(page.cards().filter(({ ring }) => ring).map(({ seat }) => seat)).toEqual([1]);
     ended();
@@ -470,7 +470,7 @@ describe("the rules' events on a table page", () => {
       }
     });
     const gameState = (extra: object = {}) =>
-      frame.receive(sent({ source: 'shufflewick', type: 'game_state', view: { ...view(counting, state, 1), offers: offers(counting, state)[1] }, isComplete: false, winners: [], ...extra }));
+      frame.receive(sent({ source: 'shufflewick', type: 'game_state', view: { ...view(counting, state, 1), offers: choices(counting, state)[1] }, isComplete: false, winners: [], ...extra }));
     const heard: Added[] = [];
     mount(TablePage, { props: { frame, ui: { board: listening(heard) } } });
     gameState();

@@ -784,10 +784,10 @@ for the commit:
   pass  verbs      Every one of the 3 verbs the game defines is dispatched through the engine by a test.
 ```
 
-`boardsmith build` writes the bundle to `dist/`: the rules the host runs
-(`dist/rules/rules.js`), the page (`dist/ui/index.html`, with your board), the
-files in `public/`, and `dist/manifest.json`, which is derived from the rules
-and `boardsmith.json`. `boardsmith validate` checks the listing, the types,
+`boardsmith build` writes the bundle to `dist/`, just as publish uploads it: the
+rules the host runs (`dist/rules.js`), the page (`dist/index.html`, with your
+board), the files in `public/`, and `dist/boardsmith.json`, which is derived from
+the rules and your own `boardsmith.json`. `boardsmith validate` checks the listing, the types,
 asset paths, cover art and the bundle's size.
 
 Then publish. Every publish names its platform, and there is no default:

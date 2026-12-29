@@ -415,13 +415,13 @@ export function typeScriptFailureDetails(cwd: string, allErrors: string[]): stri
 }
 
 function lastBuiltEngineRevision(cwd: string): number | undefined {
-  const manifestPath = join(cwd, 'dist', 'manifest.json');
+  const manifestPath = join(cwd, 'dist', 'boardsmith.json');
   if (!existsSync(manifestPath)) return undefined;
   let manifest: { engineRevision?: unknown };
   try {
     manifest = JSON.parse(readFileSync(manifestPath, 'utf-8')) as { engineRevision?: unknown };
   } catch {
-    throw new Error('dist/manifest.json is not valid JSON. Run `boardsmith build` to write it again, then run `boardsmith validate`.');
+    throw new Error('dist/boardsmith.json is not valid JSON. Run `boardsmith build` to write it again, then run `boardsmith validate`.');
   }
   return typeof manifest.engineRevision === 'number' ? manifest.engineRevision : undefined;
 }
@@ -557,10 +557,9 @@ const NOT_MEASURED = 'Bundle size not measured; publish builds and checks it bef
 
 export async function validateBundleSize(cwd: string, backend: ValidatedBackend): Promise<ValidationResult> {
   const distDir = join(cwd, 'dist');
-  const rulesJsPath = join(distDir, 'rules', 'rules.js');
 
   // Unmeasured is a warning, not a pass: publish builds and measures again (#845).
-  if (!existsSync(distDir) || !existsSync(backend === 'realtime' ? join(distDir, 'ui', UI_ENTRY) : rulesJsPath)) {
+  if (!existsSync(join(distDir, backend === 'realtime' ? UI_ENTRY : 'rules.js'))) {
     return {
       name: 'Bundle Size',
       passed: false,
@@ -708,20 +707,22 @@ export async function validateAssetPaths(cwd: string, config: ProjectConfig): Pr
         .map(e => e.name)
     : [];
 
+  // Files copied from public/ are the author's own, and may name URLs and paths they never load.
+  const built = (suffixes: readonly string[]) =>
+    listFiles(join(cwd, 'dist'), { sourceTree: false, suffixes }).filter((file) => !existsSync(join(publicDir, posixRelative(join(cwd, 'dist'), file))));
+
   // Rules code names assets too ($images is set in src/rules/game.ts), so the rules bundle is scanned as well (ShufflewickPub #260).
   let filesToScan: string[];
   let remoteFiles: string[];
   try {
     filesToScan = publicDirs.length > 0
       ? [
-          ...listFiles(join(cwd, 'dist', 'ui', 'assets'), { sourceTree: false, suffixes: ['.js'] }),
-          ...listFiles(join(cwd, 'dist', 'rules'), { sourceTree: false, suffixes: ['.js'] }),
+          ...built(['.js']),
           ...listFiles(join(cwd, 'data'), { sourceTree: false, suffixes: ['.json'] }),
         ]
       : [];
     remoteFiles = [
-      ...listFiles(join(cwd, 'dist', 'ui'), { sourceTree: false, suffixes: ['.js', '.css', '.html'] }),
-      ...listFiles(join(cwd, 'dist', 'rules'), { sourceTree: false, suffixes: ['.js'] }),
+      ...built(['.js', '.css', '.html']),
       ...listFiles(join(cwd, 'data'), { sourceTree: false, suffixes: ['.json'] }),
     ];
   } catch (error) {

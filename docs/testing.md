@@ -375,7 +375,7 @@ const shown = computed(() => Object.values(seat.view?.data.shown ?? {}));
 </style>
 ```
 
-The test gives the seat a table link that answers from the rules, as a host does: `nextPick` and `play` from `boardsmith/stepped`, and after each accepted move a new view with the seat's offers. Everything sent to the page passes through JSON, as it does between a host and a real page.
+The test gives the seat a table link that answers from the rules, as a host does: `nextPick` and `play` from `boardsmith/stepped`, and after each accepted move a new view with the seat's moves and their first picks, from `choices`. Everything sent to the page passes through JSON, as it does between a host and a real page.
 
 <!-- typecheck: game tests/board.test.ts -->
 ```ts
@@ -383,19 +383,19 @@ The test gives the seat a table link that answers from the rules, as a host does
 import { describe, expect, it } from 'vitest';
 import { defineComponent, h } from 'vue';
 import { flushPromises, mount } from '@vue/test-utils';
-import { nextPick, offers, play, view, type State } from 'boardsmith/stepped';
+import { choices, nextPick, play, view, type State } from 'boardsmith/stepped';
 import { ActionPanel, createSeat, provideSeat, type TableView } from 'boardsmith/stepped/ui';
 import { table } from 'boardsmith/stepped/testing';
 import Board from '../src/ui/Board.vue';
 import { game, type Showdown } from '../src/rules/index.js';
 
 // What the table sends the page is plain JSON.
-const sent = (value: unknown): TableView => JSON.parse(JSON.stringify(value)) as TableView;
+const sent = (value: Pick<TableView, 'offers'>): TableView => JSON.parse(JSON.stringify(value)) as TableView;
 
 // Seat 1's page, the board and the Action Panel sharing one seat with a table that answers from the rules.
 async function page(start: State<Showdown>) {
   let state = start;
-  const shown = (): TableView => sent({ ...view(game, state, 1), offers: offers(game, state)[1] });
+  const shown = (): TableView => sent({ ...view(game, state, 1), offers: choices(game, state)[1] });
   const seat = createSeat<typeof game>({
     nextPick: async (partial) => nextPick(game, state, { seat: 1, ...partial }),
     play: async (submission) => {

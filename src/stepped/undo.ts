@@ -1,4 +1,4 @@
-import { key, play, settle, skipsUndo, Stuck, type GameRules, type Played, type Settled, type Submission, type UndoRow } from './moves.js';
+import { key, play, settle, skipsUndo, type GameRules, type Played, type Settled, type Submission, type UndoRow } from './moves.js';
 import { applyChanges, isEnded, seatRefusal, type State } from './state.js';
 
 export type Undone<T> = ({ readonly ok: true; readonly rows: readonly UndoRow[] } & Settled<T>) | { readonly ok: false; readonly reason: string };
@@ -7,13 +7,12 @@ type Reach = { readonly ok: true; readonly index: number } | { readonly ok: fals
 
 const refuse = (reason: string): Reach => ({ ok: false, reason });
 
-// A move that leaves the game stuck here was made from another position than its own, so it is refused rather than the rules' mistake.
+// A move that throws here was made from another position than its own, so it is refused rather than the rules' mistake.
 function replayed<T>(game: GameRules<T>, state: State<T>, submission: Submission): Played<T> | null {
   try {
     return play(game, state, submission);
-  } catch (error) {
-    if (error instanceof Stuck) return null;
-    throw error;
+  } catch {
+    return null;
   }
 }
 
@@ -61,6 +60,16 @@ export function canUndo<T>(game: GameRules<T>, state: State<T>, rows: readonly U
   if (noSeat !== undefined) return noSeat;
   const found = reach(game, state, rows, seat);
   return found.ok ? true : found.reason;
+}
+
+export function undoable<T>(game: GameRules<T>, state: State<T>, rows: readonly UndoRow[]): number[] {
+  return [...new Set(rows.map(({ seat }) => seat))].filter((seat) => canUndo(game, state, rows, seat) === true).sort((a, b) => a - b);
+}
+
+// No move before a fenced row can be taken back, so rows before the fence before it never matter; one fence further back keeps the reason for a seat whose last move came just before the last fence.
+export function kept(rows: readonly UndoRow[]): readonly UndoRow[] {
+  const fences = rows.flatMap((row, index) => (row.fence === undefined ? [] : [index]));
+  return fences.length < 2 ? rows : rows.slice(fences.at(-2));
 }
 
 /**

@@ -151,11 +151,11 @@ function checkTiming(key: string, { at, every }: { readonly at: number; readonly
   if (every !== undefined && !(Number.isSafeInteger(every) && every >= 1)) throw new WakeRefused(`The wake ${key} repeats every ${every} ms. Repeat it every whole number of ms, 1 or more, such as every: 60_000 for once a minute.`);
 }
 
-// Without a time, as when a host built for an earlier rules wire calls worldPlay, the clock refuses to be read.
+// Without a time, as when a test plays a world move with play, the clock refuses to be read.
 export function clocked(game: { readonly name: string; readonly wakes?: Readonly<Record<string, unknown>> }, now: number | undefined): { readonly tools: AnyClock; readonly wakes: () => Wakes } {
   const pending = new Map<string, SetWake | null>();
   const timed = (): number => {
-    if (now === undefined) throw new Error('The host gave this world move no time. A host built for rules wire 6 runs a world move with worldMove, which gives it the time; worldPlay and play give none.');
+    if (now === undefined) throw new Error('This world move was given no time, which play has none to give. Run it with worldMove, which takes the time as now.');
     return now;
   };
   const tools: AnyClock = {

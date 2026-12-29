@@ -18,7 +18,7 @@ function game(): string {
 }
 
 const bundle = (dir: string) => {
-  const assets = join(dir, 'dist', 'ui', 'assets');
+  const assets = join(dir, 'dist', 'assets');
   return readdirSync(assets).filter((file) => file.endsWith('.js')).map((file) => readFileSync(join(assets, file), 'utf-8')).join('\n');
 };
 

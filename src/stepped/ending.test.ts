@@ -42,13 +42,13 @@ describe('a table game ends only when its rules say so', () => {
     expect(game.refusal(1, 'close')).toBe('This game has ended, so nothing more can happen in it.');
   });
 
-  it('keeps the ending beside the data in what a host stores, and answers result from it without the scores', () => {
+  it('keeps the ending beside the data in what a host stores, and hands the host it with the move', () => {
     const wire = rulesWire(closing('scores'));
-    const { state } = wire.setup({ seed: 's', seats: 2, options: {} });
-    const closed = wire.play(state, { seat: 1, move: 'close', picks: {}, step: 0 });
+    const { state } = wire.setup({ seed: 's', seats: 2, options: {}, seatOptions: {}, carried: null });
+    const closed = wire.play(state, [], { seat: 1, move: 'close', picks: {}, step: 0 });
     if (!closed.ok) throw new Error(closed.reason);
     expect(closed.changes).toContainEqual({ op: 'set', path: ['ending'], value: { winners: [2], scores: { 1: 7, 2: 0 } } });
-    expect(wire.result(JSON.parse(JSON.stringify(closed.state)) as typeof state)).toEqual({ winners: [2] });
+    expect(closed.ending).toEqual({ winners: [2], scores: { 1: 7, 2: 0 } });
   });
 
   it('fails the replay of a recording whose moves now end the game another way (#2226 review F4)', () => {

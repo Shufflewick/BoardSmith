@@ -29,7 +29,7 @@ const game = rules.game({
 
 const wire = rulesWire(game);
 const seated = (seatOptions: Readonly<Record<number, Readonly<Record<string, unknown>>>>, options: Readonly<Record<string, unknown>> = {}, seats = 3) =>
-  wire.setupSeated({ seed: 's', seats, options: options as never, seatOptions: seatOptions as never, carried: null });
+  wire.setup({ seed: 's', seats, options: options as never, seatOptions: seatOptions as never, carried: null });
 
 describe('each seat chooses its own options, and the table names the seat that holds a role', () => {
   it("starts with each seat's chosen values", () => {
@@ -46,8 +46,8 @@ describe('each seat chooses its own options, and the table names the seat that h
     expect(start(game, { seed: 's', seats: 2, seatOptions: { 2: { faction: 'red' } } }).state.data.factions).toEqual({ 1: 'blue', 2: 'red' });
   });
 
-  it('deals every seat its defaults through the setup a host on an older wire calls', () => {
-    expect(wire.setup({ seed: 's', seats: 2, options: {} }).state.data).toMatchObject({ factions: { 1: 'red', 2: 'blue' }, dictator: 2 });
+  it('deals a seat with no picks its defaults through the wire', () => {
+    expect(seated({}, {}, 2).state.data).toMatchObject({ factions: { 1: 'red', 2: 'blue' }, dictator: 2 });
     expect(seated({ 1: { faction: 'blue' } }).state.data).toMatchObject({ factions: { 1: 'blue', 2: 'red', 3: 'green' } });
   });
 

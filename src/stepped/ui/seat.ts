@@ -134,7 +134,7 @@ export interface Seat<G> {
   onHanded(handler: (making: Making) => void): () => void;
   /** Hand the pick being made to the board, as the panel's "Choose on the board" does. */
   handToBoard(): void;
-  /** Show the table's latest view of this seat, and hand its listeners the events of the move that led to it; settles once the seat has asked the table what each move may pick now. */
+  /** Show the table's latest view of this seat, and hand its listeners the events of the move that led to it; settles once the move being made, if any, is checked against it. */
   show(view: TableView, events?: readonly Json[]): Promise<void>;
 }
 
@@ -213,7 +213,6 @@ function putBack(was: Making, begun: Begun, picks: Picks): Making {
 /** A seat that talks to its table through `link`. Provide it to the board and the action panel with `provideSeat`. */
 export function createSeat<G>(link: TableLink): Seat<G> {
   const shown = shallowRef<TableView | null>(null);
-  const firsts = shallowRef<ReadonlyMap<string, PickOffer>>(new Map());
   const making = shallowRef<Making | null>(null);
   const error = shallowRef<string | null>(null);
   const listeners = new Set<(event: Json) => void>();
@@ -227,6 +226,8 @@ export function createSeat<G>(link: TableLink): Seat<G> {
   // Bumped whenever an answer on its way could no longer apply: a later pick, or the move being dropped.
   let turn = 0;
   let shows = 0;
+  // The step a play went out at, until the table refuses it, cannot be reached, or shows a later step.
+  let sentAt: number | undefined;
 
   // What the table offers, which a playback greys in `moves` without changing.
   const tableMoves = computed(() => shown.value?.offers?.moves ?? []);
@@ -234,6 +235,9 @@ export function createSeat<G>(link: TableLink): Seat<G> {
     const held = holding.value;
     return held === null ? tableMoves.value : tableMoves.value.map((offer) => (closes(offer.move) ? { ...offer, available: false, reason: held.reason } : offer));
   });
+  // The first pick of each open move the table listed one for, or null for a move that takes none.
+  const firstOf = (move: string): PickOffer | null | undefined => shown.value?.offers?.first[move];
+  const firsts = computed(() => new Map(Object.entries(shown.value?.offers?.first ?? {}).flatMap(([move, first]) => (first === null ? [] : [[move, first] as const]))));
   // The first picks of the moves no playback closes.
   const opening = computed(() => new Map([...firsts.value].filter(([move]) => !closes(move))));
   const step = () => shown.value?.offers?.step;
@@ -262,10 +266,17 @@ export function createSeat<G>(link: TableLink): Seat<G> {
     making.value = null;
     turn += 1;
     const [asked, at] = [turn, step()!];
+    sentAt = at;
+    const unsent = () => {
+      if (sentAt === at) sentAt = undefined;
+    };
     try {
       const answer = await link.play({ move: begun.move, picks, step: at });
-      if (!answer.ok) error.value = answer.reason;
+      if (answer.ok) return;
+      unsent();
+      error.value = answer.reason;
     } catch {
+      unsent();
       if (step() !== at) return;
       if (asked === turn && !closes(begun.move)) making.value = was === null ? null : putBack(was, begun, picks);
       error.value = UNSURE;
@@ -300,8 +311,10 @@ export function createSeat<G>(link: TableLink): Seat<G> {
       error.value = offer.reason;
       return;
     }
-    const first = firsts.value.get(move);
+    const first = firstOf(move);
     if (first === undefined) return advance({ move, label: offer.label }, {});
+    // A second press before the table shows the first would be refused as made at an earlier step.
+    if (first === null) return sentAt === step() ? undefined : play({ move, label: offer.label }, {});
     turn += 1;
     making.value = { move, label: offer.label, picks: {}, next: first, view: shown.value!, path: [], marked: [] };
   };
@@ -386,9 +399,12 @@ export function createSeat<G>(link: TableLink): Seat<G> {
   };
 
   // The move being made, asked again until the answer is for the picks it has then; its marks and path made meanwhile are kept where they still fit, and the whole move when the table cannot be reached.
-  const recheck = async (asked: number): Promise<void> => {
+  const recheck = async (): Promise<void> => {
+    shows += 1;
+    const asked = shows;
     for (let current = making.value; current !== null; current = making.value) {
-      const again = await reached(current);
+      const first = Object.keys(current.picks).length === 0 ? firstOf(current.move) : undefined;
+      const again = first === undefined ? await reached(current) : { ok: true as const, next: first };
       if (asked !== shows) return;
       const latest = making.value;
       if (latest?.move === current.move && latest.picks === current.picks) {
@@ -398,20 +414,6 @@ export function createSeat<G>(link: TableLink): Seat<G> {
         return;
       }
     }
-  };
-
-  // What each move may pick first, and what the move being made may pick next, asked again on every view: another seat's move, or this seat's from another page, can change them.
-  const reask = async (): Promise<void> => {
-    shows += 1;
-    const asked = shows;
-    const available = tableMoves.value.filter((offer) => offer.available);
-    const [answers] = await Promise.all([Promise.all(available.map(async ({ move }) => [move, await ask(move, {})] as const)), recheck(asked)]);
-    if (asked !== shows) return;
-    firsts.value = new Map(answers.flatMap(([move, answer]) => (answer.ok && answer.next !== null ? [[move, answer.next] as const] : [])));
-    const refused = answers.flatMap(([, answer]) => (answer.ok ? [] : [answer.reason]));
-    if (refused.length > 0) error.value = refused.at(-1)!;
-    // A move being made says for itself, in recheck, whether the table is still lost.
-    else if (error.value === LOST && making.value === null) error.value = null;
   };
 
   const ended = (ending: readonly Hold[]): void => {
@@ -539,15 +541,14 @@ export function createSeat<G>(link: TableLink): Seat<G> {
     show: (view, events = []) => {
       const moved = view.offers?.step !== step() || shown.value === null;
       shown.value = view;
+      if (moved) sentAt = undefined;
       const current = making.value;
       if (current !== null && closedBy(current, view, moved)) cancel();
-      if (moved) {
-        error.value = null;
-        firsts.value = new Map();
-      }
-      const asked = reask();
+      // The table answered with this view, so it is no longer lost; a move being made says for itself, in recheck, whether it is.
+      if (moved || (error.value === LOST && making.value === null)) error.value = null;
+      const checked = recheck();
       for (const event of events) for (const listener of [...listeners]) if (listeners.has(listener)) listener(event);
-      return asked;
+      return checked;
     },
   };
 }

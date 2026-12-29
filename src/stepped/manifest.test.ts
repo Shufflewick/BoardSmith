@@ -12,10 +12,10 @@ const owned: Extract<SteppedManifest, { backend: 'table' }> = {
   ],
   firstTurnTip: 'Discard two cards to the crib.',
   engineRevision: 7,
-  rulesWire: 2,
+  rulesWire: 16,
 };
 
-const world: SteppedManifest = { backend: 'world', displayName: 'The Hall', world: { maxPlayers: 40 }, engineRevision: 7, rulesWire: 2 };
+const world: SteppedManifest = { backend: 'world', displayName: 'The Hall', world: { maxPlayers: 40 }, engineRevision: 7, rulesWire: 16 };
 
 const refusal = (changes: Record<string, unknown>): string => {
   try {
@@ -63,6 +63,7 @@ describe('parseSteppedManifest reads the fields of a boardsmith/stepped manifest
     expect(refusal({ engineRevision: '7' })).toContain('"engineRevision" must be a whole number');
     expect(refusal({ rulesWire: 0 })).toContain('"rulesWire" must be a whole number of at least 1');
     expect(refusal({ rulesWire: undefined })).toContain('"rulesWire"');
+    expect(refusal({ rulesWire: 15 })).toBe('The game was built by an older BoardSmith, for rules version 15; a host runs version 16 or later. Install a current BoardSmith. Rebuild the game with `boardsmith build`, which writes the manifest.');
     expect(refusal({ firstTurnTip: 3 })).toContain('"firstTurnTip"');
     expect(refusal({ gameOptions: {} })).toContain('"gameOptions" must be a list');
     expect(refusal({ bot: false })).toContain('The manifest\'s "bot" must be true or left out, got false.');
@@ -154,16 +155,10 @@ describe('parseSteppedManifest reads the options each seat chooses and the seat 
       { id: 'faction', type: 'select', label: 'Faction', exclusive: true, choices: factions },
       { id: 'handicap', type: 'number', label: 'Handicap', default: 0, min: 0, max: 3 },
     ],
-    rulesWire: 13,
   };
 
   it('round-trips seat options and a seat option', () => {
     expect(parseSteppedManifest(JSON.parse(JSON.stringify(seated)))).toEqual(seated);
-  });
-
-  it('refuses them on a manifest built for a rules wire with no setupSeated, as its host could not start the game with them', () => {
-    expect(() => parseSteppedManifest({ ...seated, rulesWire: 12, gameOptions: [] })).toThrow('The manifest has "seatOptions", which a host starts only through setupSeated, from rules wire 13; it says rules wire 12.');
-    expect(() => parseSteppedManifest({ ...seated, rulesWire: 12, seatOptions: undefined })).toThrow('The manifest has the seat option dictator, which a host starts only through setupSeated, from rules wire 13; it says rules wire 12.');
   });
 
   it('refuses an exclusive seat option with too few choices for the seats, naming it', () => {

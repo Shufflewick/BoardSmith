@@ -353,17 +353,16 @@ describe('validateBundleSize measures the real publish zip, not the raw dist (WR
     bigFileBytes: number,
   ): void {
     const distDir = join(cwd, 'dist');
-    mkdirSync(join(distDir, 'rules'), { recursive: true });
-    mkdirSync(join(distDir, 'ui'), { recursive: true });
-    writeFileSync(join(distDir, 'manifest.json'), JSON.stringify({ name: 'fixture', backend: 'table', playerCount: { min: 2, max: 4 } }));
-    writeFileSync(join(distDir, 'rules', 'rules.js'), 'module.exports = {};\n');
-    writeFileSync(join(distDir, 'ui', 'index.html'), '<!DOCTYPE html><html></html>');
+    mkdirSync(distDir, { recursive: true });
+    writeFileSync(join(distDir, 'boardsmith.json'), JSON.stringify({ name: 'fixture', backend: 'table', playerCount: { min: 2, max: 4 } }));
+    writeFileSync(join(distDir, 'rules.js'), 'module.exports = {};\n');
+    writeFileSync(join(distDir, 'index.html'), '<!DOCTYPE html><html></html>');
     // Zeros deflate to almost nothing, and files stay under the per-file ceiling so only the TOTAL gate can answer.
     const chunk = 32 * 1024 * 1024;
     let written = 0;
     for (let i = 0; written < bigFileBytes; i += 1) {
       const size = Math.min(chunk, bigFileBytes - written);
-      writeFileSync(join(distDir, 'ui', `big${i}.json`), Buffer.alloc(size, 0x30));
+      writeFileSync(join(distDir, `big${i}.json`), Buffer.alloc(size, 0x30));
       written += size;
     }
   }
@@ -389,7 +388,7 @@ describe('validateBundleSize measures the real publish zip, not the raw dist (WR
   it('FAILS a bundle over the games worker file-count ceiling even though it zips small (#220)', async () => {
     const { passed, details } = await measure((cwd) => {
       makeDist(cwd, 16);
-      const many = join(cwd, 'dist', 'ui', 'many');
+      const many = join(cwd, 'dist', 'many');
       mkdirSync(many, { recursive: true });
       for (let i = 0; i <= MAX_ZIP_ENTRIES; i += 1) writeFileSync(join(many, `f${i}.txt`), 'x');
     });
@@ -406,7 +405,7 @@ describe('validateBundleSize measures the real publish zip, not the raw dist (WR
   it('WARNS, never passes, when the built dist cannot be packaged to measure (#845)', async () => {
     const cwd = tempTree('bs-bundle-size-');
     makeDist(cwd, 16);
-    rmSync(join(cwd, 'dist', 'manifest.json'));
+    rmSync(join(cwd, 'dist', 'boardsmith.json'));
     const result = await validateBundleSize(cwd, 'stepped');
     expect(result).toMatchObject({ passed: false, severity: 'warning' });
     expect(result.message).toMatch(/not measured/i);
@@ -595,12 +594,19 @@ describe('validate.ts validateAssetPaths — declared manifest assets must resol
 
   it('catches absolute public/ path style in the built rules bundle', async () => {
     const result = await scanShippedFile(
-      join('dist', 'rules', 'rules.js'),
+      join('dist', 'rules.js'),
       'card.$images = { face: { sprite: "/cards/deck-sprite.svg" } };',
     );
 
     expect(result.passed).toBe(false);
-    expect((result.details ?? []).join('\n')).toContain('dist/rules/rules.js');
+    expect((result.details ?? []).join('\n')).toContain('dist/rules.js');
+  });
+
+  it('leaves alone a file the build copied from public/, as a vendored script names URLs it never loads (#2228)', async () => {
+    const vendored = '// https://example.com/logo.png\nload("/cards/one.png");';
+    mkdirSync(join(projectDir, 'public', 'vendor'), { recursive: true });
+    writeFileSync(join(projectDir, 'public', 'vendor', 'lib.js'), vendored);
+    expect(await scanShippedFile(join('dist', 'vendor', 'lib.js'), vendored)).toMatchObject({ passed: true });
   });
 
   it('still catches absolute public/ path style in data JSON', async () => {
@@ -820,7 +826,7 @@ describe('remote image sources must be declared before they are used (#370)', ()
   async function scan(imageSources: string[] | undefined, source = REMOTE) {
     const cwd = project({
       'boardsmith.json': JSON.stringify(imageSources === undefined ? {} : { imageSources }),
-      'dist/ui/index.html': `<!doctype html><img src="${source}">`,
+      'dist/index.html': `<!doctype html><img src="${source}">`,
     });
     const result = await validateAssetPaths(cwd, diskConfig(cwd));
     return { passed: result.passed, details: (result.details ?? []).join('\n'), message: result.message };
@@ -854,9 +860,9 @@ describe('remote image sources must be declared before they are used (#370)', ()
 
   it('finds one in built CSS and in built rules, not only in HTML', async () => {
     for (const [rel, contents] of [
-      ['dist/ui/assets/app.css', `.board { background: url(${REMOTE}); }`],
-      ['dist/rules/rules.js', `const sprite = "${REMOTE}";`],
-      ['dist/ui/.vite/chunk.js', `const sprite = "${REMOTE}";`],
+      ['dist/assets/app.css', `.board { background: url(${REMOTE}); }`],
+      ['dist/rules.js', `const sprite = "${REMOTE}";`],
+      ['dist/.vite/chunk.js', `const sprite = "${REMOTE}";`],
     ] as const) {
       const cwd = project({ 'boardsmith.json': '{}', [rel]: contents });
       const result = await validateAssetPaths(cwd, diskConfig(cwd));
@@ -868,7 +874,7 @@ describe('remote image sources must be declared before they are used (#370)', ()
   it('names each distinct URL once, however many times it appears', async () => {
     const cwd = project({
       'boardsmith.json': '{}',
-      'dist/ui/index.html': `<img src="${REMOTE}"><img src="${REMOTE}"><img src="${REMOTE}">`,
+      'dist/index.html': `<img src="${REMOTE}"><img src="${REMOTE}"><img src="${REMOTE}">`,
     });
     const result = await validateAssetPaths(cwd, diskConfig(cwd));
     const lines = (result.details ?? []).filter((line) => line.includes(REMOTE));
@@ -879,7 +885,7 @@ describe('remote image sources must be declared before they are used (#370)', ()
 describe('absolute asset paths are found in subfolders too (#1111)', () => {
   it.each([
     ['data/sub/x.json', '{ "image": "/cards/ace.png" }'],
-    ['dist/ui/assets/chunks/board.js', 'const src = "/cards/ace.png";'],
+    ['dist/assets/chunks/board.js', 'const src = "/cards/ace.png";'],
   ])('reports one in %s', async (rel, contents) => {
     const cwd = tempTree('bs-abs-paths-');
     mkdirSync(join(cwd, 'public', 'cards'), { recursive: true });
@@ -909,12 +915,11 @@ describe('a linked folder in dist/ or data/ fails validate and every check still
   function projectWithLinkedFolder(linkAt: string): { cwd: string; link: string } {
     const cwd = tempTree('bs-validate-linked-folder-');
     writeFileSync(join(cwd, 'boardsmith.json'), JSON.stringify({ name: 'fixture', backend: 'table', playerCount: { min: 2, max: 4 } }));
-    mkdirSync(join(cwd, 'dist', 'rules'), { recursive: true });
-    mkdirSync(join(cwd, 'dist', 'ui'), { recursive: true });
+    mkdirSync(join(cwd, 'dist'), { recursive: true });
     mkdirSync(join(cwd, 'data'), { recursive: true });
-    writeFileSync(join(cwd, 'dist', 'manifest.json'), JSON.stringify({ name: 'fixture', backend: 'table', playerCount: { min: 2, max: 4 } }));
-    writeFileSync(join(cwd, 'dist', 'rules', 'rules.js'), 'module.exports = {};\n');
-    writeFileSync(join(cwd, 'dist', 'ui', 'index.html'), '<!DOCTYPE html><html></html>');
+    writeFileSync(join(cwd, 'dist', 'boardsmith.json'), JSON.stringify({ name: 'fixture', backend: 'table', playerCount: { min: 2, max: 4 } }));
+    writeFileSync(join(cwd, 'dist', 'rules.js'), 'module.exports = {};\n');
+    writeFileSync(join(cwd, 'dist', 'index.html'), '<!DOCTYPE html><html></html>');
     mkdirSync(join(cwd, 'elsewhere'));
     writeFileSync(join(cwd, 'elsewhere', 'card.png'), '');
     const link = join(cwd, linkAt);
@@ -935,7 +940,7 @@ describe('a linked folder in dist/ or data/ fails validate and every check still
     expect(printed).toContain('Required Files:');
   });
 
-  it.each(['dist/ui/cards', 'dist/rules/cards', 'data/cards'])('fails Asset Paths for a linked folder at %s', async (linkAt) => {
+  it.each(['dist/cards', 'data/cards'])('fails Asset Paths for a linked folder at %s', async (linkAt) => {
     const { cwd, link } = projectWithLinkedFolder(linkAt);
     const { thrown, printed } = await validatePrinted(cwd);
     expect(thrown).toBeInstanceOf(Error);
@@ -958,7 +963,7 @@ describe('typeScriptFailureDetails names the engine change a type error runs int
     writeFileSync(join(cwd, 'tests/world.test.ts'), 'const host = {\n  offers: await walkDeclaration(\n      declaredActivity,\n};\n');
     if (builtRevision !== undefined) {
       mkdirSync(join(cwd, 'dist'));
-      writeFileSync(join(cwd, 'dist/manifest.json'), JSON.stringify({ engineRevision: builtRevision }));
+      writeFileSync(join(cwd, 'dist/boardsmith.json'), JSON.stringify({ engineRevision: builtRevision }));
     }
     return cwd;
   }

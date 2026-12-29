@@ -85,18 +85,14 @@ export function readImageHeader(bytes: Uint8Array): ImageHeader | undefined {
   return readPng(bytes, view) ?? readJpeg(bytes, view) ?? readWebp(bytes, view);
 }
 
-// The build replaces these: the packer moves ui/ to the bundle root and rules/ beside rules.js, and build empties dist/ first.
-const REPLACED_FOLDERS = new Set(['ui', 'rules', 'dist']);
-
 function bundlePathRefusal(declared: unknown): string | undefined {
   if (typeof declared !== 'string' || declared === '') return 'is not a path';
   if (declared.includes('\\')) return 'has a backslash; separate folders with "/"';
   if (isAbsolute(declared)) return 'is an absolute path';
   const path = posix.normalize(declared);
   if (path === '.' || path === '..' || path.startsWith('../')) return 'is not inside the project';
-  // Lower-cased because a case-insensitive disk opens UI/ as ui/.
-  const top = path.split('/')[0].toLowerCase();
-  return REPLACED_FOLDERS.has(top) ? `is under ${top}/, which the build replaces` : undefined;
+  // Lower-cased because a case-insensitive disk opens DIST/ as dist/.
+  return path.split('/')[0].toLowerCase() === 'dist' ? 'is under dist/, which the build empties first' : undefined;
 }
 
 export function coverArtBundlePath(key: string, declared: unknown): string {

@@ -41,8 +41,8 @@ describe('coverArtBundlePath', () => {
 
   it('refuses a path the bundle could not carry at the same place, saying what to do', () => {
     for (const declared of [
-      '/abs/logo.png', '../logo.png', 'art/../../logo.png', 'ui/logo.png', 'rules/logo.png', '', '.', 7,
-      '\\art\\logo.png', 'art\\logo.png', 'UI/logo.png', 'Rules/logo.png', 'dist/logo.png',
+      '/abs/logo.png', '../logo.png', 'art/../../logo.png', 'dist/logo.png', 'DIST/logo.png', '', '.', 7,
+      '\\art\\logo.png', 'art\\logo.png',
     ]) {
       expect(() => coverArtBundlePath('logo', declared)).toThrow(/boardsmith\.json "logo"/);
     }

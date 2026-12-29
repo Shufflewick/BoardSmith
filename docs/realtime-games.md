@@ -243,19 +243,18 @@ changes the state.
 
 ## What a real-time upload contains
 
-`boardsmith build` writes `dist/ui/` (the page and its assets), the `public/`
-files and cover art, and `dist/manifest.json`. It writes no `rules/`.
-`boardsmith publish` uploads these files:
+`boardsmith build` writes these files to `dist/`, and `boardsmith publish`
+uploads `dist/` as it is:
 
-| Path in the upload | From |
+| Path | What it is |
 |---|---|
-| `boardsmith.json` | `dist/manifest.json`: `backend: "realtime"`, `playerCount` from `realtimeGame.seats`, `engineRevision`, `realtimeProtocol` (the `REALTIME_PROTOCOL_VERSION` its page speaks, where a table or world manifest has `rulesWire`), and capabilities with every member false except `spectators`, and `bots` when `realtimeGame.botInput` exists |
-| `index.html` and its assets | `dist/ui/`, at the root |
-| everything else | the rest of `dist/` (public files, cover art), where build wrote it |
+| `boardsmith.json` | the manifest: `backend: "realtime"`, `playerCount` from `realtimeGame.seats`, `engineRevision`, `realtimeProtocol` (the `REALTIME_PROTOCOL_VERSION` its page speaks, where a table or world manifest has `rulesWire`), and capabilities with every member false except `spectators`, and `bots` when `realtimeGame.botInput` exists |
+| `index.html` and `assets/` | the page, with the simulation bundled in |
+| everything else | the `public/` files at the root, and cover art at the path `boardsmith.json` names |
 
 There is no `rules.js`. A table or world upload has one at the root.
-`readDistDir` in `src/cli/lib/zip.ts` is the one place this layout is built,
-and `boardsmith verify` hashes exactly these files.
+`readDistDir` in `src/cli/lib/zip.ts` refuses an incomplete one, and
+`boardsmith verify` hashes exactly these files.
 
 ## The message format
 

@@ -87,7 +87,7 @@ const worldValidated = await quietly(() => validateProject(worldProject, 'boards
 describe('the game `boardsmith init` writes', () => {
   it('builds rules and a table page, with a manifest the platform reads as the new engine', () => {
     expect(built.thrown).toBeUndefined();
-    const manifest = JSON.parse(readFileSync(join(project, 'dist', 'manifest.json'), 'utf8'));
+    const manifest = JSON.parse(readFileSync(join(project, 'dist', 'boardsmith.json'), 'utf8'));
     expect(manifest).toMatchObject({ displayName: 'Stones', backend: 'table', playerCount: { min: 2, max: 2 } });
     expect(manifest.rulesWire).toBeGreaterThan(0);
   });
@@ -117,7 +117,7 @@ describe('the game `boardsmith init` writes', () => {
 
   it('builds, validates and passes the engine\'s checks as a world when it declares "backend": "world"', async () => {
     expect(worldBuilt.thrown).toBeUndefined();
-    expect(JSON.parse(readFileSync(join(worldProject, 'dist', 'manifest.json'), 'utf8'))).toMatchObject({ displayName: 'Two Rooms', backend: 'world', world: { maxPlayers: 3 } });
+    expect(JSON.parse(readFileSync(join(worldProject, 'dist', 'boardsmith.json'), 'utf8'))).toMatchObject({ displayName: 'Two Rooms', backend: 'world', world: { maxPlayers: 3 } });
     expect(worldValidated.thrown).toBeUndefined();
     expect(worldValidated.printed).toContain("boardsmith test     - Run its tests and the engine's checks");
     expect(worldValidated.printed).not.toMatch(/durable local store|Flow steps/);

@@ -1,4 +1,5 @@
-import { key, made, offers, play, waitingIn, type Advanced, type GameRules, type Played, type Timer, type WorkOptions } from './moves.js';
+import { key, made, offers, offersTo, play, waitingIn, type Advanced, type GameRules, type Played, type Settled, type Timer, type UndoRow, type WorkOptions } from './moves.js';
+import type { Told } from './events.js';
 import { carriedOut, CarryRefused, type Carried, type Carry } from './carry.js';
 import type { GameEnding } from './ending.js';
 import { pure } from './pure.js';
@@ -67,17 +68,47 @@ export function finish<T, E>(game: GameRules<T, Views, unknown, unknown, E>, sta
   });
 }
 
+const LEFT = 'This time limit is for a window the game has left.';
+
 /** Make the idle move for a seat whose time ran out in the window named. The seat cannot take it, or its moves before it, back. */
 export function expire<T, E>(game: GameRules<T, Views, unknown, unknown, E>, state: State<T>, request: { readonly seat: number; readonly window: string | number }): Played<T, E> {
   const { seat } = request;
   const noSeat = seatRefusal(state, seat, 'game');
   if (noSeat !== undefined) return { ok: false, reason: noSeat };
   const timer = pure('The timer', () => timerOf(game, state));
-  if (timer === null || timer.window !== request.window) return { ok: false, reason: 'This time limit is for a window the game has left.' };
+  if (timer === null || timer.window !== request.window) return { ok: false, reason: LEFT };
   const idle = offers(game, state)[seat]?.moves.find((offer) => offer.move === timer.idle && offer.available);
   if (idle === undefined) return { ok: false, reason: `Seat ${seat} has no ${(game.moves[timer.idle] as unknown as { options: { label: string } }).options.label} to make now, so its time running out changes nothing.` };
   const played = play(game, state, { seat, move: timer.idle, picks: {}, step: state.steps[seat]! });
   return played.ok ? { ...played, undo: { ...played.undo, fence: 'Your time ran out, so your moves before it cannot be taken back.' } } : played;
+}
+
+export type Expired<T, E = unknown> =
+  | ({ readonly ok: true; readonly undo: readonly UndoRow[]; readonly seats: readonly number[]; readonly refused: readonly { readonly seat: number; readonly reason: string }[] } & Settled<T> & Told<E>)
+  | { readonly ok: false; readonly reason: string };
+
+// One change for every idle seat, so a host makes one call when a window's time runs out, however many seats it holds.
+export function expireAll<T, E>(game: GameRules<T, Views, unknown, unknown, E>, state: State<T>, window: string | number): Expired<T, E> {
+  const running = (now: State<T>) => pure('The timer', () => timerOf(game, now));
+  const timer = running(state);
+  if (timer === null || timer.window !== window) return { ok: false, reason: LEFT };
+  const moved: { readonly seat: number; readonly played: Extract<Played<T, E>, { readonly ok: true }> }[] = [];
+  const refused: { readonly seat: number; readonly reason: string }[] = [];
+  let reached = state;
+  for (const seat of Object.keys(state.steps).map(Number)) {
+    const now = running(reached);
+    if (now?.window !== window || now.idle !== timer.idle) break;
+    if (!offersTo(game, reached, seat).moves.some((offer) => offer.move === timer.idle && offer.available)) continue;
+    const played = expire(game, reached, { seat, window });
+    if (!played.ok) {
+      refused.push({ seat, reason: played.reason });
+      continue;
+    }
+    moved.push({ seat, played });
+    reached = played.state;
+  }
+  const all = <X>(of: (played: Extract<Played<T, E>, { readonly ok: true }>) => readonly X[]): X[] => moved.flatMap(({ played }) => of(played));
+  return { ok: true, state: reached, changes: all((one) => one.changes), events: all((one) => one.events), log: all((one) => one.log), undo: moved.map(({ played }) => played.undo), seats: moved.map(({ seat }) => seat), refused };
 }
 
 // How a table game ended, as its rules said when they ended it.

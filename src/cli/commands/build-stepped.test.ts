@@ -32,7 +32,7 @@ function project(rules: string, config: Record<string, unknown> = {}, files: Rec
 }
 
 const pageScripts = (dir: string): string => {
-  const assets = join(dir, 'dist', 'ui', 'assets');
+  const assets = join(dir, 'dist', 'assets');
   return readdirSync(assets).filter((file) => file.endsWith('.js')).map((file) => readFileSync(join(assets, file), 'utf8')).join('\n');
 };
 
@@ -51,7 +51,7 @@ async function built(dir: string): Promise<Error | undefined> {
   }
 }
 
-const manifestOf = (dir: string): Record<string, unknown> => JSON.parse(readFileSync(join(dir, 'dist', 'manifest.json'), 'utf8'));
+const manifestOf = (dir: string): Record<string, unknown> => JSON.parse(readFileSync(join(dir, 'dist', 'boardsmith.json'), 'utf8'));
 
 // Loads rules.js where time and chance throw, as a sandbox that hides them does; `sent` parses there, as a host's values arrive.
 function inBareSandbox(dir: string): { wire: RulesWire; sent: (value: unknown) => unknown } {
@@ -61,7 +61,7 @@ function inBareSandbox(dir: string): { wire: RulesWire; sent: (value: unknown) =
      globalThis.Date = new Proxy(Date, { construct: (target, args) => { if (args.length === 0) throw new Error('rules.js read the clock'); return new target(...args); } });`,
     context,
   );
-  runInContext(`(function (module, exports) {\n${readFileSync(join(dir, 'dist', 'rules', 'rules.js'), 'utf8')}\n})(module, module.exports);`, context);
+  runInContext(`(function (module, exports) {\n${readFileSync(join(dir, 'dist', 'rules.js'), 'utf8')}\n})(module, module.exports);`, context);
   const parse = runInContext('JSON.parse', context) as (text: string) => unknown;
   return { wire: (context as { module: { exports: RulesWire } }).module.exports, sent: (value: unknown) => parse(JSON.stringify(value)) };
 }
@@ -155,12 +155,12 @@ describe('boardsmith build for a game written with boardsmith/stepped (#2052)', 
   it('builds rules.js that exports the wire and plays with no clock, chance or module to load', () => {
     const { wire, sent } = inBareSandbox(checkers);
     expect(Object.keys(wire).sort()).toEqual([...RULES_WIRE_MEMBERS].sort());
-    const { state, offers } = wire.setup({ seed: 'bundle', seats: 2, options: {} });
+    const { state, offers } = wire.setup({ seed: 'bundle', seats: 2, options: {}, seatOptions: {}, carried: null });
     expect(offers[1]!.moves.map(({ move }) => move)).toEqual(['move', 'endTurn']);
     const pieces = (state.data as { pieces: Record<string, { square: string }> }).pieces;
     const piece = Object.keys(pieces).find((id) => pieces[id]!.square === 'b6')!;
-    const moved = wire.play(sent(state) as typeof state, { seat: 1, move: 'move', picks: { piece, path: ['a5'] }, step: 0 });
-    expect(moved.ok && (moved.state.data as { pieces: typeof pieces }).pieces[piece]!.square).toBe('a5');
+    const moved = wire.play(sent(state) as typeof state, [], { seat: 1, move: 'move', picks: { piece, path: ['a5'] }, step: 0 });
+    expect(moved.ok && moved.changes).toContainEqual({ op: 'set', path: ['data', 'pieces', piece, 'square'], value: 'a5' });
   });
 
   it('builds the table page around the board, as the platform uploads it', () => {
@@ -178,7 +178,7 @@ describe('boardsmith build for a game written with boardsmith/stepped (#2052)', 
     expect(tutorial).not.toMatch(/<script(?![^>]*\ssrc=)[^>]*>/);
     expect(pageScripts(checkers)).toContain('bs-tutorial-bar');
     expect(readDistDir(join(cribbage, 'dist')).has('tutorial.html')).toBe(false);
-    expect(printed.get(checkers)).toContain('tutorial.html - the tutorial, played in the browser with no server');
+    expect(printed.get(checkers)).toContain('tutorial.html - The tutorial, played in the browser with no server');
   });
 
   it('refuses an index.html of its own, which the built page would never show', () => {
@@ -186,7 +186,7 @@ describe('boardsmith build for a game written with boardsmith/stepped (#2052)', 
   });
 
   it('runs the tutorial’s lessons in a worker the build ships as a file beside the page, which a script policy of self lets load', () => {
-    const assets = join(checkers, 'dist', 'ui', 'assets');
+    const assets = join(checkers, 'dist', 'assets');
     const started = [...pageScripts(checkers).matchAll(/new Worker\(new URL\(`([^`]+)`,import\.meta\.url\)/g)].map(([, file]) => file!);
     expect(started).toHaveLength(1);
     expect(readFileSync(join(assets, started[0]!), 'utf8')).toContain('This lesson cannot go on');
@@ -219,8 +219,8 @@ describe('boardsmith build for a world written with boardsmith/stepped', () => {
 
   it('builds rules.js that plays a move in the world, and the page a seat plays it on as world.html, where the platform loads a world', () => {
     const { wire, sent } = inBareSandbox(hall);
-    const { state } = wire.setup({ seed: 'bundle', seats: 40, options: {} });
-    const played = wire.worldPlay(sent({ state, absent: [] }) as Parameters<RulesWire['worldPlay']>[0], { seat: 1, move: 'say', picks: { line: 'Hello' }, step: 0 });
+    const { state } = wire.worldSetup({ seed: 'bundle', seats: 40 });
+    const played = wire.worldMove(sent({ state, absent: [] }) as Parameters<RulesWire['worldMove']>[0], { seat: 1, move: 'say', picks: { line: 'Hello' }, step: 0, now: 0 });
     expect(played).toMatchObject({ ok: true });
     const files = readDistDir(join(hall, 'dist'));
     expect(new TextDecoder().decode(files.get('world.html'))).toContain('<title>The Hall</title>');

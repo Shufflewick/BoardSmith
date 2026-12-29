@@ -241,11 +241,10 @@ describe('publish requires a full, passing boardsmith verify for the commit on a
   const TABLE_MANIFEST = { backend: 'table', audience: 'casual', playerCount: { min: 2, max: 2 } };
 
   function writeDist(dir: string, rules = 'export {};\n', manifest: Record<string, unknown> = TABLE_MANIFEST): void {
-    mkdirSync(join(dir, 'dist', 'rules'), { recursive: true });
-    writeFileSync(join(dir, 'dist', 'manifest.json'), JSON.stringify(manifest));
-    writeFileSync(join(dir, 'dist', 'rules', 'rules.js'), rules);
-    mkdirSync(join(dir, 'dist', 'ui'), { recursive: true });
-    writeFileSync(join(dir, 'dist', 'ui', 'index.html'), '<!doctype html>\n');
+    mkdirSync(join(dir, 'dist'), { recursive: true });
+    writeFileSync(join(dir, 'dist', 'boardsmith.json'), JSON.stringify(manifest));
+    writeFileSync(join(dir, 'dist', 'rules.js'), rules);
+    writeFileSync(join(dir, 'dist', 'index.html'), '<!doctype html>\n');
   }
 
   async function game(project: { config?: object; pkg?: object; manifest?: Record<string, unknown> } = {}): Promise<{ dir: string; head: string }> {

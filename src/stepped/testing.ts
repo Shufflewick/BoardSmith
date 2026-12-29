@@ -1,4 +1,4 @@
-import { checkSeats, offers, play, playAt, start, undeclared, type GameRules, type LessonOutcome, type Played, type MovesOf, type PicksOf, type SeatOffers, type Submission } from './moves.js';
+import { checkSeats, offers, play, playAt, start, undeclared, type GameRules, type LessonOutcome, type Played, type MovesOf, type PicksOf, type SeatChoices, type SeatOffers, type Submission } from './moves.js';
 import { candidates, pickRandomMove, type RandomMove } from './picking.js';
 import type { GameEnding } from './ending.js';
 import { carryOf, endingOf, expire, runWork } from './platform.js';
@@ -10,7 +10,7 @@ import { createState, type DeepReadonly, type Json, type State, type TableState,
 import { view, type SeatView } from './views.js';
 import type { Told } from './events.js';
 import { audienceOf, changedPartitions, partitionsOf, residentState } from './partitions.js';
-import { presenceAt, wakeAt, worldMove, worldNextPick, worldGrant, worldJoin, worldOffers, worldPresence, worldWake, type Missing, type Resident, type WorldMoved } from './world.js';
+import { presenceAt, wakeAt, worldMove, worldNextPick, worldChoices, worldGrant, worldJoin, worldPresence, worldWake, type Missing, type Resident, type WorldMoved } from './world.js';
 import { nextDue, pendingAfter, runsAt, type PresenceChange, type SetWake, type WakeRun, type Wakes } from './clock.js';
 import type { ReferralGrant } from './referral.js';
 import { SeededRandom } from '../utils/random.js';
@@ -308,8 +308,8 @@ export interface HostedWorld<G> {
   play<K extends MoveName<G>>(seat: number, move: K, ...picks: PicksArg<G, K>): WorldMove;
   /** The reason the world refuses this move; throws when the world takes it. */
   refusal<K extends MoveName<G>>(seat: number, move: K, ...picks: PicksArg<G, K>): string;
-  /** The seat's moves, worked out from the partitions it sees alone. */
-  offers(seat: number): SeatOffers;
+  /** The seat's moves and their first picks, worked out from the partitions it sees alone: `first` leaves out a move whose first pick reads any other. */
+  offers(seat: number): SeatChoices;
   /** What the seat is sent, built from the partitions it sees alone. */
   view(seat: number): SeatView<G>;
   /** Every partition stored, by name. */
@@ -425,7 +425,7 @@ function hosting(rules: GameRules<unknown>, seed: string, startAt: number) {
     get ended() {
       return engine.ended === true;
     },
-    offers: (seat: number) => worldOffers(rules, resident(seenBy(seat), new Set()), seat),
+    offers: (seat: number) => worldChoices(rules, resident(seenBy(seat), new Set()), seat),
     view: (seat: number) => view(rules, resident(seenBy(seat), new Set()).state, seat),
     stored,
   };

@@ -1,4 +1,4 @@
-import type { SeatOffers } from './moves.js';
+import type { SeatChoices } from './moves.js';
 import type { Json } from './state.js';
 import type { HostAction, HostChrome } from '../ui/hostChrome.js';
 
@@ -13,8 +13,8 @@ type Picks = Readonly<Record<string, unknown>>;
 export interface TableView {
   readonly data: Json;
   readonly derived: Json;
-  readonly offers?: SeatOffers;
-  /** True when the engine's canUndo lets the seat take back its last move now; the panel offers Undo only then. */
+  readonly offers?: SeatChoices;
+  /** True when the rules let the seat take back its last move now; the panel offers Undo only then. */
   readonly canUndo?: boolean;
   /** When the time limit running now runs out, in milliseconds on this page's clock as `Date.now()` reads it; null or absent when none runs. */
   readonly deadline?: number | null;
@@ -81,7 +81,7 @@ export type FrameHostMessage =
       readonly eventsId?: number;
       readonly isComplete: boolean;
       readonly winners: readonly number[];
-      /** The seats the table waits on now: each with an available move the rules' `optional` list does not name, as a host asks a bot to move. The page marks their tokens; left out, it marks none. */
+      /** The seats the table waits on now: each with an available move that is not `optional`, as a host asks a bot to move. The page marks their tokens; left out, it marks none. */
       readonly awaiting?: readonly number[];
       /** When the time limit running now runs out, on the host's clock; null or absent when none runs. */
       readonly deadlineAt?: number | null;
