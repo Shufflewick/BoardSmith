@@ -157,10 +157,18 @@ export function deriveRealtimeManifest(
 // What the output folder holds besides boardsmith.json, for the summary.
 type Layout = readonly string[];
 
-// Written before anything else, so even a build that stopped part way is recognised as one.
-function writeManifest(outDir: string, manifest: Record<string, unknown>): void {
+// The manifest first, so a build that stopped part way is recognised as one; the page is built last, so publish takes none for a whole one.
+function beginOutput(cwd: string, outDir: string, config: Record<string, unknown>, manifest: Record<string, unknown>): void {
   mkdirSync(outDir, { recursive: true });
   writeFileSync(join(outDir, 'boardsmith.json'), JSON.stringify(manifest, null, 2));
+  const publicDir = join(cwd, 'public');
+  if (existsSync(publicDir)) cpSync(publicDir, outDir, { recursive: true });
+  for (const [key, path] of Object.entries(coverArtPaths(config))) {
+    if (!existsSync(join(cwd, path)) || !statSync(join(cwd, path)).isFile()) {
+      throw new Error(`boardsmith.json "${key}" names ${path}, which is not a file. Add the file at ${join(cwd, path)}, or remove the "${key}" key.`);
+    }
+    cpSync(join(cwd, path), join(outDir, path));
+  }
 }
 
 async function buildPages(outDir: string, page: PageConfig, pages: ReadonlyMap<string, string>): Promise<void> {
@@ -186,7 +194,7 @@ async function buildSteppedRules(
 ): Promise<Layout> {
   const { cwd, outDir, context, rulesPath } = project;
   const manifest = deriveSteppedManifest(project.config, project.game);
-  writeManifest(outDir, manifest);
+  beginOutput(cwd, outDir, project.config, manifest);
   spinner.start('Building game rules...');
   const bundle = await withCommandBuildDir(cwd, 'build', (tempDir) => buildSteppedBundle({ rulesPath, tempDir, context, members: RULES_WIRE_MEMBERS }));
   writeFileSync(join(outDir, 'rules.js'), bundle);
@@ -207,7 +215,7 @@ async function buildRealtimeSurfaces(
 ): Promise<Layout> {
   // Loaded first so a game that fails to load leaves the output folder empty rather than unrecognisable as a build.
   const game = await loadRealtimeGame(cwd, config, 'build');
-  writeManifest(outDir, deriveRealtimeManifest(config, pkg, game));
+  beginOutput(cwd, outDir, config, deriveRealtimeManifest(config, pkg, game));
   const displayName = config.displayName || config.name;
   if (!displayName) throw new Error('boardsmith.json gives this game no "displayName", the name players see. Add one.');
   spinner.start('Building the real-time page...');
@@ -303,12 +311,15 @@ export async function buildProject(projectDir: string, options: BuildOptions): P
   }
 }
 
-// The files a build writes beside those copied from public/, which would replace them.
-const BUILT_FILES = new Set(['boardsmith.json', 'rules.js', 'index.html', 'world.html', STEPPED_TUTORIAL]);
+// The files this game's build writes beside those copied from public/, which it would replace.
+function builtFiles(game: GameRules<unknown> | undefined): readonly string[] {
+  if (game === undefined) return ['boardsmith.json', UI_ENTRY];
+  return ['boardsmith.json', 'rules.js', steppedPageFile(game), ...(game.tutorial === undefined ? [] : [STEPPED_TUTORIAL])];
+}
 
-function refuseReplaced(cwd: string, publicFiles: readonly string[]): void {
+function refuseReplaced(cwd: string, publicFiles: readonly string[], built: readonly string[]): void {
   // Lower-cased because a case-insensitive disk opens Rules.js as rules.js.
-  const clash = publicFiles.find((file) => BUILT_FILES.has(posixRelative(join(cwd, 'public'), file).toLowerCase()));
+  const clash = publicFiles.find((file) => built.includes(posixRelative(join(cwd, 'public'), file).toLowerCase()));
   if (clash !== undefined) throw new Error(`${clash} has the name of a file the build writes at the same place. Rename it.`);
 }
 
@@ -334,7 +345,7 @@ async function buildProjectIn(projectDir: string, options: BuildOptions): Promis
   }
   refuseStrayPage(cwd, game);
   // Walked for its refusal: public/ is copied into the bundle as is, and publish cannot follow a linked folder there (#1114).
-  refuseReplaced(cwd, listFiles(join(cwd, 'public'), { sourceTree: false }));
+  refuseReplaced(cwd, listFiles(join(cwd, 'public'), { sourceTree: false }), builtFiles(game));
   emptyBuildOutputDir(cwd, outDir);
 
   console.log(styleText('cyan', `\nBuilding ${game?.name ?? (config.displayName || config.name)}...\n`));
@@ -345,18 +356,6 @@ async function buildProjectIn(projectDir: string, options: BuildOptions): Promis
     const layout = game === undefined
       ? await buildRealtimeSurfaces({ cwd, outDir, config, pkg, rulesPath }, spinner)
       : await buildSteppedRules({ cwd, outDir, config, context, rulesPath, game }, spinner);
-
-    const publicDir = join(cwd, 'public');
-    if (existsSync(publicDir)) {
-      cpSync(publicDir, outDir, { recursive: true });
-    }
-
-    for (const [key, path] of Object.entries(coverArtPaths(config))) {
-      if (!existsSync(join(cwd, path)) || !statSync(join(cwd, path)).isFile()) {
-        throw new Error(`boardsmith.json "${key}" names ${path}, which is not a file. Add the file at ${join(cwd, path)}, or remove the "${key}" key.`);
-      }
-      cpSync(join(cwd, path), join(outDir, path));
-    }
 
     console.log(styleText('green', '\nBuild complete!\n'));
     console.log(styleText('dim', `  Output: ${outDir}/`));

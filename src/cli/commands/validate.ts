@@ -707,18 +707,22 @@ export async function validateAssetPaths(cwd: string, config: ProjectConfig): Pr
         .map(e => e.name)
     : [];
 
+  // Files copied from public/ are the author's own, and may name URLs and paths they never load.
+  const built = (suffixes: readonly string[]) =>
+    listFiles(join(cwd, 'dist'), { sourceTree: false, suffixes }).filter((file) => !existsSync(join(publicDir, posixRelative(join(cwd, 'dist'), file))));
+
   // Rules code names assets too ($images is set in src/rules/game.ts), so the rules bundle is scanned as well (ShufflewickPub #260).
   let filesToScan: string[];
   let remoteFiles: string[];
   try {
     filesToScan = publicDirs.length > 0
       ? [
-          ...listFiles(join(cwd, 'dist'), { sourceTree: false, suffixes: ['.js'] }),
+          ...built(['.js']),
           ...listFiles(join(cwd, 'data'), { sourceTree: false, suffixes: ['.json'] }),
         ]
       : [];
     remoteFiles = [
-      ...listFiles(join(cwd, 'dist'), { sourceTree: false, suffixes: ['.js', '.css', '.html'] }),
+      ...built(['.js', '.css', '.html']),
       ...listFiles(join(cwd, 'data'), { sourceTree: false, suffixes: ['.json'] }),
     ];
   } catch (error) {

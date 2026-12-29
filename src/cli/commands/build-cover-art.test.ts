@@ -72,4 +72,8 @@ describe('boardsmith build packs declared cover art (#1630)', () => {
   it('fails, naming the field and file, when declared art does not exist', () => {
     expect(String(missingArtError)).toMatch(/boardsmith\.json "logo"[\s\S]*art\/missing\.png/);
   });
+
+  it('leaves no output publish would take for a whole build when it fails (#2228)', () => {
+    expect(() => readDistDir(join(missingArt, 'dist'))).toThrow('index.html not found in dist directory.');
+  });
 });

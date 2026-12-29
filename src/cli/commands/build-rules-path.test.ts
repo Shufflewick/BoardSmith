@@ -50,6 +50,8 @@ function builtRules(dir: string): string {
 }
 
 const onlyCustom = customRulesProject(false);
+mkdirSync(join(onlyCustom, 'public'));
+for (const file of ['tutorial.html', 'world.html']) writeFileSync(join(onlyCustom, 'public', file), 'mine');
 const onlyCustomError = await buildIn(onlyCustom);
 
 const withStale = customRulesProject(false);
@@ -166,6 +168,10 @@ describe('boardsmith build writes dist/ as publish uploads it (#2228)', () => {
     writeFileSync(join(dir, 'dist', 'boardsmith.json'), JSON.stringify({ engineRevision: 1 }));
     await expect(buildProject(dir, {})).rejects.toThrow(`${join(realpathSync(dir), 'public', name)} has the name of a file the build writes at the same place. Rename it.`);
     expect(existsSync(join(dir, 'dist', 'boardsmith.json'))).toBe(true);
+  });
+
+  it('packs a public/ file named as one only another kind of game builds', () => {
+    expect(['tutorial.html', 'world.html'].map((file) => readFileSync(join(onlyCustom, 'dist', file), 'utf-8'))).toEqual(['mine', 'mine']);
   });
 });
 

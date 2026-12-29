@@ -602,6 +602,13 @@ describe('validate.ts validateAssetPaths — declared manifest assets must resol
     expect((result.details ?? []).join('\n')).toContain('dist/rules.js');
   });
 
+  it('leaves alone a file the build copied from public/, as a vendored script names URLs it never loads (#2228)', async () => {
+    const vendored = '// https://example.com/logo.png\nload("/cards/one.png");';
+    mkdirSync(join(projectDir, 'public', 'vendor'), { recursive: true });
+    writeFileSync(join(projectDir, 'public', 'vendor', 'lib.js'), vendored);
+    expect(await scanShippedFile(join('dist', 'vendor', 'lib.js'), vendored)).toMatchObject({ passed: true });
+  });
+
   it('still catches absolute public/ path style in data JSON', async () => {
     const result = await scanShippedFile(
       join('data', 'cards.json'),
