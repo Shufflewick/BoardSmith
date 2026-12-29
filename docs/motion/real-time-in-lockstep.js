@@ -21,7 +21,7 @@
       sum: { tip: { x: 666, y: 240 }, side: 'above', wrap: 180, mark: { x: 622, y: 254 } },
       pause: { tip: { x: 232, y: 42 }, side: 'below', wrap: 190, mark: { x: 134, y: 22 } },
       given: { tip: { x: 474, y: 172 }, side: 'left', wrap: 190, mark: { x: 474, y: 172 } },
-      on: { tip: { x: 622, y: 22 }, side: 'left', wrap: 400, mark: { x: 623, y: 22 } },
+      on: { tip: { x: 622, y: 22 }, side: 'left', wrap: 400, mark: { x: 605, y: 22 } },
     },
   };
   const narrow = {
@@ -35,7 +35,7 @@
       sum: { tip: { x: 332, y: 218 }, side: 'above', wrap: 180, mark: { x: 318, y: 206 } },
       pause: { tip: { x: 119, y: 58 }, side: 'below', gap: 56, wrap: 230, mark: { x: 114, y: 17 } },
       given: { tip: { x: 242, y: 152 }, side: 'left', wrap: 190, mark: { x: 242, y: 152 } },
-      on: { tip: { x: 288, y: 17 }, side: 'left', wrap: 200, mark: { x: 288, y: 17 } },
+      on: { tip: { x: 288, y: 17 }, side: 'left', wrap: 200, mark: { x: 273, y: 17 } },
     },
   };
 
