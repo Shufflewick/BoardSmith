@@ -3,10 +3,9 @@ import { chmodSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { delimiter, dirname, join, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
-import { fallowCommandLine, runTool, runToolCapturingStdout, toolCommand } from './run-tool.js';
+import { runTool, runToolCapturingStdout, toolCommand } from './run-tool.js';
 import { tempTree } from '../../testing/temp-tree.test-helper.js';
 import { writeFakeTool } from './fake-tool.test-helper.js';
-import { posixRelative } from './posix-path.js';
 
 let workspace: string;
 
@@ -98,82 +97,11 @@ describe('runToolCapturingStdout', () => {
   it('passes arguments through verbatim', async () => {
     writeFakeTool(workspace, 'made-up-tool', 'console.log(process.argv[3]);');
 
-    const result = await runToolCapturingStdout('made-up-tool', ['audit', '--format'], {
+    const result = await runToolCapturingStdout('made-up-tool', ['made-up', '--format'], {
       cwd: workspace,
     });
 
     expect(result.stdout.trim()).toBe('--format');
-  });
-});
-
-describe('fallow', () => {
-  const boardsmithFallow = (): string => {
-    const require = createRequire(import.meta.url);
-    const { version } = require('fallow/package.json') as { version: string };
-    return version;
-  };
-
-  it("runs boardsmith's own fallow, not the workspace's", async () => {
-    writeLocalBin('fallow', 'echo "fallow 0.0.0-workspace"');
-
-    const result = await runToolCapturingStdout('fallow', ['--version'], { cwd: workspace });
-
-    expect(result.stdout).toContain(`fallow ${boardsmithFallow()}`);
-  });
-
-  it("runs boardsmith's own fallow, not one on PATH", async () => {
-    const pathDir = join(workspace, 'path-bin');
-    mkdirSync(pathDir);
-    writeFileSync(join(pathDir, 'fallow'), '#!/bin/sh\necho "fallow 0.0.0-path"\n');
-    chmodSync(join(pathDir, 'fallow'), 0o755);
-    const original = process.env.PATH;
-    process.env.PATH = `${pathDir}${delimiter}${original}`;
-    try {
-      const result = await runToolCapturingStdout('fallow', ['--version'], { cwd: workspace });
-
-      expect(result.stdout).toContain(`fallow ${boardsmithFallow()}`);
-    } finally {
-      process.env.PATH = original;
-    }
-  });
-
-  it('names the same fallow in the command it tells a developer to run', () => {
-    const require = createRequire(import.meta.url);
-    const script = require.resolve('fallow/bin/fallow');
-
-    const line = fallowCommandLine(['health', '--save-baseline', 'x.json'], workspace);
-
-    expect(line).toBe(`node ${posixRelative(workspace, script)} health --save-baseline x.json`);
-  });
-});
-
-describe('jscpd', () => {
-  const boardsmithRoot = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
-
-  it("is pinned to an exact version in boardsmith's own dependencies", () => {
-    const require = createRequire(import.meta.url);
-    const { dependencies } = require(join(boardsmithRoot, 'package.json')) as {
-      dependencies: Record<string, string>;
-    };
-
-    expect(dependencies.jscpd).toMatch(/^\d+\.\d+\.\d+$/);
-  });
-
-  it("resolves from boardsmith's own install, never the workspace's or npx", () => {
-    writeLocalBin('jscpd', 'echo "jscpd 0.0.0-workspace"');
-
-    const { command, commandArgs } = toolCommand('jscpd', ['src/'], workspace);
-
-    expect(command).toBe(process.execPath);
-    expect(commandArgs[0]).toContain(`${sep}node_modules${sep}jscpd${sep}`);
-    expect(commandArgs.slice(1)).toEqual(['src/']);
-  });
-
-  it('never falls back to npx when the workspace has no jscpd', () => {
-    const { command } = toolCommand('jscpd', [], workspace);
-
-    expect(command).not.toBe('npx');
-    expect(command).toBe(process.execPath);
   });
 });
 
@@ -190,7 +118,7 @@ describe('eslint', () => {
   });
 
   it("runs boardsmith's own eslint, not the workspace's", async () => {
-    writeLocalBin('eslint', 'echo "v0.0.0-workspace"');
+    writeFakeTool(workspace, 'eslint', 'console.log("v0.0.0-workspace");');
     const require = createRequire(import.meta.url);
     const { version } = require('eslint/package.json') as { version: string };
 

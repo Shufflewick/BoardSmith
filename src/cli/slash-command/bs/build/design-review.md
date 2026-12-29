@@ -141,8 +141,9 @@ Panel's own buttons are BoardSmith's: report one under the floor as a BoardSmith
 browser-automation tooling this session provides: navigate to the dev host URL, resize and set
 the colour scheme as above, and capture. Do not hardcode a browser tool name in this file: the
 tool names differ between agent harnesses and between sessions. The proven
-fallback, if no browser tool is otherwise available: Playwright headless, which BoardSmith depends
-on (load it through `node_modules/boardsmith`, since the game does not list it) — launch Chromium,
+fallback, if no browser tool is otherwise available: Playwright headless, from the game's own
+`@playwright/test` (if the game does not list it, run `npm install -D @playwright/test`, then
+`npx boardsmith install-browser`) — launch Chromium,
 `page.goto()` the address `boardsmith dev` printed, with `?seat=1` added, use `page.frames()` to reach the table
 iframe, then screenshot each of the 6 combinations from there.
 

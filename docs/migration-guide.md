@@ -2,6 +2,11 @@
 
 What changed in BoardSmith that a game or a build in progress has to act on, newest first.
 
+## A real-time game installs its own Playwright (#2225)
+
+- BoardSmith no longer brings Playwright, so games that never open a browser from the command line do not download it. In a real-time game made before this change, run `npm install -D @playwright/test`, then `npx boardsmith install-browser` if `boardsmith smoke` says its Chromium is missing. A new `boardsmith init --realtime` project lists it already.
+- `boardsmith audit` is gone. It checked only BoardSmith's own repository.
+
 ## The Action Panel can draw a move as destructive (#2213)
 
 - A game's labels may name its destructive moves, such as one that ends a player's game: `const labels: Labels<typeof game> = { destructive: ['endSurvivor'] };`. The panel draws each with a ring, a warning sign and words for a screen reader, on the theme's `--bsg-destructive-surface` and `--bsg-destructive-ink`. The element-tree engine had `.destructive()` on an action.

@@ -7,7 +7,6 @@ import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { styleText } from 'node:util';
 import { build } from 'esbuild';
-import { boardsmithPackageRoot } from '../lib/boardsmith-version.js';
 import { Started, startDev, tail } from '../lib/started-processes.js';
 import { gitNames } from '../lib/git-output.js';
 import { requireProjectUi, SMOKE_SPEC_PATH } from '../lib/game-project.js';
@@ -24,9 +23,15 @@ const WALK_START_LIMIT_MS = 600_000;
 
 const INSTALL_BROWSER = '`boardsmith install-browser`';
 
-function playwrightTestDir(): string {
-  const require = createRequire(join(boardsmithPackageRoot(), 'package.json'));
-  return dirname(require.resolve('@playwright/test/package.json'));
+function playwrightTestDir(projectDir: string): string {
+  try {
+    return dirname(createRequire(join(projectDir, 'package.json')).resolve('@playwright/test/package.json'));
+  } catch {
+    throw new Error(
+      `BoardSmith's browser commands run the project's own Playwright, and ${projectDir} has none installed.\n` +
+        'Install it with: npm install -D @playwright/test',
+    );
+  }
 }
 
 interface PlaywrightChromium {
@@ -35,8 +40,8 @@ interface PlaywrightChromium {
   chromium: typeof import('@playwright/test').chromium;
 }
 
-export async function playwrightChromium(): Promise<PlaywrightChromium> {
-  const dir = playwrightTestDir();
+export async function playwrightChromium(projectDir: string): Promise<PlaywrightChromium> {
+  const dir = playwrightTestDir(projectDir);
   const { version } = JSON.parse(await fs.readFile(join(dir, 'package.json'), 'utf-8')) as { version: string };
   // Dynamic import: Playwright is loaded only by a command that drives a browser.
   const { chromium } = (await import(pathToFileURL(join(dir, 'index.mjs')).href)) as typeof import('@playwright/test');
@@ -50,12 +55,12 @@ export function browserProblem(browser: { version: string; executable: string })
     summary:
       `The Chromium BoardSmith's browser checks run in is not installed: Playwright ${browser.version} looks for Chromium at ` +
       `${browser.executable}, and nothing is there.`,
-    next: `Run ${INSTALL_BROWSER} (a one-time download of about 150 MB), then run the check again.`,
+    next: `Run ${INSTALL_BROWSER} in the project's folder (a one-time download of about 150 MB), then run the check again.`,
   };
 }
 
 export async function installBrowserCommand(): Promise<void> {
-  const cli = join(playwrightTestDir(), 'cli.js');
+  const cli = join(playwrightTestDir(process.cwd()), 'cli.js');
   const child = spawn(process.execPath, [cli, 'install', 'chromium', '--no-shell'], { stdio: 'inherit' });
   const [code] = (await once(child, 'exit')) as [number | null];
   if (code !== 0) {
@@ -106,7 +111,7 @@ async function removeCopy(projectDir: string, copy: string): Promise<void> {
 }
 
 async function bundleSpec(copy: string, work: string): Promise<string | VerifyCheckOutcome> {
-  const entry = pathToFileURL(join(playwrightTestDir(), 'index.mjs')).href;
+  const entry = pathToFileURL(join(playwrightTestDir(copy), 'index.mjs')).href;
   try {
     await build({
       entryPoints: [join(copy, SMOKE_SPEC_PATH)],
@@ -237,7 +242,7 @@ async function runWalk(
   // Playwright keys its transform cache by file path and never evicts it, so each run's copy holds its own (#2095).
   const env = { PWTEST_CACHE_DIR: join(work, 'playwright-cache') };
   // Its own group: Playwright's runner dies at once on SIGTERM while its workers ignore it and go on writing into the copy (#1648).
-  const walk = started.spawn([join(playwrightTestDir(), 'cli.js'), 'test', '--config', configPath], copy, env, { ownGroup: true });
+  const walk = started.spawn([join(playwrightTestDir(copy), 'cli.js'), 'test', '--config', configPath], copy, env, { ownGroup: true });
   logLines(walk.child.stdout!, log);
   const [code] = (await once(walk.child, 'exit')) as [number | null];
   return verdict(await readPlaywrightReport(join(work, 'report.json')), code, walk.output());
@@ -270,7 +275,7 @@ interface SmokeRun {
 
 export async function runSmoke(options: { projectDir: string; log: (line: string) => void }): Promise<SmokeRun> {
   const { projectDir, log } = options;
-  const cannot = specMissing(projectDir) ?? browserProblem(await playwrightChromium());
+  const cannot = specMissing(projectDir) ?? browserProblem(await playwrightChromium(projectDir));
   if (cannot) return { outcome: cannot, pids: [] };
 
   const copy = await freshCopyDir(projectDir);

@@ -1,5 +1,4 @@
 // Reached by `spawn`, never by an import: it is the far side of the process boundary it tests.
-// fallow-ignore-file unused-file
 import { fork } from 'node:child_process';
 import { once } from 'node:events';
 import { writeSync } from 'node:fs';

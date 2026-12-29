@@ -230,8 +230,11 @@ frame, which answers its relay requests as a platform does. It presses each
 control on seat 1's page in order and fails unless the page sent an input, both
 pages played it, both hold the state `playRealtime` gives for the steps the
 relay sent, and that state differs from the one the same steps give without
-the press. Any page error fails it too. List every control a player has, each
-way it can be pressed, in an order where each press changes the state.
+the press. Any page error fails it too. It runs in the game's own
+`@playwright/test`, which `boardsmith init --realtime` lists in `devDependencies`,
+and the Chromium `boardsmith install-browser` downloads for it. List every
+control a player has, each way it can be pressed, in an order where each press
+changes the state.
 
 ## What a real-time upload contains
 

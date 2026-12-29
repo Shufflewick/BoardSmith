@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 const root = new URL('../', import.meta.url);
 const readJson = (path) => JSON.parse(readFileSync(new URL(path, root), 'utf8'));
 
-const TOOLS = ['eslint', 'fallow', 'jscpd', 'jsdom', 'stylelint', 'vite', 'vitest', 'commander', 'ora'];
+const TOOLS = ['eslint', 'jsdom', 'stylelint', 'vite', 'vitest', 'commander', 'ora'];
 
 const compare = (a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2];
 

@@ -133,11 +133,20 @@ describe('generatePackageJson — the toolchain a game shares with BoardSmith', 
   it("pins each tool at BoardSmith's own range, so a game installs the versions BoardSmith is tested with (#2124)", () => {
     const own = JSON.parse(readFileSync(join(boardsmithPackageRoot(), 'package.json'), 'utf-8'));
     const ranges = { ...own.devDependencies, ...own.dependencies };
-    const parsed = JSON.parse(generatePackageJson(config, PROJECT_PATH));
+    const parsed = JSON.parse(generatePackageJson({ ...config, backend: 'realtime' }, PROJECT_PATH));
     const pins = { ...parsed.dependencies, ...parsed.devDependencies };
     const shared = Object.keys(pins).filter((name) => name in ranges);
-    expect(shared).toEqual(expect.arrayContaining(['vue', '@vitejs/plugin-vue', 'vite', 'typescript', 'vue-tsc', 'vitest', 'jsdom', '@vue/test-utils', '@types/node']));
+    expect(shared).toEqual(expect.arrayContaining(['vue', '@vitejs/plugin-vue', 'vite', 'typescript', 'vue-tsc', 'vitest', 'jsdom', '@vue/test-utils', '@types/node', '@playwright/test']));
     expect(Object.fromEntries(shared.map((name) => [name, pins[name]]))).toEqual(Object.fromEntries(shared.map((name) => [name, ranges[name]])));
+  });
+});
+
+describe('generatePackageJson: Playwright, which only the real-time smoke test runs in (#2225)', () => {
+  it('is in a real-time game and not in a table game', () => {
+    const table = JSON.parse(generatePackageJson({ ...config, backend: 'table' }, PROJECT_PATH));
+    const realtime = JSON.parse(generatePackageJson({ ...config, backend: 'realtime' }, PROJECT_PATH));
+    expect(table.devDependencies).not.toHaveProperty('@playwright/test');
+    expect(realtime.devDependencies).toHaveProperty('@playwright/test');
   });
 });
 
@@ -152,10 +161,12 @@ describe('generatePackageJson — axe-core scaffold devDependency', () => {
     expect(own.peerDependencies.vitest).toBe(own.devDependencies.vitest.replace(/^\^/, '>='));
   });
 
-  it('requires, as an optional peer, at least the jsdom it tests with, whose matchMedia the UI uses (#2124)', () => {
+  // jsdom's matchMedia is used by the UI (#2124); Playwright runs the real-time smoke test (#2225).
+  it.each(['jsdom', '@playwright/test'])('requires, as an optional peer it never installs, at least the %s it tests with', (name) => {
     const own = JSON.parse(readFileSync(join(boardsmithPackageRoot(), 'package.json'), 'utf8'));
-    expect(own.peerDependencies.jsdom).toBe(own.devDependencies.jsdom.replace(/^\^/, '>='));
-    expect(own.peerDependenciesMeta.jsdom).toEqual({ optional: true });
+    expect(own.peerDependencies[name]).toBe(own.devDependencies[name]?.replace(/^\^/, '>='));
+    expect(own.peerDependenciesMeta[name]).toEqual({ optional: true });
+    expect(own.dependencies).not.toHaveProperty([name]);
   });
 });
 

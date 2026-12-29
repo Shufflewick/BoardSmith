@@ -5,10 +5,6 @@
       "run": "node bin/boardsmith.js contract --since {changeBase}"
     },
     {
-      "name": "audit",
-      "run": "node bin/boardsmith.js audit --dupes-baseline --health-baseline --duplication"
-    },
-    {
       "name": "lint",
       "run": "node bin/boardsmith.js lint"
     },
