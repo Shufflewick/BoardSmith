@@ -1,4 +1,4 @@
-import { pageFormatProblem } from '../ui/host/format.js';
+import { pageFormatProblem, type PageFormat } from '../ui/host/format.js';
 import { checkOptions, checkSeatOptions, type GameOption, type GameOptions, type SeatOption, type SeatOptions } from './options.js';
 
 /** What a boardsmith/stepped manifest carries that BoardSmith writes from the rules and the building engine; a host checks the rest itself. */
@@ -11,8 +11,8 @@ export type SteppedManifest = {
   readonly carry?: true;
   readonly engineRevision: number;
   readonly rulesWire: number;
-  /** The version of the messages the game's page and its host send each other. */
-  readonly pageFormat: number;
+  /** The messages the game's page and its host send each other. */
+  readonly pageFormat: PageFormat;
 } & Seating;
 
 export type SeatColour = { readonly id: string; readonly label: string; readonly hex: string };
@@ -210,6 +210,6 @@ export function parseSteppedManifest(raw: unknown): SteppedManifest {
     ...optionalFields(raw),
     engineRevision,
     rulesWire,
-    pageFormat: pageFormat as number,
+    pageFormat: pageFormat as PageFormat,
   };
 }

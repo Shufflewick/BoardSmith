@@ -25,9 +25,9 @@ export const matching = (pattern: RegExp, must: string): Reader<string> => check
 export const oneOf = <const T extends readonly (string | boolean)[]>(...names: T): Reader<T[number]> =>
   checked(`be ${names.map((name) => JSON.stringify(name)).join(', ').replace(/, ([^,]*)$/, ' or $1')}`, (value) => names.includes(value as T[number]));
 
-/** Any value, passed on as it came: the rules or the rules' own page read it. */
+// Any value, passed on as it came: the rules or the rules' own page read it.
 export const given = <T>(): Reader<T> => checked('be given', (value) => value !== undefined);
-/** An object whose values are passed on as they came. */
+// An object whose values are passed on as they came.
 export const record = <T extends object>(): Reader<T> => checked('be an object', isPlain);
 
 export const optional = <T>(read: Reader<T>): Reader<T | undefined> => (value, at) => (value === undefined ? undefined : read(value, at));
@@ -47,7 +47,7 @@ export const mapOf = <T>(key: RegExp, must: string, read: Reader<T>): Reader<Rec
   return Object.fromEntries(Object.entries(value as object).map(([name, item]) => [name, read(item, `${at}[${JSON.stringify(name)}]`)]));
 };
 
-/** An object with these fields, dropping any others. Every field of T needs a reader. */
+// An object with these fields, dropping any others. Every field of T needs a reader.
 export const shape = <T extends object>(readers: { readonly [K in keyof T]-?: Reader<T[K]> }): Reader<T> => (value, at) => {
   if (!isPlain(value)) refuse(at, 'be an object');
   const fields = value as Readonly<Record<string, unknown>>;
@@ -55,7 +55,7 @@ export const shape = <T extends object>(readers: { readonly [K in keyof T]-?: Re
   return Object.fromEntries(read.filter(([, found]) => found !== undefined)) as T;
 };
 
-/** A check across fields that were each read already. */
+// A check across fields that were each read already.
 export const where = <T>(read: Reader<T>, holds: (found: T) => boolean, at: string, must: string): Reader<T> => (value, from) => {
   const found = read(value, from);
   return holds(found) ? found : refuse(from === '' ? at : `${from}.${at}`, must);

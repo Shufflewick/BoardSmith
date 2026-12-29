@@ -64,6 +64,39 @@ describe('a game page and the page that frames it (#2229)', () => {
     expect(heard).toEqual([]);
   });
 
+  it('says it is ready again each second until a host answers, so a host that starts listening late still hears it', () => {
+    vi.useFakeTimers();
+    try {
+      join();
+      vi.advanceTimersByTime(2000);
+      expect(host.postMessage.mock.calls).toEqual(Array.from({ length: 3 }, () => [{ boardsmith: 1, type: 'ready' }, '*']));
+      arrive({ boardsmith: 1, type: 'init' }, host, SITE);
+      vi.advanceTimersByTime(5000);
+      expect(host.postMessage).toHaveBeenCalledTimes(3);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('hears an answer it cannot read as a refusal that says why, so its request does not wait for ever', () => {
+    const { heard } = join();
+    const unreadable = { boardsmith: 1, type: 'relay_address', requestId: 'r', url: 'https://relay.example/' };
+    arrive(unreadable, host, EVIL);
+    expect(heard).toEqual([]);
+    arrive({ boardsmith: 1, type: 'init' }, host, SITE);
+    arrive(unreadable, host, SITE);
+    expect(heard.slice(1)).toEqual([{ type: 'answer', requestId: 'r', result: { ok: false, reason: expect.stringContaining("The host's relay_address message was ignored: url must be a ws:// or wss:// address") } }]);
+  });
+
+  it('refuses a host with no origin of its own, which nothing can be sent to privately, saying how to put it right', () => {
+    const { page, heard } = join();
+    page.post({ type: 'game_over_shown' });
+    arrive({ boardsmith: 1, type: 'init' }, host, 'null');
+    expect(heard).toEqual([]);
+    expect(host.postMessage).toHaveBeenCalledTimes(1);
+    expect(errors).toHaveBeenCalledWith(expect.stringContaining('allow-same-origin'));
+  });
+
   it('has no host on a page nothing frames', () => {
     expect(joinHost(() => {})).toBeNull();
   });
@@ -90,6 +123,10 @@ describe('a host and the game page it frames (#2229)', () => {
     remove();
     arrive({ boardsmith: 1, type: 'ready' }, null, GAME);
     expect(heard).toHaveLength(1);
+  });
+
+  it.each(['null', '', '*', 'https://game.example/index.html'])('refuses %j, which is no origin a game can be served from', (origin) => {
+    expect(() => framePage(() => null, origin, () => {})).toThrow('framePage takes the origin the game is served from');
   });
 
   it("posts to the game's origin alone, and to nothing once the frame is gone", () => {

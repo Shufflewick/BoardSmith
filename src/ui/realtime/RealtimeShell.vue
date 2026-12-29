@@ -2,6 +2,7 @@
 import { computed, defineComponent, h, onMounted, onUnmounted, provide, ref, shallowRef, watch, type Component } from 'vue';
 import { joinRealtimeHost, startRealtime, type RealtimeClient, type RealtimeGame, type RealtimeHost, type RealtimeOutcome, type RealtimeView } from '../../realtime/index.js';
 import type { FromHost, HostAction, HostChrome } from '../host/format.js';
+import type { ActionPanelSeed } from '../composables/actionPanel.js';
 import { applySafeArea } from '../safe-area.js';
 import type { InputValue } from '../../realtime/protocol.js';
 import PlayShell, { type PlayConnection } from '../components/PlayShell.vue';
@@ -179,10 +180,13 @@ function blurred(): void {
 syncReducedMotionClass();
 
 const hostChrome = shallowRef<HostChrome | null>(null);
+const actionPanelSeed = ref<ActionPanelSeed | null>(null);
 function hearHost(message: FromHost): void {
   if (message.type === 'safe_area') applySafeArea(message);
-  else if (message.type === 'init') applyTheme(message.theme, { scheme: message.scheme });
-  else if (message.type === 'host_chrome') hostChrome.value = message;
+  else if (message.type === 'init') {
+    applyTheme(message.theme, { scheme: message.scheme });
+    if (message.actionPanel !== undefined) actionPanelSeed.value = message.actionPanel;
+  } else if (message.type === 'host_chrome') hostChrome.value = message;
 }
 let host: RealtimeHost | null = null;
 const sendHostAction = (action: HostAction) => host?.post({ type: 'host_action', action });
@@ -254,6 +258,7 @@ onUnmounted(() => {
       drawer-leaves-controls
       :phone-strip-extra="ui.phoneStripExtra"
       :host-chrome="hostChrome"
+      :action-panel-seed="actionPanelSeed"
       @host-action="sendHostAction"
     >
       <template #board-notice>

@@ -22,7 +22,7 @@ import type { RealtimeGame } from '../../realtime/index.js';
 import type { GameRules, SteppedManifest } from '../../stepped/index.js';
 import type { Seating } from '../../stepped/manifest.js';
 import { firstTurnTipProblem, parseColorPalette } from '../../stepped/manifest.js';
-import { PAGE_FORMAT_VERSION } from '../../ui/host/format.js';
+import { PAGE_FORMAT } from '../../ui/host/format.js';
 import { REALTIME_PROTOCOL_VERSION, type InputValue } from '../../realtime/protocol.js';
 import { realtimeCapabilities, realtimeCapabilityProblems } from '../lib/realtime-capabilities.js';
 
@@ -125,7 +125,7 @@ export function deriveSteppedManifest(config: Record<string, unknown>, game: Gam
     ...(game.carry === undefined ? {} : { carry: true }),
     engineRevision: ENGINE_REVISION,
     rulesWire: RULES_WIRE_VERSION,
-    pageFormat: PAGE_FORMAT_VERSION,
+    pageFormat: PAGE_FORMAT,
   };
   return { ...rest, ...coverArtPaths(config), buildTime: new Date().toISOString(), ...owned };
 }
@@ -152,7 +152,7 @@ export function deriveRealtimeManifest(
     engineRevision: ENGINE_REVISION,
     // After the config spread, so only the building BoardSmith sets them.
     realtimeProtocol: REALTIME_PROTOCOL_VERSION,
-    pageFormat: PAGE_FORMAT_VERSION,
+    pageFormat: PAGE_FORMAT,
     playerCount: { min: game.seats.min, max: game.seats.max },
   };
 }

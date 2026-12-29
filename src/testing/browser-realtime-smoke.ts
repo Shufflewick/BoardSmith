@@ -107,7 +107,7 @@ const HOST_PAGE = `<!DOCTYPE html>
 <body><iframe src="/index.html" title="The game"></iframe><script>
 const frame = document.querySelector('iframe');
 addEventListener('message', (event) => {
-  if (event.source !== frame.contentWindow) return;
+  if (event.source !== frame.contentWindow || !event.data?.boardsmith) return;
   if (event.data.type === 'ready') frame.contentWindow.postMessage(${JSON.stringify(posted({ type: 'init' }))}, location.origin);
   if (event.data.type !== 'relay_request') return;
   const url = new URL(${JSON.stringify(REALTIME_RELAY_PATH)}, location.href);

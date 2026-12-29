@@ -788,6 +788,15 @@ describe('RealtimeShell under a host: its names (#2012) and its bar (#2085)', ()
     expect(names(shell)).toEqual(['Ada (bot)', 'Seat 2']);
   });
 
+  it("opens the Action Panel for a player who has never chosen when the host's init says so", async () => {
+    localStorage.clear();
+    const shell = await hosted(['Ada', 'Grace']);
+    expect(shell.find('[data-bs-control="push"]').exists()).toBe(false);
+    fromHost({ type: 'init', actionPanel: 'open' });
+    await nextTick();
+    expect(shell.find('[data-bs-control="push"]').exists()).toBe(true);
+  });
+
   it.each([
     [[1], 'Game over. Ada wins.'],
     [[1, 2], 'Game over. Ada and Grace win.'],

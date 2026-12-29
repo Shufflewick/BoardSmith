@@ -595,15 +595,37 @@ describe('a real-time page its host frames', () => {
     ]);
   });
 
-  it('asks nothing until its host answers, however long that takes, then asks that origin alone', async () => {
+  it('asks nothing until its host answers, then asks that origin alone', async () => {
     vi.useFakeTimers();
-    const { posted, message, lastId } = framed();
-    await vi.advanceTimersByTimeAsync(RELAY_ADDRESS_TIMEOUT_MS + RECONNECT_DELAYS_MS[0]);
-    expect(posted).toEqual([{ message: { boardsmith: 1, type: 'ready' }, to: '*' }]);
+    const { posted, said, message, lastId } = framed();
+    await vi.advanceTimersByTimeAsync(RELAY_ADDRESS_TIMEOUT_MS - 1);
+    expect(posted).toHaveLength(said('ready').length);
     message({ boardsmith: 1, type: 'host_chrome', items: [] });
     await vi.advanceTimersByTimeAsync(0);
-    expect(posted.slice(1)).toEqual([{ message: { boardsmith: 1, type: 'relay_request', requestId: lastId() }, to: 'https://site.example' }]);
+    expect(posted.filter(({ to }) => to !== '*')).toEqual([{ message: { boardsmith: 1, type: 'relay_request', requestId: lastId() }, to: 'https://site.example' }]);
     expect(FakeSocket.opened).toEqual([]);
+  });
+
+  it('opens the relay on its own origin when the window that frames it is no host, and asks one that answers later', async () => {
+    vi.useFakeTimers();
+    const { said, message } = framed();
+    await vi.advanceTimersByTimeAsync(RELAY_ADDRESS_TIMEOUT_MS);
+    expect(FakeSocket.opened.map((socket) => socket.url)).toEqual(['wss://games.example/__boardsmith/realtime']);
+    FakeSocket.opened[0].close();
+    await vi.advanceTimersByTimeAsync(RECONNECT_DELAYS_MS[0]);
+    expect(FakeSocket.opened).toHaveLength(2);
+    message({ boardsmith: 1, type: 'init' });
+    FakeSocket.opened[1].close();
+    await vi.advanceTimersByTimeAsync(RECONNECT_DELAYS_MS[1]);
+    expect(FakeSocket.opened).toHaveLength(2);
+    expect(said('relay_request')).toHaveLength(1);
+  });
+
+  it("stops, saying why, when it cannot read the relay address its host gives", async () => {
+    const { message, lastId, stops } = await hosted();
+    message(address(lastId(), 'https://relay.example/t-1'));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(stops).toEqual([expect.stringContaining('url must be a ws:// or wss:// address')]);
   });
 
   it('asks its host for the relay address on every try, and opens the address each answer gives', async () => {

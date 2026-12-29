@@ -376,14 +376,16 @@ talks to it with the same messages as any other game's page, all described in
 The page holds no credential, and no cookie can reach the relay on its behalf.
 
 1. The host frames the page and hears its `ready`. It answers with `init`,
-   `safe_area` and `host_chrome`. A page nothing frames asks no host.
+   `safe_area` and `host_chrome`. A page nothing frames asks no host: it opens
+   `REALTIME_RELAY_PATH` on its own origin. So does a page whose frame says
+   nothing for `RELAY_ADDRESS_TIMEOUT_MS` (10 seconds), until it does.
 2. On every try to reach the relay, the page posts a `relay_request`, and opens
    a socket to the address the host's `relay_address` gives. It sends the first
    once the host has answered `ready`, and only to the origin that did.
-3. A request the host leaves unanswered for `RELAY_ADDRESS_TIMEOUT_MS` (10
-   seconds), or answers with `unreachable`, counts as a failed try, so the
-   reconnect delays (`RECONNECT_DELAYS_MS`) apply. A refusing `answer` stops the
-   page, which shows its reason.
+3. A request the host leaves unanswered for as long, or answers with
+   `unreachable`, counts as a failed try, so the reconnect delays
+   (`RECONNECT_DELAYS_MS`) apply. A refusing `answer`, or an address the page
+   cannot read, stops the page, which shows the reason.
 4. The page shows `Seat N` for a seat `names` leaves out, takes the names afresh
    with every address, and stops, saying why, when they do not cover the match's
    seats exactly. They go by the seat numbers the relay plays them under.

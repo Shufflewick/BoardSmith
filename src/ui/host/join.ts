@@ -9,7 +9,9 @@ export interface Host {
   stop(): void;
 }
 
-/** Names this page's requests: each page's own, so an answer the host still owes a page loaded before this one settles none of them. */
+const READY_AGAIN_MS = 1000;
+
+// Names this page's requests: each page's own, so an answer the host still owes a page loaded before this one settles none of them.
 export function requestIds(): () => string {
   // randomUUID is missing over plain HTTP.
   const page = Array.from(crypto.getRandomValues(new Uint32Array(2)), (part) => part.toString(36)).join('');
@@ -18,8 +20,9 @@ export function requestIds(): () => string {
 }
 
 /**
- * Tell the page that frames this one that it is ready, and hear what it sends. Any window may frame a page, so `ready`
- * says nothing else, and everything after it goes only to, and is heard only from, the origin that answered. Null on a page nothing frames.
+ * Tell the page that frames this one that it is ready, again each second until it answers, and hear what it sends. Any
+ * window may frame a page, so `ready` says nothing else, and everything after it goes only to, and is heard only from,
+ * the origin that answered. An answer to a request that cannot be read is heard as a refusal saying why. Null on a page nothing frames.
  */
 export function joinHost(hear: (message: FromHost) => void): Host | null {
   const host = window.parent;
@@ -40,11 +43,19 @@ export function joinHost(hear: (message: FromHost) => void): Host | null {
     try {
       message = readFromHost(event.data);
     } catch (error) {
-      console.error((error as Error).message);
+      const reason = (error as Error).message;
+      console.error(reason);
+      const { requestId } = event.data as { readonly requestId?: unknown };
+      if (origin !== null && typeof requestId === 'string') hear({ type: 'answer', requestId, result: { ok: false, reason } });
       return;
     }
     if (message === null) return;
+    if (event.origin === 'null') {
+      console.error('[boardsmith] The page that frames this game has no origin of its own, so the game cannot answer it alone and passes over it. Serve that page over http:// or https://, and if it is in a sandboxed frame, give the frame allow-same-origin.');
+      return;
+    }
     if (origin === null) {
+      clearInterval(again);
       origin = event.origin;
       waiting.splice(0).forEach(post);
       answer();
@@ -52,6 +63,18 @@ export function joinHost(hear: (message: FromHost) => void): Host | null {
     hear(message);
   };
   window.addEventListener('message', listener);
-  host.postMessage(posted({ type: 'ready' }), '*');
-  return { post, answered, stop: () => window.removeEventListener('message', listener) };
+  const ready = () => {
+    host.postMessage(posted({ type: 'ready' }), '*');
+  };
+  // A host that starts listening late, such as from a script loaded after the frame, missed the first.
+  const again = setInterval(ready, READY_AGAIN_MS);
+  ready();
+  return {
+    post,
+    answered,
+    stop() {
+      clearInterval(again);
+      window.removeEventListener('message', listener);
+    },
+  };
 }

@@ -23,7 +23,7 @@ What the two sides must still agree on is recorded in `src/contract/`:
 |---|---|---|---|
 | rules wire version | `src/contract/rules-wire.json` | a member is added to `RulesWire` (`src/stepped/wire.ts`), what a rules bundle built from `boardsmith/stepped` exports; a member recorded at version 16 or later never changes or goes | stamped into that bundle's manifest as `rulesWire`; a host built for a version runs every bundle of that version or later |
 | real-time protocol fingerprint | `src/contract/realtime-protocol.json` | a message, parser or shared constant of `boardsmith/realtime/protocol` changes, which needs a new `REALTIME_PROTOCOL_VERSION` | stamped into a real-time manifest as `realtimeProtocol`; a real-time page and its relay each refuse a message for another version |
-| page format fingerprint | `src/contract/page-format.json` | a message, reader or constant of `src/ui/host/format.ts` changes, which needs a new `PAGE_FORMAT_VERSION` | stamped into every manifest as `pageFormat`; a host reads every version from `FIRST_PAGE_FORMAT` on |
+| page format fingerprint | `src/contract/page-format.json` | a message, reader or constant of `src/ui/host/format.ts` changes, which needs a new `PAGE_FORMAT_VERSION` | stamped into every manifest as `pageFormat`, with the oldest version the page reads; a host runs a page when each reads what the other sends |
 | `revision` | `src/contract/engine-contract.json` | someone records one with `--update` | information only (see [The engine revision](#the-engine-revision)) |
 
 `boardsmith contract` checks the first three against the engine, and
@@ -138,14 +138,14 @@ change that raises the version.
 `PAGE_FORMAT_VERSION` in `src/ui/host/format.ts` names the format of the messages
 a game's page and the page that frames it exchange, whatever kind of game it is
 (see [The host frame](./ui.md#the-host-frame)). Both sides import the types and
-the readers from `boardsmith/host`. `boardsmith build` stamps the version into
-every manifest as `pageFormat`, and `pageFormatProblem` tells a host whether it
-can run the page.
+the readers from `boardsmith/host`. `boardsmith build` stamps the version
+its page sends and the oldest it reads into every manifest as `pageFormat`, and
+`pageFormatProblem` tells a host whether each side reads the other.
 
 The format grows by adding: a new message or a new optional field raises
 `PAGE_FORMAT_VERSION`, and an older reader passes over both. Any other change also
-raises `FIRST_PAGE_FORMAT` to the new version, so a page and a host that would
-misread each other refuse instead.
+raises `FIRST_PAGE_FORMAT` to the new version, so a host refuses at upload a page
+that would misread it, or that it would misread.
 
 `src/contract/page-format.json` records a fingerprint for each version. It covers
 the fields of every message type, the module's constants, and whether each reader

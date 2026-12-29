@@ -54,8 +54,8 @@ export interface RealtimeClientOptions<State, Input extends InputValue> {
   stopped(error: Error): void;
   /**
    * Opens a socket to the relay, called again for every try to reconnect so each can be authorised afresh. Throw to
-   * stop the game with that error. Without it, the page asks `host` for the relay's address, or with no host opens
-   * the relay at `REALTIME_RELAY_PATH` on its own origin.
+   * stop the game with that error. Without it, the page asks `host` for the relay's address, or with no host that
+   * answers opens the relay at `REALTIME_RELAY_PATH` on its own origin.
    */
   connect?(): WebSocket | Promise<WebSocket>;
   /** The page that frames this one, from `joinRealtimeHost`, which also hears how the game ends; null when none does. */
@@ -83,17 +83,17 @@ interface Match<State, Input extends InputValue> extends MatchIdentity {
   outcome: RealtimeOutcome | null;
 }
 
-function sameOriginRelay(): WebSocket {
+function sameOriginRelay(): string {
   const url = new URL(REALTIME_RELAY_PATH, location.href);
   url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
-  return new WebSocket(url);
+  return url.href;
 }
 
-type RelayAddress = Extract<FromHost, { type: 'relay_address' }>;
+type RelayAddress = Pick<Extract<FromHost, { type: 'relay_address' }>, 'url' | 'names'>;
 
 /** The page that frames a real-time page. */
 export interface RealtimeHost extends Host {
-  /** The relay's address for one try: null when the host could not give one or did not answer in time, which counts as a failed try. Rejects with the host's reason when it refuses the page. */
+  /** The relay's address for one try: null when the host could not give one or did not answer the request in time, which counts as a failed try, and the relay on this page's own origin while the window that frames it is no host. Rejects with the host's reason when it refuses the page. */
   relay(): Promise<RelayAddress | null>;
 }
 
@@ -109,10 +109,21 @@ export function joinRealtimeHost(hear: (message: FromHost) => void): RealtimeHos
     else if (!message.result.ok) request?.reject(new Error(message.result.reason));
   });
   if (host === null) return null;
+  let answered = false;
+  // A window that says nothing in this time is no host, such as a preview pane or a page that embeds the game.
+  const hostKnown = Promise.race([
+    host.answered.then(() => {
+      answered = true;
+    }),
+    new Promise<void>((resolve) => {
+      setTimeout(resolve, RELAY_ADDRESS_TIMEOUT_MS);
+    }),
+  ]);
   return {
     ...host,
     async relay() {
-      await host.answered;
+      await hostKnown;
+      if (!answered) return { url: sameOriginRelay() };
       const requestId = nextId();
       let late: ReturnType<typeof setTimeout> | undefined;
       try {
@@ -148,7 +159,7 @@ export function startRealtime<State, Input extends InputValue>(options: Realtime
     hostNames = answer.names ?? null;
     return new WebSocket(answer.url);
   };
-  const connect: () => WebSocket | Promise<WebSocket | null> = options.connect ?? (host === null ? sameOriginRelay : () => hostRelay(host));
+  const connect: () => WebSocket | Promise<WebSocket | null> = options.connect ?? (host === null ? () => new WebSocket(sameOriginRelay()) : () => hostRelay(host));
   let socket: WebSocket | null = null;
   // Snapshots installed on this connection: none until the first, and 0 again once it closes.
   let snapshots = 0;

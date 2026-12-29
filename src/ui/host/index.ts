@@ -1,4 +1,4 @@
-export { FIRST_PAGE_FORMAT, HOST_ACTIONS, PAGE_FORMAT_VERSION, pageFormatProblem, readFromHost, readFromPage } from './format.js';
+export { FIRST_PAGE_FORMAT, HOST_ACTIONS, PAGE_FORMAT, PAGE_FORMAT_VERSION, pageFormatProblem, readFromHost, readFromPage } from './format.js';
 export type {
   Answer,
   FromHost,
@@ -7,6 +7,7 @@ export type {
   HostAction,
   HostChrome,
   HostSettings,
+  PageFormat,
   Roster,
   RosterPlayer,
   SafeArea,

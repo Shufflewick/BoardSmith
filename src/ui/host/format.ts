@@ -5,8 +5,8 @@ import type { Json } from '../../stepped/state.js';
 import { each, flag, given, line, listOf, mapOf, matching, oneOf, optional, orNull, pixels, record, refuse, seat, shape, text, time, where, whole, type Reader } from './read.js';
 
 /**
- * The version of the messages below, which every message carries as its `boardsmith` field and a built game's manifest
- * as `pageFormat`. A new message or a new optional field raises it, and each side passes over what it does not know.
+ * The version of the messages below, which every message carries as its `boardsmith` field. A new message or a new
+ * optional field raises it, and each side passes over what it does not know.
  */
 export const PAGE_FORMAT_VERSION = 1;
 /** The oldest version this BoardSmith still reads. A change that is not an addition raises it to PAGE_FORMAT_VERSION. */
@@ -126,39 +126,39 @@ export type TableRequest =
 
 /** What a game page sends the page that frames it. */
 export type FromPage =
-  /** The page is loaded. It goes to any window that frames the page, so it says nothing else; the page sends the rest only to the origin that answers it. */
+  // The page is loaded. It goes to any window that frames the page, so it says nothing else; the page sends the rest only to the origin that answers it.
   | { readonly type: 'ready' }
-  /** One of the host's bar items, picked. The host decides what it does. */
+  // One of the host's bar items, picked. The host decides what it does.
   | { readonly type: 'host_action'; readonly action: HostAction }
-  /** A table or world page's request, answered with `answer` or `unreachable`. */
+  // A table or world page's request, answered with `answer` or `unreachable`.
   | ({ readonly type: 'request'; readonly requestId: string } & TableRequest)
-  /** Sent after every game_state with events and whenever it changes: `holding` while the page holds every move, which bots wait for, and `playing` while any playback runs, which the host's own result waits for. */
+  // Sent after every game_state with events and whenever it changes: `holding` while the page holds every move, which bots wait for, and `playing` while any playback runs, which the host's own result waits for.
   | { readonly type: 'playback'; readonly holding: boolean; readonly playing: boolean; readonly eventsId?: number }
-  /** The table or world page shows the game's result, after any playback of the moves that led to it. */
+  // The table or world page shows the game's result, after any playback of the moves that led to it.
   | { readonly type: 'game_over_shown' }
-  /** The learner has passed every lesson of a tutorial page. */
+  // The learner has passed every lesson of a tutorial page.
   | { readonly type: 'lessons_passed' }
-  /** A real-time page needs its relay's address, once for each try; answered with `relay_address`, `unreachable` or a refusing `answer`. */
+  // A real-time page needs its relay's address, once for each try; answered with `relay_address`, `unreachable` or a refusing `answer`.
   | { readonly type: 'relay_request'; readonly requestId: string }
-  /** A real-time game ended. Sent again after a reload or reconnect that leaves it ended. */
+  // A real-time game ended. Sent again after a reload or reconnect that leaves it ended.
   | { readonly type: 'game_over'; readonly ending: GameEnding }
-  /** A solo run so far, sent whole after each move so the host can keep it and resume it. */
+  // A solo run so far, sent whole after each move so the host can keep it and resume it.
   | ({ readonly type: 'solo_progress' } & SoloRun)
-  /** A solo run ended. The player's score is `ending.scores[1]`. */
+  // A solo run ended. The player's score is `ending.scores[1]`.
   | ({ readonly type: 'solo_over'; readonly ending: GameEnding } & SoloRun)
-  /** The solo run cannot start or resume, such as one saved in an older version of the game; the host may start a new one. */
+  // The solo run cannot start or resume, such as one saved in an older version of the game; the host may start a new one.
   | { readonly type: 'solo_failed'; readonly reason: string };
 
 /** What the page that frames a game page sends it. */
 export type FromHost =
-  /** The first answer to `ready`, and again when a setting changes. */
+  // The first answer to `ready`, and again when a setting changes.
   | ({ readonly type: 'init' } & HostSettings)
   | ({ readonly type: 'safe_area' } & SafeArea)
   | ({ readonly type: 'host_chrome' } & HostChrome)
   | ({ readonly type: 'roster' } & Roster)
   | ({ readonly type: 'game_state' } & GameState)
   | { readonly type: 'answer'; readonly requestId: string; readonly result: Answer<{ readonly next?: unknown }> }
-  /** The host could not reach the table or relay, so it cannot say whether the request got there; never a refusal. */
+  // The host could not reach the table or relay, so it cannot say whether the request got there; never a refusal.
   | { readonly type: 'unreachable'; readonly requestId: string }
   | {
       readonly type: 'relay_address';
@@ -168,7 +168,7 @@ export type FromHost =
       /** Left out to name no seat. */
       readonly names?: SeatNames;
     }
-  /** Start a solo run: a new one, one from a fixed seed, or with `moves` too, one left before. */
+  // Start a solo run: a new one, one from a fixed seed, or with `moves` too, one left before.
   | { readonly type: 'solo_start'; readonly seed?: string; readonly moves?: readonly SoloMove[] };
 
 type Body<M> = M extends unknown ? Omit<M, 'type'> : never;
@@ -283,13 +283,26 @@ const FROM_HOST: { readonly [T in FromHost['type']]: Reader<HostBody<T>> } = {
   ),
 };
 
-/** Why a host cannot run a page built for this format, a manifest's `pageFormat`, or null when it can: it reads every version from the first on. */
+/** The page format a built game's page speaks, as its manifest's `pageFormat` names it. */
+export interface PageFormat {
+  /** The version its messages carry. */
+  readonly version: number;
+  /** The oldest version it reads. */
+  readonly oldest: number;
+}
+export const PAGE_FORMAT: PageFormat = { version: PAGE_FORMAT_VERSION, oldest: FIRST_PAGE_FORMAT };
+
+/** Why this side cannot host a page, from its manifest's `pageFormat`, or null when each reads what the other sends. */
 export function pageFormatProblem(pageFormat: unknown): string | null {
-  if (Number.isInteger(pageFormat) && (pageFormat as number) >= FIRST_PAGE_FORMAT) return null;
-  return `The game's page was built for page format ${JSON.stringify(pageFormat) ?? 'none'}, and a host reads version ${FIRST_PAGE_FORMAT} or later. Rebuild the game with a current BoardSmith.`;
+  const { version, oldest } = (pageFormat ?? {}) as Partial<PageFormat>;
+  if (!Number.isInteger(version) || !Number.isInteger(oldest) || version! < FIRST_PAGE_FORMAT) {
+    return `The game's page was built for page format ${JSON.stringify(version) ?? 'none'}, and a host reads version ${FIRST_PAGE_FORMAT} or later. Rebuild the game with a current BoardSmith.`;
+  }
+  if (oldest! <= PAGE_FORMAT_VERSION) return null;
+  return `The game's page reads page format ${oldest} or later, and this host sends version ${PAGE_FORMAT_VERSION}. Update the host's BoardSmith.`;
 }
 
-/** A message as it is posted. */
+// A message as it is posted.
 export const posted = <M extends FromPage | FromHost>(message: M): M & { readonly boardsmith: number } => ({ boardsmith: PAGE_FORMAT_VERSION, ...message });
 
 // A window hears every sender, so a message with no `boardsmith` field is passed over, as is a kind a newer version added.
