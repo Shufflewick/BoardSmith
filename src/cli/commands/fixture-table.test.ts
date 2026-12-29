@@ -100,4 +100,14 @@ describe('withMotionGraphics', () => {
     expect(pages).toEqual(expect.arrayContaining([...films, 'thread'].map((name) => `${name}.html`)));
     expect(existsSync(fixture), 'the pages outlived the fixture').toBe(false);
   }, CASE_GUARD_MS);
+
+  it('says why when Node cannot be started to build them', async () => {
+    const node = process.execPath;
+    process.execPath = join(REPO_ROOT, 'no-such-node');
+    try {
+      await expect(withMotionGraphics(async () => {})).rejects.toThrow(/^docs\/motion\/pages\.mjs could not build the motion graphics \(spawnSync .*no-such-node ENOENT\):\n$/);
+    } finally {
+      process.execPath = node;
+    }
+  });
 });

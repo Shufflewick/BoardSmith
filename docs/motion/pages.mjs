@@ -75,7 +75,8 @@ main { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6rem; }
 .page-title { max-width: 65rem; width: 100%; margin: 0 auto -3rem; font: bold 2rem/1.15 Georgia, serif; letter-spacing: -0.035em; }`;
 // Shown inside another page, which brings its own background, width and padding.
 const embedded = `body { margin: 0; }
-main { display: grid; grid-template-columns: minmax(0, 1fr); gap: 3.5rem; }
+/* The ends of a timeline's grip hang over its sides, which would otherwise let a phone scroll sideways. */
+main { display: grid; grid-template-columns: minmax(0, 1fr); gap: 3.5rem; overflow-x: clip; }
 .bsm { max-width: none; background: none; }`;
 
 const name = 'BoardSmith motion graphics';

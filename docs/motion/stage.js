@@ -291,7 +291,6 @@ const bsm = (() => {
   }
 
   const calm = matchMedia('(prefers-reduced-motion: reduce)');
-  const asked = new URLSearchParams(location.search).get('t');
   // How fast every film on the page runs, where 1 is the pace it was made at.
   let speed = 1;
 
@@ -415,9 +414,9 @@ const bsm = (() => {
       animations = order.actors.flatMap((actor) => actor.animate(order.length));
     }
 
-    const player = { held: asked !== null, dragged: false, on: false, share: 0, top: () => art.getBoundingClientRect().top, run, pace };
+    const player = { held: false, dragged: false, on: false, share: 0, top: () => art.getBoundingClientRect().top, run, pace };
     // With reduced motion, a film without the turn shows its still.
-    const modeFor = (turn) => (calm.matches && !turn && asked === null ? 'still' : 'motion');
+    const modeFor = (turn) => (calm.matches && !turn ? 'still' : 'motion');
     function showButton() {
       const word = player.on ? 'Pause' : 'Play';
       if (button.textContent === word) return;
@@ -444,7 +443,6 @@ const bsm = (() => {
     shape = fits();
     build();
     run(false);
-    if (asked !== null) seek(Number(asked));
     button.addEventListener('click', () => turns.press(player));
     for (const choice of speeds) choice.addEventListener('change', () => turns.pace(Number(choice.value)));
 

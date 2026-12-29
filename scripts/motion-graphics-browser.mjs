@@ -203,6 +203,11 @@ function assertRunsAt(speed, before, after) {
   assert(after.playing && passed > 0 && Math.abs(ran - passed * speed) < 1, `at ${speed} the film runs ${ran}ms while ${passed}ms pass, and ${after.playing ? 'plays' : 'is stopped'}`);
 }
 
+async function assertNoSidewaysScroll(page) {
+  const wide = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  assert(wide <= 0, `the page scrolls sideways by ${wide}px`);
+}
+
 async function checkFilm(page, name) {
   await check(`${name}: plays by itself, and every callout is up for its motion, clear of it and of its target, and whole`, async () => {
     const film = await waitUntil(() => readOne(page), ({ playing: plays }) => plays);
@@ -210,8 +215,7 @@ async function checkFilm(page, name) {
     assertHonest([film]);
     const faults = [...await page.evaluate(inspectScript), ...await page.evaluate(inspectFilm, SMALLEST_TEXT)];
     assert(faults.length === 0, faults.join('\n        '));
-    const wide = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
-    assert(wide <= 0, `the page scrolls sideways by ${wide}px`);
+    await assertNoSidewaysScroll(page);
   });
   await check(`${name}: dragging the timeline holds the film under the thumb, and letting go carries on only if it was playing`, async () => {
     const { middles } = await readOne(page);
@@ -422,6 +426,10 @@ await runBrowserRegression({ script: 'motion-graphics-browser.mjs', motionGraphi
       const paced = await open('review', { viewport: { width, height: 900 } });
       await checkSpeeds(paced, width);
       await paced.close();
+      // A finger's grip is wider than a mouse's, and this page has no room at its sides.
+      const framed = await open('thread', { viewport: { width, height: 900 }, hasTouch: true, isMobile: true });
+      await check('all films: the page for showing inside another page does not scroll sideways', () => assertNoSidewaysScroll(framed));
+      await framed.close();
       const reduced = await open('review', { viewport: { width, height: 2600 }, reducedMotion: 'reduce' });
       await checkReducedMotion(reduced);
       await reduced.close();

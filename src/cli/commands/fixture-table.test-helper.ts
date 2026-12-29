@@ -20,16 +20,17 @@ interface ServedTable {
 
 type TableFiles = Readonly<Record<string, string>>;
 
+// Runs one of this checkout's scripts to its end. One that never starts has no output, only an error.
+function runScript(failure: string, args: readonly string[], options: { cwd?: string; timeout?: number } = {}): void {
+  const run = spawnSync(process.execPath, args, { ...options, encoding: 'utf8' });
+  if (run.status === 0) return;
+  const why = run.error ? run.error.message : `it exited with code ${run.status}`;
+  throw new Error(`${failure} (${why}):\n${run.stdout ?? ''}${run.stderr ?? ''}`);
+}
+
 function writeFixture(parent: string, name: string, flags: readonly string[], files: TableFiles): string {
-  const init = spawnSync(process.execPath, [join(REPO_ROOT, 'bin', 'boardsmith.js'), 'init', name, '--without-rulebook', ...flags], {
-    cwd: parent,
-    encoding: 'utf8',
-    timeout: INIT_WITHIN_MS,
-  });
-  if (init.status !== 0) {
-    const why = init.error ? init.error.message : `it exited with code ${init.status}`;
-    throw new Error(`boardsmith init could not scaffold the ${name} (${why}):\n${init.stdout}${init.stderr}`);
-  }
+  const init = [join(REPO_ROOT, 'bin', 'boardsmith.js'), 'init', name, '--without-rulebook', ...flags];
+  runScript(`boardsmith init could not scaffold the ${name}`, init, { cwd: parent, timeout: INIT_WITHIN_MS });
   const dir = join(parent, name);
   for (const [path, text] of Object.entries(files)) {
     mkdirSync(dirname(join(dir, path)), { recursive: true });
@@ -78,8 +79,7 @@ async function withFixtureProject<T>(
 export async function withMotionGraphics<T>(body: (served: ServedTable) => Promise<T>): Promise<T> {
   const folder = mkdtempSync(join(tmpdir(), 'bs-motion-graphics-'));
   try {
-    const built = spawnSync(process.execPath, [join(REPO_ROOT, 'docs', 'motion', 'pages.mjs'), folder], { encoding: 'utf8' });
-    if (built.status !== 0) throw new Error(`docs/motion/pages.mjs could not build the motion graphics:\n${built.stdout}${built.stderr}`);
+    runScript('docs/motion/pages.mjs could not build the motion graphics', [join(REPO_ROOT, 'docs', 'motion', 'pages.mjs'), folder]);
     return await body({ hostUrl: pathToFileURL(folder + sep).href, fixture: folder });
   } finally {
     rmSync(folder, { recursive: true, force: true });
