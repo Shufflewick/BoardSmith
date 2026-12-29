@@ -320,6 +320,9 @@ never asks for a bot, while choosing a seat by name does, so the bot may move fo
 its tab opens if you choose seat 1 in the menu first. In a game with no bot, choosing a seat only
 keeps the tab there.
 
+A game with a bot can also be played by one player alone: the build writes a `solo.html` in which the
+bot takes every seat but the first (see [Playing solo](./ui.md#playing-solo)).
+
 ## Not supported yet
 
 - A persistent world cannot have a bot.

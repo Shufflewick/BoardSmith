@@ -11,10 +11,14 @@ export interface Host {
 
 const READY_AGAIN_MS = 1000;
 
+export function randomText(): string {
+  // randomUUID is missing over plain HTTP.
+  return Array.from(crypto.getRandomValues(new Uint32Array(2)), (part) => part.toString(36)).join('');
+}
+
 // Names this page's requests: each page's own, so an answer the host still owes a page loaded before this one settles none of them.
 export function requestIds(): () => string {
-  // randomUUID is missing over plain HTTP.
-  const page = Array.from(crypto.getRandomValues(new Uint32Array(2)), (part) => part.toString(36)).join('');
+  const page = randomText();
   let sent = 0;
   return () => `${page}-r${++sent}`;
 }
@@ -22,9 +26,9 @@ export function requestIds(): () => string {
 /**
  * Tell the page that frames this one that it is ready, again each second until it answers, and hear what it sends. Any
  * window may frame a page, so `ready` says nothing else, and everything after it goes only to, and is heard only from,
- * the origin that answered. An answer to a request that cannot be read is heard as a refusal saying why. Null on a page nothing frames.
+ * the origin that answered. An answer to a request that cannot be read is heard as a refusal saying why, and `misread` hears the type of any other message that cannot be read, and why. Null on a page nothing frames.
  */
-export function joinHost(hear: (message: FromHost) => void): Host | null {
+export function joinHost(hear: (message: FromHost) => void, misread: (type: unknown, reason: string) => void = () => {}): Host | null {
   const host = window.parent;
   if (host === window) return null;
   let origin: string | null = null;
@@ -45,8 +49,9 @@ export function joinHost(hear: (message: FromHost) => void): Host | null {
     } catch (error) {
       const reason = (error as Error).message;
       console.error(reason);
-      const { requestId } = event.data as { readonly requestId?: unknown };
-      if (origin !== null && typeof requestId === 'string') hear({ type: 'answer', requestId, result: { ok: false, reason } });
+      const { type, requestId } = event.data as { readonly type?: unknown; readonly requestId?: unknown };
+      if (typeof requestId !== 'string') misread(type, reason);
+      else if (origin !== null) hear({ type: 'answer', requestId, result: { ok: false, reason } });
       return;
     }
     if (message === null) return;

@@ -80,6 +80,8 @@ const coloured = project(`export { checkers as game } from ${example('checkers.t
 const colouredFailure = await built(coloured);
 const tutorialPaged = project(`export { checkers as game } from ${example('checkers.ts')};\n`, {}, { 'tutorial.html': '<!doctype html><title>Mine</title>' });
 const tutorialPagedFailure = await built(tutorialPaged);
+const soloPaged = project(`export { checkers as game } from ${example('checkers.ts')};\n`, {}, { 'solo.html': '<!doctype html><title>Mine</title>' });
+const soloPagedFailure = await built(soloPaged);
 const paged = project(`export { checkers as game } from ${example('checkers.ts')};\n`, {}, { 'index.html': '<!doctype html><title>Mine</title>' });
 const pagedFailure = await built(paged);
 const remembering = project(
@@ -93,6 +95,9 @@ const remembering = project(
   ].join('\n'),
 );
 const rememberingFailure = await built(remembering);
+// Played by one to four with no bot, so it needs nobody else to start.
+const party = project(`export { caravan as game } from ${example('caravan.ts')};\n`);
+const partyFailure = await built(party);
 const hall = project(`export { hall as game } from ${example('hall.ts')};\n`, { backend: 'world' });
 const hallFailure = await built(hall);
 const hallAsTable = project(`export { hall as game } from ${example('hall.ts')};\n`);
@@ -186,12 +191,27 @@ describe('boardsmith build for a game written with boardsmith/stepped (#2052)', 
     expect(pagedFailure?.message).toContain("BoardSmith builds a game's pages itself");
   });
 
-  it('runs the tutorial’s lessons in a worker the build ships as a file beside the page, which a script policy of self lets load', () => {
+  it('builds solo.html for a game a bot can fill or one player can play, and none for a game that needs a second player or a world', () => {
+    const solo = new TextDecoder().decode(readDistDir(join(checkers, 'dist')).get('solo.html'));
+    expect(solo).toContain('<title>Checkers: solo</title>');
+    expect(solo).toMatch(/<script type="module" crossorigin src="\.\/assets\/[^"]+\.js"><\/script>/);
+    expect(solo).not.toMatch(/<script(?![^>]*\ssrc=)[^>]*>/);
+    expect(printed.get(checkers)).toContain('solo.html - One player’s game against bots, played in the browser with no server');
+    expect(partyFailure).toBeUndefined();
+    expect(readDistDir(join(party, 'dist')).has('solo.html')).toBe(true);
+    for (const without of [cribbage, hall]) expect(readDistDir(join(without, 'dist')).has('solo.html')).toBe(false);
+  });
+
+  it('runs the tutorial’s lessons and a solo run each in a worker the build ships as a file beside the page, which a script policy of self lets load', () => {
     const assets = join(checkers, 'dist', 'assets');
-    const started = [...pageScripts(checkers).matchAll(/new Worker\(new URL\(`([^`]+)`,import\.meta\.url\)/g)].map(([, file]) => file!);
-    expect(started).toHaveLength(1);
-    expect(readFileSync(join(assets, started[0]!), 'utf8')).toContain('This lesson cannot go on');
+    const started = [...pageScripts(checkers).matchAll(/new Worker\(new URL\(`([^`]+)`,import\.meta\.url\)/g)].map(([, file]) => readFileSync(join(assets, file!), 'utf8'));
+    expect(started).toHaveLength(2);
+    for (const said of ['This lesson cannot go on', 'This solo run cannot go on']) expect(started.filter((script) => script.includes(said))).toHaveLength(1);
     expect(pageScripts(checkers)).not.toMatch(/createObjectURL|data:text\/javascript/);
+  });
+
+  it('refuses a solo.html of its own, which the built solo page would replace', () => {
+    expect(soloPagedFailure?.message).toMatch(/BoardSmith builds a game's pages itself, so \S*[\\/]solo\.html would never be shown\. Delete it:/);
   });
 
   it('refuses a tutorial.html of its own beside a tutorial, which the built tutorial page would replace', () => {

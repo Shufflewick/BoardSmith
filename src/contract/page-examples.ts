@@ -2,7 +2,7 @@ import { HOST_ACTIONS, type FromHost, type FromPage } from '../ui/host/format.js
 
 type Examples<M extends { readonly type: string }> = { readonly [T in M['type']]: readonly [Extract<M, { type: T }>, ...Extract<M, { type: T }>[]] };
 
-const RUN = { seed: 'pint-7', moves: [{ seat: 1, move: 'roll', picks: { dice: 2 } }, { seat: 2, undo: true }] } as const;
+const RUN = { seed: 'pint-7', moves: [{ seat: 1, move: 'roll', picks: { dice: 2 } }, { seat: 2, undo: true }, { seat: 2, move: 'pass', picks: {}, timedOut: true }] } as const;
 
 // Every message, with each field it may have in one of its examples: the contract check changes them one value at a time.
 const FROM_PAGE: Examples<FromPage> = {

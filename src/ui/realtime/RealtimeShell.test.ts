@@ -2,6 +2,7 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mount, type VueWrapper } from '@vue/test-utils';
 import { defineComponent, h, markRaw, nextTick, onUnmounted, ref, watchEffect, type PropType } from 'vue';
+import { PAGE_FORMAT_VERSION } from '../host/format.js';
 import RealtimeShell from './RealtimeShell.vue';
 import PlayShell from '../components/PlayShell.vue';
 import type { RealtimeControl } from './controls.js';
@@ -764,7 +765,7 @@ describe('RealtimeShell under a host: its names (#2012) and its bar (#2085)', ()
   });
 
   const fromHost = (data: Record<string, unknown>) =>
-    window.dispatchEvent(Object.assign(new Event('message'), { data: { boardsmith: 1, ...data }, source: host, origin: 'https://site.example' }));
+    window.dispatchEvent(Object.assign(new Event('message'), { data: { boardsmith: PAGE_FORMAT_VERSION, ...data }, source: host, origin: 'https://site.example' }));
 
   async function hosted(names: readonly (string | null)[], game: RealtimeGame<ShoveState, ShoveInput> = shove) {
     const shell = mount(RealtimeShell, { props: { game, displayName: 'Shove', ui: { controls: CONTROLS, input, board: Board } }, attachTo: document.body });
@@ -830,7 +831,7 @@ describe('RealtimeShell under a host: its names (#2012) and its bar (#2085)', ()
     await nextTick();
     await shell.get('.side-footer [aria-label="Leave table"]').trigger('click');
 
-    expect(posted).toContainEqual({ boardsmith: 1, type: 'host_action', action: 'leave' });
+    expect(posted).toContainEqual({ boardsmith: PAGE_FORMAT_VERSION, type: 'host_action', action: 'leave' });
     expect(document.documentElement.style.getPropertyValue('--bsg-safe-top')).toBe('47px');
     expect(document.documentElement.getAttribute('data-theme')).toBe('dark');
     for (const side of ['top', 'right', 'bottom', 'left']) document.documentElement.style.removeProperty(`--bsg-safe-${side}`);

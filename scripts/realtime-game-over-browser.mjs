@@ -20,7 +20,7 @@ const hearGameOver = () => {
   if (window.top !== window) return;
   window.__bsGameOver = [];
   window.addEventListener('message', (event) => {
-    if (event.data?.boardsmith === 1 && event.data.type === 'game_over') window.__bsGameOver.push(event.data);
+    if (event.data?.boardsmith !== undefined && event.data.type === 'game_over') window.__bsGameOver.push(event.data);
   });
 };
 

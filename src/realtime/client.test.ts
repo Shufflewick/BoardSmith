@@ -8,6 +8,7 @@ import {
   type RealtimeClientOptions,
   type RealtimeView,
 } from './index.js';
+import { PAGE_FORMAT_VERSION } from '../ui/host/format.js';
 import { INPUT_DELAY_STEPS, REALTIME_PROTOCOL_VERSION, stateChecksum, type SnapshotBase, type StepRecord } from './protocol.js';
 import { shove, type ShoveInput, type ShoveState } from './shove.test-helper.js';
 import type { RealtimeGame, RealtimeOutcome } from './index.js';
@@ -536,7 +537,7 @@ describe('a real-time page that loses its relay', () => {
 });
 
 describe('a real-time page its host frames', () => {
-  const address = (requestId: string, url: string) => ({ boardsmith: 1, type: 'relay_address', requestId, url });
+  const address = (requestId: string, url: string) => ({ boardsmith: PAGE_FORMAT_VERSION, type: 'relay_address', requestId, url });
 
   function framed(game = shove) {
     const browser = fakeBrowser('https://games.example/g/index.html', true);
@@ -554,7 +555,7 @@ describe('a real-time page its host frames', () => {
   async function hosted(game = shove) {
     vi.useFakeTimers();
     const page = framed(game);
-    page.message({ boardsmith: 1, type: 'init' });
+    page.message({ boardsmith: PAGE_FORMAT_VERSION, type: 'init' });
     await vi.advanceTimersByTimeAsync(0);
     return page;
   }
@@ -600,9 +601,9 @@ describe('a real-time page its host frames', () => {
     const { posted, said, message, lastId } = framed();
     await vi.advanceTimersByTimeAsync(RELAY_ADDRESS_TIMEOUT_MS - 1);
     expect(posted).toHaveLength(said('ready').length);
-    message({ boardsmith: 1, type: 'host_chrome', items: [] });
+    message({ boardsmith: PAGE_FORMAT_VERSION, type: 'host_chrome', items: [] });
     await vi.advanceTimersByTimeAsync(0);
-    expect(posted.filter(({ to }) => to !== '*')).toEqual([{ message: { boardsmith: 1, type: 'relay_request', requestId: lastId() }, to: 'https://site.example' }]);
+    expect(posted.filter(({ to }) => to !== '*')).toEqual([{ message: { boardsmith: PAGE_FORMAT_VERSION, type: 'relay_request', requestId: lastId() }, to: 'https://site.example' }]);
     expect(FakeSocket.opened).toEqual([]);
   });
 
@@ -614,7 +615,7 @@ describe('a real-time page its host frames', () => {
     FakeSocket.opened[0].close();
     await vi.advanceTimersByTimeAsync(RECONNECT_DELAYS_MS[0]);
     expect(FakeSocket.opened).toHaveLength(2);
-    message({ boardsmith: 1, type: 'init' });
+    message({ boardsmith: PAGE_FORMAT_VERSION, type: 'init' });
     FakeSocket.opened[1].close();
     await vi.advanceTimersByTimeAsync(RECONNECT_DELAYS_MS[1]);
     expect(FakeSocket.opened).toHaveLength(2);
@@ -648,7 +649,7 @@ describe('a real-time page its host frames', () => {
   it('takes an answer only to its current request, and hands on what else the host sends', async () => {
     const { message, lastId, heard } = await hosted();
     message(address('another-request', 'wss://evil.example/'));
-    message({ boardsmith: 1, type: 'safe_area', top: 47, right: 0, bottom: 34, left: 0 });
+    message({ boardsmith: PAGE_FORMAT_VERSION, type: 'safe_area', top: 47, right: 0, bottom: 34, left: 0 });
     await vi.advanceTimersByTimeAsync(0);
     expect(FakeSocket.opened).toEqual([]);
     message(address(lastId(), 'wss://relay.example/t-1'));
@@ -659,7 +660,7 @@ describe('a real-time page its host frames', () => {
 
   it('stops with the host\'s reason when the host refuses, and asks no more', async () => {
     const { said, message, lastId, stops } = await hosted();
-    message({ boardsmith: 1, type: 'answer', requestId: lastId(), result: { ok: false, reason: 'You are no longer seated at this table.' } });
+    message({ boardsmith: PAGE_FORMAT_VERSION, type: 'answer', requestId: lastId(), result: { ok: false, reason: 'You are no longer seated at this table.' } });
     await vi.advanceTimersByTimeAsync(RECONNECT_DELAYS_MS.at(-1)! + RELAY_ADDRESS_TIMEOUT_MS);
     expect(stops).toEqual(['You are no longer seated at this table.']);
     expect(said('relay_request')).toHaveLength(1);
@@ -668,7 +669,7 @@ describe('a real-time page its host frames', () => {
 
   it('asks again after the reconnect delay when the host says it could not reach the relay', async () => {
     const { said, message, lastId, stops } = await hosted();
-    message({ boardsmith: 1, type: 'unreachable', requestId: lastId() });
+    message({ boardsmith: PAGE_FORMAT_VERSION, type: 'unreachable', requestId: lastId() });
     await vi.advanceTimersByTimeAsync(RECONNECT_DELAYS_MS[0] - 1);
     expect(said('relay_request')).toHaveLength(1);
     await vi.advanceTimersByTimeAsync(1);
@@ -706,24 +707,24 @@ describe('a real-time page its host frames', () => {
     frame(20);
     FakeSocket.opened[0].receive({ type: 'step', index: 1, step: still });
     frame(30);
-    expect(said('game_over')).toEqual([{ boardsmith: 1, type: 'game_over', ending: { winners: [1] } }]);
+    expect(said('game_over')).toEqual([{ boardsmith: PAGE_FORMAT_VERSION, type: 'game_over', ending: { winners: [1] } }]);
   });
 
   it('tells its host when the game ends in a draw, apart from an end nobody won', async () => {
     const { said } = await playing({ ...shove, outcome: () => ({ draw: true }) });
-    expect(said('game_over')).toEqual([{ boardsmith: 1, type: 'game_over', ending: { draw: true } }]);
+    expect(said('game_over')).toEqual([{ boardsmith: PAGE_FORMAT_VERSION, type: 'game_over', ending: { draw: true } }]);
   });
 
   it('tells the host the winners, not a draw, when the game\'s outcome leaves its draw key undefined', async () => {
     const { said } = await playing({ ...shove, outcome: () => ({ winners: [1], draw: undefined }) as unknown as RealtimeOutcome });
-    expect(said('game_over')).toStrictEqual([{ boardsmith: 1, type: 'game_over', ending: { winners: [1] } }]);
+    expect(said('game_over')).toStrictEqual([{ boardsmith: PAGE_FORMAT_VERSION, type: 'game_over', ending: { winners: [1] } }]);
   });
 
   it('tells the host again after a new snapshot, as when the next match ends with the same winners', async () => {
     const { said, frame } = await playing(ended, [right]);
     FakeSocket.opened[0].receive({ ...snapshot(1, [right]), match: { ...match, id: 'm-2' } });
     frame(20);
-    const gameOver = { boardsmith: 1, type: 'game_over', ending: { winners: [1] } };
+    const gameOver = { boardsmith: PAGE_FORMAT_VERSION, type: 'game_over', ending: { winners: [1] } };
     expect(said('game_over')).toEqual([gameOver, gameOver]);
   });
 });
