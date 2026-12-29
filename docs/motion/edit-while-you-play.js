@@ -26,12 +26,12 @@
     rules: { x: 2, y: 146, w: 354, h: 108 }, rule: (i) => ({ x: 12 + i * 170, y: 182, w: 164, h: 60 }), says: [10, 22], chip: { x: 10, y: 31, w: 104, h: 22 }, save: { x: 310, y: 164, w: 72, h: 26 },
     beats: {
       four: { tip: { x: 90, y: 136 }, side: 'below', wrap: 180, mark: { x: 100, y: 17 } },
-      points: { tip: { x: 74, y: 213 }, side: 'above', wrap: 200, mark: { x: 160, y: 196 } },
+      points: { tip: { x: 74, y: 182 }, side: 'above', clear: { x: 22, y: 192, w: 96, h: 16 }, wrap: 200, mark: { x: 160, y: 196 } },
       save: { tip: { x: 310, y: 177 }, side: 'below', wrap: 240, mark: { x: 262, y: 164 } },
       score: { tip: { x: 318, y: 34 }, side: 'below', wrap: 180, mark: { x: 344, y: 14 } },
       goes: { tip: { x: 90, y: 136 }, side: 'below', wrap: 200, mark: { x: 126, y: 17 } },
-      towers: { tip: { x: 222, y: 213 }, side: 'above', shift: -52, wrap: 200, mark: { x: 330, y: 196 } },
-      gone: { tip: { x: 151, y: 106 }, side: 'below', wrap: 250, mark: { x: 151, y: 40 } },
+      towers: { tip: { x: 222, y: 182 }, side: 'above', shift: -52, clear: { x: 192, y: 192, w: 120, h: 16 }, wrap: 200, mark: { x: 330, y: 196 } },
+      gone: { tip: { x: 151, y: 126 }, side: 'below', gap: 7, clear: { x: 124, y: 113, w: 223, h: 14 }, wrap: 250, mark: { x: 151, y: 40 } },
     },
   };
 

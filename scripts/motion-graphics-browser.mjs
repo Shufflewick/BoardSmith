@@ -44,15 +44,24 @@ function inspectFilm(smallestText) {
   const actors = [...new Set(art.getAnimations({ subtree: true }).map((animation) => animation.effect.target))].filter((node) => !node.closest('.bsm-callouts'));
   const moved = (a, b) => ['left', 'top', 'right', 'bottom'].some((side) => Math.abs(a.rect[side] - b.rect[side]) > 0.05) || Math.abs(a.opacity - b.opacity) > 0.005;
 
+  const paintOf = (node) => {
+    const { fill, fillOpacity } = getComputedStyle(node);
+    return fillOpacity > 0 && !/none|, 0\)$/.test(fill) ? fill : undefined;
+  };
+  const inSight = (node) => paintOf(node) !== undefined && node.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true });
+  const squeezed = (words) => words.replace(/\s/g, '');
+  function inspectLook(callout, words) {
+    const [texts, pointer] = [[...callout.querySelectorAll('text')], callout.querySelector('path.blue')];
+    return squeezed(callout.textContent) === squeezed(words) && texts.every((row) => inSight(row) && paintOf(row) !== blue) && inSight(pointer) && paintOf(pointer) === blue;
+  }
   function inspectWords(up, at) {
     const now = beats.findIndex((beat) => at > beat.from + SWAP_MS && at < beat.to);
     if (now < 0) return;
     if (up.length !== 1 || up[0].i !== now || up[0].opacity < 0.99) return fault(`callout ${now + 1} is not the one that is up`, at);
     if (!within(up[0].box, 0)) fault(`callout ${now + 1} runs off the picture`, at);
-    const { target, clear = target } = beats[now];
+    const { words, target, clear = target } = beats[now];
     if ([target, clear].some((area) => overlap(up[0].box, onPage(area), 0))) fault(`callout ${now + 1} covers what it is about`, at);
-    const seen = [...callouts[now].querySelectorAll('text, .blue')].every((part) => part.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true }));
-    if (!seen) fault(`callout ${now + 1} has words or a pointer that do not show`, at);
+    if (!inspectLook(callouts[now], words)) fault(`callout ${now + 1} does not show its words and pointer`, at);
   }
   const reading = (at) => beats.findIndex((beat) => at - STEP_MS >= beat.from && at < beat.start);
   function inspectMotion(moving, up, at) {
@@ -322,18 +331,38 @@ async function checkFaces(open, name, width) {
 }
 
 async function checkTurns(page, names, width) {
+  const plays = async (i) => {
+    const films = await waitUntil(() => read(page), (seen) => playing(seen) === i);
+    assert(playing(films) === i, `it is the turn of ${names[i]}, and ${names[playing(films)] ?? 'none'} plays`);
+    assertHonest(films);
+  };
+  const firstPlays = async () => {
+    await page.evaluate(() => scrollTo(0, 0));
+    await plays(0);
+  };
   await check('all films: as the page scrolls each one plays when it is the one in view, and never two', async () => {
     const depth = await page.evaluate(() => document.documentElement.scrollHeight - innerHeight);
     for (let y = 0; y < depth; y += 200) {
       await page.evaluate((to) => scrollTo(0, to), y);
       assertHonest(await read(page));
     }
-    for (const [i, name] of names.entries()) {
+    for (const i of names.keys()) {
       await page.locator('.bsm-art').nth(i).evaluate((art) => art.scrollIntoView({ block: 'start' }));
-      const films = await waitUntil(() => read(page), (seen) => playing(seen) === i);
-      assert(playing(films) === i, `${name} is the one in view, and ${names[playing(films)] ?? 'none'} plays`);
-      assertHonest(films);
+      await plays(i);
     }
+  });
+  await check('all films: a paused film keeps the next one waiting only while at least half of it is in view', async () => {
+    const leave = (share) => page.locator('.bsm').first().evaluate((figure, left) => {
+      const { bottom, height } = figure.getBoundingClientRect();
+      scrollBy(0, bottom - height * left);
+    }, share);
+    await firstPlays();
+    await press(page);
+    await leave(0.55);
+    const waiting = await read(page);
+    assert(playing(waiting) === -1, `${names[playing(waiting)]} plays while more than half of ${names[0]} is in view`);
+    await leave(0.45);
+    await plays(1);
   });
   await check('all films: a film started from its controls, with its picture out of view, gives up its turn once they are gone too', async () => {
     const scrollPast = (part) => page.locator(part).first().evaluate((gone) => scrollBy(0, gone.getBoundingClientRect().bottom));
@@ -342,9 +371,7 @@ async function checkTurns(page, names, width) {
     await press(page);
     assert(playing(await read(page)) === 0, `pressing Play on ${names[0]} does not start it`);
     await scrollPast('.bsm');
-    const films = await waitUntil(() => read(page), (seen) => playing(seen) === 1);
-    assert(playing(films) === 1, `${names[1]} is the one in view, and ${names[playing(films)] ?? 'none'} plays`);
-    assertHonest(films);
+    await plays(1);
   });
   await check('all films: keys that still reach a film out of view leave it where it is, and the one in view plays on', async () => {
     const show = (i) => page.locator('.bsm').nth(i).evaluate((figure) => figure.scrollIntoView({ block: 'start' }));
@@ -360,8 +387,7 @@ async function checkTurns(page, names, width) {
   });
   await check('all films: Play or the timeline of another film stops the first where it is', async () => {
     await page.setViewportSize({ width, height: 1300 });
-    await page.evaluate(() => scrollTo(0, 0));
-    await waitUntil(() => read(page), (films) => playing(films) === 0);
+    await firstPlays();
     await press(page, 1);
     const second = await read(page);
     assertHonest(second);

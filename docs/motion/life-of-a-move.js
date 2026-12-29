@@ -14,7 +14,7 @@
     turn: [54, 24, 14.5],
     board: { x: 390, y: 122, w: 307, h: 188 }, boardName: [406, 148, 17], played: (i) => ({ x: 436 + i * 52 + (i > 1 ? 70 : 0), y: 226 }),
     words: {
-      steps: [0, 1, 2, 3].map(() => ({ side: 'right', gap: 9, wrap: 200 })).concat({ side: 'below', shift: -95, wrap: 160 }, { side: 'below', wrap: 140 }),
+      steps: [0, 1, 2, 3].map(() => ({ side: 'right', gap: 9, wrap: 200 })).concat({ side: 'below', shift: -63, gap: 48, clear: { x: 406, y: 134, w: 78, h: 18 }, wrap: 160 }, { side: 'below', wrap: 140 }),
       told: { side: 'right', wrap: 210, mark: { x: 356, y: 288 } }, still: { side: 'left', wrap: 170 },
     },
     tip: [0, 0, 0, 0, { x: 18, w: 0 }, { x: 50, w: 0 }], told: { x: 280, y: 288 }, still: { x: 390, y: 228 }, stillMark: { x: 508, y: 142 },

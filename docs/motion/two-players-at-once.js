@@ -22,7 +22,7 @@
     seat: (seat) => ({ x: seat === 1 ? 2 : 183, y: 84, w: 173, h: 176 }), button: (move) => ({ x: 9, y: 31 + move * 41, w: 155, h: 34 }), ground: 166, stands: [42, 110],
     slot: (seat, move) => ({ x: (seat === 1 ? 10 : 212) + move * 70, y: 33, w: 64, h: 30 }), between: (seat, y, x) => ({ x, y: 79 }),
     words: {
-      asks: { side: 'below', wrap: 150 }, refused: { side: 'below', wrap: 260 }, plants: { side: 'below', wrap: 240 }, through: { side: 'below', shift: -80, wrap: 160 },
+      asks: { side: 'below', wrap: 150 }, refused: { side: 'below', wrap: 260 }, plants: { side: 'below', wrap: 240 }, through: { side: 'below', gap: 45, clear: { x: 213, y: 91, w: 48, h: 14 }, wrap: 160 },
     },
     into: 10,
     marks: [[150, 132], [295, 98], [318, 98], [341, 98], [150, 173], [300, 173], [323, 173], [314, 20]],

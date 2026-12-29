@@ -10,20 +10,20 @@
       log: { tip: { x: 169, y: 177 }, side: 'left', gap: 20, wrap: 125, mark: { x: 175, y: 156 } },
       clock: { tip: { x: 235, y: 122 }, side: 'above', wrap: 200, mark: { x: 235, y: 136 } },
       out: { tip: { x: 169, y: 177 }, side: 'left', gap: 20, wrap: 125, mark: { x: 204, y: 156 } },
-      back: { tip: { x: 280, y: 143 }, side: 'above', wrap: 220, mark: { x: 292, y: 126 } },
+      back: { tip: { x: 280, y: 184 }, side: 'below', gap: 20, clear: { x: 167, y: 93, w: 58, h: 16 }, wrap: 330, mark: { x: 292, y: 126 } },
     },
   };
   const narrow = {
     grid: { x: 2, y: 26, w: 54, h: 42, gap: 6, columns: 6, rows: 6 }, square: [0, 2], well: [2, 2], added: ([, row]) => row > 3, nods: ([, row]) => row === 0,
     head: 15, name: 13.3, label: 12.3, small: 0.68, pawn: 0.8, floor: 81, fire: { x: 24, s: 0.85 }, clock: { x: 59, y: 41, r: 10.5, digits: 66 }, stand: 94, visit: 24, other: 57, shaft: { x: 91, s: 0.8 },
     beats: {
-      room: { tip: { x: 89, y: 68 }, side: 'below', wrap: 210, mark: { x: 110, y: 32 } },
+      room: { tip: { x: 89, y: 68 }, side: 'below', wrap: 340, mark: { x: 110, y: 32 } },
       walk: { tip: { x: 179, y: 122 }, side: 'above', wrap: 240, mark: { x: 172, y: 135 } },
       grow: { tip: { x: 90, y: 20 }, side: 'below', wrap: 240, mark: { x: 190, y: 11 } },
       log: { tip: { x: 26, y: 205 }, side: 'below', gap: 15, wrap: 230, mark: { x: 16, y: 182 } },
       clock: { tip: { x: 61, y: 151 }, side: 'above', gap: 34, wrap: 230, mark: { x: 61, y: 163 } },
       out: { tip: { x: 26, y: 205 }, side: 'below', gap: 15, wrap: 230, mark: { x: 40, y: 182 } },
-      back: { tip: { x: 96, y: 168 }, side: 'above', wrap: 230, mark: { x: 108, y: 155 } },
+      back: { tip: { x: 96, y: 205 }, side: 'below', gap: 15, clear: { x: 10, y: 129, w: 54, h: 16 }, wrap: 230, mark: { x: 108, y: 155 } },
     },
   };
   const SHAPES = ['tree', 'house', 'tree', 'tower', 'tree', 'tree', 'house'];

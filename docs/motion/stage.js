@@ -329,15 +329,16 @@ const bsm = (() => {
     let chosen;
     let least;
 
-    const mostInView = () => [...players.values()].filter(({ share }) => share >= IN_VIEW).sort((a, b) => b.share - a.share || a.top() - b.top())[0];
+    // Compared in tenths, so that films a few pixels apart count as tied.
+    const tenths = ({ share }) => Math.round(share * 10);
+    const mostInView = () => [...players.values()].filter(({ share }) => share >= IN_VIEW).sort((a, b) => tenths(b) - tenths(a) || a.top() - b.top())[0];
     function give() {
       if (chosen?.share < least) chosen = undefined;
       const turn = chosen ?? (calm.matches ? undefined : mostInView());
       players.forEach((player) => player.run(player === turn));
     }
-    // Shares are in tenths, so that films a few pixels apart count as tied, and rounded up, so that only a film that is quite gone has none.
     const watcher = new IntersectionObserver((entries) => {
-      for (const { target, intersectionRatio } of entries) players.get(target).share = Math.ceil(intersectionRatio * 10) / 10;
+      for (const { target, intersectionRatio } of entries) players.get(target).share = intersectionRatio;
       give();
     }, { threshold: Array.from({ length: 21 }, (_, i) => i / 20) });
     calm.addEventListener('change', () => {
