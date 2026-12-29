@@ -37,8 +37,8 @@ export function useMenuCommands(commands: () => readonly MenuCommand[]): void {
   const menu = inject(MENU_COMMANDS_KEY, null);
   if (!menu) {
     throw new Error(
-      'useMenuCommands() was called outside a board. Call it in the setup of the board ' +
-        'RealtimeShell renders: the menu it adds to is its own.',
+      'useMenuCommands() was called outside a board. Call it in the setup of the ' +
+        'board defineUi names, or of a component inside it.',
     );
   }
   onScopeDispose(menu.register(commands));

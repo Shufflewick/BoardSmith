@@ -18,7 +18,7 @@ export interface TableLink {
 }
 
 // A seat typed by no game takes any move name and any value, as the action panel does.
-type MoveName<G> = unknown extends G ? string : keyof MovesOf<G> & string;
+export type MoveName<G> = unknown extends G ? string : keyof MovesOf<G> & string;
 
 type Element<V> = V extends readonly (infer U)[] ? U : never;
 
@@ -49,7 +49,7 @@ type LabelledOption<G> = {
   }[keyof PicksOf<G, K> & string];
 }[keyof MovesOf<G> & string];
 
-/** How the Action Panel words a game, as `src/ui/labels.ts` default-exports it. Each is handed this seat's view and returns the words, or undefined to keep what the rules say. */
+/** How the Action Panel words a game, as `defineUi` takes it. Each is handed this seat's view and returns the words, or undefined to keep what the rules say. */
 export interface Labels<G> {
   /** A move's name, in the list of moves and while it is being made. */
   readonly move?: (move: LabelledMove<G>) => string | undefined;
@@ -63,9 +63,6 @@ export interface Labels<G> {
 
 /** A game's Labels, typed for no game: the panel hands them only the moves, picks and options the game offers. */
 export type PanelLabels = { readonly [K in Exclude<keyof Labels<unknown>, 'destructive'>]?: (labelled: never) => string | undefined } & { readonly destructive?: readonly string[] };
-
-/** The moves a board makes whole, from starting the move to its last pick, as `src/ui/coverage.ts` default-exports them. The Action Panel stays open while the seat is offered, or is making, any other. */
-export type BoardCoverage<G> = readonly MoveName<G>[];
 
 /** An event the rules emitted to this seat, typed from the game's rules. */
 type SeatEvent<G> = unknown extends G ? Json : GameEvent<G>;

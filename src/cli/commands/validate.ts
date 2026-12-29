@@ -27,7 +27,7 @@ import {
   encodedRulesBytes,
 } from '../lib/bundle-limits.js';
 import { readDistDir, createZip, formatBytes } from '../lib/zip.js';
-import { realtimePagePath, requireGameProject, resolveRulesDir, UI_ENTRY } from '../lib/game-project.js';
+import { requireGameProject, resolveRulesDir, UI_ENTRY, UI_FILE } from '../lib/game-project.js';
 import { withCommandBuildDir } from '../lib/command-build-dir.js';
 import { runToolCapturingStdout } from '../lib/run-tool.js';
 import { runVueTsc } from '../lib/vue-tsc.js';
@@ -794,14 +794,14 @@ function assetPathMessage(
 export async function validateRequiredFiles(
   cwd: string,
   backend: ValidatedBackend,
-  config: { paths?: { rules?: string; ui?: string } },
+  config: { paths?: { rules?: string } },
 ): Promise<ValidationResult> {
   const rulesDir = resolveRulesDir(cwd, config);
   const required = [
     'boardsmith.json',
     'package.json',
     posixRelative(cwd, join(rulesDir, 'index.ts')),
-    ...(backend === 'realtime' ? [posixRelative(cwd, realtimePagePath(cwd, config))] : []),
+    ...(backend === 'realtime' ? [UI_FILE] : []),
   ];
 
   const missing: string[] = [];

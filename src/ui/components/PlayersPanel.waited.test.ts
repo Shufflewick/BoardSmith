@@ -27,7 +27,7 @@ describe('the players a game waits on, in the player cards (#2222)', () => {
     });
     const [idle, waited] = wrapper.findAll('.player-card');
 
-    expect(idle!.find('.player-token-wrap .tok').classes()).toContain('seat-token');
+    expect(idle!.find('.tok').classes()).toContain('seat-token');
     expect(idle!.find('.game-piece').classes()).not.toContain('seat-token');
     expect(waited!.find('.game-piece').classes()).not.toContain('seat-token');
   });

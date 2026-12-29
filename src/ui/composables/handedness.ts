@@ -13,8 +13,8 @@ function sharedHand(): Ref<Handedness> {
 export const HANDED_CONTROLS_KEY: InjectionKey<Ref<number>> = Symbol('boardsmith:handed-controls');
 
 /**
- * The player's handedness, `'right'` or `'left'`, for placing touch controls. Under RealtimeShell, calling it in a
- * touch control's `setup` also makes the controls menu offer the player the choice.
+ * The player's handedness, `'right'` or `'left'`, for placing touch controls. In a real-time game, calling it in
+ * a touch control's `setup` also makes the controls menu offer the player the choice.
  */
 export function useHandedness(): Readonly<Ref<Handedness>> {
   const handed = inject(HANDED_CONTROLS_KEY, null);

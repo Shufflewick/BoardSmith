@@ -68,7 +68,8 @@ function inBareSandbox(dir: string): { wire: RulesWire; sent: (value: unknown) =
 
 // Built once here, at collection, where no test timeout applies; building is the slow part (#363).
 const board = `<script setup lang="ts">\nimport { useSeat } from ${JSON.stringify(join(repo, 'src/stepped/ui/index.ts'))};\nconst seat = useSeat();\n</script>\n<template><p class="tiny-board">{{ seat.moves.length }}</p></template>\n`;
-const checkers = project(`export { checkers as game } from ${example('checkers.ts')};\n`, {}, { 'src/ui/Board.vue': board });
+const ui = `import { defineUi } from ${JSON.stringify(join(repo, 'src/ui/index.ts'))};\nimport Board from './Board.vue';\nexport default defineUi({ board: Board });\n`;
+const checkers = project(`export { checkers as game } from ${example('checkers.ts')};\n`, {}, { 'src/ui/Board.vue': board, 'src/ui/index.ts': ui });
 const checkersFailure = await built(checkers);
 const cribbage = project(`export { cribbage as game } from ${example('cribbage.ts')};\n`, { firstTurnTip: '  Discard two cards to the crib.  ', colorPalette: [{ id: 'red', label: 'Red', hex: '#b5544e' }, { id: 'blue', label: 'Blue', hex: '#5a7fa8' }] });
 const cribbageFailure = await built(cribbage);
@@ -181,7 +182,7 @@ describe('boardsmith build for a game written with boardsmith/stepped (#2052)', 
   });
 
   it('refuses an index.html of its own, which the built page would never show', () => {
-    expect(pagedFailure?.message).toContain('whose table page BoardSmith builds itself');
+    expect(pagedFailure?.message).toContain("BoardSmith builds a game's pages itself");
   });
 
   it('runs the tutorial’s lessons in a worker the build ships as a file beside the page, which a script policy of self lets load', () => {
@@ -193,7 +194,7 @@ describe('boardsmith build for a game written with boardsmith/stepped (#2052)', 
   });
 
   it('refuses a tutorial.html of its own beside a tutorial, which the built tutorial page would replace', () => {
-    expect(tutorialPagedFailure?.message).toMatch(/whose tutorial page BoardSmith builds itself, so \S*[\\/]tutorial\.html would never be shown\. Delete it\./);
+    expect(tutorialPagedFailure?.message).toMatch(/BoardSmith builds a game's pages itself, so \S*[\\/]tutorial\.html would never be shown\. Delete it:/);
   });
 
   it('refuses a boardsmith.json that states what the game definition states', () => {
@@ -228,7 +229,7 @@ describe('boardsmith build for a world written with boardsmith/stepped', () => {
   });
 
   it('refuses a world.html of its own, which the built page would never show', () => {
-    expect(pagedHallFailure?.message).toMatch(/whose table page BoardSmith builds itself, so \S*[\\/]world\.html would never be shown/);
+    expect(pagedHallFailure?.message).toMatch(/BoardSmith builds a game's pages itself, so \S*[\\/]world\.html would never be shown/);
   });
 
   it('refuses options in boardsmith.json, which only the deleted engine read', () => {

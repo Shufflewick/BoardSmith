@@ -5,7 +5,7 @@ import { assert, assertMenuAtEdge, check, runBrowserRegression, setPhoneMenu, su
 const DESKTOP = { width: 1440, height: 900 };
 const PHONE = { width: 390, height: 844 };
 
-// A board that makes the scaffold's one move whole, and says so in its coverage file; its track sizes itself to the board area, as a fluid board does.
+// A board that makes the scaffold's one move whole, and says so in what it gives defineUi; its track sizes itself to the board area, as a fluid board does.
 const BOARD = `<script setup lang="ts">
 import { computed } from 'vue';
 import { useSeat } from 'boardsmith/stepped/ui';
@@ -68,12 +68,14 @@ const PREFERENCES = `import { definePlayerPreferences } from 'boardsmith/ui';
 
 export default definePlayerPreferences('stones', { flicker: { label: 'Stones flicker', default: true } });
 `;
-const COVERAGE = `import type { BoardCoverage } from 'boardsmith/stepped/ui';
+const UI = `import { defineUi } from 'boardsmith/ui';
 import type { game } from '../rules/index.js';
+import Board from './Board.vue';
+import Details from './Details.vue';
+import preferences from './preferences.js';
+import Stats from './Stats.vue';
 
-const coverage: BoardCoverage<typeof game> = ['take'];
-
-export default coverage;
+export default defineUi<typeof game>({ board: Board, handles: ['take'], stats: Stats, details: Details, preferences });
 `;
 
 const CONFIG = JSON.stringify({ name: 'stepped-fixture', backend: 'table', firstTurnTip: 'Leave your opponent four stones, and whatever they take, you can take the last one.' });
@@ -157,7 +159,12 @@ async function assertDetailsSpanCard(page) {
     const style = getComputedStyle(card);
     const box = card.getBoundingClientRect();
     const inner = { left: box.left + parseFloat(style.borderLeftWidth) + parseFloat(style.paddingLeft), right: box.right - parseFloat(style.borderRightWidth) - parseFloat(style.paddingRight), bottom: box.bottom - parseFloat(style.borderBottomWidth) - parseFloat(style.paddingBottom) };
-    const above = Math.max(...['.player-token-wrap', '.player-info'].map((part) => card.querySelector(part).getBoundingClientRect().bottom));
+    // Where each part's own box ends, whatever a waited seat's enlarged token draws past it.
+    const above = Math.max(...['.seat-token', '.player-info'].map((selector) => {
+      const part = card.querySelector(selector);
+      const drawn = part.getBoundingClientRect();
+      return (drawn.top + drawn.bottom + part.offsetHeight) / 2;
+    }));
     return { inner, above, details: card.querySelector('[data-testid="details"]')?.getBoundingClientRect() ?? null };
   }));
   const [drawn, empty] = seen;
@@ -170,7 +177,7 @@ async function assertDetailsSpanCard(page) {
 const waitMarks = (page, selector) => tableOf(page).locator(selector).evaluateAll((all) => all.map((seat) => ({ waited: seat.classList.contains('is-waited'), idle: seat.classList.contains('is-idle'), ring: seat.querySelector('.tok .ring') !== null })));
 const cards = (page) => tableOf(page).locator('.side-scroll .player-card').evaluateAll((all) => all.map((card) => card.querySelector('.player-name').textContent + (card.querySelector('.you-badge') ? ' (You)' : '')));
 
-await runBrowserRegression({ script: 'stepped-table-browser.mjs', stepped: { files: { 'src/rules/index.ts': RULES, 'src/ui/Board.vue': BOARD, 'src/ui/PlayerStats.vue': STATS, 'src/ui/PlayerDetails.vue': DETAILS, 'src/ui/coverage.ts': COVERAGE, 'src/ui/preferences.ts': PREFERENCES, 'boardsmith.json': CONFIG } }, actionPanel: 'never chosen', engines: ['chromium', 'webkit'] }, async ({ launch, hostUrl }) => {
+await runBrowserRegression({ script: 'stepped-table-browser.mjs', stepped: { files: { 'src/rules/index.ts': RULES, 'src/ui/Board.vue': BOARD, 'src/ui/Stats.vue': STATS, 'src/ui/Details.vue': DETAILS, 'src/ui/index.ts': UI, 'src/ui/preferences.ts': PREFERENCES, 'boardsmith.json': CONFIG } }, actionPanel: 'never chosen', engines: ['chromium', 'webkit'] }, async ({ launch, hostUrl }) => {
   const browser = await launch();
   try {
     const desktop = await open(browser, hostUrl, 1, DESKTOP);

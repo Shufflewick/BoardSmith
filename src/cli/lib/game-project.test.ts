@@ -7,7 +7,6 @@ import {
   resolveRulesDir,
   requireRulesIndex,
   projectUiProblem,
-  realtimePagePath,
   requireProjectUi,
 } from './game-project.js';
 import { tempTree } from '../../testing/temp-tree.test-helper.js';
@@ -89,18 +88,17 @@ describe('game-project guards', () => {
       writeFileSync(join(projectDir, path), '');
     };
 
-    it('a table or world game needs no page of its own, which the build writes around its board', () => {
+    it('a table or world game needs no UI of its own', () => {
       expect(projectUiProblem(projectDir, { backend: 'table' })).toBeUndefined();
       expect(() => requireProjectUi(projectDir, { backend: 'world' })).not.toThrow();
     });
 
-    it('a real-time game must have its page, index.html where "paths.ui" points or in the project', () => {
+    it('a real-time game must define its board, controls and input', () => {
       expect(projectUiProblem(projectDir, { backend: 'realtime' })).toBe(
-        `A real-time game's page is ${join(projectDir, 'index.html')}, which does not exist. Create it, or point "paths.ui" in boardsmith.json at the directory that holds its index.html.`,
+        `A real-time game defines its board, controls and input in ${join(projectDir, 'src/ui/index.ts')}, which does not exist. Create it with \`export default defineUi<typeof realtimeGame>({ board, controls, input });\`.`,
       );
-      touch('web/index.html');
-      expect(() => requireProjectUi(projectDir, { backend: 'realtime', paths: { ui: 'web' } })).not.toThrow();
-      expect(realtimePagePath(projectDir, { paths: { ui: 'web' } })).toBe(join(projectDir, 'web', 'index.html'));
+      touch('src/ui/index.ts');
+      expect(() => requireProjectUi(projectDir, { backend: 'realtime' })).not.toThrow();
     });
   });
 });

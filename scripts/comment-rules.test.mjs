@@ -292,7 +292,7 @@ describe('public JSDoc (#1889)', () => {
   });
 
   it('holds an exported Vue component’s props', () => {
-    expect(publicText('src/ui/realtime/RealtimeShell.vue', 'player preferences')).not.toEqual([]);
+    expect(publicText('src/ui/components/PlayerToken.vue', 'Player display name')).not.toEqual([]);
   });
 
   it('holds the members of a class an unannotated export infers', () => {

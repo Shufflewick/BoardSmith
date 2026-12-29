@@ -211,11 +211,11 @@ describe('validate.ts checkMetadataIssues', () => {
     ]);
   });
 
-  it("rejects a leftover 'ui' key and names src/ui/Board.vue as the replacement", () => {
+  it("rejects a leftover 'ui' key and names src/ui/index.ts as the replacement", () => {
     const issues = checkMetadataIssues({ ...validConfig(), ui: 'auto' });
     expect(issues).toHaveLength(1);
     expect(issues[0]).toContain("Unknown key 'ui'");
-    expect(issues[0]).toContain('src/ui/Board.vue');
+    expect(issues[0]).toContain('src/ui/index.ts');
   });
 
   it("rejects a leftover 'scoreboard' key and says to remove it", () => {
@@ -715,7 +715,7 @@ describe('validate.ts test-type-coverage', () => {
   });
 });
 
-describe('validateRequiredFiles asks for the rules index, and a real-time game\'s page (#168)', () => {
+describe('validateRequiredFiles asks for the rules index, and a real-time game\'s UI (#168)', () => {
   let dir: string;
 
   beforeEach(() => {
@@ -734,9 +734,10 @@ describe('validateRequiredFiles asks for the rules index, and a real-time game\'
     expect((await validateRequiredFiles(dir, 'stepped', {})).details).toEqual(['src/rules/index.ts']);
   });
 
-  it('asks a real-time game for its page too', async () => {
-    expect((await validateRequiredFiles(dir, 'realtime', {})).details).toEqual(['index.html']);
-    writeFileSync(join(dir, 'index.html'), '');
+  it('asks a real-time game for its UI too', async () => {
+    expect((await validateRequiredFiles(dir, 'realtime', {})).details).toEqual(['src/ui/index.ts']);
+    mkdirSync(join(dir, 'src', 'ui'));
+    writeFileSync(join(dir, 'src', 'ui', 'index.ts'), '');
     expect((await validateRequiredFiles(dir, 'realtime', {})).passed).toBe(true);
   });
 

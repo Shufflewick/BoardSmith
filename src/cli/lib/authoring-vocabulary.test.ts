@@ -35,7 +35,7 @@ function scaffoldSurfaces(): Surface[] {
     );
   return [
     ...[...files('table'), ...steppedScaffoldFiles('Gate')].map((file) => ({ where: `init: ${file.path}`, text: file.content })),
-    ...[...files('realtime'), ...realtimeScaffoldFiles('Gate')].map((file) => ({
+    ...[...files('realtime'), ...realtimeScaffoldFiles()].map((file) => ({
       where: `init --realtime: ${file.path}`,
       text: file.content,
     })),

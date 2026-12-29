@@ -11,15 +11,10 @@ import './sr-only.css';
 syncReducedMotionClass();
 
 export interface Player extends SeatIdentity {
-  /**
-   * Live WebSocket connection status (humans only). `undefined` means unknown —
-   * e.g. bot slots or modes with no lobby — in which case no indicator is shown
-   * (presence is never fabricated).
-   */
+  // Undefined means unknown, such as for a bot, and shows no indicator: presence is never made up.
   connected?: boolean;
-  /** Set while the game has put this seat out: the label said with its name, such as "Fell". */
+  // Set while the game has put this seat out: the label said with its name, such as "Fell".
   out?: string;
-  /** Set while the game waits on this seat: its token is enlarged and ringed, and every seat not waited on is dimmed. */
   waited?: boolean;
 }
 
@@ -155,8 +150,6 @@ defineSlots<{
   'player-stats'(props: { player: Player }): any;
   // Across the card, under its token, name and stats.
   'player-details'(props: { player: Player }): any;
-  // Beside the name row rather than under it, which keeps each seat short.
-  'player-token-extra'(props: { player: Player }): any;
   // Under the token in the collapsed rail, beside it in the phone strip.
   'player-strip-extra'(props: { player: Player }): any;
 }>();
@@ -206,10 +199,7 @@ defineSlots<{
       :data-seat="player.seat"
       role="listitem"
     >
-      <div class="player-token-wrap">
-        <PlayerToken class="seat-token" :name="player.name" :seat="player.seat" :color="player.color" :size="38" :out="player.out !== undefined" :acting="player.waited === true" />
-        <slot name="player-token-extra" :player="player"></slot>
-      </div>
+      <PlayerToken class="seat-token" :name="player.name" :seat="player.seat" :color="player.color" :size="38" :out="player.out !== undefined" :acting="player.waited === true" />
 
       <div class="player-info">
         <div class="player-name-row">
@@ -274,15 +264,6 @@ defineSlots<{
   font-size: 0.8rem;
   font-weight: 700;
   color: var(--bsg-ink-2);
-}
-
-.player-token-wrap {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 5px;
-  width: 38px;
-  flex: none;
 }
 
 .player-info {

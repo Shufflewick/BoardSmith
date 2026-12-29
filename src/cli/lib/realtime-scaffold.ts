@@ -1,5 +1,5 @@
-import { escapeHtml, type GeneratedFile } from './project-scaffold.js';
-import { SMOKE_SPEC_PATH, UI_ENTRY } from './game-project.js';
+import type { GeneratedFile } from './project-scaffold.js';
+import { SMOKE_SPEC_PATH, UI_FILE } from './game-project.js';
 
 function generateRulesIndexTs(): string {
   return `import type { RealtimeGame } from 'boardsmith/realtime';
@@ -82,44 +82,16 @@ export const realtimeGame: RealtimeGame<PaintState, PaintInput> = {
 `;
 }
 
-function generateIndexHtml(displayName: string): string {
-  return `<!DOCTYPE html>
-<html lang="en">
-  <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <title>${escapeHtml(displayName)}</title>
-    <link rel="icon" href="data:," />
-    <style>
-      * { margin: 0; box-sizing: border-box; }
-      html, body { height: 100%; }
-    </style>
-  </head>
-  <body>
-    <div id="app"></div>
-    <script type="module" src="/src/ui/main.ts"></script>
-  </body>
-</html>
-`;
-}
-
-function generateMainTs(displayName: string): string {
-  return `import { createApp, h } from 'vue';
-import { RealtimeShell, type RealtimeBoardProps } from 'boardsmith/ui';
-import { realtimeGame, type PaintState } from '../rules/index.js';
+function generateUiIndexTs(): string {
+  return `import { defineUi } from 'boardsmith/ui';
+import type { realtimeGame } from '../rules/index.js';
 import { CONTROLS, paintInput } from './controls.js';
 import PaintBoard from './PaintBoard.vue';
 import TouchControls from './TouchControls.vue';
 
-// RealtimeShell joins the match, draws PaintBoard every frame, puts CONTROLS in the Action Panel and on their keys, and
-// keeps TouchControls usable over the board.
-createApp(() =>
-  h(
-    RealtimeShell,
-    { game: realtimeGame, displayName: ${JSON.stringify(displayName)}, controls: CONTROLS, input: paintInput, board: PaintBoard },
-    { 'touch-controls': ({ held, hold }: Pick<RealtimeBoardProps<PaintState>, 'held' | 'hold'>) => h(TouchControls, { held, hold }) },
-  ),
-).mount('#app');
+// The page joins the match, draws PaintBoard every frame, puts CONTROLS in the Action Panel and on their keys, and keeps
+// TouchControls usable over the board.
+export default defineUi<typeof realtimeGame>({ board: PaintBoard, controls: CONTROLS, input: paintInput, touchControls: TouchControls });
 `;
 }
 
@@ -190,11 +162,15 @@ const painted = computed(() => scores(props.view.current).map((score, index) => 
 
 <style scoped>
 .paint {
+  box-sizing: border-box;
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 12px;
   padding: 16px;
+}
+p {
+  margin: 0;
 }
 .board {
   display: grid;
@@ -246,7 +222,7 @@ watchEffect(() => {
   paintButton.show(props.held.includes('paint'));
 });
 const touch = ref<HTMLElement | null>(null);
-// Placing the controls by useHandedness also makes RealtimeShell's controls menu offer the choice of hand.
+// Placing the controls by useHandedness also makes the controls menu offer the choice of hand.
 const hand = useHandedness();
 onMounted(() => touch.value?.append(dpad.element, paintButton.element));
 onUnmounted(() => {
@@ -537,11 +513,10 @@ defineRealtimeSmokeTest({
 `;
 }
 
-export function realtimeScaffoldFiles(displayName: string): GeneratedFile[] {
+export function realtimeScaffoldFiles(): GeneratedFile[] {
   return [
     { path: 'src/rules/index.ts', content: generateRulesIndexTs() },
-    { path: UI_ENTRY, content: generateIndexHtml(displayName) },
-    { path: 'src/ui/main.ts', content: generateMainTs(displayName) },
+    { path: UI_FILE, content: generateUiIndexTs() },
     { path: 'src/ui/controls.ts', content: generateControlsTs() },
     { path: 'src/ui/PaintBoard.vue', content: generatePaintBoardVue() },
     { path: 'src/ui/TouchControls.vue', content: generateTouchControlsVue() },

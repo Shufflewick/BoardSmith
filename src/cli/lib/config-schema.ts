@@ -135,7 +135,7 @@ const RETIRED_KEY_MESSAGES: Readonly<Record<string, string>> = {
     "Unknown key 'playerOptions': a table game declares the options each seat chooses as `seatOptions` in `rules.game`, "
     + 'in src/rules/index.ts. Remove this key from boardsmith.json.',
   ui:
-    "Unknown key 'ui': a game's page comes from its project files (src/ui/Board.vue for a table or world game), "
+    "Unknown key 'ui': a game's page comes from what src/ui/index.ts gives defineUi, "
     + 'not boardsmith.json. Remove this key from boardsmith.json.',
   scoreboard:
     "Unknown key 'scoreboard': nothing in BoardSmith or the platform ever read it. "

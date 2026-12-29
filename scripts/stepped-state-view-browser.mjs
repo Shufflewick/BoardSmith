@@ -32,12 +32,11 @@ const seat = useSeat<typeof game>();
 </template>
 `;
 
-const COVERAGE = `import type { BoardCoverage } from 'boardsmith/stepped/ui';
+const UI = `import { defineUi } from 'boardsmith/ui';
 import type { game } from '../rules/index.js';
+import Board from './Board.vue';
 
-const coverage: BoardCoverage<typeof game> = ['take'];
-
-export default coverage;
+export default defineUi<typeof game>({ board: Board, handles: ['take'] });
 `;
 
 const tableOf = (page) => page.frameLocator('iframe');
@@ -60,7 +59,7 @@ async function showsState(page, stones) {
 }
 
 await runBrowserRegression(
-  { script: 'stepped-state-view-browser.mjs', stepped: { files: { 'src/rules/index.ts': RULES, 'src/ui/Board.vue': BOARD, 'src/ui/coverage.ts': COVERAGE } }, actionPanel: 'never chosen', engines: ['chromium', 'webkit'] },
+  { script: 'stepped-state-view-browser.mjs', stepped: { files: { 'src/rules/index.ts': RULES, 'src/ui/Board.vue': BOARD, 'src/ui/index.ts': UI } }, actionPanel: 'never chosen', engines: ['chromium', 'webkit'] },
   async ({ launch, hostUrl }) => {
     const browser = await launch();
     try {

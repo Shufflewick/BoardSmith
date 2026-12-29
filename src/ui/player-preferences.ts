@@ -56,8 +56,7 @@ function readStored(key: string, declaration: PlayerPreferenceDeclaration): unkn
 /**
  * Declare a game's player preferences. `game` scopes the saved values, so two
  * games never share or overwrite each other's settings. To show them in
- * the controls menu, default-export the result from `src/ui/preferences.ts` in a
- * table game or world, or pass it to RealtimeShell's `preferences` prop. Read a
+ * the controls menu, give the result to `defineUi` as `preferences`. Read a
  * value anywhere in the UI with `preferences.use('key')`, a ref that updates
  * live when the player changes it.
  */
