@@ -5,6 +5,7 @@
     1: { spots: [[0, 1], [3, 2], [2, 0]], sum: 'A0E3' },
     2: { spots: [[1, 1], [3, 2], [2, 0]], sum: '4F7C' },
     3: { spots: [[1, 1], [3, 1], [2, 0]], sum: 'C81D' },
+    4: { spots: [[1, 2], [2, 1], [1, 0]], sum: '9E52' },
   };
   const DRIFTED = { spots: [[1, 1], [2, 2], [2, 0]], sum: '5B09' };
   const LAST = 2;
@@ -20,6 +21,7 @@
       sum: { tip: { x: 666, y: 240 }, side: 'above', wrap: 180, mark: { x: 622, y: 254 } },
       pause: { tip: { x: 232, y: 42 }, side: 'below', wrap: 190, mark: { x: 134, y: 22 } },
       given: { tip: { x: 474, y: 172 }, side: 'left', wrap: 190, mark: { x: 474, y: 172 } },
+      on: { tip: { x: 622, y: 22 }, side: 'left', wrap: 400, mark: { x: 623, y: 22 } },
     },
   };
   const narrow = {
@@ -33,6 +35,7 @@
       sum: { tip: { x: 332, y: 218 }, side: 'above', wrap: 180, mark: { x: 318, y: 206 } },
       pause: { tip: { x: 119, y: 58 }, side: 'below', gap: 56, wrap: 230, mark: { x: 114, y: 17 } },
       given: { tip: { x: 242, y: 152 }, side: 'left', wrap: 190, mark: { x: 242, y: 152 } },
+      on: { tip: { x: 288, y: 17 }, side: 'left', wrap: 200, mark: { x: 288, y: 17 } },
     },
   };
 
@@ -64,7 +67,7 @@
       const node = put(middle(i) - page.w / 2, page.y, box(0, 0, page.w, page.h, 8, { class: 'sheet', 'stroke-width': 2 }), text(arena.x, arena.y - at.name * 0.6, at.name, at.title(i + 1), 'strong'));
       art.append(node);
       const right = arena.x + arena.w * 4;
-      const step = choice(node, [1, 2, 3], (n) => text(right, arena.y - at.name * 0.6, at.label, `Step ${n}`, 'quiet', 'end'));
+      const step = choice(node, [1, 2, 3, 4], (n) => text(right, arena.y - at.name * 0.6, at.label, `Step ${n}`, 'quiet', 'end'));
       const lattice = [1, 2, 3].map((n) => `M${arena.x + n * arena.w} ${arena.y}v${arena.h * 3}`).join('') + [1, 2].map((n) => `M${arena.x} ${arena.y + n * arena.h}h${arena.w * 4}`).join('');
       node.append(el('path', { class: 'rule', d: lattice }), box(arena.x, arena.y, arena.w * 4, arena.h * 3, 3, { class: 'ink-line', style: 'stroke-width:2' }));
 
@@ -135,17 +138,16 @@
       go.wait(250);
       go.together(() => go.move(states[0], 400, { x: middle(1) }), () => fade(go, states[LAST]));
     });
-    say('given', 'This browser is given that state, and play goes on.', (go) => {
+    say('given', 'This browser is given that state.', (go) => {
       go.cut(states[1], { o: 0 });
       go.move(states[0], 400, { x: middle(LAST) });
       go.move(states[0], 400, { y: under });
       go.together(() => fade(go, states[0]), () => go.cut(wrong, { o: 0 }), () => browsers[LAST].place(go, STEPS[3], 400));
-      status(go, 'Playing');
     });
+    say('on', 'Play goes on with all three browsers in step.', (go) => { status(go, 'Playing'); play(go, 4); });
 
-    // The last callout covers two of the boards, so they move once it is gone.
     reset((go) => go.together(
-      () => { go.wait(150); play(go, 1); },
+      () => play(go, 1),
       () => go.cut(pressed, { y: under }),
       () => go.cut(wrong, { s: 0.7 }),
       ...passed.map((one) => () => go.cut(one, { y: over })),
