@@ -4,7 +4,7 @@ What changed in BoardSmith that a game or a build in progress has to act on, new
 
 ## A real-time game installs its own Playwright (#2225)
 
-- BoardSmith no longer brings Playwright, so games that never open a browser from the command line do not download it. In a real-time game made before this change, run `npm install -D @playwright/test`, then `npx boardsmith install-browser` if `boardsmith smoke` says its Chromium is missing. A new `boardsmith init --realtime` project lists it already.
+- BoardSmith no longer brings Playwright, so games that never open a browser from the command line do not download it. In a real-time game made before this change, run `npm install -D @playwright/test`, then `npx boardsmith install-browser` if `boardsmith smoke` says its Chromium is missing. If `boardsmith typecheck` then cannot find `@playwright/test`, add `"@playwright/test": ["./node_modules/@playwright/test"]` to `paths` in `tsconfig.json`. A new `boardsmith init --realtime` project has both already.
 - `boardsmith audit` is gone. It checked only BoardSmith's own repository.
 
 ## Every game's UI goes through `defineUi` in `src/ui/index.ts` (#2227)

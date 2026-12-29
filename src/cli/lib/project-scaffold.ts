@@ -91,6 +91,8 @@ export function generateTsConfig(): string {
       paths: {
         vue: ['./node_modules/vue'],
         '@vue/*': ['./node_modules/@vue/*'],
+        // A linked BoardSmith's smoke test imports Playwright, which only the game installs.
+        '@playwright/test': ['./node_modules/@playwright/test'],
       },
       strict: true,
       esModuleInterop: true,

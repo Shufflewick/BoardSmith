@@ -175,7 +175,7 @@ describe('single-vue guarantee — the symlinked-boardsmith duplicate-vue trap',
 
   it('aliases vue AND @vue/* to the project\'s own copies', () => {
     const parsed = JSON.parse(generateTsConfig());
-    expect(parsed.compilerOptions.paths).toEqual({
+    expect(parsed.compilerOptions.paths).toMatchObject({
       vue: ['./node_modules/vue'],
       '@vue/*': ['./node_modules/@vue/*'],
     });
@@ -224,6 +224,28 @@ describe('single-vue guarantee — the symlinked-boardsmith duplicate-vue trap',
     ];
     expect(withPin[0]).toBe(withPin[1]);
     expect(withPin[0]).toContain('game/node_modules/vue');
+  });
+});
+
+describe('a real-time game linked to a BoardSmith installed on its own, which has no Playwright (#2225)', () => {
+  it("type-checks BoardSmith's smoke test against the game's Playwright", () => {
+    const dir = tempTree('bs-scaffold-playwright-pin-');
+    const game = join(dir, 'game');
+    const playwright = join(game, 'node_modules', '@playwright', 'test');
+    mkdirSync(playwright, { recursive: true });
+    writeFileSync(join(playwright, 'package.json'), JSON.stringify({ name: '@playwright/test', types: './index.d.ts' }));
+    writeFileSync(join(playwright, 'index.d.ts'), 'export declare const test: unknown;\n');
+    // TypeScript follows the link, so it looks from BoardSmith's own folder.
+    const smoke = join(dir, 'tool', 'node_modules', 'boardsmith', 'src', 'testing', 'browser-realtime-smoke.ts');
+    mkdirSync(dirname(smoke), { recursive: true });
+    writeFileSync(smoke, "import { test } from '@playwright/test';\n");
+
+    const resolvedWith = (paths?: ts.MapLike<string[]>) =>
+      ts.resolveModuleName('@playwright/test', smoke, { moduleResolution: ts.ModuleResolutionKind.Bundler, baseUrl: game, paths }, ts.sys).resolvedModule
+        ?.resolvedFileName;
+
+    expect(resolvedWith()).toBeUndefined();
+    expect(resolvedWith(JSON.parse(generateTsConfig()).compilerOptions.paths)).toContain('game/node_modules/@playwright/test');
   });
 });
 
