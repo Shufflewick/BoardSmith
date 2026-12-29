@@ -148,6 +148,33 @@ describe('a seat shared by a board and an action panel', () => {
     expect([seat.error, calls]).toEqual([null, ['play endTurn']]);
   });
 
+  it('plays a move that takes no pick once however often it is pressed before the table shows it, and again once refused (#2228)', async () => {
+    const state = moved();
+    const answers: ((answer: { ok: true } | { ok: false; reason: string }) => void)[] = [];
+    const seat = createSeat<typeof checkers>({
+      nextPick: async () => ({ ok: false, reason: 'not asked' }),
+      play: () => new Promise((resolve) => answers.push(resolve)),
+      undo: async () => ({ ok: true }),
+    });
+    await seat.show(shown(state, 1));
+    const first = seat.start('endTurn');
+    await seat.start('endTurn');
+    expect(answers).toHaveLength(1);
+    answers[0]!({ ok: false, reason: 'Not yet.' });
+    await first;
+    expect(seat.error).toBe('Not yet.');
+    const again = seat.start('endTurn');
+    expect(answers).toHaveLength(2);
+    answers[1]!({ ok: true });
+    await again;
+    await seat.start('endTurn');
+    expect(answers).toHaveLength(2);
+    const next = shown(state, 1);
+    await seat.show({ ...next, offers: { ...next.offers!, step: next.offers!.step + 1 } });
+    void seat.start('endTurn');
+    expect(answers).toHaveLength(3);
+  });
+
   it('keeps a half-made move whose picks still stand when the same seat plays from another tab', async () => {
     const game = table(shapes, shapesOpening());
     await game.open();

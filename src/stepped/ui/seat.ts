@@ -226,6 +226,8 @@ export function createSeat<G>(link: TableLink): Seat<G> {
   // Bumped whenever an answer on its way could no longer apply: a later pick, or the move being dropped.
   let turn = 0;
   let shows = 0;
+  // The step a play went out at, until the table refuses it, cannot be reached, or shows a later step.
+  let sentAt: number | undefined;
 
   // What the table offers, which a playback greys in `moves` without changing.
   const tableMoves = computed(() => shown.value?.offers?.moves ?? []);
@@ -264,10 +266,17 @@ export function createSeat<G>(link: TableLink): Seat<G> {
     making.value = null;
     turn += 1;
     const [asked, at] = [turn, step()!];
+    sentAt = at;
+    const unsent = () => {
+      if (sentAt === at) sentAt = undefined;
+    };
     try {
       const answer = await link.play({ move: begun.move, picks, step: at });
-      if (!answer.ok) error.value = answer.reason;
+      if (answer.ok) return;
+      unsent();
+      error.value = answer.reason;
     } catch {
+      unsent();
       if (step() !== at) return;
       if (asked === turn && !closes(begun.move)) making.value = was === null ? null : putBack(was, begun, picks);
       error.value = UNSURE;
@@ -304,7 +313,8 @@ export function createSeat<G>(link: TableLink): Seat<G> {
     }
     const first = firstOf(move);
     if (first === undefined) return advance({ move, label: offer.label }, {});
-    if (first === null) return play({ move, label: offer.label }, {});
+    // A second press before the table shows the first would be refused as made at an earlier step.
+    if (first === null) return sentAt === step() ? undefined : play({ move, label: offer.label }, {});
     turn += 1;
     making.value = { move, label: offer.label, picks: {}, next: first, view: shown.value!, path: [], marked: [] };
   };
@@ -531,6 +541,7 @@ export function createSeat<G>(link: TableLink): Seat<G> {
     show: (view, events = []) => {
       const moved = view.offers?.step !== step() || shown.value === null;
       shown.value = view;
+      if (moved) sentAt = undefined;
       const current = making.value;
       if (current !== null && closedBy(current, view, moved)) cancel();
       // The table answered with this view, so it is no longer lost; a move being made says for itself, in recheck, whether it is.
