@@ -48,13 +48,20 @@ function inspectFilm(smallestText) {
   // Once a beat's motion is over, its pointer has to be on a drawn thing or a sheet's edge, not on the bare inside of a sheet or the page.
   const [REACH, BESIDE] = [8, 4];
   const ONWARD = { above: [0, 1], below: [0, -1], left: [1, 0], right: [-1, 0] };
+  // Where a callout's pointer is drawn to: the middle point of its path.
+  function drawnTip(callout) {
+    const pointer = callout.querySelector('path.blue');
+    const [, x, y] = pointer.getAttribute('d').match(/L(\S+) ([^L]+)L/);
+    return new DOMPoint(x, y).matrixTransform(pointer.getScreenCTM());
+  }
   const isDrawn = (node) => art.contains(node) && node !== art && !node.closest('.bsm-callouts') && !node.matches('.rule') && visible(node);
   function inspectPointer(at) {
     const now = beats.findIndex((beat) => at >= beat.end && at < beat.to);
     if (now < 0) return;
-    const { tip, side } = beats[now];
-    const [across, down] = ONWARD[side];
-    const spots = Array.from({ length: BESIDE + REACH + 1 }, (_, i) => i - BESIDE).flatMap((on) => [-BESIDE, 0, BESIDE].map((off) => onPage({ x: tip.x + across * on + down * off, y: tip.y + down * on + across * off })));
+    const [tip, meant] = [drawnTip(callouts[now]), onPage(beats[now].tip)];
+    if (Math.hypot(tip.x - meant.x, tip.y - meant.y) > 1) fault(`callout ${now + 1} does not reach the spot it is meant to point at`, at);
+    const [across, down] = ONWARD[beats[now].side].map((way) => way * scale);
+    const spots = Array.from({ length: BESIDE + REACH + 1 }, (_, i) => i - BESIDE).flatMap((on) => [-BESIDE, 0, BESIDE].map((off) => ({ x: tip.x + across * on + down * off, y: tip.y + down * on + across * off })));
     const met = spots.map(({ x, y }) => document.elementsFromPoint(x, y).find(isDrawn));
     if (new Set(met).size === 1 && (met[0]?.matches('.sheet') ?? true)) fault(`callout ${now + 1} is left pointing at an empty spot`, at);
   }
@@ -118,8 +125,9 @@ function inspectScript() {
 
 // Runs in the page: what each film shows and whether it really moves from one frame to the next.
 async function readFilms() {
+  // Each frame is asked for between two others, after a playing film has asked for its own, so that its thumb and words are already set for the frame they are read in.
   const frames = async (count) => {
-    for (let i = 0; i < count; i++) await new Promise(requestAnimationFrame);
+    for (let i = 0; i < count; i++) await new Promise((done) => setTimeout(() => requestAnimationFrame(done)));
   };
   const figures = [...document.querySelectorAll('.bsm')];
   await frames(2);
@@ -139,7 +147,7 @@ async function readFilms() {
       words: steps.findLast((step) => step.words && step.from <= now).words, wordsUp: up.map((callout) => callout.textContent),
       speed: Number(figure.querySelector('.bsm-speeds :checked')?.value),
       rates: [...new Set(figure.querySelector('.bsm-art').getAnimations({ subtree: true }).map(({ playbackRate }) => playbackRate))],
-      mode: figure.dataset.mode, numbers: figure.querySelectorAll('.bsm-marks > g').length, list: figure.querySelectorAll('.bsm-captions > li').length,
+      drawnFor: figure.querySelector('.bsm-art').dataset.shape, mode: figure.dataset.mode, numbers: figure.querySelectorAll('.bsm-marks > g').length, list: figure.querySelectorAll('.bsm-captions > li').length,
     };
   });
 }
@@ -147,7 +155,12 @@ async function readFilms() {
 const read = (page) => page.evaluate(readFilms);
 const readOne = async (page) => (await read(page))[0];
 const playing = (films) => films.findIndex((film) => film.playing);
-const press = (page, i = 0) => page.locator('.bsm-play').nth(i).evaluate((button) => button.click());
+// Presses a film's button, and returns where that leaves the film and the page's clock.
+const press = (page, i = 0) =>
+  page.locator('.bsm-play').nth(i).evaluate((button) => {
+    button.click();
+    return { now: button.closest('.bsm').film.now(), clock: document.timeline.currentTime };
+  });
 const line = (page, i = 0) => page.locator('.bsm-scrub').nth(i);
 // Chooses a speed on one film, and returns how far that moves the first film's picture.
 const choose = (page, speed, i = 0) =>
@@ -158,13 +171,13 @@ const choose = (page, speed, i = 0) =>
     return film.now() - before;
   });
 
-// The button, its label, the timeline and the chosen speed agree with the film, whose every part runs at one rate. A frame may pass between reading the film and reading its thumb.
+// The button, its label, the timeline and the chosen speed agree with the film, whose every part runs at one rate.
 function assertHonest(films) {
   assert(films.filter((film) => film.playing).length <= 1, `${films.filter((film) => film.playing).map(({ name }) => name).join(' and ')} play at once`);
   for (const film of films) {
     const word = film.playing ? 'Pause' : 'Play';
     assert(film.button === word && film.buttonLabel === `${word} ${film.title}`, `${film.name}: its button says "${film.button}" (${film.buttonLabel}) while the film ${film.playing ? 'plays' : 'is stopped'}`);
-    assert(film.end === film.still && Math.abs(film.line - Math.min(film.now, film.still)) < 100, `${film.name}: its thumb is at ${film.line} of ${film.end}, and the film at ${film.now} of ${film.still}`);
+    assert(film.end === film.still && Math.abs(film.line - Math.min(film.now, film.still)) < 1, `${film.name}: its thumb is at ${film.line} of ${film.end}, and the film at ${film.now} of ${film.still}`);
     assert(film.lineSays === film.words && film.lineLabel.includes(film.title), `${film.name}: its timeline, "${film.lineLabel}", says "${film.lineSays}" during "${film.words}"`);
     assert(film.rates.length === 1 && film.rates[0] === film.speed, `${film.name}: its speed says ${film.speed}, and it runs at ${film.rates.join(' and ')}`);
   }
@@ -243,6 +256,22 @@ async function checkFilm(page, name) {
     await page.mouse.up();
     assertStandsAt(end, 1);
   });
+  await check(`${name}: a page that changes width keeps a stopped film at the same words, and a finished picture finished`, async () => {
+    const { width, height } = page.viewportSize();
+    const { middles } = await readOne(page);
+    for (const share of [middles[2], 1]) {
+      await grab(page);
+      await dragTo(page, share);
+      await page.mouse.up();
+      const { words } = await readOne(page);
+      for (const other of [...WIDTHS.filter((one) => one !== width), width]) {
+        await page.setViewportSize({ width: other, height });
+        const film = await waitUntil(() => readOne(page), ({ drawnFor }) => drawnFor === (other < 600 ? 'narrow' : 'wide'));
+        assertStandsAt(film, share === 1 ? 1 : film.now / film.still);
+        assert(film.words === words, `at ${other}px it goes from "${words}" to "${film.words}"`);
+      }
+    }
+  });
   await check(`${name}: the arrow keys move a second, and pause and play keep the place`, async () => {
     await line(page).focus();
     for (const [key, by] of [['ArrowLeft', -1000], ['ArrowDown', -1000], ['ArrowRight', 1000]]) {
@@ -254,11 +283,11 @@ async function checkFilm(page, name) {
     await page.keyboard.press('Home');
     const start = await readOne(page);
     assert(start.now === 0, `Home goes to ${start.now}`);
-    // WebKit once jumped ahead by as long as a film had been stopped, so it is stopped for a good part of a second first.
-    const stopped = await waitUntil(() => readOne(page), ({ clock }) => clock > start.clock + 500);
-    await press(page);
+    // WebKit once jumped ahead by as long as a film had been stopped.
+    const resumed = await press(page);
     const plays = await readOne(page);
-    assertCarriedOn(stopped, plays);
+    assert(resumed.now < 1, `pressing Play takes the film from 0 to ${resumed.now}`);
+    assertRunsAt(1, resumed, plays);
     await press(page);
     const paused = await readOne(page);
     assert(paused.now >= plays.now && !paused.playing, `pausing takes the film from ${plays.now} to ${paused.now}`);
@@ -279,6 +308,17 @@ async function checkTurns(page, names, width) {
       assert(playing(films) === i, `${name} is the one in view, and ${names[playing(films)] ?? 'none'} plays`);
       assertHonest(films);
     }
+  });
+  await check('all films: a film started from its controls, with its picture out of view, gives up its turn once they are gone too', async () => {
+    const scrollPast = (part) => page.locator(part).first().evaluate((gone) => scrollBy(0, gone.getBoundingClientRect().bottom));
+    await scrollPast('.bsm-art');
+    await waitUntil(() => read(page), (films) => playing(films) !== 0);
+    await press(page);
+    assert(playing(await read(page)) === 0, `pressing Play on ${names[0]} does not start it`);
+    await scrollPast('.bsm');
+    const films = await waitUntil(() => read(page), (seen) => playing(seen) === 1);
+    assert(playing(films) === 1, `${names[1]} is the one in view, and ${names[playing(films)] ?? 'none'} plays`);
+    assertHonest(films);
   });
   await check('all films: Play or the timeline of another film stops the first where it is', async () => {
     await page.setViewportSize({ width, height: 1300 });
@@ -322,6 +362,15 @@ async function checkSpeeds(page, width) {
   await check('all films: the timeline, the button and the speeds fit, on one row when there is room', async () => {
     const faults = await page.evaluate(inspectControls, width >= 728);
     assert(faults.length === 0, faults.join('\n        '));
+  });
+  await check('all films: a film that has only just started is at its start, not a hair before it', async () => {
+    await waitUntil(() => read(page), (films) => playing(films) === 0);
+    const at = await page.evaluate(() => {
+      const figure = document.querySelector('.bsm');
+      for (const animation of figure.querySelector('.bsm-art').getAnimations({ subtree: true })) animation.startTime = document.timeline.currentTime + 1e-9;
+      return figure.film.now();
+    });
+    assert(at === 0, `it is at ${at}`);
   });
   await check('all films: a speed chosen on one film runs every film at that rate, from the very place it has reached', async () => {
     const start = await waitUntil(() => read(page), (films) => playing(films) === 0);

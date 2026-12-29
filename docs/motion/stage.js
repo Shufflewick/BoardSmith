@@ -295,7 +295,7 @@ const bsm = (() => {
   let speed = 1;
 
   // Only one film plays at a time: the one most in view, or the topmost when tied. Using a film's button or timeline gives it the turn instead.
-  const IN_VIEW = 0.4;
+  const IN_VIEW = 0.5;
   const turns = (() => {
     const players = new Map();
     let front;
@@ -306,10 +306,10 @@ const bsm = (() => {
       const turn = chosen ?? (calm.matches ? undefined : front);
       players.forEach((player) => player.run(player === turn));
     }
-    // Shares are in tenths, so that films a few pixels apart count as tied.
+    // Shares are in tenths, so that films a few pixels apart count as tied, and rounded up, so that only a film that is quite gone has none.
     const watcher = new IntersectionObserver((entries) => {
       const [wasFront, wasShare] = [front, chosen?.share];
-      for (const { target, intersectionRatio } of entries) players.get(target).share = Math.round(intersectionRatio * 10) / 10;
+      for (const { target, intersectionRatio } of entries) players.get(target).share = Math.ceil(intersectionRatio * 10) / 10;
       front = mostInView();
       const overtaken = chosen === wasFront && chosen !== front;
       const leaving = chosen?.share < wasShare && chosen.share < IN_VIEW;
@@ -323,9 +323,9 @@ const bsm = (() => {
     });
 
     return {
-      join(art, player) {
-        players.set(art, player);
-        watcher.observe(art);
+      join(figure, player) {
+        players.set(figure, player);
+        watcher.observe(figure);
       },
       press(player) {
         player.held = player.on;
@@ -371,7 +371,8 @@ const bsm = (() => {
     let moving = false;
     let press;
 
-    const now = () => Number(animations[0]?.currentTime ?? 0) % order.length;
+    // Rounding can leave an animation that has just started a hair under zero.
+    const now = () => Math.max(0, animations[0]?.currentTime ?? 0) % order.length;
     // Start times, not play() and pause(): WebKit loses its place when an animation is moved before its pause() has settled.
     function seek(ms) {
       const began = moving ? document.timeline.currentTime - ms / speed : null;
@@ -414,7 +415,7 @@ const bsm = (() => {
       animations = order.actors.flatMap((actor) => actor.animate(order.length));
     }
 
-    const player = { held: false, dragged: false, on: false, share: 0, top: () => art.getBoundingClientRect().top, run, pace };
+    const player = { held: false, dragged: false, on: false, share: 0, top: () => figure.getBoundingClientRect().top, run, pace };
     // With reduced motion, a film without the turn shows its still.
     const modeFor = (turn) => (calm.matches && !turn ? 'still' : 'motion');
     function showButton() {
@@ -439,6 +440,8 @@ const bsm = (() => {
       showButton();
     }
 
+    // Where each beat begins, then the finished picture and the end.
+    const bounds = () => [...order.steps.slice(0, -1).map(({ from }) => from), order.still, order.length];
     const fits = () => (figure.clientWidth < NARROW_BELOW ? 'narrow' : 'wide');
     shape = fits();
     build();
@@ -490,12 +493,15 @@ const bsm = (() => {
     // Redrawing changes the figure's height, so it waits for the frame after the one being measured.
     new ResizeObserver(() => requestAnimationFrame(() => {
       if (fits() === shape) return;
-      const at = now();
+      const [at, was] = [now(), bounds()];
       shape = fits();
       build();
-      seek(figure.dataset.mode === 'still' ? order.still : at);
+      // A beat may last longer in one shape than in the other, so the film goes on from as far into the same beat.
+      const beat = was.findLastIndex((from) => from <= at);
+      const [from, to] = bounds().slice(beat);
+      seek(from + ((at - was[beat]) * (to - from)) / (was[beat + 1] - was[beat]));
     })).observe(figure);
-    turns.join(art, player);
+    turns.join(figure, player);
 
     figure.film = { order: () => order, now, seek: (ms) => { turns.hold(player); seek(ms); } };
   }

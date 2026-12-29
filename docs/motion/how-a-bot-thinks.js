@@ -2,12 +2,12 @@
   // A card higher than the last one played scores a point, and the most points win. The bot is seat 2.
   const MOVES = ['4h', '8c', 'Qd'];
   const LAST = '6s';
-  // Each round deals seat 1 another guessed hand and plays on from each move, seat 1 first. The scores are the averages of a real run of that many games.
+  // Each round deals seat 1 another guessed hand and plays on from each move, seat 1 first. How often each move was tried, and how it scored on average, are from one real run of BoardSmith's own search.
   const ROUNDS = [
-    { games: 3, guess: ['9d', 'As', '2s'], play: ['9d Qd 2s 8c As', '2s 4h 9d Qd As', 'As 4h 2s 8c 9d'], score: [0.5, 1, 0.5] },
-    { games: 30, guess: ['2h', 'Kd', 'Kc'], play: ['2h 8c Kd Qd Kc', 'Kd Qd 2h 4h Kc', 'Kd 8c 2h 4h Kc'], score: [0.5, 0.7, 0.6] },
-    { games: 150, guess: ['6c', 'Kh', '6d'], play: ['6c Qd 6d 8c Kh', '6c 4h 6d Qd Kh', 'Kh 8c 6c 4h 6d'], score: [0.47, 0.68, 0.58] },
-    { games: 500, guess: ['Kd', '9s', 'Jc'], play: ['9s 8c Kd Qd Jc', 'Jc Qd Kd 4h 9s', 'Kd 4h Jc 8c 9s'], score: [0.46, 0.66, 0.55] },
+    { tried: [1, 1, 1], guess: ['9d', 'As', '2s'], play: ['9d Qd 2s 8c As', '2s 4h 9d Qd As', 'As 4h 2s 8c 9d'], score: [0.5, 1, 0.5] },
+    { tried: [8, 13, 9], guess: ['2h', 'Kd', 'Kc'], play: ['2h 8c Kd Qd Kc', 'Kd Qd 2h 4h Kc', 'Kd 8c 2h 4h Kc'], score: [0.5, 0.73, 0.61] },
+    { tried: [36, 67, 47], guess: ['6c', 'Kh', '6d'], play: ['6c Qd 6d 8c Kh', '6c 4h 6d Qd Kh', 'Kh 8c 6c 4h 6d'], score: [0.47, 0.62, 0.54] },
+    { tried: [75, 290, 135], guess: ['Kd', '9s', 'Jc'], play: ['9s 8c Kd Qd Jc', 'Jc Qd Kd 4h 9s', 'Kd 4h Jc 8c 9s'], score: [0.4, 0.61, 0.51] },
   ];
   const BEST = 1;
 
@@ -15,13 +15,13 @@
     name: [14, 24, 17], card: 42, move: 36, small: 28, label: 15,
     sees: { x: 2, y: 2, w: 200, h: 296 }, own: (i) => ({ x: 72 + i * 47, y: 76 }), backs: (i) => ({ x: 72 + i * 47, y: 160 }), last: { x: 119, y: 244 }, lastName: [15, 241], pawn: { x: 28, y: 17, size: 0.85 },
     search: { x: 212, y: 2, w: 486, h: 296 }, tried: 684,
-    guess: (i) => ({ x: 246 + i * 33, y: 62 }), guessName: [334, 67], row: (k) => ({ x: 246, y: 140 + k * 58 }), step: (i) => 298 + i * 38, bar: { x: 496, w: 188, h: 20 }, ends: 100,
+    guess: (i) => ({ x: 246 + i * 33, y: 62 }), guessName: [334, 67], row: (k) => ({ x: 246, y: 140 + k * 58 }), step: (i) => 298 + i * 38, bar: { x: 496, w: 124, h: 20 }, ends: 100,
     beats: {
       sees: { tip: { x: 202, y: 118 }, side: 'right', wrap: 180, mark: { x: 180, y: 20 } },
       guess: { tip: { x: 279, y: 83 }, side: 'below', wrap: 180, mark: { x: 506, y: 62 } },
       moves: { tip: { x: 227, y: 198 }, side: 'left', wrap: 170, mark: { x: 246, y: 103 } },
-      score: { tip: { x: 590, y: 129 }, side: 'above', wrap: 200, mark: { x: 590, y: 95 } },
-      tried: { tip: { x: 640, y: 28 }, side: 'below', wrap: 200, mark: { x: 545, y: 20 } },
+      score: { tip: { x: 558, y: 129 }, side: 'above', shift: -26, wrap: 200, mark: { x: 558, y: 95 } },
+      tried: { tip: { x: 662, y: 84 }, side: 'above', shift: -120, wrap: 300, mark: { x: 662, y: 76 } },
       best: { tip: { x: 268, y: 198 }, side: 'right', wrap: 200, mark: { x: 272, y: 180 } },
       search: { tip: { x: 212, y: 250 }, side: 'left', wrap: 170, mark: { x: 332, y: 20 } },
     },
@@ -30,13 +30,13 @@
     name: [10, 19, 15], card: 34, move: 30, small: 22, label: 13.3,
     sees: { x: 2, y: 2, w: 354, h: 98 }, own: (i) => ({ x: 58 + i * 37, y: 63 }), backs: (i) => ({ x: 206 + i * 14, y: 63 }), last: { x: 328, y: 63 }, lastName: [262, 60], pawn: { x: 24, y: 13, size: 0.66 },
     search: { x: 2, y: 110, w: 354, h: 244 }, tried: 346,
-    guess: (i) => ({ x: 25 + i * 28, y: 160 }), guessName: [104, 165], row: (k) => ({ x: 27, y: 224 + k * 50 }), step: (i) => 64 + i * 25, bar: { x: 190, w: 156, h: 18 }, ends: 194,
+    guess: (i) => ({ x: 25 + i * 28, y: 160 }), guessName: [104, 165], row: (k) => ({ x: 27, y: 224 + k * 50 }), step: (i) => 64 + i * 25, bar: { x: 190, w: 102, h: 18 }, ends: 194,
     beats: {
       sees: { tip: { x: 100, y: 100 }, side: 'below', wrap: 180, mark: { x: 120, y: 17 } },
       guess: { tip: { x: 53, y: 177 }, side: 'below', wrap: 180, mark: { x: 262, y: 160 } },
       moves: { tip: { x: 27, y: 202 }, side: 'above', wrap: 200, mark: { x: 27, y: 194 } },
-      score: { tip: { x: 268, y: 214 }, side: 'above', wrap: 170, mark: { x: 268, y: 190 } },
-      tried: { tip: { x: 290, y: 117 }, side: 'above', wrap: 190, mark: { x: 222, y: 124 } },
+      score: { tip: { x: 241, y: 214 }, side: 'above', shift: -34, wrap: 170, mark: { x: 241, y: 190 } },
+      tried: { tip: { x: 324, y: 181 }, side: 'above', shift: -90, wrap: 230, mark: { x: 324, y: 172 } },
       best: { tip: { x: 45, y: 274 }, side: 'right', wrap: 120, mark: { x: 52, y: 258 } },
       search: { tip: { x: 120, y: 110 }, side: 'above', wrap: 250, mark: { x: 106, y: 124 } },
     },
@@ -60,11 +60,12 @@
       put(at.last.x, at.last.y, card(LAST, at.card)),
       text(...at.guessName, at.label, 'Seat\u00a01’s hand, guessed', 'quiet'),
       text(at.bar.x, at.ends, at.label, 'Lost', 'quiet'), text(at.bar.x + at.bar.w, at.ends, at.label, 'Won', 'quiet', 'end'),
+      text(at.tried, at.ends, at.label, 'Games', 'quiet', 'end'),
     );
     const backs = [0, 1, 2].map((i) => lay(g(cardBack(at.card)), at.backs(i)));
     const own = MOVES.map((name, i) => lay(g(card(name, at.card)), at.own(i)));
 
-    // One row for each move the bot may make: the move, one game played on from it, and how its games have gone on average.
+    // One row for each move the bot may make: the move, one game played on from it, how its games have gone on average, and how many there have been.
     const edge = 3;
     const [w, h] = [at.move + edge * 2, cardHeight(at.move) + edge * 2];
     const ring = lay(g(box(-w / 2, -h / 2, w, h, at.move * 0.1 + edge, { style: 'fill:var(--seat-2)' })), { ...at.row(BEST), o: 0 });
@@ -86,7 +87,7 @@
         lay(g(...play.flatMap((line, k) => line.split(' ').map((name, i) => small(name, at.step(i), at.row(k).y)))), { o: 0 }),
       ]),
     ];
-    const tallies = [0, ...ROUNDS.map(({ games }) => games)].map((games, i) => lay(text(at.tried, at.search.y + at.name[1], at.label, `${games} games tried`, 'strong', 'end'), { o: i === 0 ? 1 : 0 }));
+    const tallies = [[0, 0, 0], ...ROUNDS.map(({ tried }) => tried)].map((tried, i) => lay(g(...tried.map((games, k) => text(at.tried, at.row(k).y + at.label * 0.35, at.label, String(games), 'strong', 'end'))), { o: i === 0 ? 1 : 0 }));
 
     const nod = (go, one, y) => { go.move(one, 250, { y: y - 5 }, 'lift'); go.move(one, 300, { y }, 'land'); };
     const swap = (go, off, on) => { off.forEach((one) => go.cut(one, { o: 0 })); on.forEach((one) => go.cut(one, { o: 1 })); };
@@ -100,12 +101,12 @@
     say('guess', 'This is a guess at the hidden cards.', (go) => go.stagger(180, ...guessed.map((one) => () => go.move(one, 250, { o: 1 }, 'even'))));
     say('moves', 'Each move it may make is played forward at random.', (go) => go.stagger(350, ...played.map((line) => () => go.stagger(180, ...line.map((one) => () => go.move(one, 200, { o: 1 }, 'even'))))));
     say('score', 'The score says how well each game went.', (go) => score(go, 0, 700));
-    say('tried', 'Hundreds of games are tried, each with a new guess.', (go) => later.forEach((_, i) => {
+    say('tried', 'Moves that score well are tried more often, with new guesses each time.', (go) => later.forEach((_, i) => {
       swap(go, rounds[i], rounds[i + 1]);
       score(go, i + 1, 450);
       go.wait(350);
     }));
-    say('best', 'The move that scores best is the one it makes.', (go) => {
+    say('best', 'The move it has tried most is the one it makes.', (go) => {
       go.together(() => go.move(ring, 200, { o: 1 }, 'even'), () => nod(go, moves[BEST], at.row(BEST).y));
       go.move(own[BEST], 700, at.last);
     });

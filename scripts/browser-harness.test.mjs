@@ -60,7 +60,7 @@ describe('#231: the fixture game has one owner', () => {
 
   it.each(browserScripts())('%s cannot start a host or write a fixture on its own', (name) => {
     const source = read(name);
-    for (const lifetime of ['withFixtureRealtime', 'withBuiltSteppedTutorials']) {
+    for (const lifetime of ['withFixtureStepped', 'withFixtureRealtime', 'withMotionGraphics', 'withBuiltSteppedTutorials']) {
       expect(source, `${name} must not take the fixture lifetime apart`).not.toContain(lifetime);
     }
   });
