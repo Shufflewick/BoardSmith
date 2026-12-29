@@ -6,7 +6,7 @@ const HELP = 'Recover from your wounds at the edge of the map. '.repeat(8).trim(
 const REASON = 'Hire a MERC first, since nobody else can go out and bring recruits back to the camp.';
 const TALL = 'March the whole company to the next sector. '.repeat(80).trim();
 
-const RULES = `import { defineSchema, rulesFor, value } from 'boardsmith/stepped';
+const RULES = `import { defineSchema, rulesFor, value } from '@boardsmith/engine/stepped';
 
 const schema = defineSchema({ hired: value<string[]>(), band: value<string>() });
 const rules = rulesFor(schema);

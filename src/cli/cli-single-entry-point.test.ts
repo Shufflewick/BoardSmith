@@ -57,8 +57,8 @@ describe('the CLI is the only entry point', () => {
       expect(generated).not.toHaveProperty('scripts');
     });
 
-    it('still depend on boardsmith, so npx boardsmith resolves locally', () => {
-      expect(generated.dependencies).toHaveProperty('boardsmith');
+    it('still depend on BoardSmith, so npx boardsmith resolves locally', () => {
+      expect(generated.dependencies).toHaveProperty(['@boardsmith/engine']);
     });
   });
 

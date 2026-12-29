@@ -8,6 +8,8 @@ import {
   CHUNKS_DIR,
   DESIGN_DIR,
   DESIGN_LEDGERS,
+  INSTALLED_BOARDSMITH_DIR,
+  PACKAGE_NAME,
   RULEBOOK_DIR,
   SCRATCH_DIR,
 } from '../lib/project-paths.js';
@@ -219,7 +221,7 @@ async function sortConfigs(projectDir: string): Promise<{ built: string | undefi
 
 const PIPELINE_LINK = 'node_modules/.bin/boardsmith-pipeline';
 
-const REBUILD = 'npm rebuild boardsmith';
+const REBUILD = `npm rebuild ${PACKAGE_NAME}`;
 
 // Followed, as npx follows it: a link to a file that is gone is no command.
 async function runnable(path: string): Promise<boolean> {
@@ -227,7 +229,7 @@ async function runnable(path: string): Promise<boolean> {
 }
 
 async function pipelineLinkFindings(projectDir: string): Promise<DoctorFinding[]> {
-  const installed = await fs.stat(join(projectDir, 'node_modules', 'boardsmith')).then(() => true, () => false);
+  const installed = await fs.stat(join(projectDir, INSTALLED_BOARDSMITH_DIR)).then(() => true, () => false);
   if (!installed || (await runnable(join(projectDir, PIPELINE_LINK)))) return [];
   const detail =
     'node_modules/.bin has no working boardsmith-pipeline command, as in a project installed before BoardSmith had one, ' +

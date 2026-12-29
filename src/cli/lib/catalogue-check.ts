@@ -5,6 +5,7 @@ import { cpus, homedir, tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { gitOutput as git, gitSucceeds } from './git-output.js';
 import { sha256Hex } from './hash.js';
+import { PACKAGE_NAME } from './project-paths.js';
 import { uncommittedContentHash } from './execution-context.js';
 import { withDirRemovedAfter } from './command-build-dir.js';
 import { killTreeWindows } from './process-tree.js';
@@ -75,9 +76,9 @@ async function whyNotLinked(repo: CatalogueRepo): Promise<string | undefined> {
   } catch {
     return `${repo.ref} has no readable package.json`;
   }
-  const spec = pkg.dependencies?.boardsmith ?? pkg.devDependencies?.boardsmith;
-  if (spec === undefined) return 'does not depend on boardsmith';
-  return linksToCheckout(spec) ? undefined : `pins its own boardsmith (${spec})`;
+  const spec = pkg.dependencies?.[PACKAGE_NAME] ?? pkg.devDependencies?.[PACKAGE_NAME];
+  if (spec === undefined) return `does not depend on ${PACKAGE_NAME}`;
+  return linksToCheckout(spec) ? undefined : `pins its own ${PACKAGE_NAME} (${spec})`;
 }
 
 async function readFolder(slug: string, dir: string, paired: string | undefined): Promise<{ repo?: CatalogueRepo; notChecked?: string }> {
@@ -102,7 +103,7 @@ async function readCatalogue(root: string, paired: string | undefined): Promise<
     if (folder.notChecked !== undefined) notChecked.push({ slug, reason: folder.notChecked });
     else if (folder.repo !== undefined) games.push(folder.repo);
   }
-  if (games.length === 0) throw catalogueMissing(root, `The catalogue at ${root} holds no game whose main or paired branch links boardsmith to a checkout`);
+  if (games.length === 0) throw catalogueMissing(root, `The catalogue at ${root} holds no game whose main or paired branch links ${PACKAGE_NAME} to a checkout`);
   return { repos, games, notChecked };
 }
 
@@ -168,7 +169,7 @@ async function catalogueLinks(repo: CatalogueRepo, byDir: Map<string, CatalogueR
   const links = new Map<string, CatalogueRepo>();
   if (!existsSync(modules)) return links;
   for (const name of await packageNames(modules)) {
-    if (name === 'boardsmith') continue;
+    if (name === PACKAGE_NAME) continue;
     // realpathSync, as the catalogue's own keys are made: fs.realpath can spell a folder's case differently.
     const target = readIfExistsSync(join(modules, name), (p) => realpathSync(p));
     const linked = target === undefined ? undefined : byDir.get(target);
@@ -216,7 +217,7 @@ async function requireBoardsmithTree(tree: string): Promise<string> {
   } catch {
     // Not JSON: refused below, as a tree with no package.json is.
   }
-  if (top !== real || name !== 'boardsmith') {
+  if (top !== real || name !== PACKAGE_NAME) {
     throw new Error(`${tree} is not a BoardSmith checkout. Run boardsmith catalogue from the top of a BoardSmith git checkout.`);
   }
   return real;
@@ -323,7 +324,7 @@ async function linkInstall(repo: CatalogueRepo, dest: string, tree: string, link
   const modules = join(dest, 'node_modules');
   await fs.mkdir(modules, { recursive: true });
   for (const name of await packageNames(shared)) {
-    const target = name === 'boardsmith' ? tree : links.has(name) ? join(dirname(dest), (links.get(name) as CatalogueRepo).slug) : join(shared, name);
+    const target = name === PACKAGE_NAME ? tree : links.has(name) ? join(dirname(dest), (links.get(name) as CatalogueRepo).slug) : join(shared, name);
     await fs.mkdir(dirname(join(modules, name)), { recursive: true });
     await fs.symlink(target, join(modules, name));
   }

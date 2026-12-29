@@ -21,8 +21,8 @@ What the two sides must still agree on is recorded in `src/contract/`:
 
 | Record | Lives in | Moves when | Who reads it |
 |---|---|---|---|
-| rules wire version | `src/contract/rules-wire.json` | a member is added to `RulesWire` (`src/stepped/wire.ts`), what a rules bundle built from `boardsmith/stepped` exports; a member recorded at version 16 or later never changes or goes | stamped into that bundle's manifest as `rulesWire`; a host built for a version runs every bundle of that version or later |
-| real-time protocol fingerprint | `src/contract/realtime-protocol.json` | a message, parser or shared constant of `boardsmith/realtime/protocol` changes, which needs a new `REALTIME_PROTOCOL_VERSION` | stamped into a real-time manifest as `realtimeProtocol`; a real-time page and its relay each refuse a message for another version |
+| rules wire version | `src/contract/rules-wire.json` | a member is added to `RulesWire` (`src/stepped/wire.ts`), what a rules bundle built from `@boardsmith/engine/stepped` exports; a member recorded at version 16 or later never changes or goes | stamped into that bundle's manifest as `rulesWire`; a host built for a version runs every bundle of that version or later |
+| real-time protocol fingerprint | `src/contract/realtime-protocol.json` | a message, parser or shared constant of `@boardsmith/engine/realtime/protocol` changes, which needs a new `REALTIME_PROTOCOL_VERSION` | stamped into a real-time manifest as `realtimeProtocol`; a real-time page and its relay each refuse a message for another version |
 | page format fingerprint | `src/contract/page-format.json` | a message, reader or constant of `src/ui/host/format.ts` changes, which needs a new `PAGE_FORMAT_VERSION` | stamped into every manifest as `pageFormat`, with the oldest version the page reads; a host runs a page when each reads what the other sends |
 | `revision` | `src/contract/engine-contract.json` | someone records one with `--update` | information only (see [The engine revision](#the-engine-revision)) |
 
@@ -36,7 +36,7 @@ step.
 
 ## The rules wire version
 
-A game written with `boardsmith/stepped` builds to a `rules.js` that exports
+A game written with `@boardsmith/engine/stepped` builds to a `rules.js` that exports
 `RulesWire` (`src/stepped/wire.ts`): one member for each operation, each a pure
 function over JSON state but `about`, which never changes while a game runs. The
 host owns sessions, storage, views, the log, the clock and running the work, and
@@ -102,7 +102,7 @@ boardsmith contract --record-rules-wire
 `REALTIME_PROTOCOL_VERSION` in `src/realtime/protocol.ts` names the format of
 the messages a real-time page and its relay exchange (see
 [realtime-games.md](./realtime-games.md)). The platform's relay imports
-`boardsmith/realtime/protocol` from its host library, so a page and a relay
+`@boardsmith/engine/realtime/protocol` from its host library, so a page and a relay
 built with different BoardSmith copies can both claim one version. They must
 then read every message alike. `boardsmith build` stamps it into a real-time
 manifest as `realtimeProtocol`, so a host can refuse at upload a bundle whose
@@ -138,7 +138,7 @@ change that raises the version.
 `PAGE_FORMAT_VERSION` in `src/ui/host/format.ts` names the format of the messages
 a game's page and the page that frames it exchange, whatever kind of game it is
 (see [The host frame](./ui.md#the-host-frame)). Both sides import the types and
-the readers from `boardsmith/host`. `boardsmith build` stamps the version
+the readers from `@boardsmith/engine/host`. `boardsmith build` stamps the version
 its page sends and the oldest it reads into every manifest as `pageFormat`, and
 `pageFormatProblem` tells a host whether each side reads the other.
 

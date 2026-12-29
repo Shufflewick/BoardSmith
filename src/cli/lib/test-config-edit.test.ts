@@ -12,7 +12,7 @@ describe('onlyTestCollectionChanged', () => {
 
   it("accepts an edit to the excludes a game passes to BoardSmith's config (#528)", () => {
     const game = (exclude: string) =>
-      `import { defineGameViteConfig } from 'boardsmith/vite-config';\nexport default defineGameViteConfig({ test: { exclude: ${exclude} } });\n`;
+      `import { defineGameViteConfig } from '@boardsmith/engine/vite-config';\nexport default defineGameViteConfig({ test: { exclude: ${exclude} } });\n`;
     expect(onlyTestCollectionChanged(game("['tests/tdd/**']"), game("['tests/tdd/**', 'dist/**']"))).toBe(true);
     expect(onlyTestCollectionChanged(game("['a']"), game("['a']").replace('test: {', "test: { setupFiles: ['s.ts'],"))).toBe(false);
   });

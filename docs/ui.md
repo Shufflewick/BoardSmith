@@ -27,7 +27,7 @@ Do not put an `index.html` (or `world.html`, or a `tutorial.html` or `solo.html`
 
 <!-- typecheck: game src/ui/index.ts -->
 ```ts
-import { defineUi } from 'boardsmith/ui';
+import { defineUi } from '@boardsmith/engine/ui';
 import type { Cell, game } from '../rules/index.js';
 import Board from './Board.vue';
 import Stats from './Stats.vue';
@@ -105,7 +105,7 @@ An option is shown by its value: a string or number as is, a list joined with " 
 
 It may also name, in `destructive`, the moves the panel draws as destructive, such as one that ends a player's game for good: `destructive: ['concede']`. Each is drawn with a ring, a warning sign and words for a screen reader, on the theme's `--bsg-destructive-surface` and `--bsg-destructive-ink`, so it stands apart from the moves beside it by more than colour. It changes only how the move is drawn: the rules still decide whether it may be made.
 
-For a pick of several (`chooseMany`) the option is one of the options it offers; for a path (a `choose` whose options are lists) it is a whole path, and the "So far:" line hands it the path built so far, which may be shorter than any option (its type allows for that). To keep the labels in a file of their own, type them there: `const labels: Labels<typeof game> = { ... }`, with `Labels` from `boardsmith/stepped/ui`.
+For a pick of several (`chooseMany`) the option is one of the options it offers; for a path (a `choose` whose options are lists) it is a whole path, and the "So far:" line hands it the path built so far, which may be shorter than any option (its type allows for that). To keep the labels in a file of their own, type them there: `const labels: Labels<typeof game> = { ... }`, with `Labels` from `@boardsmith/engine/stepped/ui`.
 
 **Undo** shows while the host says the seat may take back its last move (as the rules answered with the last change, sent as the view's `canUndo`), so never to a spectator, at the end of the game, or to a seat whose last move is fenced (see "Undo" in [Writing rules](./rules.md)). It asks the table to take back this seat's last move; if the table refuses after all, the reason shows as the panel's error.
 
@@ -200,7 +200,7 @@ Three in a row on a 3 by 3 grid. The rules offer one move with one `choose` pick
 
 <!-- typecheck: game src/rules/index.ts -->
 ```ts
-import { defineSchema, nextSeat, rulesFor, value } from 'boardsmith/stepped';
+import { defineSchema, nextSeat, rulesFor, value } from '@boardsmith/engine/stepped';
 
 export const CELLS = ['a1', 'b1', 'c1', 'a2', 'b2', 'c2', 'a3', 'b3', 'c3'] as const;
 export type Cell = (typeof CELLS)[number];
@@ -248,7 +248,7 @@ The board draws the grid, highlights the squares the seat may pick now, and pick
 ```vue
 <script setup lang="ts">
 import { computed } from 'vue';
-import { useSeat } from 'boardsmith/stepped/ui';
+import { useSeat } from '@boardsmith/engine/stepped/ui';
 import { CELLS, type Cell, type game } from '../rules/index.js';
 
 const seat = useSeat<typeof game>();
@@ -325,7 +325,7 @@ The board then takes focus on its first target, and the player picks there as on
 
 ## Asking the page for more
 
-A board, or a component inside it, may call these in its `setup`. All three are from `boardsmith/ui` and work the same in a real-time game.
+A board, or a component inside it, may call these in its `setup`. All three are from `@boardsmith/engine/ui` and work the same in a real-time game.
 
 ### Hiding the page's chrome: `useHideChrome`
 
@@ -389,7 +389,7 @@ A setting each player picks for themselves, such as whether battles animate, goe
 
 <!-- typecheck: game src/ui/preferences.ts -->
 ```ts
-import { definePlayerPreferences } from 'boardsmith/ui';
+import { definePlayerPreferences } from '@boardsmith/engine/ui';
 
 const preferences = definePlayerPreferences('three-in-a-row', {
   markAnimations: { label: 'Mark animations', description: 'Each mark is drawn in stroke by stroke.', default: true },
@@ -468,7 +468,7 @@ The page must not scroll sideways at 390px wide. Use `minmax(0, 1fr)` or `minmax
 
 ### Every board move is a tap
 
-Make every move a board offers work with a single press: a `@click` that calls `seat.pick` or `seat.extend` works for a finger, a mouse and a pen alike. `boardsmith/stepped` has no drag and drop. A move that takes two presses (a piece, then a square) is two picks, which the seat already tracks; show the first press with `seat.isPicked` so the player sees it took.
+Make every move a board offers work with a single press: a `@click` that calls `seat.pick` or `seat.extend` works for a finger, a mouse and a pen alike. `@boardsmith/engine/stepped` has no drag and drop. A move that takes two presses (a piece, then a square) is two picks, which the seat already tracks; show the first press with `seat.isPicked` so the player sees it took.
 
 Do not set `touch-action` on large containers: it turns off scrolling and zoom over the whole area.
 
@@ -535,7 +535,7 @@ A game where each player has a score, health or gear can show it beside their na
 ```vue
 <script setup lang="ts">
 import { computed } from 'vue';
-import { useSeat } from 'boardsmith/stepped/ui';
+import { useSeat } from '@boardsmith/engine/stepped/ui';
 import type { game } from '../rules/index.js';
 
 const props = defineProps<{ seat: number; compact: boolean }>();
@@ -625,10 +625,10 @@ A run is its seed and its move list, which the page gives its host after every m
 
 ## The host frame
 
-A host shows a game's page in a frame and talks to it with `postMessage`. Every page, whether a table, world, tutorial, real-time or solo game's, uses the one format described here. `boardsmith dev`, the tutorial page and Shufflewick each do the host's side; a host of your own does the same with `boardsmith/host`, which has the types, the readers and `framePage`:
+A host shows a game's page in a frame and talks to it with `postMessage`. Every page, whether a table, world, tutorial, real-time or solo game's, uses the one format described here. `boardsmith dev`, the tutorial page and Shufflewick each do the host's side; a host of your own does the same with `@boardsmith/engine/host`, which has the types, the readers and `framePage`:
 
 ```ts
-// framePage comes from boardsmith/host.
+// framePage comes from @boardsmith/engine/host.
 const page = framePage(() => frame.contentWindow, 'https://game.example', (message) => {
   if (message.type === 'ready') {
     page.post({ type: 'init', scheme: 'dark' });

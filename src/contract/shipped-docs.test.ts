@@ -12,7 +12,7 @@ import.meta.glob(['/src/**/*.{ts,vue,js,mjs}', '!**/*.test.ts', '!**/*.test.mjs'
 const SHIPPED = new Set(npmPackedFiles(REPO_ROOT));
 
 const DOC_PATH = /\bdocs\/[\w/.-]+\.md\b/g;
-const INSTALLED = 'node_modules/boardsmith/';
+const INSTALLED = 'node_modules/@boardsmith/engine/';
 
 const SKILL_TEXT = Object.entries(
   import.meta.glob<string>('/src/cli/slash-command/**/*.md', { query: '?raw', eager: true, import: 'default' }),
@@ -48,13 +48,13 @@ describe('shipped docs (#996)', () => {
     expect([...NAMED_DOCS].filter((doc) => !SHIPPED.has(doc))).toEqual([]);
   });
 
-  it('a skill names each doc where a game has it, under node_modules/boardsmith (#1306)', () => {
+  it('a skill names each doc where a game has it, under node_modules/@boardsmith/engine (#1306)', () => {
     const bare = SKILL_TEXT.flatMap(({ file, text }) =>
       [...text.matchAll(DOC_PATH)]
         .filter((match) => text.slice(match.index - INSTALLED.length, match.index) !== INSTALLED)
         .map((match) => `${file}: ${match[0]}`),
     );
-    expect(bare, 'An agent in a game has no docs/ folder of its own; write each as node_modules/boardsmith/docs/<name>.md.').toEqual([]);
+    expect(bare, 'An agent in a game has no docs/ folder of its own; write each as node_modules/@boardsmith/engine/docs/<name>.md.').toEqual([]);
   });
 
   it('the docs index is in the pack, and no docs test file is', () => {

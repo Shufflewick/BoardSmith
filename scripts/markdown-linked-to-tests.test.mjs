@@ -23,7 +23,7 @@ const vitest = await createVitest('test', { watch: false, related: markdown.map(
 await vitest.getRelevantTestSpecifications();
 const { moduleGraph } = vitest.projects[0].vite;
 // Guards that link every file they scan without reading it as a test would.
-const SCANNERS = new Set([viteKey(fileURLToPath(import.meta.url)), viteKey(join(ROOT, 'scripts/no-planning-folder.test.mjs'))]);
+const SCANNERS = new Set([fileURLToPath(import.meta.url), ...['no-planning-folder', 'no-old-package-name'].map((name) => join(ROOT, 'scripts', `${name}.test.mjs`))].map(viteKey));
 // A raw import's module lists itself among its importers, so it is left out.
 const importedByATest = (file) =>
   [...(moduleGraph.getModulesByFile(viteKey(join(ROOT, file))) ?? [])].some((mod) => [...mod.importers].some((importer) => importer.file !== mod.file && !SCANNERS.has(importer.file)));

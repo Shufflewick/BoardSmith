@@ -110,7 +110,7 @@ const nested = project("import './style.css';\n", { 'src/style.css': '.panel { c
 const nestedError = await build(nested);
 
 describe('boardsmith build holds the bundle to the browser floor (#1633)', () => {
-  it('builds every file boardsmith/ui, boardsmith/stepped/ui and boardsmith/realtime ship', () => {
+  it('builds every file @boardsmith/engine/ui, @boardsmith/engine/stepped/ui and @boardsmith/engine/realtime ship', () => {
     expect(shippedError).toBeUndefined();
   });
 

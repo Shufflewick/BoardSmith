@@ -536,7 +536,7 @@ async function writeLocalExportListFixtureProject(root: string): Promise<string>
   const files: Record<string, string[]> = {
     'index.ts': ["export * from './game.js';"],
     'game.ts': [
-      "import { Game } from 'boardsmith';",
+      "import { Game } from '@boardsmith/engine';",
       "import { Piece, type PieceKind } from './pieces/piece.js';",
       'import {',
       '  roll,',

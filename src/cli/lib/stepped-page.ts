@@ -175,7 +175,7 @@ async function pageConfig(cwd: string, plugin: Plugin): Promise<PageConfig> {
     plugins: [vue({ template: { compilerOptions: { comments: false } } }), plugin],
     resolve: { dedupe: ['vue'] },
     // Every entry a board imports, so it shares the page's module state, such as the gear's settings, instead of a pre-bundled copy.
-    optimizeDeps: { include: ['vue'], exclude: ['boardsmith/stepped', 'boardsmith/stepped/ui', 'boardsmith/realtime', 'boardsmith/ui', 'boardsmith/client'] },
+    optimizeDeps: { include: ['vue'], exclude: ['@boardsmith/engine/stepped', '@boardsmith/engine/stepped/ui', '@boardsmith/engine/realtime', '@boardsmith/engine/ui', '@boardsmith/engine/client'] },
   };
 }
 

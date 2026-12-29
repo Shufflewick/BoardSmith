@@ -2,7 +2,7 @@
 // A log longer than its panel shows its newest line without scrolling, and a player reading older lines is not moved when a line arrives (#2198). Run in WebKit too, which anchors no scroll of its own.
 import { assert, check, runBrowserRegression, summarise, waitUntil } from './browser-harness.mjs';
 
-const RULES = `import { defineSchema, rulesFor, value } from 'boardsmith/stepped';
+const RULES = `import { defineSchema, rulesFor, value } from '@boardsmith/engine/stepped';
 
 const schema = defineSchema({ said: value<number>(), turns: value<number>() });
 const rules = rulesFor(schema);
@@ -19,7 +19,7 @@ const say = rules
 export const game = rules.game({ name: 'Story', players: { min: 2, max: 2 }, setup: () => ({ said: 0, turns: 0 }), moves: { say } });
 `;
 const BOARD = `<script setup lang="ts">
-import { useSeat } from 'boardsmith/stepped/ui';
+import { useSeat } from '@boardsmith/engine/stepped/ui';
 import type { game } from '../rules/index.js';
 
 const seat = useSeat<typeof game>();
@@ -32,7 +32,7 @@ const seat = useSeat<typeof game>();
 `;
 // Each move makes the players' cards above the log taller as well.
 const STATS = `<script setup lang="ts">
-import { useSeat } from 'boardsmith/stepped/ui';
+import { useSeat } from '@boardsmith/engine/stepped/ui';
 import type { game } from '../rules/index.js';
 
 defineProps<{ seat: number; compact: boolean }>();
@@ -43,7 +43,7 @@ const mine = useSeat<typeof game>();
   <div v-if="!compact" :style="{ height: 30 + (mine.view?.data.turns ?? 0) * 5 + 'px' }"></div>
 </template>
 `;
-const UI = `import { defineUi } from 'boardsmith/ui';
+const UI = `import { defineUi } from '@boardsmith/engine/ui';
 import type { game } from '../rules/index.js';
 import Board from './Board.vue';
 import Stats from './Stats.vue';

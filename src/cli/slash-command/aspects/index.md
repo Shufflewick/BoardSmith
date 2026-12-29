@@ -44,4 +44,4 @@ Components from interview:
 Detected aspects: PlayingCards, HexGrid
 ```
 
-Then read the recipe file for each detected aspect. Each is a small `boardsmith/stepped` game, its rules (`src/rules/index.ts`), its board (`src/ui/Board.vue`) and the page it gives them (`src/ui/index.ts`); build the game's own rules and board from its patterns.
+Then read the recipe file for each detected aspect. Each is a small `@boardsmith/engine/stepped` game, its rules (`src/rules/index.ts`), its board (`src/ui/Board.vue`) and the page it gives them (`src/ui/index.ts`); build the game's own rules and board from its patterns.

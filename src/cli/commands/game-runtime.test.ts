@@ -1,20 +1,20 @@
 import { execFileSync } from 'node:child_process';
-import { cpSync, existsSync, mkdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { buildRuntimeBundle, cliSourceFile } from './game-runtime.js';
 import { toPosix } from '../lib/posix-path.js';
+import { linkBoardsmith } from '../../testing/installed-modules.test-helper.js';
 import { tempTree } from '../../testing/temp-tree.test-helper.js';
 
 const REPO = realpathSync(resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', '..'));
 
-function game(install: (target: string) => void): string {
+function game(installed: string): string {
   const dir = tempTree('boardsmith-one-engine-');
   mkdirSync(join(dir, 'src', 'rules'), { recursive: true });
-  writeFileSync(join(dir, 'src', 'rules', 'index.ts'), `export { rulesFor } from 'boardsmith/stepped';\n`);
-  mkdirSync(join(dir, 'node_modules'));
-  install(join(dir, 'node_modules', 'boardsmith'));
+  writeFileSync(join(dir, 'src', 'rules', 'index.ts'), `export { rulesFor } from '@boardsmith/engine/stepped';\n`);
+  linkBoardsmith(join(dir, 'node_modules'), installed);
   return dir;
 }
 
@@ -26,12 +26,12 @@ cpSync(join(REPO, 'src'), join(otherInstall, 'src'), {
   filter: (path) => !/\.test(-helper)?\.[cm]?[jt]s$|__fixtures__/.test(path),
 });
 
-const linkedToThisCheckout = game((target) => symlinkSync(REPO, target, 'dir'));
-const linkedToOtherInstall = game((target) => symlinkSync(otherInstall, target, 'dir'));
+const linkedToThisCheckout = game(REPO);
+const linkedToOtherInstall = game(otherInstall);
 // The same checkout in other letter case, which a case-insensitive file system resolves to one directory.
 const miscasedRepo = REPO.toLowerCase() === REPO ? REPO.toUpperCase() : REPO.toLowerCase();
 const caseInsensitive = existsSync(miscasedRepo);
-const linkedToThisCheckoutMiscased = game((target) => symlinkSync(miscasedRepo, target, 'dir'));
+const linkedToThisCheckoutMiscased = game(miscasedRepo);
 
 const cliSide = `export { isSameOrInside } from ${JSON.stringify(toPosix(cliSourceFile('lib/path-inside.ts')))};`;
 
@@ -67,7 +67,7 @@ describe('buildRuntimeBundle: one boardsmith per bundle (#696)', () => {
   it('refuses to build CLI-side source with rules that use another install, naming both', () => {
     expect(otherInstallRefusal).toBeInstanceOf(Error);
     expect((otherInstallRefusal as Error).message).toContain(
-      `This game's rules import boardsmith from ${otherInstall}, but this boardsmith command runs from ${REPO}`,
+      `This game's rules import @boardsmith/engine from ${otherInstall}, but this boardsmith command runs from ${REPO}`,
     );
     expect((otherInstallRefusal as Error).message).toContain(`npm install ${REPO}`);
   });

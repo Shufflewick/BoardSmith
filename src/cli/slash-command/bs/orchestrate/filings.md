@@ -7,7 +7,7 @@ ledger to the BoardSmith issue tracker, and what to do when it cannot get there 
 ## What Is Filed, and What Is Not
 
 `build/build.md` "Boundaries" rule 3 is the bar: a shortfall in the library is FILED, never patched
-— `node_modules/boardsmith` is the designer's BoardSmith, an installed copy or a link to their
+— `node_modules/@boardsmith/engine` is the designer's BoardSmith, an installed copy or a link to their
 checkout, and is read-only, so a "quick fix" there is lost at the next install or silently mutates
 their library. Two kinds of filing exist:
 

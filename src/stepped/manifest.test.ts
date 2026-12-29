@@ -28,7 +28,7 @@ const refusal = (changes: Record<string, unknown>): string => {
   throw new Error('parseSteppedManifest accepted the manifest');
 };
 
-describe('parseSteppedManifest reads the fields of a boardsmith/stepped manifest that BoardSmith writes (#2071)', () => {
+describe('parseSteppedManifest reads the fields of a @boardsmith/engine/stepped manifest that BoardSmith writes (#2071)', () => {
   it('returns those fields and leaves out the rest of the manifest', () => {
     expect(parseSteppedManifest({ ...owned, audience: 'casual', buildTime: 'now' })).toEqual(owned);
   });

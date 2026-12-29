@@ -1,8 +1,9 @@
 import { describe, it, expect, vi } from 'vitest';
-import { mkdirSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdirSync, realpathSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { linkBoardsmith } from '../../testing/installed-modules.test-helper.js';
 import { tempTree } from '../../testing/temp-tree.test-helper.js';
 import { freePort } from '../lib/free-port.js';
 import { endsWithTest, spawnDev } from './dev-project.test-helper.js';
@@ -144,12 +145,11 @@ describe('dev bundles the rules against the project\'s own boardsmith, whatever 
     writeFileSync(join(project, 'boardsmith.json'), JSON.stringify({ name: 'stepped-dir-test', backend: 'table' }));
     mkdirSync(join(project, 'src', 'stepped'), { recursive: true });
     mkdirSync(join(project, 'src', 'rules'), { recursive: true });
-    writeFileSync(join(project, 'src', 'rules', 'index.ts'), "export { game } from 'boardsmith/stepped';");
+    writeFileSync(join(project, 'src', 'rules', 'index.ts'), "export { game } from '@boardsmith/engine/stepped';");
     const installed = tempTree('bs-dev-other-boardsmith-');
-    writeFileSync(join(installed, 'package.json'), JSON.stringify({ name: 'boardsmith', type: 'module', exports: { './stepped': './stepped.js' } }));
+    writeFileSync(join(installed, 'package.json'), JSON.stringify({ name: '@boardsmith/engine', type: 'module', exports: { './stepped': './stepped.js' } }));
     writeFileSync(join(installed, 'stepped.js'), "export const game = { name: 'Other', schema: { kind: 'schema' }, setup() {}, moves: {}, players: { min: 2, max: 2 } };");
-    mkdirSync(join(project, 'node_modules'));
-    symlinkSync(installed, join(project, 'node_modules', 'boardsmith'), 'junction');
+    linkBoardsmith(join(project, 'node_modules'), installed);
     const cli = realpathSync.native(fileURLToPath(new URL('../../..', import.meta.url)));
     // Its own process: the guard reads esbuild's starting directory, which a chdir here would not move.
     const run = spawnDev(project, await freePort());
@@ -157,7 +157,7 @@ describe('dev bundles the rules against the project\'s own boardsmith, whatever 
     const { code, output } = await run.ended;
     expect(code).toBe(1);
     expect(output).toContain(
-      `This game's rules import boardsmith from ${realpathSync.native(installed)}, ` +
+      `This game's rules import @boardsmith/engine from ${realpathSync.native(installed)}, ` +
         `but this boardsmith command runs from ${cli}.`,
     );
   }, 60_000);

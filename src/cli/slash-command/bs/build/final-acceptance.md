@@ -75,7 +75,7 @@ In canonical enumeration order:
 ## 5-Person Silent Phone Usability Gate
 
 Before this final-acceptance chunk closes, run the **5-person silent phone usability gate**
-(`node_modules/boardsmith/docs/ui.md` "Check it on a real phone", also wired into
+(`node_modules/@boardsmith/engine/docs/ui.md` "Check it on a real phone", also wired into
 `build/playtest.md` for `Milestone: final-acceptance`):
 
 1. Hand a real phone running the game to **5 unfamiliar players**, one at a time.

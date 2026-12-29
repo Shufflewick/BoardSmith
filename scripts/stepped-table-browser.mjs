@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// A boardsmith/stepped table page under `boardsmith dev` is drawn in BoardSmith's one shell (#2082): the host's players, an Action Panel that takes no room while closed, and new log lines counted on the phone's menu button.
+// A @boardsmith/engine/stepped table page under `boardsmith dev` is drawn in BoardSmith's one shell (#2082): the host's players, an Action Panel that takes no room while closed, and new log lines counted on the phone's menu button.
 import { assert, assertMenuAtEdge, check, runBrowserRegression, setPhoneMenu, summarise, waitUntil } from './browser-harness.mjs';
 
 const DESKTOP = { width: 1440, height: 900 };
@@ -8,7 +8,7 @@ const PHONE = { width: 390, height: 844 };
 // A board that makes the scaffold's one move whole, and says so in what it gives defineUi; its track sizes itself to the board area, as a fluid board does.
 const BOARD = `<script setup lang="ts">
 import { computed } from 'vue';
-import { useSeat } from 'boardsmith/stepped/ui';
+import { useSeat } from '@boardsmith/engine/stepped/ui';
 import type { game } from '../rules/index.js';
 import preferences from './preferences.js';
 
@@ -34,7 +34,7 @@ const mine = computed(() => seat.moves.some((offer) => offer.move === 'take' && 
 </style>
 `;
 // The scaffold's game, but the seat whose turn it is not is offered its move as unavailable, so the panel has a disabled move to draw. Its time limit's idle move is offered to no seat, so the panel lists only Take stones.
-const RULES = `import { defineSchema, nextSeat, rulesFor, value } from 'boardsmith/stepped';
+const RULES = `import { defineSchema, nextSeat, rulesFor, value } from '@boardsmith/engine/stepped';
 
 const schema = defineSchema({ stones: value<number>(), turn: value<number>() });
 const rules = rulesFor(schema);
@@ -64,11 +64,11 @@ defineProps<{ seat: number }>();
   <div v-if="seat === 1" data-testid="details" style="height: 40px; background: var(--bsg-accent)"></div>
 </template>
 `;
-const PREFERENCES = `import { definePlayerPreferences } from 'boardsmith/ui';
+const PREFERENCES = `import { definePlayerPreferences } from '@boardsmith/engine/ui';
 
 export default definePlayerPreferences('stones', { flicker: { label: 'Stones flicker', default: true } });
 `;
-const UI = `import { defineUi } from 'boardsmith/ui';
+const UI = `import { defineUi } from '@boardsmith/engine/ui';
 import type { game } from '../rules/index.js';
 import Board from './Board.vue';
 import Details from './Details.vue';
@@ -546,5 +546,5 @@ await runBrowserRegression({ script: 'stepped-table-browser.mjs', stepped: { fil
   } finally {
     await browser.close();
   }
-  return summarise('for a boardsmith/stepped table page');
+  return summarise('for a @boardsmith/engine/stepped table page');
 });

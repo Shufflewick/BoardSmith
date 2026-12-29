@@ -293,7 +293,7 @@ async function testCheck(ctx: VerifyContext): Promise<VerifyCheckOutcome> {
   return { ...(await withEngineChecks(ctx.projectDir, passed)), counts };
 }
 
-// The full suite of a boardsmith/stepped game also runs the checks every such game needs.
+// The full suite of a @boardsmith/engine/stepped game also runs the checks every such game needs.
 async function withEngineChecks(projectDir: string, passed: string): Promise<VerifyCheckOutcome> {
   try {
     const engine = await projectEngineChecks(projectDir, 'verify');

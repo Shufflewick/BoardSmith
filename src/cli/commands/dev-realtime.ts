@@ -79,7 +79,7 @@ export async function startRealtimeDevServer(options: {
     writeFileSync(path, `${JSON.stringify(report, null, 2)}\n`);
     console.error(styleText('red', `\n[boardsmith dev] ${describeDesync(report)}`));
     console.error(
-      styleText('red', `  Saved ${relative(options.cwd, path)}. Replay it offline: playRealtime(game, report) from boardsmith/realtime plays its steps, and firstDifference compares the result with each page's state.`),
+      styleText('red', `  Saved ${relative(options.cwd, path)}. Replay it offline: playRealtime(game, report) from @boardsmith/engine/realtime plays its steps, and firstDifference compares the result with each page's state.`),
     );
   };
   const startRelay = (match: MatchIdentity, bots: readonly number[], recovers: boolean) => {

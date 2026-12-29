@@ -21,9 +21,9 @@ import { projectDirOption } from '../lib/user-path.js';
 
 // no-filesystem and no-nondeterministic are left out: they fire on legitimate tests, which run under vitest, not the executor sandbox.
 export const GENERATED_TEST_SANDBOX_RULES = Object.freeze([
-  'boardsmith/no-network',
-  'boardsmith/no-timers',
-  'boardsmith/no-eval',
+  '@boardsmith/engine/no-network',
+  '@boardsmith/engine/no-timers',
+  '@boardsmith/engine/no-eval',
 ] as const);
 
 export function scanGeneratedTestCode(code: string, relPath: string): SandboxViolation[] {

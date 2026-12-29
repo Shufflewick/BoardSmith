@@ -475,7 +475,7 @@ describe('boardsmith-pipeline doctor', () => {
 
     expect(result.findings).toMatchObject([{ kind: 'test-config-needs-edit', from: 'vite.config.ts', fixed: false }]);
     expect(result.findings[0].detail).toContain(`vite.config.ts sets more than defineGameViteConfig() does (${named})`);
-    expect(result.findings[0].detail).toContain("import { defineGameViteConfig } from 'boardsmith/vite-config';");
+    expect(result.findings[0].detail).toContain("import { defineGameViteConfig } from '@boardsmith/engine/vite-config';");
     expect(result.counts).toEqual({ moved: 0, pending: 0, conflicts: 1 });
     expect(process.exitCode).toBe(1);
     expect(await read(join(projectDir, 'vite.config.ts'))).toBe(viteConfig);
@@ -514,7 +514,7 @@ describe('boardsmith-pipeline doctor', () => {
 
   describe('the boardsmith-pipeline command link (#2108)', () => {
     async function installed(bins: string[]): Promise<string> {
-      const projectDir = await project({ 'node_modules/boardsmith/package.json': '{"name":"boardsmith"}\n' });
+      const projectDir = await project({ 'node_modules/@boardsmith/engine/package.json': '{"name":"@boardsmith/engine"}\n' });
       await fs.mkdir(join(projectDir, 'node_modules', '.bin'));
       for (const bin of bins) await fs.writeFile(join(projectDir, 'node_modules', '.bin', bin), '', { mode: 0o755 });
       return projectDir;
@@ -526,7 +526,7 @@ describe('boardsmith-pipeline doctor', () => {
       const report = await doctorCommand({ project: projectDir });
       expect(report.findings.map((f) => f.kind)).toEqual(['pipeline-not-linked']);
       expect(process.exitCode).toBe(1);
-      expect(printed()).toContain('Run npm rebuild boardsmith');
+      expect(printed()).toContain('Run npm rebuild @boardsmith/engine');
 
       process.exitCode = undefined;
       const fixed = await doctorCommand({ project: projectDir, fix: true });
@@ -536,7 +536,7 @@ describe('boardsmith-pipeline doctor', () => {
 
     it.skipIf(process.platform === 'win32')('reports a boardsmith-pipeline link whose target is gone', async () => {
       const projectDir = await installed(['boardsmith']);
-      await fs.symlink('../boardsmith/bin/gone.js', join(projectDir, 'node_modules', '.bin', 'boardsmith-pipeline'));
+      await fs.symlink('../@boardsmith/engine/bin/gone.js', join(projectDir, 'node_modules', '.bin', 'boardsmith-pipeline'));
 
       expect((await doctorCommand({ project: projectDir })).findings.map((f) => f.kind)).toEqual(['pipeline-not-linked']);
     });
@@ -547,7 +547,7 @@ describe('boardsmith-pipeline doctor', () => {
 
       await doctorCommand({ project: projectDir });
 
-      expect(printed()).toContain('Run npm rebuild boardsmith, then npx --no-install boardsmith-pipeline doctor --fix, to put the 1 fixable finding(s) right.');
+      expect(printed()).toContain('Run npm rebuild @boardsmith/engine, then npx --no-install boardsmith-pipeline doctor --fix, to put the 1 fixable finding(s) right.');
     });
 
     it('finds nothing when both commands are linked', async () => {

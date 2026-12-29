@@ -9,7 +9,7 @@ import wholeNumberMath from './rules/whole-number-math.js';
 
 const base = {
   meta: {
-    name: 'eslint-plugin-boardsmith',
+    name: '@boardsmith/engine/eslint-plugin',
     version: '0.0.1',
   },
 
@@ -52,26 +52,26 @@ export const ruleGroups = {
    */
   silence: ['no-silent-dispatch-fallthrough'],
   /**
-   * Enforced only by `configs.realtime`, for real-time game rules (`boardsmith/realtime`):
+   * Enforced only by `configs.realtime`, for real-time game rules (`@boardsmith/engine/realtime`):
    * whole numbers only, so every browser running the same steps computes the same state.
    */
   wholeNumber: ['whole-number-math'],
 } as const satisfies Record<string, readonly RuleName[]>;
 
 function ruleLevels(names: readonly RuleName[], level: Linter.RuleSeverity): Linter.RulesRecord {
-  return Object.fromEntries(names.map((name) => [`boardsmith/${name}`, level]));
+  return Object.fromEntries(names.map((name) => [`@boardsmith/engine/${name}`, level]));
 }
 
 const { wholeNumber, ...tableGroups } = ruleGroups;
 
 const recommended = [
   {
-    name: 'boardsmith/recommended',
-    plugins: { boardsmith: base },
+    name: '@boardsmith/engine/recommended',
+    plugins: { '@boardsmith/engine': base },
     rules: ruleLevels(Object.values(tableGroups).flat(), 'error'),
   },
   {
-    name: 'boardsmith/recommended-ui',
+    name: '@boardsmith/engine/recommended-ui',
     files: ['src/ui/**'],
     rules: ruleLevels(ruleGroups.determinism, 'off'),
   },
@@ -82,8 +82,8 @@ const plugin = Object.assign(base, {
     recommended,
     realtime: [
       ...recommended,
-      { name: 'boardsmith/realtime', rules: ruleLevels(wholeNumber, 'error') },
-      { name: 'boardsmith/realtime-ui', files: ['src/ui/**'], rules: ruleLevels(wholeNumber, 'off') },
+      { name: '@boardsmith/engine/realtime', rules: ruleLevels(wholeNumber, 'error') },
+      { name: '@boardsmith/engine/realtime-ui', files: ['src/ui/**'], rules: ruleLevels(wholeNumber, 'off') },
     ] satisfies Linter.Config[],
   },
 }) satisfies ESLint.Plugin;

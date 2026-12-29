@@ -7,7 +7,7 @@
 
      The game starts as the Action Panel alone, the page BoardSmith builds when a game has no
      board. A later chunk adds the board as `src/ui/Board.vue`, in BoardSmith's shell, and that
-     board is what this file designs (node_modules/boardsmith/docs/ui.md).
+     board is what this file designs (node_modules/@boardsmith/engine/docs/ui.md).
 
      CHANGING THIS FILE IS ITSELF A CHUNK: any edit here, or to the theme file it names, that
      re-styles or re-lays-out a previously verified surface flips those chunks back to `built`
@@ -50,7 +50,7 @@
 
 <!-- The ONLY place color literals may appear in this game's UI: `src/ui/theme.css`, written at
      sign-off from the chosen design and imported by the board (`src/ui/Board.vue`) once a chunk
-     adds it. It holds custom properties only: the `--bsg-*` values (node_modules/boardsmith/docs/ui.md
+     adds it. It holds custom properties only: the `--bsg-*` values (node_modules/@boardsmith/engine/docs/ui.md
      "Styling and layout" lists them) and the game's own `--game-*` tokens, for both schemes, in the
      four selectors the page's light and dark follow (`:root` (dark, the default); `:root:not([data-theme])` inside
      `@media (prefers-color-scheme: light)` (light); `html[data-theme="light"]`; `html[data-theme="dark"]`). The CSS lives there, not here, so the

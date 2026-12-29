@@ -12,7 +12,7 @@ import { realtimePageHtml, refuseStrayPage, steppedPageConfig, steppedPageHtml }
 // Starting Vite under full-suite load can pass Vitest's default. A hang guard, not a budget.
 vi.setConfig({ testTimeout: 60_000 });
 
-describe("a boardsmith/stepped game's table page in dev", () => {
+describe("a @boardsmith/engine/stepped game's table page in dev", () => {
   it('mounts a UI file added or deleted while dev runs, reloading the page, without a restart', async () => {
     const cwd = steppedProject();
     const file = join(cwd, UI_FILE);
@@ -56,7 +56,7 @@ describe("a boardsmith/stepped game's table page in dev", () => {
   });
 });
 
-describe("a boardsmith/stepped game's table page entry", () => {
+describe("a @boardsmith/engine/stepped game's table page entry", () => {
   it("in dev loads the game's UI file only when it mounts it, so one that fails to load leaves dev's state view working", async () => {
     const cwd = steppedProject();
     mkdirSync(join(cwd, 'src', 'ui'), { recursive: true });
@@ -71,21 +71,21 @@ describe("a boardsmith/stepped game's table page entry", () => {
       await server.close();
     }
   });
-  it("in dev serves a board's boardsmith/ui and boardsmith/client from their source, as the page loads them, never a pre-bundled copy that would not hear the gear (#2200)", async () => {
+  it("in dev serves a board's @boardsmith/engine/ui and @boardsmith/engine/client from their source, as the page loads them, never a pre-bundled copy that would not hear the gear (#2200)", async () => {
     const cwd = realpathSync(steppedProject());
     // An installed folder, which Vite would pre-bundle, in place of the link to this checkout, which it would not.
-    const installed = join(cwd, 'node_modules', 'boardsmith');
+    const installed = join(cwd, 'node_modules', '@boardsmith/engine');
     unlinkSync(installed);
     mkdirSync(installed);
-    writeFileSync(join(installed, 'package.json'), JSON.stringify({ name: 'boardsmith', type: 'module', exports: { './ui': './ui.ts', './client': './client.ts' } }));
+    writeFileSync(join(installed, 'package.json'), JSON.stringify({ name: '@boardsmith/engine', type: 'module', exports: { './ui': './ui.ts', './client': './client.ts' } }));
     for (const entry of ['ui', 'client']) writeFileSync(join(installed, `${entry}.ts`), 'export const shared = {};\n');
     mkdirSync(join(cwd, 'src', 'ui'), { recursive: true });
-    writeFileSync(join(cwd, UI_FILE), "import { shared as ui } from 'boardsmith/ui';\nimport { shared as client } from 'boardsmith/client';\nexport default [ui, client];\n");
+    writeFileSync(join(cwd, UI_FILE), "import { shared as ui } from '@boardsmith/engine/ui';\nimport { shared as client } from '@boardsmith/engine/client';\nexport default [ui, client];\n");
     const page = await steppedPageConfig(cwd, join(cwd, 'src', 'rules'), checkers as unknown as GameRules<unknown>, undefined);
     const server = await createServer({ ...page, appType: 'custom', logLevel: 'silent', server: { middlewareMode: true, hmr: false, watch: null } });
     try {
       const served = (await server.transformRequest(`/${UI_FILE}`))!.code;
-      expect([...served.matchAll(/ from "([^"?]+)/g)].map(([, from]) => from)).toEqual(['/node_modules/boardsmith/ui.ts', '/node_modules/boardsmith/client.ts']);
+      expect([...served.matchAll(/ from "([^"?]+)/g)].map(([, from]) => from)).toEqual(['/node_modules/@boardsmith/engine/ui.ts', '/node_modules/@boardsmith/engine/client.ts']);
     } finally {
       await server.close();
     }

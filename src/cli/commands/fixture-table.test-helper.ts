@@ -40,7 +40,7 @@ function writeFixture(parent: string, name: string, flags: readonly string[], fi
   return dir;
 }
 
-// A boardsmith/stepped table game as `boardsmith init` scaffolds it, with the files given, served by `boardsmith dev`.
+// A @boardsmith/engine/stepped table game as `boardsmith init` scaffolds it, with the files given, served by `boardsmith dev`.
 export function withFixtureStepped<T>(body: (served: ServedTable) => Promise<T>, devFlags: readonly string[] = [], files: TableFiles = {}): Promise<T> {
   return withFixtureProject('stepped-fixture', [], files, body, devFlags);
 }
@@ -137,7 +137,7 @@ async function listening(server: Server, host: string): Promise<string> {
   return `http://${host}:${(server.address() as AddressInfo).port}/`;
 }
 
-// Each boardsmith/stepped game, by name, built from its rules, with /<name>/<page> on the host's address framing that built page as the platform does: from another origin and site, since a game has an address of its own.
+// Each @boardsmith/engine/stepped game, by name, built from its rules, with /<name>/<page> on the host's address framing that built page as the platform does: from another origin and site, since a game has an address of its own.
 export async function withBuiltStepped<T>(games: Readonly<Record<string, string>>, body: (served: ServedTable) => Promise<T>): Promise<T> {
   // On macOS the temp root is a symlink, and Vite resolves the project by its real path.
   const parent = realpathSync(mkdtempSync(join(tmpdir(), 'bs-built-stepped-')));

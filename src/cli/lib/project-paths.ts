@@ -113,7 +113,9 @@ export function designRecordPath(projectDir: string, path: string): string | und
   return rel;
 }
 
-export const INSTALLED_BOARDSMITH_DIR = 'node_modules/boardsmith';
+export const PACKAGE_NAME = '@boardsmith/engine';
+
+export const INSTALLED_BOARDSMITH_DIR = `node_modules/${PACKAGE_NAME}`;
 
 export function installedBoardSmithPath(rel: string): string | undefined {
   const prefix = `${INSTALLED_BOARDSMITH_DIR}/`;

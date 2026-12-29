@@ -97,25 +97,25 @@ describe('scanGeneratedTestCode', () => {
       'export function go() { return fetch("/x"); }',
       'tests/examples/foo.examples.test.ts',
     );
-    expect(violations.some((v) => v.ruleId === 'boardsmith/no-network')).toBe(true);
+    expect(violations.some((v) => v.ruleId === '@boardsmith/engine/no-network')).toBe(true);
   });
 
   it('does NOT report a rule excluded from GENERATED_TEST_SANDBOX_RULES (fs import)', () => {
-    expect(GENERATED_TEST_SANDBOX_RULES).not.toContain('boardsmith/no-filesystem');
+    expect(GENERATED_TEST_SANDBOX_RULES).not.toContain('@boardsmith/engine/no-filesystem');
     const violations = scanGeneratedTestCode(
       "import fs from 'node:fs';\nexport const x = fs;",
       'tests/examples/foo.examples.test.ts',
     );
-    expect(violations.some((v) => v.ruleId === 'boardsmith/no-filesystem')).toBe(false);
+    expect(violations.some((v) => v.ruleId === '@boardsmith/engine/no-filesystem')).toBe(false);
   });
 
   it('does NOT report a rule excluded from GENERATED_TEST_SANDBOX_RULES (Math.random)', () => {
-    expect(GENERATED_TEST_SANDBOX_RULES).not.toContain('boardsmith/no-nondeterministic');
+    expect(GENERATED_TEST_SANDBOX_RULES).not.toContain('@boardsmith/engine/no-nondeterministic');
     const violations = scanGeneratedTestCode(
       'export const x = Math.random();',
       'tests/examples/foo.examples.test.ts',
     );
-    expect(violations.some((v) => v.ruleId === 'boardsmith/no-nondeterministic')).toBe(false);
+    expect(violations.some((v) => v.ruleId === '@boardsmith/engine/no-nondeterministic')).toBe(false);
   });
 });
 
@@ -384,7 +384,7 @@ describe('verifyExampleEmitCommand', () => {
 
     await expect(
       verifyExampleEmitCommand({ project, chunk: 'chunk-net' }),
-    ).rejects.toThrow('boardsmith/no-network');
+    ).rejects.toThrow('@boardsmith/engine/no-network');
 
     await expect(
       fs.access(join(project, 'tests', 'examples', 'chunk-net.examples.test.ts')),

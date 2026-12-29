@@ -115,7 +115,7 @@ async function startSteppedWorkers(cwd: string, rulesPath: string, start: Steppe
   });
 }
 
-// The table `boardsmith dev` hosts for a boardsmith/stepped game, with the file a campaign keeps what it carried in (null for none), the seats its bots play and boardsmith.json's colorPalette (empty for none). Pages, reloads and saves take turns, so each runs on the rules the one before it left.
+// The table `boardsmith dev` hosts for a @boardsmith/engine/stepped game, with the file a campaign keeps what it carried in (null for none), the seats its bots play and boardsmith.json's colorPalette (empty for none). Pages, reloads and saves take turns, so each runs on the rules the one before it left.
 export async function startSteppedDevHost(args: { readonly cwd: string; readonly rulesPath: string; readonly seats: number; readonly seed: string; readonly carryStore: string | null; readonly bots: readonly number[]; readonly palette: readonly SeatColour[] }): Promise<SteppedDevHost> {
   const { cwd, rulesPath, carryStore, bots, palette } = args;
   // Each new game gets a seed of its own, so it deals differently from the last, unless the dev bar deals one.

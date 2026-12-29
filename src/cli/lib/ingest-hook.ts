@@ -2,7 +2,7 @@ import { constants as fsConstants, promises as fs } from 'node:fs';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { posixRelative } from './posix-path.js';
 import { projectGitNames, projectGitOutput } from './git-output.js';
-import { DESIGN_DIR, RULEBOOK_DIR } from './project-paths.js';
+import { DESIGN_DIR, INSTALLED_BOARDSMITH_DIR, RULEBOOK_DIR } from './project-paths.js';
 import { readIfExists } from './read-if-exists.js';
 
 // A hook because every prompt-based way to make ingest run the synthesis was skipped; it fixes and stages, never failing a commit.
@@ -32,7 +32,7 @@ SLICES=$(ls "$RULEBOOK"/*.md 2>/dev/null | grep -v 'INDEX.md$' | grep -v '00-vis
 
 # The project's own install, run directly: npx would take seconds just to find it missing, and a
 # project installed before BoardSmith had this command has no node_modules/.bin link to it.
-PIPELINE=node_modules/boardsmith/bin/boardsmith-pipeline.js
+PIPELINE=${INSTALLED_BOARDSMITH_DIR}/bin/boardsmith-pipeline.js
 CHANGED=$(mktemp) || exit 0
 if [ ! -f "$PIPELINE" ] || ! node "$PIPELINE" ingest-gaps --print-changed >"$CHANGED" 2>/dev/null; then
   rm -f "$CHANGED"

@@ -13,7 +13,7 @@ import.meta.glob(['/src/{cli,ui}/**/*.{ts,vue}', '!**/*.test.ts']);
 function game(): string {
   const dir = realtimeProject();
   writeFileSync(join(dir, 'src/ui/Panel.vue'), '<template>\n  <!-- the panel comment -->\n  <div class="panel">actions</div>\n</template>\n');
-  writeFileSync(join(dir, 'src/ui/index.ts'), "import { defineUi } from 'boardsmith/ui';\nimport Panel from './Panel.vue';\nexport default defineUi({ board: Panel });\n");
+  writeFileSync(join(dir, 'src/ui/index.ts'), "import { defineUi } from '@boardsmith/engine/ui';\nimport Panel from './Panel.vue';\nexport default defineUi({ board: Panel });\n");
   return dir;
 }
 

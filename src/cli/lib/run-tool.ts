@@ -33,12 +33,12 @@ function boardsmithToolScript(bin: string): string {
   } catch {
     throw new Error(
       `boardsmith depends on ${bin}, but its install has no copy of it.\n`
-      + 'Reinstall boardsmith\'s dependencies with: npm install',
+      + 'Reinstall BoardSmith\'s dependencies with: npm install',
     );
   }
   const script = binScript(manifestPath, bin);
   if (script === undefined) {
-    throw new Error(`boardsmith's copy of ${bin} names no ${bin} script.\nReinstall boardsmith's dependencies with: npm install`);
+    throw new Error(`boardsmith's copy of ${bin} names no ${bin} script.\nReinstall BoardSmith's dependencies with: npm install`);
   }
   return script;
 }

@@ -16,7 +16,7 @@ with `playRealtime`, and the smoke spec below.
 
 - **Rules.** The rules entry (`src/rules/index.ts`, or `paths.rules`) exports
   the game as `realtimeGame`: `{ seats: { min, max }, setup, step, outcome }`
-  from `boardsmith/realtime`. `step` takes the state and that step's inputs and
+  from `@boardsmith/engine/realtime`. `step` takes the state and that step's inputs and
   returns the next state, using whole numbers only.
 - **End.** `outcome(state)` returns null while the match plays, and
   `{ winners }` once the state says it has ended: the seats that won, several
@@ -29,7 +29,7 @@ with `playRealtime`, and the smoke spec below.
   The scaffold's game ends once every cell is painted, won by the seats that
   painted the most.
   `boardsmith lint` and `boardsmith validate` enforce this with the
-  whole-number rules (`configs.realtime` in `boardsmith/eslint-plugin`).
+  whole-number rules (`configs.realtime` in `@boardsmith/engine/eslint-plugin`).
 - **Seats.** `seats` is the range a host seats the game at. `boardsmith build`
   publishes it as the manifest's `playerCount`. `boardsmith dev` seats
   `seats.min` unless `--players` names a count within the range.
@@ -76,7 +76,7 @@ and fractions.
 
 ## The page
 
-`src/ui/index.ts` default-exports what `defineUi` from `boardsmith/ui` returns, as
+`src/ui/index.ts` default-exports what `defineUi` from `@boardsmith/engine/ui` returns, as
 a table game's does. The scaffold's:
 
 ```ts
@@ -165,9 +165,9 @@ redraws only when a step changes it.
   input state; it must still offer every control.
 - `touchControls`, given `held` and `hold`: the game's touch controls, along
   the bottom of the board area above the action bar. A touch D-pad or action
-  button from `boardsmith/client` reports through `hold` from its `onChange`
+  button from `@boardsmith/engine/client` reports through `hold` from its `onChange`
   and draws `held` with its `show()` (see
-  [boardsmith/client](./api/client.md#touch-d-pad)). Taps pass through the row
+  [@boardsmith/engine/client](./api/client.md#touch-d-pad)). Taps pass through the row
   except on BoardSmith's touch controls; a control of the game's own sets
   `pointer-events: auto`. The board gets room to scroll
   clear of the row, and a board that should fit above it instead sizes itself
@@ -182,7 +182,7 @@ redraws only when a step changes it.
   the game's state.
 
   Place controls that swap sides for a left-handed player by
-  `useHandedness()` from `boardsmith/ui`, a ref of `'right'` or `'left'`. While
+  `useHandedness()` from `@boardsmith/engine/ui`, a ref of `'right'` or `'left'`. While
   a control that calls it is mounted, the controls menu offers Right-handed or
   Left-handed under Preferences. The choice swaps the controls at once and is
   kept across reloads for every BoardSmith game. The scaffold's
@@ -225,7 +225,7 @@ its own, without the bar.
 ## The smoke test
 
 `tests/browser/smoke.spec.ts` is one call, `defineRealtimeSmokeTest({ game:
-realtimeGame, controls })` from `boardsmith/testing/browser`. Each control is a
+realtimeGame, controls })` from `@boardsmith/engine/testing/browser`. Each control is a
 key as Playwright names it (`{ key: 'Space' }`) or a touch control's selector,
 held at a share of its size (`{ touch: '.bs-touch-dpad', at: { x: 0.5, y: 0.9 } }`).
 An Action Panel button is a touch control too: `{ touch: '[data-bs-control="up"]' }`.
@@ -258,7 +258,7 @@ There is no `rules.js`. A table or world upload has one at the root.
 
 ## The message format
 
-`boardsmith/realtime/protocol` defines the messages the client runtime and
+`@boardsmith/engine/realtime/protocol` defines the messages the client runtime and
 every relay exchange. It has no browser code, so a platform relay can import
 it. `REALTIME_PROTOCOL_VERSION` names the format. A page sends it in its
 `hello`, a relay in its `snapshot`, and each side refuses a version it does
@@ -403,7 +403,7 @@ Code that calls `startRealtime` itself gives it `host: joinRealtimeHost(hear)`,
 where `hear` takes every host message but the relay's, or `host: null`.
 
 `stateChecksum` and the `InputValue` and `StepRecord` types are exported only
-from `boardsmith/realtime/protocol`, which has no browser code, so a relay on a
+from `@boardsmith/engine/realtime/protocol`, which has no browser code, so a relay on a
 runtime without the DOM, such as a Cloudflare worker, imports everything it
 needs from it. It typechecks under a consumer's `strict` and
 `noUncheckedIndexedAccess`, so a Nuxt play page can import it too (#1918).

@@ -1,4 +1,5 @@
 import ts from 'typescript';
+import { GAME_CONFIG_MODULE } from './test-run-scope.js';
 
 // Any edit beyond which files run (an alias, a mocking setup file) can make a test pass without its code, so it voids the sign-off (#479).
 export function onlyTestCollectionChanged(before: string, after: string): boolean {
@@ -9,7 +10,7 @@ export function onlyTestCollectionChanged(before: string, after: string): boolea
 
 const COLLECTION_KEYS = new Set(['include', 'exclude']);
 
-const CONFIG_MODULES = new Set(['vitest/config', 'vite', 'boardsmith/vite-config']);
+const CONFIG_MODULES = new Set(['vitest/config', 'vite', GAME_CONFIG_MODULE]);
 const CONFIG_HELPERS = new Set(['defineConfig', 'mergeConfig', 'defineProject', 'defineGameViteConfig']);
 
 function keyName(name: ts.PropertyName): string | undefined {

@@ -17,7 +17,7 @@ stone:
 
 <!-- typecheck: game src/rules/index.ts -->
 ```ts
-import { defineSchema, nextSeat, rulesFor, value } from 'boardsmith/stepped';
+import { defineSchema, nextSeat, rulesFor, value } from '@boardsmith/engine/stepped';
 
 const schema = defineSchema({
   stones: value<number>(),
@@ -196,7 +196,7 @@ test` does. Read where they end from its `data`, make the learner's own moves af
 <!-- typecheck: game tests/tutorial.test.ts -->
 ```ts
 import { describe, expect, it } from 'vitest';
-import { playLesson } from 'boardsmith/stepped/testing';
+import { playLesson } from '@boardsmith/engine/stepped/testing';
 import { game } from '../src/rules/index.js';
 
 describe('the tutorial', () => {

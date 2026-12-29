@@ -5,6 +5,7 @@ import { execSync, spawnSync } from 'node:child_process';
 import { delimiter, join, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { INGEST_PRE_COMMIT_HOOK, ingestHookState, installIngestHook } from './ingest-hook.js';
+import { linkBoardsmith } from '../../testing/installed-modules.test-helper.js';
 import { tempTree } from '../../testing/temp-tree.test-helper.js';
 
 const BOARDSMITH_PACKAGE = fileURLToPath(new URL('../../..', import.meta.url));
@@ -43,8 +44,7 @@ async function projectWithSlices(): Promise<{ p: string; rulebook: string }> {
   await installIngestHook(p);
   await fs.writeFile(join(p, 'package.json'), '{"name":"proj","private":true}\n');
   // No node_modules/.bin link, as in a project installed before BoardSmith had the boardsmith-pipeline command (#2108).
-  await fs.mkdir(join(p, 'node_modules'));
-  await fs.symlink(BOARDSMITH_PACKAGE, join(p, 'node_modules', 'boardsmith'), 'junction');
+  linkBoardsmith(join(p, 'node_modules'), BOARDSMITH_PACKAGE);
   await fs.writeFile(join(p, '.gitignore'), 'node_modules\n');
   const rulebook = join(p, DESIGN_DIR, 'rulebook');
   await fs.mkdir(rulebook, { recursive: true });

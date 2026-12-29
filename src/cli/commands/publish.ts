@@ -96,7 +96,7 @@ export function staleIdsHint(target: PlatformTarget): string {
 
 interface Release {
   request: InitiateRequest;
-  // The package's version for a real-time game; a boardsmith/stepped game's is numbered by the platform.
+  // The package's version for a real-time game; a @boardsmith/engine/stepped game's is numbered by the platform.
   version?: string;
 }
 
@@ -181,7 +181,7 @@ export async function publishCommand(options: PublishOptions): Promise<void> {
   const displayName = manifest.displayName || config.name || 'Unknown';
   const platformUrl = getPlatformUrl(target);
   const gameSlug = toSlug(config.name || pkg.name || 'game');
-  // The platform numbers a boardsmith/stepped game's versions and finds it by publisher and slug, so ids copied with a project cannot misdirect it (#2071).
+  // The platform numbers a @boardsmith/engine/stepped game's versions and finds it by publisher and slug, so ids copied with a project cannot misdirect it (#2071).
   const stepped = manifest.rulesWire !== undefined;
   const release = stepped
     ? steppedRelease(displayName, options.publisher ?? config.publisher, gameSlug, manifest)
@@ -260,7 +260,7 @@ export async function publishCommand(options: PublishOptions): Promise<void> {
   if (published === undefined) {
     spinner.fail('Publish failed');
     await abortInFlightPublish(platformUrl, apiKey, initResult.versionId);
-    reportPublishFailure(`The platform at ${platformUrl} did not number this version, so it cannot publish a boardsmith/stepped game yet. Update the platform and publish again.`);
+    reportPublishFailure(`The platform at ${platformUrl} did not number this version, so it cannot publish a @boardsmith/engine/stepped game yet. Update the platform and publish again.`);
   }
 
   let configDirty = stepped

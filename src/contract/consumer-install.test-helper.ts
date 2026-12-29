@@ -84,7 +84,7 @@ export function consumerInstall({ entryPoints, alsoInstalled = [] }: ConsumerIns
     symlinkSync(from, to);
   }
 
-  const installed = join(modules, 'boardsmith');
+  const installed = join(modules, '@boardsmith/engine');
   mkdirSync(installed, { recursive: true });
   symlinkSync(join(REPO_ROOT, 'src'), join(installed, 'src'));
   symlinkSync(join(REPO_ROOT, 'package.json'), join(installed, 'package.json'));
@@ -95,7 +95,7 @@ export function consumerInstall({ entryPoints, alsoInstalled = [] }: ConsumerIns
       {
         ...JSON.parse(gameTsConfig([])),
         // `files`, not `include`: the scaffold's `exclude` skips `node_modules`, where these entry points sit.
-        files: entryPoints.map((entry) => `node_modules/boardsmith/${entry}`),
+        files: entryPoints.map((entry) => `node_modules/@boardsmith/engine/${entry}`),
       },
       null,
       2,

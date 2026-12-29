@@ -8,6 +8,7 @@ import { boardsmithInstallKind, boardsmithPackageRoot } from '../lib/boardsmith-
 import { filesContentHash, sha256Hex } from '../lib/hash.js';
 import { listFiles } from '../lib/source-files.js';
 import { readIfExists } from '../lib/read-if-exists.js';
+import { PACKAGE_NAME } from '../lib/project-paths.js';
 import { toPosix } from '../lib/posix-path.js';
 import { SHARED_ROOT, SOURCE_STAMP, skillRootsUnder } from '../lib/skills-tree-hash.js';
 import { type Harness, type SkillsTarget, ROLE_AGENT_FILES, renderRoleAgent, roleAgentDirs, roleAgentFileName, roleAgentPromptSource } from './role-agent-files.js';
@@ -244,7 +245,7 @@ function linkGlobally(boardsmithRoot: string): void {
   } catch (err) {
     // npm ls -g never fetches; npx boardsmith --version would download and run whatever registry package has that name.
     try {
-      execSync('npm ls -g --depth=0 boardsmith', { stdio: 'pipe' });
+      execSync(`npm ls -g --depth=0 ${PACKAGE_NAME}`, { stdio: 'pipe' });
       console.log(styleText('green', '✓ BoardSmith already linked globally'));
     } catch {
       // npm ls -g also fails on unrelated global-tree problems, so a failure only means the link is unconfirmed.

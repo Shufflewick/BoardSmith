@@ -109,7 +109,7 @@ function publicEntryPoints(): Record<string, string> {
   for (const [subpath, target] of Object.entries(pkg.exports)) {
     const types = typeof target === 'string' ? target : target.types;
     if (!types || !types.endsWith('.ts')) continue;
-    entries[path.posix.join('boardsmith', subpath)] = path.join(ROOT, types);
+    entries[path.posix.join('@boardsmith/engine', subpath)] = path.join(ROOT, types);
   }
   return entries;
 }

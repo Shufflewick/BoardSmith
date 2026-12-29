@@ -2,7 +2,7 @@
 import type { Rule, Scope, SourceCode } from 'eslint';
 import { staticName } from './static-name.js';
 
-// AST types come through eslint's own typings: 'estree' is not a package boardsmith declares (#380).
+// AST types come through eslint's own typings: 'estree' is not a package BoardSmith declares (#380).
 type Identifier = Scope.Reference['identifier'];
 type MemberExpression = Extract<Rule.Node, { type: 'MemberExpression' }>;
 

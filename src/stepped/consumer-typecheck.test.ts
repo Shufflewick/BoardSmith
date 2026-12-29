@@ -38,7 +38,7 @@ compiler.getSourceFile = (file, target, ...rest) => (file === HOST ? ts.createSo
 // Built at the top of the file, where no test timeout applies.
 const consumer = ts.createProgram([path.join(DIR, 'index.ts'), HOST], options, compiler);
 
-describe('boardsmith/stepped and boardsmith/host in a browser app', () => {
+describe('@boardsmith/engine/stepped and @boardsmith/engine/host in a browser app', () => {
   it('typechecks under a consumer\'s strict and noUncheckedIndexedAccess, with a host that frames a game page (#2070, #2192, #2229)', () => {
     const errors = ts.getPreEmitDiagnostics(consumer).map((d) => `${d.file ? path.basename(d.file.fileName) : ''}: ${ts.flattenDiagnosticMessageText(d.messageText, '\n')}`);
     expect(errors).toEqual([]);
@@ -47,6 +47,6 @@ describe('boardsmith/stepped and boardsmith/host in a browser app', () => {
   it('compiles only the files linked above, none of them the page\'s UI (#2192)', () => {
     const compiled = consumer.getSourceFiles().filter((file) => file.fileName !== HOST && !consumer.isSourceFileDefaultLibrary(file));
     const unlinked = compiled.map(({ fileName }) => posixRelative(DIR, fileName)).filter((file) => !(file in LINKED) && !(`./${file}` in LINKED));
-    expect(unlinked, 'A host compiles these files with boardsmith/stepped or boardsmith/host. Move what those need out of the page\'s UI, or link the file above.').toEqual([]);
+    expect(unlinked, 'A host compiles these files with @boardsmith/engine/stepped or @boardsmith/engine/host. Move what those need out of the page\'s UI, or link the file above.').toEqual([]);
   });
 });

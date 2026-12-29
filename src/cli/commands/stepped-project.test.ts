@@ -8,7 +8,7 @@ import { steppedProject } from './stepped-project.test-helper.js';
 import { validateProject } from './validate.js';
 import { VERIFY_CHECKS } from './verify.js';
 
-// The project bundles boardsmith/stepped by path; this links the tests to it, loading nothing (#1415).
+// The project bundles @boardsmith/engine/stepped by path; this links the tests to it, loading nothing (#1415).
 import.meta.glob(['../../stepped/*.ts', '../../stepped/ui/*.{ts,vue}', '../lib/stepped-scaffold.ts']);
 
 // Each validate type-checks the project and each build runs Vite. A hang guard, not a budget.
@@ -38,7 +38,7 @@ const validated = await quietly(() => validateProject(project, 'boardsmith valid
 const game = await projectSteppedGame(project, 'test');
 
 // A small world on the same scaffold, with "backend": "world": each room is a partition seen by whoever stands in it.
-const WORLD_RULES = `import { defineSchema, piece, worldRulesFor, value, zone } from 'boardsmith/stepped';
+const WORLD_RULES = `import { defineSchema, piece, worldRulesFor, value, zone } from '@boardsmith/engine/stepped';
 
 const schema = defineSchema({
   standing: value<Record<string, string>>(),
@@ -68,7 +68,7 @@ export const game = rules.world({
 });
 `;
 const WORLD_TEST = `import { describe, expect, it } from 'vitest';
-import { world } from 'boardsmith/stepped/testing';
+import { world } from '@boardsmith/engine/stepped/testing';
 import { game } from '../src/rules/index.js';
 
 describe('the world', () => {

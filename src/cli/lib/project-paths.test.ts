@@ -55,13 +55,13 @@ describe('designRecordPath — the one rule for a path written in a design recor
 
 describe('installedBoardSmithPath — a path that names BoardSmith\'s own source (#432)', () => {
   it('names the file inside the installed package for either spelling of it', () => {
-    for (const written of ['../node_modules/boardsmith/src/engine/flow/engine.ts', 'node_modules/boardsmith/src/engine/flow/engine.ts']) {
+    for (const written of ['../node_modules/@boardsmith/engine/src/engine/flow/engine.ts', 'node_modules/@boardsmith/engine/src/engine/flow/engine.ts']) {
       expect(installedBoardSmithPath(designRecordPath(project, written)!)).toBe('src/engine/flow/engine.ts');
     }
   });
 
   it('is undefined for the project\'s own files and for another installed package', () => {
-    for (const rel of ['src/rules/game.ts', 'design/chunks/a/evidence/x.mjs', 'node_modules/boardsmith-extra/a.ts', 'node_modules/vue/index.js', 'node_modules/boardsmith']) {
+    for (const rel of ['src/rules/game.ts', 'design/chunks/a/evidence/x.mjs', 'node_modules/boardsmith-extra/a.ts', 'node_modules/vue/index.js', 'node_modules/@boardsmith/engine']) {
       expect(installedBoardSmithPath(rel)).toBeUndefined();
     }
   });

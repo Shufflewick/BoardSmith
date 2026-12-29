@@ -102,7 +102,7 @@ describe('boardsmith mutate', () => {
 
   it('runs a test that reaches the changed file only through a setup file, which Vitest 5 follows (#1499, #2124)', async () => {
     const dir = await gameWithBranch(KILLS_FEE, {
-      'vite.config.ts': "import { defineGameViteConfig } from 'boardsmith/vite-config';\n\nexport default defineGameViteConfig({ test: { setupFiles: ['./setup.ts'] } });\n",
+      'vite.config.ts': "import { defineGameViteConfig } from '@boardsmith/engine/vite-config';\n\nexport default defineGameViteConfig({ test: { setupFiles: ['./setup.ts'] } });\n",
       'setup.ts': "import { fee } from './src/fee';\n(globalThis as { fee?: typeof fee }).fee = fee;\n",
       'tests/fee.test.ts': "import { it, expect } from 'vitest';\nit('the fee is twice the price', () => { expect((globalThis as { fee?: (p: number) => number }).fee!(3)).toBe(6); });\n",
     });
@@ -113,7 +113,7 @@ describe('boardsmith mutate', () => {
 
   it('fails on a mounted component with styles whose test checks nothing its mutants change, rather than counting a broken load as a kill (#2127)', async () => {
     const dir = await gameWithBranch("import { it } from 'vitest';\nit('holds', () => {});\n", {
-      'vite.config.ts': "import { defineGameViteConfig } from 'boardsmith/vite-config';\n\nexport default defineGameViteConfig({ test: { environment: 'jsdom', css: true } });\n",
+      'vite.config.ts': "import { defineGameViteConfig } from '@boardsmith/engine/vite-config';\n\nexport default defineGameViteConfig({ test: { environment: 'jsdom', css: true } });\n",
       'src/fee.ts': '',
       'src/ui/Result.vue': `<script setup lang="ts">
 import { computed } from 'vue';

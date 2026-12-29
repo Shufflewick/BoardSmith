@@ -9,7 +9,7 @@ import { collectOutput } from '../lib/child-output.js';
 import { requestStop } from '../lib/process-tree.js';
 import { REPO_ROOT } from '../spawn-cli.test-helper.js';
 import { tempTree } from '../../testing/temp-tree.test-helper.js';
-import { INSTALLED_MODULES } from '../../testing/installed-modules.test-helper.js';
+import { INSTALLED_MODULES, linkBoardsmith } from '../../testing/installed-modules.test-helper.js';
 
 export async function devProject(init: Pick<InitOptions, 'realtime'> = {}): Promise<string> {
   const parent = tempTree('bs-dev-project-');
@@ -22,7 +22,7 @@ export async function devProject(init: Pick<InitOptions, 'realtime'> = {}): Prom
   const dir = join(parent, 'dev-game');
   // A file: dependency installs as a symlink, and the project's vite.config.ts needs its build packages beside it.
   mkdirSync(join(dir, 'node_modules', '@vitejs'), { recursive: true });
-  symlinkSync(REPO_ROOT, join(dir, 'node_modules', 'boardsmith'), 'dir');
+  linkBoardsmith(join(dir, 'node_modules'), REPO_ROOT);
   for (const name of ['vue', 'vite', '@vitejs/plugin-vue']) {
     symlinkSync(join(INSTALLED_MODULES, name), join(dir, 'node_modules', name), 'dir');
   }

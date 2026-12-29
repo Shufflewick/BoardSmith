@@ -5,6 +5,7 @@ import { promises as fs } from 'node:fs';
 import { dirname, isAbsolute, join, relative, sep } from 'node:path';
 import { isSameOrInside } from './path-inside.js';
 import { boardsmithPackageRoot } from './boardsmith-version.js';
+import { INSTALLED_BOARDSMITH_DIR } from './project-paths.js';
 import { gitNames, gitOutput as git } from './git-output.js';
 import { readIfExists } from './read-if-exists.js';
 
@@ -16,7 +17,7 @@ function ancestors(dir: string): string[] {
 
 async function gameBoardsmithRoot(projectDir: string): Promise<string | undefined> {
   for (const dir of ancestors(await fs.realpath(projectDir))) {
-    const candidate = join(dir, 'node_modules', 'boardsmith');
+    const candidate = join(dir, INSTALLED_BOARDSMITH_DIR);
     if ((await readIfExists(join(candidate, 'package.json'), fs.readFile)) !== undefined) return fs.realpath(candidate);
   }
   return undefined;
@@ -123,7 +124,7 @@ async function toolRevisions(projectDir: string): Promise<string> {
   const cli = await fs.realpath(boardsmithPackageRoot());
   const game = await gameBoardsmithRoot(projectDir);
   const revisions = await Promise.all([...new Set([cli, ...(game === undefined ? [] : [game])])].map(toolRevision));
-  return `${revisions.join(' + ')}; game loads ${game === undefined ? 'no boardsmith' : game}`;
+  return `${revisions.join(' + ')}; game loads ${game === undefined ? 'no BoardSmith' : game}`;
 }
 
 async function installedPackagesHash(projectDir: string): Promise<string> {

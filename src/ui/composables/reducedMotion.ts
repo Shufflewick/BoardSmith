@@ -1,7 +1,7 @@
 import { customRef, effectScope, watchEffect, type Ref } from 'vue';
 import { definePlayerPreferences } from '../player-preferences.js';
 
-// Read lazily, so importing boardsmith/ui reads nothing of the browser.
+// Read lazily, so importing @boardsmith/engine/ui reads nothing of the browser.
 let reducedMotionInitialized = false;
 let reducedMotionExplicitlySet = false;
 let reducedMotionValue = false;

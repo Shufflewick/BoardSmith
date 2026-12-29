@@ -12,7 +12,7 @@ share `scripts/browser-harness.mjs`. A script names its fixture in its
   `boardsmith init --realtime` in a temp directory, writes `files` over it,
   links this checkout in the way a real game installs it, and serves it with
   the real `boardsmith dev` on a free port.
-- `builtStepped: { <name>: <rules> }` builds each `boardsmith/stepped` game and
+- `builtStepped: { <name>: <rules> }` builds each `@boardsmith/engine/stepped` game and
   serves its built pages as the platform does: `<name>/tutorial.html` or
   `<name>/solo.html` under the host's address is a host page that frames that
   page from the game's own address, a different origin, with the platform's

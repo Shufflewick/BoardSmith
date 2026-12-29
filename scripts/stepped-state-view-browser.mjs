@@ -5,7 +5,7 @@ import { assert, check, runBrowserRegression, summarise, waitUntil } from './bro
 const DESKTOP = { width: 1440, height: 900 };
 
 // Two seats take stones in turn: seat 1 while an odd number is left.
-const RULES = `import { defineSchema, rulesFor, value } from 'boardsmith/stepped';
+const RULES = `import { defineSchema, rulesFor, value } from '@boardsmith/engine/stepped';
 
 const rules = rulesFor(defineSchema({ stones: value<number>() }));
 
@@ -18,7 +18,7 @@ export const game = rules.game({ name: 'Pile', players: { min: 2, max: 2 }, setu
 `;
 
 const BOARD = `<script setup lang="ts">
-import { useSeat } from 'boardsmith/stepped/ui';
+import { useSeat } from '@boardsmith/engine/stepped/ui';
 import type { game } from '../rules/index.js';
 
 const seat = useSeat<typeof game>();
@@ -32,7 +32,7 @@ const seat = useSeat<typeof game>();
 </template>
 `;
 
-const UI = `import { defineUi } from 'boardsmith/ui';
+const UI = `import { defineUi } from '@boardsmith/engine/ui';
 import type { game } from '../rules/index.js';
 import Board from './Board.vue';
 

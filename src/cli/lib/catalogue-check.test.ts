@@ -15,11 +15,11 @@ const CATALOGUE_CHECK = new URL('./catalogue-check.ts', import.meta.url).href;
 vi.setConfig({ testTimeout: 30_000 });
 
 describe('which games are checked (#591)', () => {
-  it('checks the games whose main links boardsmith to a checkout, and names the ones it does not', async () => {
+  it('checks the games whose main links @boardsmith/engine to a checkout, and names the ones it does not', async () => {
     const fx = fixture();
     await makeTree(fx.tree);
     await makeGame(fx, 'hex');
-    await makeGame(fx, 'pinned', { boardsmith: 'file:./vendor/boardsmith-0.0.1.tgz' });
+    await makeGame(fx, 'pinned', { engine: 'file:./vendor/boardsmith-engine-0.0.1.tgz' });
     await writeFiles(join(fx.catalogue, 'not-a-game'), { 'README.md': 'notes' });
 
     const run = await checkCatalogue({ tree: fx.tree, catalogueRoot: fx.catalogue });
@@ -62,7 +62,7 @@ describe('which games are checked (#591)', () => {
   it('fails with the clone command when the catalogue holds no game linked to a BoardSmith checkout', async () => {
     const fx = fixture();
     await makeTree(fx.tree);
-    await makeGame(fx, 'pinned', { boardsmith: 'file:./vendor/boardsmith-0.0.1.tgz' });
+    await makeGame(fx, 'pinned', { engine: 'file:./vendor/boardsmith-engine-0.0.1.tgz' });
 
     await expect(checkCatalogue({ tree: fx.tree, catalogueRoot: fx.catalogue })).rejects.toThrow(CATALOGUE_CLONE_COMMAND);
   });
@@ -71,7 +71,7 @@ describe('which games are checked (#591)', () => {
     const fx = fixture();
     await writeFiles(fx.tree, { 'package.json': JSON.stringify({ name: 'something-else' }) });
     initRepo(fx.tree);
-    commitAll(fx.tree, 'not boardsmith');
+    commitAll(fx.tree, 'not BoardSmith');
     await makeGame(fx, 'hex');
 
     await expect(checkCatalogue({ tree: fx.tree, catalogueRoot: fx.catalogue })).rejects.toThrow(/not a BoardSmith checkout/);
@@ -262,12 +262,12 @@ const [loadsBefore, loadsAfter] = await (async () => {
   const fx = fixture();
   await makeTree(fx.tree);
   await writeFiles(fx.tree, { 'index.js': 'export const playGame = () => {};\n' });
-  commitAll(fx.tree, 'boardsmith exports playGame');
+  commitAll(fx.tree, 'BoardSmith exports playGame');
   const game = await makeGame(fx, 'chess', {
     files: {
-      'tests/random-sim.test.ts': "import { it } from 'vitest';\nimport { playGame } from 'boardsmith';\nit('plays', () => playGame());\n",
+      'tests/random-sim.test.ts': "import { it } from 'vitest';\nimport { playGame } from '@boardsmith/engine';\nit('plays', () => playGame());\n",
       // Loaded first (vitest loads larger files first), and its mock must not reach another file (#1498).
-      'tests/mocked.test.ts': `import { it, vi } from 'vitest';\nvi.mock('boardsmith', () => ({ playGame: () => {} }));\nit('mocks', () => {});\n${'// padding\n'.repeat(500)}`,
+      'tests/mocked.test.ts': `import { it, vi } from 'vitest';\nvi.mock('@boardsmith/engine', () => ({ playGame: () => {} }));\nit('mocks', () => {});\n${'// padding\n'.repeat(500)}`,
       'tests/source-names.test.ts': "import { it } from 'vitest';\nimport { execFileSync } from 'node:child_process';\nconst files = execFileSync('git', ['ls-files']);\nit('lists', () => files);\n",
     },
   });
@@ -279,7 +279,7 @@ const [loadsBefore, loadsAfter] = await (async () => {
   const before = await checkCatalogue({ tree: fx.tree, catalogueRoot: fx.catalogue });
 
   await writeFiles(fx.tree, { 'index.js': "throw new Error('rename it to tests/random-sim.sim.test.ts');\n" });
-  commitAll(fx.tree, 'boardsmith refuses the test at load');
+  commitAll(fx.tree, 'BoardSmith refuses the test at load');
   return [before, await checkCatalogue({ tree: fx.tree, catalogueRoot: fx.catalogue })];
 })();
 

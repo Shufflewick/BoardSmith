@@ -1,4 +1,4 @@
-// The dev host page for a boardsmith/stepped game: it frames the table page and speaks to it as the Pub's play page does.
+// The dev host page for a @boardsmith/engine/stepped game: it frames the table page and speaks to it as the Pub's play page does.
 import { createApp, h, shallowReactive } from 'vue';
 import { themeCSS } from '../../ui/theme.js';
 import type { FromPage } from '../../ui/host/format.js';

@@ -1,6 +1,6 @@
 # Writing rules
 
-A game's rules are one TypeScript file, `src/rules/index.ts`, that imports from `boardsmith/stepped` and exports `game`. From that one file BoardSmith builds the table page, the Action Panel, the message log, each seat's view, undo, and the checks `boardsmith test` runs.
+A game's rules are one TypeScript file, `src/rules/index.ts`, that imports from `@boardsmith/engine/stepped` and exports `game`. From that one file BoardSmith builds the table page, the Action Panel, the message log, each seat's view, undo, and the checks `boardsmith test` runs.
 
 This page is the reference for that file. For the cards, hands, turn order and grids it uses, see [the standard kit](./kit.md). For the board, see [UI](./ui.md); for tests, [Testing](./testing.md).
 
@@ -36,7 +36,7 @@ import {
   type StandardCard,
   type StateOf,
   type TableEnd,
-} from 'boardsmith/stepped';
+} from '@boardsmith/engine/stepped';
 
 // A card on the table remembers who played it.
 const playedCard = piece({ ...cardFields, by: value<number>() });
@@ -276,7 +276,7 @@ An example with every kind, where later picks depend on earlier ones:
 
 <!-- typecheck: game src/rules/picks-example.ts -->
 ```ts
-import { defineSchema, nextSeat, perSeat, rulesFor, value } from 'boardsmith/stepped';
+import { defineSchema, nextSeat, perSeat, rulesFor, value } from '@boardsmith/engine/stepped';
 
 const schema = defineSchema({
   turn: value<number>(),
@@ -630,7 +630,7 @@ interface ReactionOptions<T> {
 
 <!-- typecheck: game src/rules/reaction-example.ts -->
 ```ts
-import { defineSchema, nextSeat, perSeat, rulesFor, value, type Draft, type StateOf, type TableEnd } from 'boardsmith/stepped';
+import { defineSchema, nextSeat, perSeat, rulesFor, value, type Draft, type StateOf, type TableEnd } from '@boardsmith/engine/stepped';
 
 const schema = defineSchema({
   turn: value<number>(),
@@ -728,7 +728,7 @@ rules.work({
 
 <!-- typecheck: game src/rules/work-example.ts -->
 ```ts
-import { defineSchema, perSeat, rulesFor, value, type DeepReadonly, type StateOf } from 'boardsmith/stepped';
+import { defineSchema, perSeat, rulesFor, value, type DeepReadonly, type StateOf } from '@boardsmith/engine/stepped';
 
 const schema = defineSchema({
   round: value<number>(),
@@ -797,7 +797,7 @@ export const skirmish = rules.game({
 
 Here both seats deploy at the same time on a 30-second clock; a seat that has not readied when time runs out is readied by the platform. Once both are ready, `after` sets `battle`, the game waits on the work, and the platform fights it and applies the result. The third battle ends the game.
 
-**`boardsmith dev` runs work as the platform does**: as soon as the game waits on it, unit by unit to its result, which it applies as a step in the move list. Test work by doing what the platform does, with three functions from `boardsmith/stepped`: `due(game, state)` names the work the game waits on, `advance(game, { work, input, progress })` runs one unit of it, and `finish(game, state, { work, input, result })` applies the result.
+**`boardsmith dev` runs work as the platform does**: as soon as the game waits on it, unit by unit to its result, which it applies as a step in the move list. Test work by doing what the platform does, with three functions from `@boardsmith/engine/stepped`: `due(game, state)` names the work the game waits on, `advance(game, { work, input, progress })` runs one unit of it, and `finish(game, state, { work, input, result })` applies the result.
 
 ## Not covered here
 

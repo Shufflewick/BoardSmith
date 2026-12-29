@@ -7,22 +7,22 @@ BoardSmith source for this one chunk, and nothing beyond it.
 
 ## Where the Code Goes
 
-The game is written with `boardsmith/stepped` only (`node_modules/boardsmith/docs/getting-started.md`,
+The game is written with `@boardsmith/engine/stepped` only (`node_modules/@boardsmith/engine/docs/getting-started.md`,
 `rules.md`, `kit.md`, `ui.md`, `testing.md`):
 
 - **Rules** live in `src/rules/index.ts`, which exports `game` from `rules.game({ ... })`. Other
   rules modules may sit beside it in `src/rules/`, imported by it. Everything the game remembers is
   a field of the schema, with who may see it; rules keep no state anywhere else.
 - **The game's own UI** goes through `src/ui/index.ts`, whose default export is
-  `defineUi<typeof game>({ board, handles, ... })` (`node_modules/boardsmith/docs/ui.md` "The game's own UI").
+  `defineUi<typeof game>({ board, handles, ... })` (`node_modules/@boardsmith/engine/docs/ui.md` "The game's own UI").
 - **The board**, when the chunk has one, is `src/ui/Board.vue`, the one `board` that file names,
-  reading the seat through `useSeat` from `boardsmith/stepped/ui`. It gets only the seat's
+  reading the seat through `useSeat` from `@boardsmith/engine/stepped/ui`. It gets only the seat's
   view, so it cannot show what the seat may not see. `handles` lists the moves
-  the board makes whole, start to last pick (`node_modules/boardsmith/docs/ui.md` "Moves the board handles"). With no
+  the board makes whole, start to last pick (`node_modules/@boardsmith/engine/docs/ui.md` "Moves the board handles"). With no
   board the page is BoardSmith's shell with the Action Panel held open and a listing of the seat's
   view, so a chunk with no UI of its own is still playable. Each player's score, health or gear goes
   in the component `defineUi` takes as `stats`, which the shell draws in the player strip and cards, never in a stats
-  bar on the board (`node_modules/boardsmith/docs/ui.md` "Player stats").
+  bar on the board (`node_modules/@boardsmith/engine/docs/ui.md` "Player stats").
 - **Art and fonts** go in `public/` and are named by a relative path (`cards/ace.png`, never
   `/cards/ace.png`): the page is served from a folder on the platform, and `boardsmith validate`
   fails a build that names a `public/` folder by an absolute path. A remote image must be declared
@@ -113,15 +113,15 @@ the wrong move (patch or suppress) is always out of bounds:
 1. **The agent controls the game board only.** Everything this step writes lives in the game's own
    project source. The platform the game runs on is not this chunk's concern and is never edited to
    make a chunk's build easier.
-2. **`node_modules/boardsmith` is the client's BoardSmith, an installed copy or a link to their
+2. **`node_modules/@boardsmith/engine` is the client's BoardSmith, an installed copy or a link to their
    checkout — it is READ-ONLY and is NEVER patched or edited.** A change made there does not stay
    with this project: in a copy the next install throws it away, and through a link it silently
    mutates the client's actual library on disk. There is no scenario in which editing a file under
-   `node_modules/boardsmith` is the correct move for a `build` chunk.
+   `node_modules/@boardsmith/engine` is the correct move for a `build` chunk.
 3. **A shortfall in the library is a library gap, and a library gap is FILED, never patched.** If
    this chunk's design needs something the library does not do, the correct action is to file the
    gap and build the chunk around the gap — never reach into
-   `node_modules/boardsmith` to add or change the missing behavior yourself. **Filing means an
+   `node_modules/@boardsmith/engine` to add or change the missing behavior yourself. **Filing means an
    entry in `FILINGS.md`** (`templates/FILINGS.template.md`), written the moment the gap is found,
    with what was expected, what happened, the smallest reproduction, and how this chunk works
    around it — the same append-as-made discipline `DECISIONS.md` gets below. A BoardSmith **bug**
@@ -240,12 +240,12 @@ the ones the player makes every turn — first check `who` and `when`: a move th
 the seat now is not listed at all, and one offered but not allowed is greyed with its reason. Then
 set `order` on the moves (lower first) so the common ones come first. Ordering hides nothing: every
 move is still offered and still validated identically. Full rule in
-`node_modules/boardsmith/docs/ui.md` "The rule: every move is in the Action Panel".
+`node_modules/@boardsmith/engine/docs/ui.md` "The rule: every move is in the Action Panel".
 
 ### Portrait one-thumb first and Turn 1 onboarding
 
 Build every `ui: touches|major` chunk **portrait, one-thumb first** at 390×844 rather than
-designing for desktop and shrinking it down (`node_modules/boardsmith/docs/ui.md`
+designing for desktop and shrinking it down (`node_modules/@boardsmith/engine/docs/ui.md`
 "Playing on a Phone"):
 
 - Size every interactive target to at least `--bsg-tap-min` (44px default, never below 24px) and

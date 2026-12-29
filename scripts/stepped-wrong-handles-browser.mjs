@@ -3,8 +3,8 @@
 import { assert, check, runBrowserRegression, summarise, waitUntil } from './browser-harness.mjs';
 
 const BOARD = `<script setup lang="ts">
-import { useSeat } from 'boardsmith/stepped/ui';
-import { useHideChrome } from 'boardsmith/ui';
+import { useSeat } from '@boardsmith/engine/stepped/ui';
+import { useHideChrome } from '@boardsmith/engine/ui';
 import type { game } from '../rules/index.js';
 
 const seat = useSeat<typeof game>();
@@ -16,7 +16,7 @@ useHideChrome(() => true);
   <p data-testid="stones">{{ seat.view?.data.stones }}</p>
 </template>
 `;
-const UI = `import { defineUi } from 'boardsmith/ui';
+const UI = `import { defineUi } from '@boardsmith/engine/ui';
 import type { game } from '../rules/index.js';
 import Board from './Board.vue';
 

@@ -781,10 +781,10 @@ describe('CLI string claims in scaffold.md match the CLI source (WR-07)', () => 
     expect(scaffold).toContain('Once the verification sequence has passed and the `ingest-rules` branch exists');
   });
 
-  it('points code-writing sessions at the boardsmith/stepped docs', () => {
+  it('points code-writing sessions at the @boardsmith/engine/stepped docs', () => {
     const scaffold = read('ingest/scaffold.md');
     for (const doc of ['getting-started', 'rules', 'kit', 'ui', 'testing']) {
-      expect(scaffold).toContain(`node_modules/boardsmith/docs/${doc}.md`);
+      expect(scaffold).toContain(`node_modules/@boardsmith/engine/docs/${doc}.md`);
     }
   });
 

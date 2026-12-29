@@ -1,9 +1,10 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join, parse, sep } from 'node:path';
+import { PACKAGE_NAME } from './project-paths.js';
 import { readIfExistsSync } from './read-if-exists.js';
 
-// Walks up to boardsmith's package.json because this module sits at a different depth in the source tree and the dist bundle (#723).
+// Walks up to BoardSmith's package.json because this module sits at a different depth in the source tree and the dist bundle (#723).
 
 let cachedRoot: { dir: string; version: string } | undefined;
 
@@ -23,7 +24,7 @@ function findPackage(): { dir: string; version: string } {
     } catch {
       // Not JSON, so not BoardSmith's own: keep walking up.
     }
-    if (pkg?.name === 'boardsmith') {
+    if (pkg?.name === PACKAGE_NAME) {
       cachedRoot = { dir, version: pkg.version as string };
       return cachedRoot;
     }

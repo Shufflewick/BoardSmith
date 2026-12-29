@@ -8,14 +8,14 @@ import { startSteppedDevHost, type FromPage, type SteppedDevHost, type ToPage } 
 import { steppedProject } from './stepped-project.test-helper.js';
 import { projectSteppedGame, steppedGameChecks } from '../lib/stepped-game.js';
 
-// The worker bundles boardsmith/stepped and the dev host's table by path; this links the tests to them, loading nothing (#1415).
+// The worker bundles @boardsmith/engine/stepped and the dev host's table by path; this links the tests to them, loading nothing (#1415).
 import.meta.glob(['../../stepped/*.ts', '../dev-host/stepped-*.ts']);
 
 // Each start and reload bundles the rules. A hang guard, not a budget.
 vi.setConfig({ testTimeout: 120_000 });
 
 // Take one to three stones a turn; a take of `throwsAt` throws, as rules being edited may.
-const rulesSource = (throwsAt?: number) => `import { defineSchema, rulesFor, value } from 'boardsmith/stepped';
+const rulesSource = (throwsAt?: number) => `import { defineSchema, rulesFor, value } from '@boardsmith/engine/stepped';
 const schema = defineSchema({ stones: value<number>(), turn: value<number>() });
 const rules = rulesFor(schema);
 export const game = rules.game({
@@ -38,7 +38,7 @@ export const game = rules.game({
 `;
 
 // Each seat takes a stone in turn, against one 30-second time limit that passes for it.
-const timedSource = `import { defineSchema, rulesFor, value } from 'boardsmith/stepped';
+const timedSource = `import { defineSchema, rulesFor, value } from '@boardsmith/engine/stepped';
 const schema = defineSchema({ stones: value<number>(), turn: value<number>() });
 const rules = rulesFor(schema);
 export const game = rules.game({
@@ -107,7 +107,7 @@ async function hosted(throwsAt?: number, bots: readonly number[] = []) {
   return { cwd, host, told, page, take, edit, tableWhere };
 }
 
-describe("boardsmith dev's table for a boardsmith/stepped game", () => {
+describe("boardsmith dev's table for a @boardsmith/engine/stepped game", () => {
   it('answers a move the rules throw at as refused, so the page never waits on it', async () => {
     const { take, told } = await hosted(3);
     expect(await take(1, 3)).toEqual({ type: 'answer', requestId: 'r1', result: { ok: false, reason: 'the take is broken' } });
@@ -225,7 +225,7 @@ describe("boardsmith dev's table for a boardsmith/stepped game", () => {
 
   describe('at the deadline (#2204)', () => {
     // Both seats ready up at once on a 30-second clock, then the game waits on one battle; nothing is timed after it.
-    const deploySource = `import { defineSchema, perSeat, rulesFor, value } from 'boardsmith/stepped';
+    const deploySource = `import { defineSchema, perSeat, rulesFor, value } from '@boardsmith/engine/stepped';
 const schema = defineSchema({ ready: perSeat(value<boolean>()), battle: value<boolean>(), fought: value<number>() });
 const rules = rulesFor(schema);
 const deploying = (state) => (state.battle ? [] : [1, 2].filter((seat) => !state.ready[seat]));
@@ -377,7 +377,7 @@ export const game = rules.game({
 });
 
 // Stones for two to four, with the pile's size an option and a bot for the last seat.
-const dealtSource = `import { defineSchema, rulesFor, value } from 'boardsmith/stepped';
+const dealtSource = `import { defineSchema, rulesFor, value } from '@boardsmith/engine/stepped';
 const schema = defineSchema({ stones: value<number>() });
 const rules = rulesFor(schema);
 export const game = rules.game({
@@ -655,7 +655,7 @@ describe("boardsmith dev's bot for a tab that stops following turns (#2205)", ()
 });
 
 // A bell that rings a moment after it is struck, run by the world's clock.
-const bellSource = `import { defineSchema, worldRulesFor, value, wakes } from 'boardsmith/stepped';
+const bellSource = `import { defineSchema, worldRulesFor, value, wakes } from '@boardsmith/engine/stepped';
 const schema = defineSchema({ rung: value<number>() });
 const rules = worldRulesFor(schema, { wakes: wakes<{ ring: null }>() });
 export const game = rules.world({
@@ -667,7 +667,7 @@ export const game = rules.world({
 });
 `;
 
-describe("boardsmith dev's table for a boardsmith/stepped world with a clock", () => {
+describe("boardsmith dev's table for a @boardsmith/engine/stepped world with a clock", () => {
   it('runs a wake on real time once it falls due, and shows it in the move list', async () => {
     const cwd = steppedProject({ 'src/rules/index.ts': bellSource });
     const host = await startSteppedDevHost({ cwd, rulesPath: join(cwd, 'src', 'rules'), seats: 1, seed: 'test', carryStore: null, bots: [], palette: [] });
@@ -729,7 +729,7 @@ describe("boardsmith dev's table for a boardsmith/stepped world with a clock", (
 });
 
 // A porch that notes who comes and goes, run by the host as pages open and close.
-const porchSource = `import { defineSchema, worldRulesFor, value } from 'boardsmith/stepped';
+const porchSource = `import { defineSchema, worldRulesFor, value } from '@boardsmith/engine/stepped';
 const schema = defineSchema({ comings: value<string[]>() });
 const rules = worldRulesFor(schema);
 export const game = rules.world({
@@ -745,7 +745,7 @@ export const game = rules.world({
 });
 `;
 
-describe("boardsmith dev's table for a boardsmith/stepped world with presence handlers", () => {
+describe("boardsmith dev's table for a @boardsmith/engine/stepped world with presence handlers", () => {
   it("runs arrive when a seat's first page opens, depart once its last has stayed closed, and leave when it is given up", async () => {
     const cwd = steppedProject({ 'src/rules/index.ts': porchSource });
     const host = await startSteppedDevHost({ cwd, rulesPath: join(cwd, 'src', 'rules'), seats: 2, seed: 'test', carryStore: null, bots: [], palette: [] });
@@ -804,7 +804,7 @@ describe("boardsmith dev's table for a boardsmith/stepped world with presence ha
 });
 
 // A campaign of one take: each sitting carries on the count of sittings played.
-const campaignSource = `import { defineSchema, rulesFor, value, type Json } from 'boardsmith/stepped';
+const campaignSource = `import { defineSchema, rulesFor, value, type Json } from '@boardsmith/engine/stepped';
 const schema = defineSchema({ sittings: value<number>() });
 const rules = rulesFor(schema);
 function count(stored: Json): number {
@@ -913,7 +913,7 @@ async function porch() {
 }
 
 // Stones whose every take emits a battle for the seats to play back, against a bot in seat 2; seat 1 may also shout to one seat at any time.
-const battleSource = `import { defineSchema, events, rulesFor, value } from 'boardsmith/stepped';
+const battleSource = `import { defineSchema, events, rulesFor, value } from '@boardsmith/engine/stepped';
 const schema = defineSchema({ stones: value<number>(), turn: value<number>() });
 const rules = rulesFor(schema, { events: events<{ type: 'battle' }>() });
 export const game = rules.game({
@@ -1044,7 +1044,7 @@ describe("boardsmith dev's bot and a board's playback", () => {
 
 // Seat 1 takes a stone whenever it likes, and seat 2's bot says how many stones it sees once; its bot's search waits for the gate file to exist.
 const gatedSource = (gate: string) => `import { existsSync } from 'node:fs';
-import { defineSchema, rulesFor, value } from 'boardsmith/stepped';
+import { defineSchema, rulesFor, value } from '@boardsmith/engine/stepped';
 const schema = defineSchema({ stones: value<number>(), said: value<number | null>() });
 const rules = rulesFor(schema);
 export const game = rules.game({

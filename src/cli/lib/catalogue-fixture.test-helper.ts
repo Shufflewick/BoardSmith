@@ -1,4 +1,5 @@
 import { chmodSync, existsSync, mkdirSync, readdirSync, realpathSync, symlinkSync } from 'node:fs';
+import { linkBoardsmith } from '../../testing/installed-modules.test-helper.js';
 import { join } from 'node:path';
 import { processesMentioning } from '../../testing/processes.test-helper.js';
 import { tempTree } from '../../testing/temp-tree.test-helper.js';
@@ -13,8 +14,8 @@ import { spawn } from 'node:child_process';
 const tree = realpathSync(join(dirname(fileURLToPath(import.meta.url)), '..'));
 const fail = (why) => { console.error(why); process.exit(1); };
 if (process.argv[2] !== 'validate') fail('expected validate, got ' + process.argv.slice(2).join(' '));
-const loads = (dir) => realpathSync(join(dir, 'node_modules', 'boardsmith'));
-if (loads('.') !== tree) fail('the game loads boardsmith from ' + loads('.'));
+const loads = (dir) => realpathSync(join(dir, 'node_modules', '@boardsmith/engine'));
+if (loads('.') !== tree) fail('the game loads BoardSmith from ' + loads('.'));
 if (realpathSync('node_modules/.bin/boardsmith') !== join(tree, 'bin', 'boardsmith.js')) fail('.bin/boardsmith is not this tree');
 if (!existsSync('node_modules/.bin/tool')) fail('.bin/tool is missing');
 if (existsSync('SHIM') && !lstatSync('node_modules/.bin/tool.cmd').isFile()) fail('.bin/tool.cmd is not a file of its own');
@@ -23,7 +24,7 @@ for (const dep of deps) {
   const dir = join('node_modules', dep);
   if (existsSync(join(dir, 'WORKING_TREE_ONLY'))) fail(dep + ' is its working tree, not its main');
   if (existsSync(join(dir, 'BROKEN'))) fail(dep + ' BROKEN: ' + readFileSync(join(dir, 'BROKEN'), 'utf-8'));
-  if (loads(dir) !== tree) fail(dep + ' loads boardsmith from ' + loads(dir));
+  if (loads(dir) !== tree) fail(dep + ' loads BoardSmith from ' + loads(dir));
 }
 if (existsSync('BROKEN')) fail('BROKEN: ' + readFileSync('BROKEN', 'utf-8'));
 if (existsSync('OUTPUT')) {
@@ -72,7 +73,7 @@ export function fixture(): Fixture {
 
 export async function makeTree(dir: string): Promise<void> {
   await writeFiles(dir, {
-    'package.json': JSON.stringify({ name: 'boardsmith', version: '0.0.1', type: 'module' }),
+    'package.json': JSON.stringify({ name: '@boardsmith/engine', version: '0.0.1', type: 'module' }),
     'bin/boardsmith.js': STUB_VALIDATE,
     '.gitignore': 'node_modules/\n',
   });
@@ -81,7 +82,7 @@ export async function makeTree(dir: string): Promise<void> {
 }
 
 export interface GameSpec {
-  boardsmith?: string;
+  engine?: string;
   files?: Record<string, string>;
   links?: string[];
   installed?: boolean;
@@ -89,7 +90,7 @@ export interface GameSpec {
 
 export async function makeGame(fx: Fixture, slug: string, spec: GameSpec = {}): Promise<string> {
   const dir = join(fx.catalogue, slug);
-  const deps: Record<string, string> = { boardsmith: spec.boardsmith ?? 'file:../../BoardSmith' };
+  const deps: Record<string, string> = { '@boardsmith/engine': spec.engine ?? 'file:../../BoardSmith' };
   for (const link of spec.links ?? []) deps[link] = `file:../${link}`;
   await writeFiles(dir, {
     'package.json': JSON.stringify({ name: slug, type: 'module', dependencies: deps }),
@@ -108,9 +109,9 @@ export async function makeGame(fx: Fixture, slug: string, spec: GameSpec = {}): 
       'vitest/vitest.mjs': STUB_VITEST,
       '.vite/deps/cache.json': '{}',
     });
-    symlinkSync(fx.elsewhere, join(modules, 'boardsmith'));
+    linkBoardsmith(modules, fx.elsewhere);
     mkdirSync(join(modules, '.bin'), { recursive: true });
-    symlinkSync('../boardsmith/bin/boardsmith.js', join(modules, '.bin', 'boardsmith'));
+    symlinkSync('../@boardsmith/engine/bin/boardsmith.js', join(modules, '.bin', 'boardsmith'));
     symlinkSync('../tool/run.js', join(modules, '.bin', 'tool'));
     chmodSync(join(modules, 'vitest', 'vitest.mjs'), 0o755);
     symlinkSync('../vitest/vitest.mjs', join(modules, '.bin', 'vitest'));

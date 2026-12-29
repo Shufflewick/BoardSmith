@@ -47,7 +47,7 @@ failure this per-claim rule exists to make impossible.
 ## Driving the Game in a Test
 
 Tests drive the game the way a host does, through `table(game, start)` from
-`boardsmith/stepped/testing` (`node_modules/boardsmith/docs/testing.md`), importing `game` from
+`@boardsmith/engine/stepped/testing` (`node_modules/@boardsmith/engine/docs/testing.md`), importing `game` from
 `src/rules/index.ts`:
 
 - **Start** with `table(game, { seats, seed })` (and `options` for a game option) to run the game's
@@ -62,8 +62,8 @@ Tests drive the game the way a host does, through `table(game, start)` from
   its `reason` when not. A claim about who sees what asserts on `view(seat)`, never on `data`.
 
 A board test (a `ui: touches|major` chunk) mounts `src/ui/Board.vue` with a seat the way
-`node_modules/boardsmith/docs/testing.md` "Testing a board" does: the board beside the real
-`ActionPanel`, both under one seat from `createSeat` and `provideSeat` (`boardsmith/stepped/ui`), the
+`node_modules/@boardsmith/engine/docs/testing.md` "Testing a board" does: the board beside the real
+`ActionPanel`, both under one seat from `createSeat` and `provideSeat` (`@boardsmith/engine/stepped/ui`), the
 seat's table link answering from the rules (`build/test.md` "The A11y Floor" says how). It presses
 the board as a player does and asserts the move's outcome in the rules' data, and that the panel
 offers what the board marks.
@@ -91,14 +91,14 @@ and it fails the chunk on each of these, so write the tests to meet them now:
   the person who hits it and a test reaches it. A case only the compiler can rule out is an
   exhaustive `never` check, not a comment saying it cannot happen.
 - **A board test mounts the real seat.** It mounts the board beside the real `ActionPanel` under
-  one seat made with `createSeat` and `provideSeat` (`boardsmith/stepped/ui`;
-  `node_modules/boardsmith/docs/testing.md` "Testing a board"), never a hand-built view: a board
+  one seat made with `createSeat` and `provideSeat` (`@boardsmith/engine/stepped/ui`;
+  `node_modules/@boardsmith/engine/docs/testing.md` "Testing a board"), never a hand-built view: a board
   that reads something the real seat does not give passes the test and fails on the page.
 - **A scan is a guard, and a guard runs nothing.** A test that only reads source as text (with
   `readFileSync`, an import ending `?raw`, or `import.meta.glob` with `query: '?raw'`) goes under
   `tests/guards/`, never in a Spec Manifest row, since no break in the code can make it fail. A
   guard never runs the game's code: no `.vue` component import (`?raw` is fine), no
-  `@vue/test-utils` or `boardsmith/stepped/testing`, no dispatched move, and no other import from the
+  `@vue/test-utils` or `@boardsmith/engine/stepped/testing`, no dispatched move, and no other import from the
   game's `src/`, directly or through a support file under `tests/`. The one exception is a module
   under `src/ui/` that runs nothing when it loads (a palette a contrast check reads): a guard may
   import its literal constants and types, never its functions.
@@ -180,7 +180,7 @@ which of the two cases it is and act on that.
   Restructures" applies verbatim to this step: renaming an existing export or changing an existing
   signature to make a new test convenient is a restructuring change and needs explicit approval.
 - **Never patches the platform.** `build/build.md` "## Boundaries" applies in full —
-  `node_modules/boardsmith` is READ-ONLY, a library shortfall is FILED not patched, and the Action
+  `node_modules/@boardsmith/engine` is READ-ONLY, a library shortfall is FILED not patched, and the Action
   Panel is never hidden. A test that can only pass by editing the library is a library
   gap to file, not a test to work around.
 - **Never generates the worked-example tests.** Those are `build/test.md` item 3's, run at the

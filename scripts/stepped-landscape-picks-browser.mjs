@@ -2,7 +2,7 @@
 // On a phone held sideways, the open Action Panel shows a pick's prompt and one whole row of its choices, clear of the "More" fade, as soon as the move is pressed, whatever stands above them and however the bar was scrolled (#2170).
 import { assert, check, runBrowserRegression, summarise, waitUntil } from './browser-harness.mjs';
 
-const RULES = `import { defineSchema, rulesFor, value } from 'boardsmith/stepped';
+const RULES = `import { defineSchema, rulesFor, value } from '@boardsmith/engine/stepped';
 
 const schema = defineSchema({ played: value<string | null>() });
 const rules = rulesFor(schema);

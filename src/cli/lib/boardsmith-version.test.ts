@@ -52,7 +52,7 @@ describe('boardsmithInstallKind (#942, #1007)', () => {
     const tree = tempTree('bs-install-kind-');
     const dir = join(tree, ...parts);
     mkdirSync(join(dir, 'src'), { recursive: true });
-    writeFileSync(join(dir, 'package.json'), JSON.stringify({ name: 'boardsmith', version: '0.0.0' }));
+    writeFileSync(join(dir, 'package.json'), JSON.stringify({ name: '@boardsmith/engine', version: '0.0.0' }));
     if (options.git) mkdirSync(join(dir, '.git'));
     return dir;
   };
@@ -68,7 +68,7 @@ describe('boardsmithInstallKind (#942, #1007)', () => {
   });
 
   it('calls a copy in a game\'s node_modules an installed copy, even with a .git', () => {
-    expect(boardsmithInstallKind(packageAt(['my-game', 'node_modules', 'boardsmith'], { git: true }))).toBe('installed');
+    expect(boardsmithInstallKind(packageAt(['my-game', 'node_modules', '@boardsmith/engine'], { git: true }))).toBe('installed');
   });
 
   it('calls an unpacked package with no .git an installed copy', () => {
@@ -76,7 +76,7 @@ describe('boardsmithInstallKind (#942, #1007)', () => {
   });
 
   it('calls a copy in npm\'s _npx cache the npx cache', () => {
-    expect(boardsmithInstallKind(packageAt(['.npm', '_npx', 'a1b2', 'node_modules', 'boardsmith'], { git: false }))).toBe('npx-cache');
+    expect(boardsmithInstallKind(packageAt(['.npm', '_npx', 'a1b2', 'node_modules', '@boardsmith/engine'], { git: false }))).toBe('npx-cache');
   });
 
   it('calls this repository a source checkout', () => {

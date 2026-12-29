@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { existsSync, readFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { join, posix, resolve } from 'node:path';
 
 import { boardsmithSourceEntries, cliMonorepoRoot } from './game-runtime.js';
 
@@ -9,11 +9,11 @@ function declaredSpecifiers(): string[] {
     exports: Record<string, unknown>;
   };
   return Object.keys(manifest.exports).map((subpath) =>
-    subpath === '.' ? 'boardsmith' : `boardsmith/${subpath.replace(/^\.\//, '')}`,
+    posix.join('@boardsmith/engine', subpath),
   );
 }
 
-describe('boardsmith/* resolution is derived from the package exports', () => {
+describe('@boardsmith/engine/* resolution is derived from the package exports', () => {
   it('serves every entrypoint the package declares', () => {
     const entries = boardsmithSourceEntries();
     const missing = declaredSpecifiers().filter((specifier) => !entries.has(specifier));
@@ -27,19 +27,19 @@ describe('boardsmith/* resolution is derived from the package exports', () => {
     expect(absent).toEqual([]);
   });
 
-  it('resolves boardsmith/stepped', () => {
-    expect(boardsmithSourceEntries().get('boardsmith/stepped')).toBe(
+  it('resolves @boardsmith/engine/stepped', () => {
+    expect(boardsmithSourceEntries().get('@boardsmith/engine/stepped')).toBe(
       resolve(cliMonorepoRoot, 'src/stepped/index.ts'),
     );
   });
 
   it('resolves a nested subpath the old layout guess could not reach', () => {
-    expect(boardsmithSourceEntries().get('boardsmith/stepped/ui')).toBe(
+    expect(boardsmithSourceEntries().get('@boardsmith/engine/stepped/ui')).toBe(
       resolve(cliMonorepoRoot, 'src/stepped/ui/index.ts'),
     );
   });
 
   it('invents nothing for a specifier the package does not export', () => {
-    expect(boardsmithSourceEntries().has('boardsmith/wrold')).toBe(false);
+    expect(boardsmithSourceEntries().has('@boardsmith/engine/wrold')).toBe(false);
   });
 });

@@ -26,7 +26,7 @@
      facts left unrecorded and any original "never launched" Detail preserved. ledger-check
      accepts them only when git shows they were recorded before those fields existed; all new
      dispatches need the fields below. See routing.md "The Run Log" and
-     node_modules/boardsmith/docs/migration-guide.md. Those older entries supply no routing or
+     node_modules/@boardsmith/engine/docs/migration-guide.md. Those older entries supply no routing or
      retry count to current work and cannot be a new retry or review's source.
 
      CHECKED AS CODE: `npx --no-install boardsmith-pipeline ledger-check` fails when a Dispatched at or Finished at is not a

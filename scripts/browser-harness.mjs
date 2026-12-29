@@ -174,7 +174,7 @@ async function loadFixtures(script) {
   }
 }
 
-// How a run's fixture is served, given the fixture helpers once they load: built boardsmith/stepped games, a stepped table under `boardsmith dev`, the pages of docs/motion, or the real-time scaffold.
+// How a run's fixture is served, given the fixture helpers once they load: built @boardsmith/engine/stepped games, a stepped table under `boardsmith dev`, the pages of docs/motion, or the real-time scaffold.
 function fixtureServer(run) {
   if (run.builtStepped !== undefined) return (fixtures, drive) => fixtures.withBuiltStepped(run.builtStepped, drive);
   if (run.motionGraphics) return (fixtures, drive) => fixtures.withMotionGraphics(drive);
