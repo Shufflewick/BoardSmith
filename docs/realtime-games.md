@@ -248,7 +248,7 @@ uploads `dist/` as it is:
 
 | Path | What it is |
 |---|---|
-| `boardsmith.json` | the manifest: `backend: "realtime"`, `playerCount` from `realtimeGame.seats`, `engineRevision`, `realtimeProtocol` (the `REALTIME_PROTOCOL_VERSION` its page speaks, where a table or world manifest has `rulesWire`), and capabilities with every member false except `spectators`, and `bots` when `realtimeGame.botInput` exists |
+| `boardsmith.json` | the manifest: `backend: "realtime"`, `playerCount` from `realtimeGame.seats`, `engineRevision`, `realtimeProtocol` (the `REALTIME_PROTOCOL_VERSION` its page speaks, where a table or world manifest has `rulesWire`), `pageFormat`, and capabilities with every member false except `spectators`, and `bots` when `realtimeGame.botInput` exists |
 | `index.html` and `assets/` | the page, with the simulation bundled in |
 | everything else | the `public/` files at the root, and cover art at the path `boardsmith.json` names |
 
@@ -371,92 +371,34 @@ format, and a platform relay must too:
 
 The game's page asks for no address of its own, so it knows
 nothing about the platform it is published on. A platform that frames the page
-gives it each relay address through `postMessage`, the way a table game's frame
-talks to its table. The page holds no credential, and no cookie can reach the
-relay on its behalf.
+talks to it with the same messages as any other game's page, all described in
+[The host frame](./ui.md#the-host-frame), and gives it each relay address there.
+The page holds no credential, and no cookie can reach the relay on its behalf.
 
-1. The host loads the page in a frame whose address has the query parameter
-   `REALTIME_HOST_PARAM` (`boardsmith-host`, any value). Only then does the
-   page ask its host. A page whose address has it but that no window frames
-   stops and says so.
-2. On every try to reach the relay, the page posts the window that frames it a
-   `relay-request`, and opens a socket to the address the host answers with.
-3. The page takes an answer only from the window that frames it
-   (`event.source === window.parent`) and only for its current request's
-   `requestId`. It does not check the host's origin, so a game never needs to
-   know which platform runs it.
-4. A request the host leaves unanswered for `RELAY_ADDRESS_TIMEOUT_MS` (10
-   seconds) counts as a failed try, so the reconnect delays
-   (`RECONNECT_DELAYS_MS`) apply and a page never waits forever.
+1. The host frames the page and hears its `ready`. It answers with `init`,
+   `safe_area` and `host_chrome`. A page nothing frames asks no host.
+2. On every try to reach the relay, the page posts a `relay_request`, and opens
+   a socket to the address the host's `relay_address` gives. It sends the first
+   once the host has answered `ready`, and only to the origin that did.
+3. A request the host leaves unanswered for `RELAY_ADDRESS_TIMEOUT_MS` (10
+   seconds), or answers with `unreachable`, counts as a failed try, so the
+   reconnect delays (`RECONNECT_DELAYS_MS`) apply. A refusing `answer` stops the
+   page, which shows its reason.
+4. The page shows `Seat N` for a seat `names` leaves out, takes the names afresh
+   with every address, and stops, saying why, when they do not cover the match's
+   seats exactly. They go by the seat numbers the relay plays them under.
+5. The page posts `game_over` when the game's `outcome` first names how it
+   ended. The winners are several for a tie and none when nobody won. A host can
+   then show the result and offer another match; a page given the next match
+   posts that match's end afresh. The page posts it from the frame that draws the
+   end, so a hidden page posts once it is shown again. The relay hears nothing of
+   it.
 
-Every bridge message has `source: "boardsmith-realtime"`
-(`REALTIME_BRIDGE_SOURCE`). `boardsmith/realtime/protocol` defines them, and
-`REALTIME_PROTOCOL_VERSION` names their format with the relay messages.
-
-- `relay-request`: from the page, `{ version, requestId }`. A host reads it,
-  and every other message from the page, with `parsePageBridgeMessage`, which returns null for a
-  message that is not part of the bridge and refuses one from another protocol
-  version.
-- `game-over`: from the page, `{ version, winners }` or `{ version, draw: true }`,
-  when the game's `outcome` first names how it ended. The winners are seat
-  numbers, several for a tie, none when nobody won; `draw: true`, with no
-  winners, is a draw. A host can then show the result and offer
-  another match. A page posts it again after each snapshot that leaves the
-  match ended (a reload, a reconnect, a desync repair), so a host should take
-  a repeat as the same result; a page given the next match posts that match's
-  end afresh. The page posts it from the
-  frame that draws the end, so a hidden page posts once it is shown again.
-  The relay hears nothing of it.
-- `relay-address`: from the host, `{ requestId, url, names }`. The `url` is a
-  `ws:` or `wss:` address with no `#fragment`, freshly authorised for this one
-  try (on a platform, a new one-time code, say). The page reads it with
-  `parseHostBridgeMessage`, as it reads every message from the host. `names` is each seat's player name, seat 1 first,
-  one for every seat of the match, by the seat numbers the relay plays them
-  under; null names no one, and a name may not be blank. Leave it out to name
-  no seat. The page shows `Seat N` for a seat with no name, takes the names
-  afresh with every answer, and stops, saying why, when they do not cover the
-  match's seats exactly.
-- `relay-refused`: from the host, `{ requestId, reason }`. The page shows the
-  reason and does not ask again.
-- `realtime_ready`: from the page, `{ version, hostBar }`, once it is mounted.
-  `hostBar: true` says the page draws the host's utility bar itself, so the
-  host can drop its own; a page that leaves it out draws none.
-- `host_action`: from the page, `{ version, action }`, when the player picks
-  one of the host's bar items. `action` is one of `home`, `help`, `chat`,
-  `messages`, `report_bug`, `leave`, `copy_lesson_link` and `reload_update`
-  (`HOST_ACTIONS`). A page names an action and never a URL; the host decides
-  what it does, and confirms anything that cannot be undone, such as leaving.
-- `safe_area`: from the host, `{ top, right, bottom, left }`, the frame's safe
-  areas in CSS pixels, each 0 or more.
-- `realtime_theme`: from the host, `{ theme, scheme }`: `--bsg-*` token
-  overrides and a pinned colour scheme (`light`, `dark` or `auto`), each left
-  out to keep what the page has.
-- `host_chrome`: from the host, the bar it offers: `items`, the actions above
-  it offers now, each once (`[]` for none); `unread`, `{ chat, messages }`
-  counts; `connection`, `good`, `slow` or `lost`; `helpUrl`, where Help opens
-  (an `http:` or `https:` address, only with `help` among the items; without
-  it, Help sends `host_action`); `notice`, a line about pacing or bots at work;
-  and `theme`, `--bsg-*` tokens for the bar alone. All but `items` may be left
-  out. The host offers `reload_update` only while an update is waiting, and
-  sends a new `host_chrome` whenever any of it changes. A page that hears none
-  offers no host items. A `boardsmith/stepped` table, world or tutorial page
-  takes the same `host_chrome` and `safe_area` on its own frame messages
-  (`source: 'shufflewick'`), says it draws the bar with `hostBar: true` on its
-  `game_ready`, and posts `{ source: 'shufflewick-game', type: 'host_action',
-  action }`, with no `version`. A tutorial page draws the bar over its steps,
-  and the table page it frames draws none.
-
-The page does its side of the last five on its own: it posts
-`realtime_ready` with `hostBar: true` once mounted, draws the host's items in
-its phone menu and sidebar footer, posts `host_action` for the one picked,
-applies `safe_area` as the `--bsg-safe-*` insets and `realtime_theme` as the
-page's look, and shows a `slow` or `lost` connection on its connection dot and
-in a line over the board, beside the status line, that a screen reader also
-hears.
-
-A host answers every request, posting the answer to that frame's window with
-the frame's origin as the target, since the address is a credential. An answer
-the page cannot read stops it with what it takes.
+The page shows a `slow` or `lost` connection from `host_chrome` on its
+connection dot and in a line over the board, beside the status line, that a
+screen reader also hears. `RealtimeShell` does the page's side of all this.
+Code that calls `startRealtime` itself gives it `host: joinRealtimeHost(hear)`,
+where `hear` takes every host message but the relay's, or `host: null`.
 
 `stateChecksum` and the `InputValue` and `StepRecord` types are exported only
 from `boardsmith/realtime/protocol`, which has no browser code, so a relay on a

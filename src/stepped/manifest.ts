@@ -1,3 +1,4 @@
+import { pageFormatProblem } from '../ui/host/format.js';
 import { checkOptions, checkSeatOptions, type GameOption, type GameOptions, type SeatOption, type SeatOptions } from './options.js';
 
 /** What a boardsmith/stepped manifest carries that BoardSmith writes from the rules and the building engine; a host checks the rest itself. */
@@ -10,6 +11,8 @@ export type SteppedManifest = {
   readonly carry?: true;
   readonly engineRevision: number;
   readonly rulesWire: number;
+  /** The version of the messages the game's page and its host send each other. */
+  readonly pageFormat: number;
 } & Seating;
 
 export type SeatColour = { readonly id: string; readonly label: string; readonly hex: string };
@@ -194,16 +197,19 @@ function optionalFields(raw: Record<string, unknown>): Pick<SteppedManifest, 'fi
 // A host checks an uploaded manifest with this, so the fields BoardSmith writes are checked by the code that writes them.
 export function parseSteppedManifest(raw: unknown): SteppedManifest {
   if (!isObject(raw)) refuse('The manifest must be an object.');
-  const { displayName, engineRevision, rulesWire } = raw;
+  const { displayName, engineRevision, rulesWire, pageFormat } = raw;
   if (typeof displayName !== 'string' || displayName.trim() === '') refuse(`The manifest's "displayName" must be the game's name, got ${JSON.stringify(displayName)}.`);
   if (!isWhole(engineRevision, 0)) refuse(`The manifest's "engineRevision" must be a whole number, got ${JSON.stringify(engineRevision)}.`);
   if (!isWhole(rulesWire, 1)) refuse(`The manifest's "rulesWire" must be a whole number of at least 1, got ${JSON.stringify(rulesWire)}.`);
   if (rulesWire < FIRST_RULES_WIRE) refuse(`The game was built by an older BoardSmith, for rules version ${rulesWire}; a host runs version ${FIRST_RULES_WIRE} or later. Install a current BoardSmith.`);
+  const pageProblem = pageFormatProblem(pageFormat);
+  if (pageProblem !== null) throw new Error(pageProblem);
   return {
     displayName,
     ...seating(raw),
     ...optionalFields(raw),
     engineRevision,
     rulesWire,
+    pageFormat: pageFormat as number,
   };
 }

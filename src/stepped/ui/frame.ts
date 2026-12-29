@@ -1,31 +1,23 @@
 import { computed, createApp, shallowRef, watch } from 'vue';
 import { applyTheme } from '../../ui/theme.js';
-import { applySafeAreaInsets } from '../../ui/safe-area.js';
-import { readHostChrome, type HostAction, type HostChrome } from '../../ui/hostChrome.js';
+import { applySafeArea } from '../../ui/safe-area.js';
+import type { Answer, FromHost, FromPage, GameState, HostAction, HostChrome, Roster, TableRequest } from '../../ui/host/format.js';
+import { joinHost, requestIds, type Host } from '../../ui/host/join.js';
 import type { ActionPanelSeed } from '../../ui/composables/actionPanel.js';
 import { definedUi, type AnyTableUi, type UiModule } from '../../ui/define-ui.js';
 import TablePage from './TablePage.vue';
-import { readInit } from './host-init.js';
-import { readRoster } from './roster.js';
-import type { Answer, FrameHostMessage, FramePageMessage, HostActionMessage, Roster, TableView } from '../frame-messages.js';
+import type { GameEnding } from '../ending.js';
 import type { GameRules } from '../moves.js';
-import { createSeat, type Seat, type TableLink } from './seat.js';
-
-const HOST = 'shufflewick';
-const PAGE = 'shufflewick-game';
-
-/** How a game ended, as the page shows it once the board has played back the moves that led to it. */
-export interface Ending {
-  readonly winners: readonly number[];
-}
+import { createSeat, type Seat, type TableLink, type TableView } from './seat.js';
 
 /** One seat's page, talking to its table over the messages of the frame that holds it. */
 export interface Frame {
   readonly seat: Seat<GameRules<unknown>>;
   readonly log: readonly string[];
-  readonly ending: Ending | null;
+  /** How the game ended, once the board has played back the moves that led to it. */
+  readonly ending: GameEnding | null;
   readonly hostBar: HostBarState;
-  /** The host's last valid roster; null until it sends one. */
+  /** The host's last roster; null until it sends one. */
   readonly roster: Roster | null;
   /** The roster the view the seat shows was sent under: its viewer, and the seats it can hold. Null until the host sends a roster. */
   readonly viewRoster: Roster | null;
@@ -36,30 +28,27 @@ export interface Frame {
   /** The seats the host says the table waits on: as they were before a playback while it runs, and none when it sends no list. */
   readonly awaiting: readonly number[];
   dismissFirstTurnTip(): void;
-  /** Take a message the host page posted; anything else is ignored. */
-  receive(message: unknown): void;
+  /** Take a message from the host page. */
+  receive(message: FromHost): void;
 }
 
 /** The bar the host offers a page it frames: null until the host sends one. */
 export interface HostBarState {
   readonly chrome: HostChrome | null;
-  /** Take the host's host_chrome message; a malformed one is logged and the bar kept. */
-  take(message: object): void;
+  take(chrome: HostChrome): void;
   choose(action: HostAction): void;
 }
 
-export function joinHostBar(post: (message: HostActionMessage) => void): HostBarState {
+export function joinHostBar(post: (message: FromPage) => void): HostBarState {
   const chrome = shallowRef<HostChrome | null>(null);
   return {
     get chrome() {
       return chrome.value;
     },
-    take(message) {
-      const read = readHostChrome(message);
-      if (typeof read === 'string') console.error(read);
-      else chrome.value = read;
+    take(offered) {
+      chrome.value = offered;
     },
-    choose: (action) => post({ source: PAGE, type: 'host_action', action }),
+    choose: (action) => post({ type: 'host_action', action }),
   };
 }
 
@@ -85,41 +74,21 @@ function rememberTipSeen(key: string): void {
   }
 }
 
-const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null;
-
-type GameState = Extract<FrameHostMessage, { type: 'game_state' }>;
-
-// The host's deadline moved onto this page's clock by how far the host's clock was ahead when the state arrived.
-function deadlineOf({ deadlineAt, serverNow, receivedAt }: GameState): number | null {
-  if (typeof deadlineAt !== 'number') return null;
-  if (typeof serverNow === 'number' && typeof receivedAt === 'number') return deadlineAt - (serverNow - receivedAt);
-  console.error('The host sent a time limit without serverNow and receivedAt, so the page cannot tell when it runs out and shows no deadline. Send both with every game_state that has a deadlineAt.');
-  return null;
-}
-
-// The host's list of seats waited on, or none, saying why, when it is not one.
-function awaitingOf({ awaiting }: GameState): readonly number[] {
-  if (awaiting === undefined) return [];
-  if (Array.isArray(awaiting) && awaiting.every((seat) => Number.isInteger(seat) && seat >= 1)) return awaiting;
-  console.error('The host sent a game_state whose awaiting is not a list of seats, so the page marks no one as waited on. awaiting must list the seat numbers, each 1 or more, that the table waits on.');
-  return [];
-}
+// The time limit moved onto this page's clock by how far the host's clock was ahead when the state arrived.
+const deadlineOf = ({ timeLimit }: GameState): number | null => (timeLimit ? timeLimit.deadlineAt - (timeLimit.serverNow - timeLimit.receivedAt) : null);
 
 // A finished game takes no more moves, so every seat watches it.
-const viewOf = (state: GameState): TableView => (state.isComplete ? { data: state.view.data, derived: state.view.derived } : { ...state.view, deadline: deadlineOf(state) });
+const viewOf = (state: GameState): TableView => (state.ending === null ? { ...state.view, deadline: deadlineOf(state) } : { data: state.view.data, derived: state.view.derived });
 
 /** A seat whose table is the host page, reached by posting it messages. */
-export function connectFrame(post: (message: FramePageMessage) => void, tip?: FirstTurnTip): Frame {
+export function connectFrame(post: (message: FromPage) => void, tip?: FirstTurnTip): Frame {
   const waiting = new Map<string, { readonly resolve: (answer: Answer<{ readonly next?: unknown }>) => void; readonly reject: (lost: Error) => void }>();
-  // Each page's own, so an answer the host still owes a page loaded before this one settles none of this page's requests; randomUUID is missing over plain HTTP.
-  const pageId = Array.from(crypto.getRandomValues(new Uint32Array(2)), (part) => part.toString(36)).join('');
-  let sent = 0;
-  const ask = (request: Omit<Extract<FramePageMessage, { type: 'server_request' }>, 'source' | 'type' | 'requestId'>) =>
+  const nextId = requestIds();
+  const ask = (request: TableRequest) =>
     new Promise<Answer<{ readonly next?: unknown }>>((resolve, reject) => {
-      sent += 1;
-      const requestId = `${pageId}-r${sent}`;
+      const requestId = nextId();
       waiting.set(requestId, { resolve, reject });
-      post({ source: PAGE, type: 'server_request', requestId, ...request } as FramePageMessage);
+      post({ type: 'request', requestId, ...request });
     });
   const link: TableLink = {
     nextPick: (partial) => ask({ op: 'nextPick', payload: partial }) as ReturnType<TableLink['nextPick']>,
@@ -134,7 +103,7 @@ export function connectFrame(post: (message: FramePageMessage) => void, tip?: Fi
   };
   const seat = createSeat<GameRules<unknown>>(link);
   const log = shallowRef<readonly string[]>([]);
-  const ending = shallowRef<Ending | null>(null);
+  const ending = shallowRef<GameEnding | null>(null);
   const hostBar = joinHostBar(post);
   const roster = shallowRef<Roster | null>(null);
   const viewRoster = shallowRef<Roster | null>(null);
@@ -143,7 +112,7 @@ export function connectFrame(post: (message: FramePageMessage) => void, tip?: Fi
   let eventsId: number | undefined;
   // A hold that leaves the players moves leaves the bots theirs too.
   const playback = (): 'none' | 'open' | 'all' => (seat.holding === null ? 'none' : seat.holding.open.length === 0 ? 'all' : 'open');
-  const tellPlayback = () => post({ source: PAGE, type: 'playback', holding: playback() === 'all', playing: playback() !== 'none', ...(eventsId === undefined ? {} : { eventsId }) });
+  const tellPlayback = () => post({ type: 'playback', holding: playback() === 'all', playing: playback() !== 'none', ...(eventsId === undefined ? {} : { eventsId }) });
   watch(playback, tellPlayback, { flush: 'sync' });
   // The log as it was when a playback began, so it does not tell what the board has yet to show.
   const heldLog = shallowRef<readonly string[] | null>(null);
@@ -166,7 +135,7 @@ export function connectFrame(post: (message: FramePageMessage) => void, tip?: Fi
     rememberTipSeen(tipKey);
   };
   watch(shownEnding, (shown, before) => {
-    if (shown !== null && before === null) post({ source: PAGE, type: 'game_over_shown' });
+    if (shown !== null && before === null) post({ type: 'game_over_shown' });
   });
 
   const settled = (requestId: string) => {
@@ -175,52 +144,48 @@ export function connectFrame(post: (message: FramePageMessage) => void, tip?: Fi
     return asked;
   };
 
-  const handlers: { readonly [Type in FrameHostMessage['type']]: (message: Extract<FrameHostMessage, { type: Type }>) => void } = {
-    server_response: ({ requestId, result }) => settled(requestId)?.resolve(result),
-    server_unreachable: ({ requestId }) => settled(requestId)?.reject(new Error(`The host could not reach the table for request ${requestId}.`)),
+  const unasked = () => {};
+  const handlers: { readonly [Type in FromHost['type']]: (message: Extract<FromHost, { type: Type }>) => void } = {
+    answer: ({ requestId, result }) => settled(requestId)?.resolve(result),
+    unreachable: ({ requestId }) => settled(requestId)?.reject(new Error(`The host could not reach the table for request ${requestId}.`)),
     game_state: (state) => {
-      ending.value = state.isComplete ? { winners: state.winners } : null;
+      ending.value = state.ending;
       viewRoster.value = roster.value;
       const held = playback();
-      if (typeof state.eventsId === 'number') eventsId = state.eventsId;
+      if (state.eventsId !== undefined) eventsId = state.eventsId;
       try {
         void seat.show(viewOf(state), state.events);
       } finally {
         // Set after the events, whose playback keeps the log and the seats waited on from before them.
-        log.value = state.log ?? [];
-        awaiting.value = awaitingOf(state);
+        log.value = state.log;
+        awaiting.value = state.awaiting ?? [];
         // The host waits to hear whether a view's events started a playback before its bots move; a playback started here was told as it began.
         if ((state.events?.length ?? 0) > 0 && playback() === held) tellPlayback();
       }
     },
-    init: (message) => {
-      const read = readInit(message);
-      if (typeof read === 'string') return console.error(read);
-      applyTheme(read.theme, { scheme: read.scheme });
-      if (read.actionPanel !== undefined) actionPanelSeed.value = read.actionPanel;
-      if (read.firstTurnTip !== undefined) tipOff.value = !read.firstTurnTip;
+    init: ({ theme, scheme, actionPanel, firstTurnTip }) => {
+      applyTheme(theme, { scheme });
+      if (actionPanel !== undefined) actionPanelSeed.value = actionPanel;
+      if (firstTurnTip !== undefined) tipOff.value = !firstTurnTip;
     },
-    roster: (message) => {
-      const read = readRoster(message);
-      if (typeof read === 'string') return console.error(read);
+    roster: (named) => {
       // The page opens for its first viewer, so any view it already has is theirs.
-      if (roster.value === null) viewRoster.value = read;
-      else if (read.viewer !== roster.value.viewer) {
+      if (roster.value === null) viewRoster.value = named;
+      else if (named.viewer !== roster.value.viewer) {
         seat.cancel();
         // The log held for a playback is the viewer before's.
         heldLog.value = null;
       }
-      roster.value = read;
+      roster.value = named;
     },
     host_chrome: (chrome) => hostBar.take(chrome),
-    safe_area: (insets) => applySafeAreaInsets(insets),
+    safe_area: applySafeArea,
+    // For a real-time or solo page.
+    relay_address: unasked,
+    solo_start: unasked,
   };
 
-  const receive = (message: unknown): void => {
-    if (!isRecord(message) || message.source !== HOST) return;
-    const data = message as FrameHostMessage;
-    if (Object.hasOwn(handlers, data.type)) (handlers[data.type] as (message: FrameHostMessage) => void)(data);
-  };
+  const receive = (message: FromHost): void => (handlers[message.type] as (message: FromHost) => void)(message);
 
   return {
     seat,
@@ -259,13 +224,8 @@ export function mountTable(
   const defined: AnyTableUi | undefined = options.ui && definedUi(options.ui);
   const ui = options.stateView === true ? { ...defined, board: undefined, handles: undefined } : defined;
   applyTheme();
-  const host = window.parent;
-  const frame = connectFrame((message) => {
-    host.postMessage(message, '*');
-  }, options.firstTurnTip);
-  window.addEventListener('message', (event) => {
-    if (event.source === host) frame.receive(event.data);
-  });
+  let host: Host | null = null;
+  const frame = connectFrame((message) => host?.post(message), options.firstTurnTip);
   createApp(TablePage, { frame, ui, marksWaiting: options.marksWaiting !== false }).mount(target);
-  host.postMessage({ source: PAGE, type: 'game_ready', hostBar: true, playback: true, revealsGameOver: true } satisfies FramePageMessage, '*');
+  host = joinHost(frame.receive);
 }

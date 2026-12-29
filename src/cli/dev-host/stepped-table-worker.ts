@@ -1,5 +1,5 @@
 import { searchMove, type BotAnswer, type BotRequest, type Carried, type GameRules, type Json, type PickOffer, type PresenceChange } from '../../stepped/index.js';
-import type { Answer } from '../../stepped/ui/index.js';
+import type { Answer } from '../../ui/host/format.js';
 import type { RecordedPosition, RecordedStep, Recording } from '../../stepped/testing.js';
 import { createDevTable, type BotSearch, type BotSearched, type Deal, type DevTableShown } from './stepped-dev-table.js';
 import { serveRules } from './rules-worker.js';

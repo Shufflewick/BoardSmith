@@ -1,25 +1,17 @@
 import { createApp, h } from 'vue';
 import { applyTheme } from '../../ui/theme.js';
-import { readSafeAreaInsets } from '../../ui/safe-area.js';
+import type { Answer, FromHost, FromPage, HostSettings, SafeArea } from '../../ui/host/format.js';
+import { framePage } from '../../ui/host/frame-page.js';
+import { joinHost } from '../../ui/host/join.js';
 import type { GameRules } from '../moves.js';
 import type { Json } from '../state.js';
-import type { FrameHostMessage, FramePageMessage, HostActionMessage, HostSettings } from '../frame-messages.js';
 import { joinHostBar, type HostBarState } from './frame.js';
-import { readInit } from './host-init.js';
 import HostBar from './HostBar.vue';
 import { lessonOf, tutorialOf } from '../tutorial.js';
 import { lessonBroke, type FromLesson, type ToLesson } from './tutorial-worker.js';
 
-const HOST = 'shufflewick';
 // The game's table page, which the tutorial page frames beside itself.
 const TABLE_PAGE = './index.html';
-const PAGE = 'shufflewick-game';
-
-// Its game_ready says it draws the host's bar; its game_over_shown means every lesson is passed, though no game is over.
-type TutorialPageMessage =
-  | { readonly source: typeof PAGE; readonly type: 'game_ready'; readonly hostBar: true }
-  | { readonly source: typeof PAGE; readonly type: 'game_over_shown' }
-  | HostActionMessage;
 
 const STYLE = `
 body { margin: 0; height: 100vh; height: 100dvh; box-sizing: border-box; display: flex; flex-direction: column;
@@ -39,16 +31,12 @@ body { margin: 0; height: 100vh; height: 100dvh; box-sizing: border-box; display
 .bs-tutorial-bar__host:empty { display: none; }
 iframe { flex: 1; min-height: 0; width: 100%; border: 0; }`;
 
-type Unsourced<M> = M extends unknown ? Omit<M, 'source'> : never;
-
 const element = <K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<HTMLElementTagNameMap[K]> = {}): HTMLElementTagNameMap[K] =>
   Object.assign(document.createElement(tag), props);
 
 // The host's safe area, kept clear by the bar's top and the page's other edges.
-function takeSafeArea(message: Record<string, unknown>): void {
-  const insets = readSafeAreaInsets(message);
-  if (typeof insets === 'string') return console.error(insets);
-  for (const [side, inset] of Object.entries(insets)) document.documentElement.style.setProperty(`--safe-${side}`, `${inset}px`);
+function takeSafeArea({ top, right, bottom, left }: SafeArea): void {
+  for (const [side, inset] of Object.entries({ top, right, bottom, left })) document.documentElement.style.setProperty(`--safe-${side}`, `${inset}px`);
 }
 
 const tablePage = (title: string): HTMLIFrameElement => element('iframe', { src: TABLE_PAGE, title });
@@ -84,8 +72,7 @@ function linkedLesson(lessons: readonly { readonly id: string }[]): { readonly i
   return { id: lessons[0]!.id, notice: `There is no lesson "${asked}" in this tutorial, so it starts with the first.` };
 }
 
-type Request = Extract<FramePageMessage, { type: 'server_request' }>;
-const ANSWERED: ReadonlySet<string> = new Set(['nextPick', 'play', 'undo']);
+type Request = Extract<FromPage, { type: 'request' }>;
 
 // A browser Worker is one.
 export interface LessonWorker {
@@ -103,17 +90,12 @@ type Run = { readonly id: string; readonly worker: LessonWorker; readonly begun:
 export function mountTutorial(game: GameRules<unknown>, startWorker: () => LessonWorker): void {
   applyTheme();
   const { learner, lessons } = tutorialOf(game);
-  const host = window.parent === window ? null : window.parent;
-  const toHost = (message: TutorialPageMessage) => {
-    host?.postMessage(message, '*');
-  };
-  const hostBar = joinHostBar(toHost);
+  const host = joinHost((message) => fromHost(message));
+  const hostBar = joinHostBar((message) => host?.post(message));
   const { progress, text, notice, picker, retry, frame: firstFrame } = mountLayout(game.name, hostBar, lessons);
   let frame = firstFrame;
-  const toFrame = (message: Unsourced<FrameHostMessage>) => {
-    frame.contentWindow?.postMessage({ source: HOST, ...message }, location.origin);
-  };
-  const respond = (requestId: string, result: Extract<FrameHostMessage, { type: 'server_response' }>['result']) => toFrame({ type: 'server_response', requestId, result });
+  const { post: toFrame } = framePage(() => frame.contentWindow, location.origin, (message) => fromFrame(message));
+  const respond = (requestId: string, result: Answer<{ readonly next?: unknown }>) => toFrame({ type: 'answer', requestId, result });
   const linked = linkedLesson(lessons);
   let id = linked.id;
   picker.value = id;
@@ -150,9 +132,9 @@ export function mountTutorial(game: GameRules<unknown>, startWorker: () => Lesso
   };
   const sendState = (events?: readonly Json[]): void => {
     if (!frameReady || shown === null) return;
-    if (events === undefined || events.length === 0) return toFrame({ type: 'game_state', view: shown.view, log: shown.log, isComplete: false, winners: [] });
+    if (events === undefined || events.length === 0) return toFrame({ type: 'game_state', view: shown.view, log: shown.log, ending: null });
     playing = ++eventsSent;
-    toFrame({ type: 'game_state', view: shown.view, log: shown.log, events, eventsId: playing, isComplete: false, winners: [] });
+    toFrame({ type: 'game_state', view: shown.view, log: shown.log, events, eventsId: playing, ending: null });
   };
 
   const reveal = (): void => {
@@ -161,7 +143,7 @@ export function mountTutorial(game: GameRules<unknown>, startWorker: () => Lesso
     drawBar();
     if (overTold || passed.size < lessons.length) return;
     overTold = true;
-    toHost({ source: PAGE, type: 'game_over_shown' });
+    host?.post({ type: 'lessons_passed' });
   };
 
   const show = (next: Shown, events?: readonly Json[]): void => {
@@ -222,7 +204,7 @@ export function mountTutorial(game: GameRules<unknown>, startWorker: () => Lesso
     run.worker.terminate();
     current = null;
     tell(reason);
-    if (asked !== null) toFrame({ type: 'server_unreachable', requestId: asked.requestId });
+    if (asked !== null) toFrame({ type: 'unreachable', requestId: asked.requestId });
     asked = null;
     drawBar();
   };
@@ -241,28 +223,27 @@ export function mountTutorial(game: GameRules<unknown>, startWorker: () => Lesso
   retry.addEventListener('click', () => begin(picker.value, true));
 
   // Why the page takes no request now, or null when the lesson shown can answer it.
-  const refusal = (op: Request['op']): string | null => {
-    if (!ANSWERED.has(op)) return `The tutorial answers nextPick, play and undo, not ${String(op)}.`;
+  const refusal = (): string | null => {
     if (current === null && starting === null) return notice.textContent;
     if (starting === null && asked === null) return null;
     return searching() ? 'Wait until the bot has moved.' : 'Wait until the lesson is ready.';
   };
 
   const answer = ({ requestId, op, payload }: Request): void => {
-    const refused = refusal(op);
+    const refused = refusal();
     if (refused !== null) return respond(requestId, { ok: false, reason: refused });
     if (op !== 'nextPick') asked = { requestId, op };
     current!.worker.postMessage({ type: 'request', requestId, op, payload } as ToLesson);
     drawBar();
   };
 
-  const fromFrame = (message: Partial<FramePageMessage>): void => {
-    if (message.type === 'server_request') return answer(message as Request);
+  const fromFrame = (message: FromPage): void => {
+    if (message.type === 'request') return answer(message);
     if (message.type === 'playback') {
-      if (message.playing === false && message.eventsId === playing) reveal();
+      if (!message.playing && message.eventsId === playing) reveal();
       return;
     }
-    if (message.type !== 'game_ready') return;
+    if (message.type !== 'ready') return;
     frameReady = true;
     tellSettings();
     // This page draws the host's bar, so the learner's table gets none and keeps no corner for one.
@@ -274,24 +255,16 @@ export function mountTutorial(game: GameRules<unknown>, startWorker: () => Lesso
     if (playing !== null) reveal();
   };
 
-  const fromHost = (message: Record<string, unknown>): void => {
+  const fromHost = (message: FromHost): void => {
     if (message.type === 'init') {
       // The learner's table takes the host's settings, now or once it is ready; one left out keeps what was sent before.
-      const read = readInit(message);
-      if (typeof read === 'string') return console.error(read);
-      settings = { ...settings, ...read };
-      applyTheme(read.theme, { scheme: read.scheme });
+      const { type: _type, ...sent } = message;
+      settings = { ...settings, ...sent };
+      applyTheme(sent.theme, { scheme: sent.scheme });
       if (frameReady) tellSettings();
     } else if (message.type === 'safe_area') takeSafeArea(message);
     else if (message.type === 'host_chrome') hostBar.take(message);
   };
 
-  window.addEventListener('message', (event: MessageEvent) => {
-    const data = event.data as Record<string, unknown> | null;
-    if (event.source === frame.contentWindow && data?.source === PAGE) fromFrame(data);
-    else if (host !== null && event.source === host && data?.source === HOST) fromHost(data);
-  });
-
   begin(id, false);
-  toHost({ source: PAGE, type: 'game_ready', hostBar: true });
 }

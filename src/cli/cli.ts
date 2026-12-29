@@ -139,7 +139,7 @@ export function createProgram(): Command {
 
   program
     .command('contract')
-    .description("Check (or record) the engine contract: the engine revision, the real-time protocol and the rules wire")
+    .description("Check (or record) the engine contract: the engine revision, the real-time protocol, the page format and the rules wire")
     .option('--update', 'Record a new engine revision')
     .option('--summary <text>', 'One sentence for game authors (required with --update)')
     .option(
@@ -147,12 +147,16 @@ export function createProgram(): Command {
       "Record the real-time protocol's fingerprint under REALTIME_PROTOCOL_VERSION, after raising it for a change to what a real-time page and its relay exchange",
     )
     .option(
+      '--record-page-format',
+      "Record the page format's fingerprint under PAGE_FORMAT_VERSION, after raising it for a change to what a game page and its host send each other",
+    )
+    .option(
       '--record-rules-wire',
       'Record the next version of the wire a rules bundle exports, after adding a member to RulesWire (src/stepped/wire.ts)',
     )
     .option(
       '--since <commit>',
-      'Also fail when a real-time protocol fingerprint or a rules wire version recorded at <commit> was rewritten (a step of verify)',
+      'Also fail when a real-time protocol or page format fingerprint, or a rules wire version, recorded at <commit> was rewritten (a step of verify)',
     )
     .action(contractCommand);
 

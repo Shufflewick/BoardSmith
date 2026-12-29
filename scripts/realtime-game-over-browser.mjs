@@ -20,7 +20,7 @@ const hearGameOver = () => {
   if (window.top !== window) return;
   window.__bsGameOver = [];
   window.addEventListener('message', (event) => {
-    if (event.data?.type === 'game-over') window.__bsGameOver.push(event.data);
+    if (event.data?.boardsmith === 1 && event.data.type === 'game_over') window.__bsGameOver.push(event.data);
   });
 };
 
@@ -75,7 +75,7 @@ await runBrowserRegression({
     await check('each page tells the window that frames it once, naming seat 1', async () => {
       for (const page of [host, guest]) {
         const heard = await waitUntil(() => page.evaluate(() => window.__bsGameOver), (messages) => messages.length > 0);
-        assert(heard.length === 1 && JSON.stringify(heard[0].winners) === '[1]', `the host heard ${JSON.stringify(heard)}`);
+        assert(heard.length === 1 && JSON.stringify(heard[0].ending) === '{"winners":[1]}', `the host heard ${JSON.stringify(heard)}`);
       }
       assert(errors.length === 0, `a page threw: ${errors.join('; ')}`);
     });

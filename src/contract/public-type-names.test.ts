@@ -10,6 +10,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '.
 const LINKED = import.meta.glob([
   '/package.json',
   '/src/ui/index.ts',
+  '/src/ui/host/index.ts',
   '/src/testing/browser-realtime-smoke.ts',
   '/src/eslint-plugin/index.ts',
   '/src/vite-config/index.d.ts',

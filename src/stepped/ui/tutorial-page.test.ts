@@ -84,13 +84,16 @@ async function framedTutorial(game: GameRules<unknown> = checkers as never) {
     return current;
   };
   table();
-  const fromHost = (data: object) => window.dispatchEvent(new MessageEvent('message', { data: { source: 'shufflewick', ...data }, source: host as unknown as Window }));
+  const fromHost = (data: object) => window.dispatchEvent(new MessageEvent('message', { data: { boardsmith: 1, ...data }, source: host as unknown as Window, origin: 'https://site.example' }));
   const fromTable = (data: object, source: Window = table()) => {
-    window.dispatchEvent(new MessageEvent('message', { data: { source: 'shufflewick-game', ...data }, source }));
+    window.dispatchEvent(new MessageEvent('message', { data: { boardsmith: 1, ...data }, source, origin: location.origin }));
     return workers.idle();
   };
-  const told = () => host.postMessage.mock.calls.map(([message]) => message as Record<string, unknown>);
-  const toldTable = () => toTable.mock.calls.map(([message]) => message as Record<string, unknown>);
+  const read = ([{ boardsmith: _version, ...message }]: readonly [Record<string, unknown>]) => message;
+  const told = () => host.postMessage.mock.calls.map(read as never) as Record<string, unknown>[];
+  const toldTable = () => toTable.mock.calls.map(read as never) as Record<string, unknown>[];
+  // The page says nothing but ready until its host answers.
+  fromHost({ type: 'init' });
   await workers.idle();
   return { fromHost, fromTable, told, toldTable, workers, idle: workers.idle };
 }
@@ -121,12 +124,12 @@ const counting = adding.game({
 describe("the rules' events on a tutorial page", () => {
   it("sends the table page a played step's events with the view it led to, and only then", async () => {
     const page = await framedTutorial(counting as never);
-    await page.fromTable({ type: 'game_ready', hostBar: true });
-    await page.fromTable({ type: 'server_request', requestId: 'r1', op: 'play', payload: { move: 'add', picks: { amount: 2 }, step: 0 } });
+    await page.fromTable({ type: 'ready' });
+    await page.fromTable({ type: 'request', requestId: 'r1', op: 'play', payload: { move: 'add', picks: { amount: 2 }, step: 0 } });
     expect(page.toldTable().filter(({ type }) => type !== 'init' && type !== 'roster' && type !== 'host_chrome')).toEqual([
       expect.not.objectContaining({ events: expect.anything() }),
       expect.objectContaining({ type: 'game_state', events: [{ type: 'added', amount: 2 }] }),
-      { source: 'shufflewick', type: 'server_response', requestId: 'r1', result: { ok: true } },
+      { type: 'answer', requestId: 'r1', result: { ok: true } },
     ]);
   });
 });
@@ -141,8 +144,8 @@ afterEach(() => {
 describe("the tutorial's players", () => {
   it('tells the table page each seat of the tutorial and that it shows the learner', async () => {
     const page = await framedTutorial();
-    await page.fromTable({ type: 'game_ready', hostBar: true });
-    expect(page.toldTable()).toContainEqual({ source: 'shufflewick', type: 'roster', viewer: 1, players: [{ seat: 1, name: 'Seat 1' }, { seat: 2, name: 'Seat 2' }] });
+    await page.fromTable({ type: 'ready' });
+    expect(page.toldTable()).toContainEqual({ type: 'roster', viewer: 1, players: [{ seat: 1, name: 'Seat 1' }, { seat: 2, name: 'Seat 2' }] });
   });
 });
 
@@ -150,8 +153,8 @@ describe("the game's first-turn tip on a tutorial page", () => {
   it('tells the table page to show no first-turn tip, even when the host asks for it', async () => {
     const page = await framedTutorial();
     page.fromHost({ type: 'init', firstTurnTip: true });
-    await page.fromTable({ type: 'game_ready', hostBar: true });
-    expect(page.toldTable().filter(({ type }) => type === 'init')).toEqual([{ source: 'shufflewick', type: 'init', firstTurnTip: false }]);
+    await page.fromTable({ type: 'ready' });
+    expect(page.toldTable().filter(({ type }) => type === 'init')).toEqual([{ type: 'init', firstTurnTip: false }]);
   });
 });
 
@@ -159,11 +162,11 @@ describe("the host's theme on a tutorial page", () => {
   it('passes the theme and scheme the host sends on to the table page, before or after it is ready', async () => {
     const page = await framedTutorial();
     page.fromHost({ type: 'init', theme: { '--bsg-accent': '#123456' }, scheme: 'dark' });
-    await page.fromTable({ type: 'game_ready', hostBar: true });
+    await page.fromTable({ type: 'ready' });
     page.fromHost({ type: 'init', theme: { '--bsg-accent': '#abcdef' }, scheme: 'light' });
     expect(page.toldTable().filter(({ type }) => type === 'init')).toEqual([
-      { source: 'shufflewick', type: 'init', theme: { '--bsg-accent': '#123456' }, scheme: 'dark', firstTurnTip: false },
-      { source: 'shufflewick', type: 'init', theme: { '--bsg-accent': '#abcdef' }, scheme: 'light', firstTurnTip: false },
+      { type: 'init', theme: { '--bsg-accent': '#123456' }, scheme: 'dark', firstTurnTip: false },
+      { type: 'init', theme: { '--bsg-accent': '#abcdef' }, scheme: 'light', firstTurnTip: false },
     ]);
   });
 });
@@ -173,27 +176,16 @@ describe("the host's settings on a tutorial page", () => {
     const page = await framedTutorial();
     page.fromHost({ type: 'init', theme: { '--bsg-accent': '#123456' }, scheme: 'dark', actionPanel: 'open' });
     page.fromHost({ type: 'init', scheme: 'light' });
-    await page.fromTable({ type: 'game_ready', hostBar: true });
+    await page.fromTable({ type: 'ready' });
     expect(page.toldTable().filter(({ type }) => type === 'init')).toEqual([
-      { source: 'shufflewick', type: 'init', theme: { '--bsg-accent': '#123456' }, scheme: 'light', actionPanel: 'open', firstTurnTip: false },
+      { type: 'init', theme: { '--bsg-accent': '#123456' }, scheme: 'light', actionPanel: 'open', firstTurnTip: false },
     ]);
-  });
-
-  it('ignores a malformed init and says why, keeping the settings it had', async () => {
-    const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
-    const page = await framedTutorial();
-    page.fromHost({ type: 'init', scheme: 'dark' });
-    page.fromHost({ type: 'init', theme: { '--bsg-accent': '#abcdef' }, scheme: 'sepia' });
-    await page.fromTable({ type: 'game_ready', hostBar: true });
-    expect(page.toldTable().filter(({ type }) => type === 'init')).toEqual([{ source: 'shufflewick', type: 'init', scheme: 'dark', firstTurnTip: false }]);
-    expect(errors).toHaveBeenCalledWith(expect.stringContaining('scheme must be'));
   });
 });
 
 describe("the host's bar on a tutorial page", () => {
-  it('tells the host it draws the bar, and draws the items the host offers in its own top bar', async () => {
+  it('draws the items the host offers in its own top bar', async () => {
     const page = await framedTutorial();
-    expect(page.told()).toContainEqual({ source: 'shufflewick-game', type: 'game_ready', hostBar: true });
     expect(document.querySelector('nav[aria-label="Shufflewick"]')).toBeNull();
 
     page.fromHost({ type: 'host_chrome', items: ['home', 'leave'] });
@@ -201,25 +193,15 @@ describe("the host's bar on a tutorial page", () => {
     const bar = document.querySelector('header[aria-label="Tutorial"] nav[aria-label="Shufflewick"]')!;
     expect([...bar.querySelectorAll('button')].map((button) => button.getAttribute('aria-label'))).toEqual(['Back to Shufflewick', 'Leave table']);
     bar.querySelector<HTMLButtonElement>('button[aria-label="Leave table"]')!.click();
-    expect(page.told().at(-1)).toEqual({ source: 'shufflewick-game', type: 'host_action', action: 'leave' });
+    expect(page.told().at(-1)).toEqual({ type: 'host_action', action: 'leave' });
   });
 
   it("gives the table page it frames an empty bar, so the learner sees the host's items once and the table keeps no corner for them", async () => {
     const page = await framedTutorial();
-    await page.fromTable({ type: 'game_ready', hostBar: true });
+    await page.fromTable({ type: 'ready' });
     page.fromHost({ type: 'host_chrome', items: ['home'] });
     await nextTick();
-    expect(page.toldTable().filter(({ type }) => type === 'host_chrome')).toEqual([{ source: 'shufflewick', type: 'host_chrome', items: [] }]);
-  });
-
-  it('keeps the bar it had and says why when a host_chrome message is malformed', async () => {
-    const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
-    const page = await framedTutorial();
-    page.fromHost({ type: 'host_chrome', items: ['home'] });
-    page.fromHost({ type: 'host_chrome', items: 'everything' });
-    await nextTick();
-    expect([...document.querySelectorAll('nav button')].map((button) => button.getAttribute('aria-label'))).toEqual(['Back to Shufflewick']);
-    expect(errors).toHaveBeenCalledWith(expect.stringContaining("The host's host_chrome message was ignored"));
+    expect(page.toldTable().filter(({ type }) => type === 'host_chrome')).toEqual([{ type: 'host_chrome', items: [] }]);
   });
 });
 
@@ -228,7 +210,7 @@ const lessonPicker = () => document.querySelector<HTMLSelectElement>('select[ari
 const barText = () => document.querySelector('.bs-tutorial-bar__text')!.textContent;
 const notice = () => document.querySelector('.bs-tutorial-bar__notice')!.textContent;
 const lastTotal = (page: Page) => (page.toldTable().filter(({ type }) => type === 'game_state').at(-1)!.view as { data: { total: number } }).data.total;
-const request = (page: Page, amount: number, step: number) => page.fromTable({ type: 'server_request', requestId: `r${amount}`, op: 'play', payload: { move: 'add', picks: { amount }, step } });
+const request = (page: Page, amount: number, step: number) => page.fromTable({ type: 'request', requestId: `r${amount}`, op: 'play', payload: { move: 'add', picks: { amount }, step } });
 const lastEventsId = (page: Page) => page.toldTable().filter(({ type, eventsId }) => type === 'game_state' && eventsId !== undefined).at(-1)?.eventsId;
 // The table page tells its playback of the latest events ended, as one whose board plays nothing back does at once.
 const playedBack = (page: Page) => page.fromTable({ type: 'playback', holding: false, playing: false, eventsId: lastEventsId(page) });
@@ -236,24 +218,24 @@ const play = async (page: Page, amount: number, step: number) => {
   await request(page, amount, step);
   return playedBack(page);
 };
-const lastAnswer = (page: Page) => page.toldTable().filter(({ type }) => type === 'server_response').at(-1)!.result;
+const lastAnswer = (page: Page) => page.toldTable().filter(({ type }) => type === 'answer').at(-1)!.result;
 // A new run loads a fresh table page, which says it is ready again.
 const choose = async (page: Page, id: string) => {
   lessonPicker().value = id;
   lessonPicker().dispatchEvent(new Event('change'));
   await page.idle();
-  return page.fromTable({ type: 'game_ready', hostBar: true });
+  return page.fromTable({ type: 'ready' });
 };
 const retry = async (page: Page) => {
   document.querySelector<HTMLButtonElement>('.bs-tutorial-bar button')!.click();
   await page.idle();
-  return page.fromTable({ type: 'game_ready', hostBar: true });
+  return page.fromTable({ type: 'ready' });
 };
 
 describe("a tutorial's lessons", () => {
   it('offers every lesson by title and starts the one the learner chooses, putting its id in the address to link to', async () => {
     const page = await framedTutorial(counting as never);
-    await page.fromTable({ type: 'game_ready', hostBar: true });
+    await page.fromTable({ type: 'ready' });
     expect([...lessonPicker().options].map(({ value, textContent }) => [value, textContent])).toEqual([['two', 'Adding two'], ['ten', 'Reaching ten']]);
     expect(barText()).toBe('Add two.');
     await choose(page, 'ten');
@@ -264,7 +246,7 @@ describe("a tutorial's lessons", () => {
 
   it('starts each run on a fresh table page, so nothing the learner had begun or been told carries into it', async () => {
     const page = await framedTutorial(counting as never);
-    await page.fromTable({ type: 'game_ready', hostBar: true });
+    await page.fromTable({ type: 'ready' });
     const replaced = document.querySelector('iframe')!;
     const sent = page.toldTable().length;
     lessonPicker().value = 'ten';
@@ -272,7 +254,7 @@ describe("a tutorial's lessons", () => {
     await page.idle();
     expect([...document.querySelectorAll('iframe')].map((frame) => [frame === replaced, frame.getAttribute('src')])).toEqual([[false, './index.html']]);
     expect(page.toldTable()).toHaveLength(sent);
-    await page.fromTable({ type: 'game_ready', hostBar: true });
+    await page.fromTable({ type: 'ready' });
     expect(page.toldTable().slice(sent).map(({ type }) => type)).toEqual(['init', 'host_chrome', 'roster', 'game_state']);
   });
 
@@ -281,9 +263,9 @@ describe("a tutorial's lessons", () => {
     const replaced = document.querySelector('iframe')!.contentWindow!;
     document.querySelector<HTMLButtonElement>('.bs-tutorial-bar button')!.click();
     await page.idle();
-    await page.fromTable({ type: 'game_ready', hostBar: true }, replaced);
-    await page.fromTable({ type: 'server_request', requestId: 'r2', op: 'play', payload: { move: 'add', picks: { amount: 2 }, step: 0 } }, replaced);
-    await page.fromTable({ type: 'game_ready', hostBar: true });
+    await page.fromTable({ type: 'ready' }, replaced);
+    await page.fromTable({ type: 'request', requestId: 'r2', op: 'play', payload: { move: 'add', picks: { amount: 2 }, step: 0 } }, replaced);
+    await page.fromTable({ type: 'ready' });
     expect(answers(page)).toEqual([]);
     expect(lastTotal(page)).toBe(0);
     expect(barText()).toBe('Add two.');
@@ -299,7 +281,7 @@ describe("a tutorial's lessons", () => {
   it('says so apart from the step when a link names a lesson the tutorial lacks, starts the first, and stops saying it once the learner moves', async () => {
     history.replaceState(null, '', '?lesson=chess');
     const page = await framedTutorial(counting as never);
-    await page.fromTable({ type: 'game_ready', hostBar: true });
+    await page.fromTable({ type: 'ready' });
     expect(lessonPicker().value).toBe('two');
     expect(barText()).toBe('Add two.');
     expect(notice()).toBe('There is no lesson "chess" in this tutorial, so it starts with the first.');
@@ -310,7 +292,7 @@ describe("a tutorial's lessons", () => {
   it('retries a failed lesson from its start', async () => {
     history.replaceState(null, '', '?lesson=ten');
     const page = await framedTutorial(counting as never);
-    await page.fromTable({ type: 'game_ready', hostBar: true });
+    await page.fromTable({ type: 'ready' });
     await play(page, 2, 0);
     expect(barText()).toBe('Past ten. Retry and add one.');
     await retry(page);
@@ -318,11 +300,11 @@ describe("a tutorial's lessons", () => {
     expect(lastTotal(page)).toBe(9);
   });
 
-  it('tells the host game_over_shown once every lesson is passed, in any order, and only then', async () => {
+  it('tells the host lessons_passed once every lesson is passed, in any order, and only then', async () => {
     history.replaceState(null, '', '?lesson=ten');
     const page = await framedTutorial(counting as never);
-    await page.fromTable({ type: 'game_ready', hostBar: true });
-    const over = () => page.told().filter(({ type }) => type === 'game_over_shown').length;
+    await page.fromTable({ type: 'ready' });
+    const over = () => page.told().filter(({ type }) => type === 'lessons_passed').length;
     await play(page, 1, 0);
     expect(barText()).toBe('Ten.');
     expect(over()).toBe(0);
@@ -337,10 +319,10 @@ describe("a tutorial's lessons", () => {
 });
 
 describe("a lesson's result while the table page plays the move back", () => {
-  it("keeps the bar's step and the host's game_over_shown until the table page says its playback of that move has ended", async () => {
+  it("keeps the bar's step and the host's lessons_passed until the table page says its playback of that move has ended", async () => {
     const page = await framedTutorial(counting as never);
-    await page.fromTable({ type: 'game_ready', hostBar: true });
-    const over = () => page.told().filter(({ type }) => type === 'game_over_shown').length;
+    await page.fromTable({ type: 'ready' });
+    const over = () => page.told().filter(({ type }) => type === 'lessons_passed').length;
     await choose(page, 'ten');
     await play(page, 1, 0);
     await choose(page, 'two');
@@ -356,15 +338,15 @@ describe("a lesson's result while the table page plays the move back", () => {
 
   it('shows the step it holds once a reloaded table page asks again, since that page plays nothing back', async () => {
     const page = await framedTutorial(counting as never);
-    await page.fromTable({ type: 'game_ready', hostBar: true });
+    await page.fromTable({ type: 'ready' });
     await request(page, 2, 0);
-    await page.fromTable({ type: 'game_ready', hostBar: true });
+    await page.fromTable({ type: 'ready' });
     expect(barText()).toBe('Lesson complete.');
   });
 
   it('keeps showing the bot thinking, never the step already taken, until the playback of its move ends', async () => {
     const page = await framedTutorial(race as never);
-    await page.fromTable({ type: 'game_ready', hostBar: true });
+    await page.fromTable({ type: 'ready' });
     await request(page, 1, 0);
     expect([lastAnswer(page), barText()]).toEqual([{ ok: true }, 'The bot is thinking…']);
     await playedBack(page);
@@ -373,8 +355,8 @@ describe("a lesson's result while the table page plays the move back", () => {
 
   it('counts a lesson passed while its move still plays back when the learner retries, telling the host once the fresh run shows', async () => {
     const page = await framedTutorial(counting as never);
-    await page.fromTable({ type: 'game_ready', hostBar: true });
-    const over = () => page.told().filter(({ type }) => type === 'game_over_shown').length;
+    await page.fromTable({ type: 'ready' });
+    const over = () => page.told().filter(({ type }) => type === 'lessons_passed').length;
     await choose(page, 'ten');
     await play(page, 1, 0);
     await choose(page, 'two');
@@ -406,7 +388,7 @@ describe('a lesson that cannot go on', () => {
   it('refuses the move that broke it, saying why in the bar, with the board as it was', async () => {
     history.replaceState(null, '', '?lesson=goal');
     const page = await framedTutorial(breaking as never);
-    await page.fromTable({ type: 'game_ready', hostBar: true });
+    await page.fromTable({ type: 'ready' });
     await play(page, 1, 0);
     expect(lastAnswer(page)).toEqual({ ok: false, reason: expect.stringContaining('This lesson cannot go on: ') });
     expect(notice()).toContain('No goal past nothing.');
@@ -416,8 +398,8 @@ describe('a lesson that cannot go on', () => {
   it('says why a linked lesson cannot start, and still lets the learner choose another', async () => {
     history.replaceState(null, '', '?lesson=setup');
     const page = await framedTutorial(breaking as never);
-    await page.fromTable({ type: 'game_ready', hostBar: true });
-    expect(page.told()).toContainEqual({ source: 'shufflewick-game', type: 'game_ready', hostBar: true });
+    await page.fromTable({ type: 'ready' });
+    expect(page.told()).toContainEqual({ type: 'ready' });
     expect(notice()).toContain('No board.');
     await play(page, 1, 0);
     expect(lastAnswer(page)).toEqual({ ok: false, reason: expect.stringContaining('No board.') });
@@ -428,7 +410,7 @@ describe('a lesson that cannot go on', () => {
 
   it('keeps the lesson it was playing when the one chosen cannot start', async () => {
     const page = await framedTutorial(breaking as never);
-    await page.fromTable({ type: 'game_ready', hostBar: true });
+    await page.fromTable({ type: 'ready' });
     lessonPicker().value = 'setup';
     lessonPicker().dispatchEvent(new Event('change'));
     await page.idle();
@@ -436,7 +418,7 @@ describe('a lesson that cannot go on', () => {
     expect(barText()).toBe('Add one.');
     expect(notice()).toContain('No board.');
     await play(page, 1, 0);
-    expect(page.told().filter(({ type }) => type === 'game_over_shown')).toHaveLength(0);
+    expect(page.told().filter(({ type }) => type === 'lessons_passed')).toHaveLength(0);
     expect(barText()).toBe('Lesson complete.');
   });
 });
@@ -463,17 +445,17 @@ const race = racing.game({
     lessons: [{ id: 'race', title: 'Race to six', bot: 'easy', goal: { text: 'Reach six.', outcome: (state) => (state.total < 6 ? null : state.turn === 2 ? { passed: 'You reached six.' } : { failed: 'The bot reached six.' }) } }],
   },
 });
-const answers = (page: Page) => page.toldTable().filter(({ type }) => type === 'server_response').map(({ requestId, result }) => ({ requestId, result }));
+const answers = (page: Page) => page.toldTable().filter(({ type }) => type === 'answer').map(({ requestId, result }) => ({ requestId, result }));
 
 describe('a lesson whose bot is still searching', () => {
   it('says the bot is thinking and takes no move or Undo from the learner until the bot has moved', async () => {
     const page = await framedTutorial(race as never);
-    await page.fromTable({ type: 'game_ready', hostBar: true });
+    await page.fromTable({ type: 'ready' });
     const release = page.workers.hold();
     await play(page, 1, 0);
     expect(barText()).toBe('The bot is thinking…');
-    await page.fromTable({ type: 'server_request', requestId: 'u1', op: 'undo', payload: { step: 1 } });
-    await page.fromTable({ type: 'server_request', requestId: 'p1', op: 'nextPick', payload: { move: 'add', picks: {} } });
+    await page.fromTable({ type: 'request', requestId: 'u1', op: 'undo', payload: { step: 1 } });
+    await page.fromTable({ type: 'request', requestId: 'p1', op: 'nextPick', payload: { move: 'add', picks: {} } });
     await play(page, 2, 1);
     expect(answers(page)).toEqual([
       { requestId: 'u1', result: { ok: false, reason: 'Wait until the bot has moved.' } },
@@ -490,7 +472,7 @@ describe('a lesson whose bot is still searching', () => {
 
   it('retries while the bot searches, ending the old run so the table never hears its answer', async () => {
     const page = await framedTutorial(race as never);
-    await page.fromTable({ type: 'game_ready', hostBar: true });
+    await page.fromTable({ type: 'ready' });
     const release = page.workers.hold();
     await play(page, 1, 0);
     await retry(page);
@@ -506,7 +488,7 @@ describe('a lesson whose bot is still searching', () => {
 describe('a lesson run that ends or changes while it is busy', () => {
   it('retries the lesson the list names when the learner presses Retry before the lesson they chose has started', async () => {
     const page = await framedTutorial(counting as never);
-    await page.fromTable({ type: 'game_ready', hostBar: true });
+    await page.fromTable({ type: 'ready' });
     lessonPicker().value = 'ten';
     lessonPicker().dispatchEvent(new Event('change'));
     const release = page.workers.hold();
@@ -520,12 +502,12 @@ describe('a lesson run that ends or changes while it is busy', () => {
 
   it('answers the move a failed worker owed as unreachable, stops saying the bot is thinking, and lets the learner retry', async () => {
     const page = await framedTutorial(race as never);
-    await page.fromTable({ type: 'game_ready', hostBar: true });
+    await page.fromTable({ type: 'ready' });
     page.workers.hold();
     await play(page, 1, 0);
     page.workers.fail('Out of memory.');
     await page.idle();
-    expect(page.toldTable().filter(({ type }) => type === 'server_unreachable')).toEqual([{ source: 'shufflewick', type: 'server_unreachable', requestId: 'r1' }]);
+    expect(page.toldTable().filter(({ type }) => type === 'unreachable')).toEqual([{ type: 'unreachable', requestId: 'r1' }]);
     expect(notice()).toBe('This lesson cannot go on: Out of memory.');
     expect(barText()).toBe('Reach six.');
     await play(page, 2, 0);

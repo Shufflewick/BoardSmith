@@ -5,7 +5,7 @@ import { defineComponent, h } from 'vue';
 import CheckersBoard from '../examples/CheckersBoard.vue';
 import { checkers } from '../examples/checkers.js';
 import { createState, defineSchema, nextPick, choices, perSeat, play, rulesFor, value, view, type State } from '../index.js';
-import type { FrameHostMessage, FramePageMessage } from '../frame-messages.js';
+import { posted, readFromHost, type FromHost, type FromPage } from '../../ui/host/format.js';
 import { connectFrame } from './frame.js';
 import { useSeat } from './seat.js';
 import { type AnyTableUi, type TableUi } from '../../ui/define-ui.js';
@@ -38,13 +38,13 @@ afterEach(() => {
 // A host page as the Pub's play page is: it answers each request from the rules and posts the whole view after a move.
 function hostPage(first: State<unknown> = jumpPosition()) {
   let state = first;
-  const posted: FramePageMessage[] = [];
+  const told: FromPage[] = [];
   const frame = connectFrame((message) => {
-    posted.push(sent(message));
-    if (message.type !== 'server_request') return;
+    told.push(sent(message));
+    if (message.type !== 'request') return;
     const { requestId } = message;
-    const reply = (result: Extract<FrameHostMessage, { type: 'server_response' }>['result']) =>
-      queueMicrotask(() => frame.receive(sent({ source: 'shufflewick', type: 'server_response', requestId, result })));
+    const reply = (result: Extract<FromHost, { type: 'answer' }>['result']) =>
+      queueMicrotask(() => frame.receive(sent({ type: 'answer', requestId, result })));
     if (message.op === 'nextPick') return reply(nextPick(checkers as never, state, { seat: 1, ...message.payload }));
     if (message.op === 'undo') return reply({ ok: false, reason: 'You have no moves to take back.' });
     const played = play(checkers as never, state, { seat: 1, ...message.payload });
@@ -53,11 +53,12 @@ function hostPage(first: State<unknown> = jumpPosition()) {
     showState();
     reply({ ok: true });
   });
-  const receive = (message: object) => frame.receive(sent({ source: 'shufflewick', ...message }));
+  // Read as the page reads it off its window, so no test shows the page what no host may send it.
+  const receive = (message: object) => frame.receive(readFromHost(sent(posted(message as FromHost)))!);
   const showState = (seat = 1) =>
-    receive({ type: 'game_state', view: { ...view(checkers as never, state, seat), offers: choices(checkers as never, state)[seat], canUndo: true }, log: ['Seat 1 moved.'], isComplete: false, winners: [] });
+    receive({ type: 'game_state', view: { ...view(checkers as never, state, seat), offers: choices(checkers as never, state)[seat], canUndo: true }, log: ['Seat 1 moved.'], ending: null });
   const roster = (viewer: number | 'spectator' = 1, players: readonly object[] = [{ seat: 1, name: 'Ivy' }, { seat: 2, name: 'Rook' }]) => receive({ type: 'roster', viewer, players });
-  return { frame, posted, receive, showState, roster };
+  return { frame, posted: told, receive, showState, roster };
 }
 
 function table(host: ReturnType<typeof hostPage>, ui: AnyTableUi = {}): VueWrapper {
@@ -101,36 +102,6 @@ describe("the table page's players, as the host names them", () => {
     expect(wrapper.find('.side-scroll b').exists()).toBe(false);
   });
 
-  it.each([
-    ['a seat listed twice', 1, [{ seat: 1, name: 'Ivy' }, { seat: 1, name: 'Ash' }], 'players must list each seat once.'],
-    ['a blank name', 1, [{ seat: 1, name: '  ' }], 'name text that is not blank'],
-    ['a seat that is not a whole number', 1, [{ seat: 1.5, name: 'Ivy' }], 'a whole number of 1 or more'],
-    ['a viewer no seat is', 3, [{ seat: 1, name: 'Ivy' }], 'viewer must be one of the seats players lists'],
-    ['a spectator given seat 0', 0, [{ seat: 1, name: 'Ivy' }], "or 'spectator' for a viewer who holds none"],
-  ])('keeps the players it had and says why when the roster has %s', async (_case, viewer, players, problem) => {
-    const host = hostPage();
-    const wrapper = table(host);
-    const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
-    host.roster(2);
-    host.roster(viewer as number, players);
-    await flushPromises();
-    expect(cards(wrapper)).toEqual(['Ivy', 'Rook(You)']);
-    expect(errors).toHaveBeenCalledWith(expect.stringContaining(problem));
-    expect(errors.mock.calls[0]![0]).toContain("The host's roster message was ignored, so the page keeps the players it had");
-  });
-
-  it('keeps the players it had when the roster has a gap, as a posted sparse list arrives', async () => {
-    const host = hostPage();
-    const wrapper = table(host);
-    const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
-    host.roster(2);
-    // eslint-disable-next-line no-sparse-arrays
-    host.frame.receive({ source: 'shufflewick', type: 'roster', viewer: 1, players: [{ seat: 1, name: 'Ivy' }, , { seat: 2, name: 'Ash' }] });
-    await flushPromises();
-    expect(cards(wrapper)).toEqual(['Ivy', 'Rook(You)']);
-    expect(errors).toHaveBeenCalledWith(expect.stringContaining('players must list { seat, name } for each seat'));
-  });
-
   it('takes a new roster in place of the last, as a world sends when seats come and go', async () => {
     const host = hostPage();
     const wrapper = table(host);
@@ -152,40 +123,6 @@ describe("the table page's players, as the host names them", () => {
     await flushPromises();
     expect(tokenColour()).toBe('#abcdef');
   });
-  it.each([
-    ['a scheme it does not know', { theme: { '--bsg-seat-2': '#abcdef' }, scheme: 'sepia' }, 'scheme must be'],
-    ['a theme that is not a list of --bsg- values', { theme: 123 }, 'theme must map'],
-    ['a theme value that is not text', { theme: { '--bsg-seat-2': 5 } }, 'theme must map'],
-    ['an Action Panel setting it does not know', { theme: { '--bsg-seat-2': '#abcdef' }, actionPanel: 'wide' }, 'actionPanel must be'],
-  ])("keeps the theme it had and says why when the host's init has %s", async (_case, init, problem) => {
-    const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
-    const host = hostPage();
-    const wrapper = table(host, handling(['move', 'endTurn']));
-    host.receive({ type: 'init', theme: { '--bsg-seat-2': '#123456' }, scheme: 'dark' });
-    host.roster(1);
-    host.receive({ type: 'init', ...init });
-    host.showState();
-    await flushPromises();
-    expect((wrapper.findAll('.side-scroll [role="listitem"] .tok')[1]!.element as HTMLElement).style.getPropertyValue('--tc')).toBe('#123456');
-    expect(document.documentElement.getAttribute('data-theme')).toBe('dark');
-    expect(panel(wrapper).exists()).toBe(false);
-    expect(errors).toHaveBeenCalledWith(expect.stringContaining(problem));
-    expect(errors.mock.calls[0]![0]).toContain("The host's init was ignored, so the page keeps the theme and settings it had");
-  });
-
-  it('ignores the whole init when its theme is not a plain list of values, such as a posted Map', async () => {
-    const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
-    const host = hostPage();
-    const wrapper = table(host, handling(['move', 'endTurn']));
-    host.receive({ type: 'init', scheme: 'dark' });
-    host.frame.receive({ source: 'shufflewick', type: 'init', theme: new Map([['--bsg-seat-2', '#abcdef']]), scheme: 'light', actionPanel: 'open' });
-    host.showState();
-    await flushPromises();
-    expect(document.documentElement.getAttribute('data-theme')).toBe('dark');
-    expect(panel(wrapper).exists()).toBe(false);
-    expect(errors).toHaveBeenCalledWith(expect.stringContaining('theme must map'));
-  });
-
   it("colours a seat the theme leaves uncoloured with the theme's accent, so its letter is inked against that", async () => {
     const host = hostPage();
     const wrapper = table(host);
@@ -374,7 +311,7 @@ const tally = tallyRules.game({
 });
 const tallyAt = (scores: Record<number, number>) => createState({ schema: tallySchema, seed: 'tally', seats: 2, setup: () => ({ score: scores, secret: { 1: 'ivy-secret', 2: 'rook-secret' } }) });
 const showTally = (host: ReturnType<typeof hostPage>, viewer: number | 'spectator', scores: Record<number, number>) =>
-  host.receive({ type: 'game_state', view: view(tally as never, tallyAt(scores) as never, viewer as never), isComplete: false, winners: [] });
+  host.receive({ type: 'game_state', view: view(tally as never, tallyAt(scores) as never, viewer as never), log: [], ending: null });
 
 // A game's player stats: the seat's score in the strip, and in a card everything the viewer's view holds, so a leak would show.
 const PlayerStats = defineComponent({
@@ -628,7 +565,7 @@ describe("the table page's log", () => {
     const host = hostPage();
     const wrapper = table(host);
     const say = async (...log: string[]) => {
-      host.receive({ type: 'game_state', view: { data: {}, derived: {} }, log, isComplete: false, winners: [] });
+      host.receive({ type: 'game_state', view: { data: {}, derived: {} }, log, ending: null });
       await flushPromises();
       return wrapper.findAll('[aria-label="Message log"] li');
     };
@@ -645,7 +582,7 @@ describe("the table page's log", () => {
     host.showState();
     await flushPromises();
     await wrapper.get('[aria-label="Collapse panel"]').trigger('click');
-    host.receive({ type: 'game_state', view: { data: {}, derived: {} }, log: ['Seat 1 moved.', 'Seat 2 moved.', 'Seat 1 moved.'], isComplete: false, winners: [] });
+    host.receive({ type: 'game_state', view: { data: {}, derived: {} }, log: ['Seat 1 moved.', 'Seat 2 moved.', 'Seat 1 moved.'], ending: null });
     await flushPromises();
     const opener = () => wrapper.get('.sidebar [aria-controls="bs-stepped-log"]');
     expect(opener().attributes('aria-label')).toBe('Message log, 2 new');
@@ -711,7 +648,7 @@ describe("the table page's log", () => {
     host.showState();
     await flushPromises();
     await wrapper.get('[aria-label="Collapse panel"]').trigger('click');
-    host.receive({ type: 'game_state', view: { data: {}, derived: {} }, log: ['Seat 1 moved.', 'Seat 2 moved.'], isComplete: false, winners: [] });
+    host.receive({ type: 'game_state', view: { data: {}, derived: {} }, log: ['Seat 1 moved.', 'Seat 2 moved.'], ending: null });
     await flushPromises();
     viewport.resize({ width: 390, height: 844 });
     await flushPromises();
@@ -735,7 +672,7 @@ describe("the table page's log", () => {
     await flushPromises();
     const toggle = () => wrapper.get('[data-testid="bs-menu-toggle"]');
     expect(toggle().find('[data-bs-unread]').exists(), 'the log the page opened with is not new').toBe(false);
-    host.receive({ type: 'game_state', view: { data: {}, derived: {} }, log: ['Seat 1 moved.', 'Seat 2 moved.', 'Seat 1 moved.'], isComplete: false, winners: [] });
+    host.receive({ type: 'game_state', view: { data: {}, derived: {} }, log: ['Seat 1 moved.', 'Seat 2 moved.', 'Seat 1 moved.'], ending: null });
     await flushPromises();
     expect(toggle().get('[data-bs-unread]').text()).toBe('2');
     await toggle().trigger('click');
@@ -760,7 +697,7 @@ describe('a board playing back the last move', () => {
     return { board, ends, state };
   }
   const finished = (host: ReturnType<typeof hostPage>) =>
-    host.receive({ type: 'game_state', view: { data: {}, derived: {} }, events: [{ type: 'battle' }], eventsId: 7, isComplete: true, winners: [2] });
+    host.receive({ type: 'game_state', view: { data: {}, derived: {} }, events: [{ type: 'battle' }], eventsId: 7, log: [], ending: { winners: [2] } });
 
   it('announces the result only once the playback has ended, and tells the host while it plays', async () => {
     const host = hostPage();
@@ -769,13 +706,13 @@ describe('a board playing back the last move', () => {
     finished(host);
     await flushPromises();
     expect(wrapper.find('.bs-stepped-page__notice--ending').exists()).toBe(false);
-    expect(host.posted.filter((message) => message.type === 'playback')).toEqual([{ source: 'shufflewick-game', type: 'playback', holding: true, playing: true, eventsId: 7 }]);
+    expect(host.posted.filter((message) => message.type === 'playback')).toEqual([{ type: 'playback', holding: true, playing: true, eventsId: 7 }]);
     expect(host.posted.filter((message) => message.type === 'game_over_shown')).toEqual([]);
     ends[0]!();
     await flushPromises();
     expect(wrapper.get('.bs-stepped-page__notice--ending').text()).toBe('The game is over. Seat 2 won.');
-    expect(host.posted.filter((message) => message.type === 'game_over_shown')).toEqual([{ source: 'shufflewick-game', type: 'game_over_shown' }]);
-    expect(host.posted.filter((message) => message.type === 'playback').at(-1)).toEqual({ source: 'shufflewick-game', type: 'playback', holding: false, playing: false, eventsId: 7 });
+    expect(host.posted.filter((message) => message.type === 'game_over_shown')).toEqual([{ type: 'game_over_shown' }]);
+    expect(host.posted.filter((message) => message.type === 'playback').at(-1)).toEqual({ type: 'playback', holding: false, playing: false, eventsId: 7 });
   });
 
   it("tells the host a view's events started no playback, so it need not wait", async () => {
@@ -783,7 +720,7 @@ describe('a board playing back the last move', () => {
     table(host, { board: defineComponent(() => () => h('p', 'Board')), handles: ['move', 'endTurn'] });
     finished(host);
     await flushPromises();
-    expect(host.posted.filter((message) => message.type === 'playback')).toEqual([{ source: 'shufflewick-game', type: 'playback', holding: false, playing: false, eventsId: 7 }]);
+    expect(host.posted.filter((message) => message.type === 'playback')).toEqual([{ type: 'playback', holding: false, playing: false, eventsId: 7 }]);
   });
 
   it('tells the host a playback that leaves moves open does not hold its bots, but plays until it ends', async () => {
@@ -792,10 +729,10 @@ describe('a board playing back the last move', () => {
     table(host, { board, handles: ['move', 'endTurn'] });
     finished(host);
     await flushPromises();
-    expect(host.posted.filter((message) => message.type === 'playback')).toEqual([{ source: 'shufflewick-game', type: 'playback', holding: false, playing: true, eventsId: 7 }]);
+    expect(host.posted.filter((message) => message.type === 'playback')).toEqual([{ type: 'playback', holding: false, playing: true, eventsId: 7 }]);
     ends[0]!();
     await flushPromises();
-    expect(host.posted.filter((message) => message.type === 'playback').at(-1)).toEqual({ source: 'shufflewick-game', type: 'playback', holding: false, playing: false, eventsId: 7 });
+    expect(host.posted.filter((message) => message.type === 'playback').at(-1)).toEqual({ type: 'playback', holding: false, playing: false, eventsId: 7 });
   });
 
   it('keeps the log and its unread count as they were when the playback began, through views that come meanwhile, until it ends', async () => {
@@ -807,8 +744,8 @@ describe('a board playing back the last move', () => {
     await flushPromises();
     const unread = () => wrapper.get('[data-testid="bs-menu-toggle"]').find('[data-bs-unread]');
     const battle = ['Seat 1 moved.', 'Seat 2 won the battle.'];
-    host.receive({ type: 'game_state', view: { data: {}, derived: {} }, log: battle, events: [{ type: 'battle' }], isComplete: false, winners: [] });
-    host.receive({ type: 'game_state', view: { data: {}, derived: {} }, log: [...battle, 'Seat 2 voted for 2x.'], isComplete: false, winners: [] });
+    host.receive({ type: 'game_state', view: { data: {}, derived: {} }, log: battle, events: [{ type: 'battle' }], eventsId: 1, ending: null });
+    host.receive({ type: 'game_state', view: { data: {}, derived: {} }, log: [...battle, 'Seat 2 voted for 2x.'], ending: null });
     await flushPromises();
     expect([host.frame.log, unread().exists()]).toEqual([['Seat 1 moved.'], false]);
     ends[0]!();
@@ -821,9 +758,9 @@ describe('a board playing back the last move', () => {
     const { board } = playingBoard();
     table(host, { board, handles: ['move', 'endTurn'] });
     host.roster(1);
-    host.receive({ type: 'game_state', view: { data: {}, derived: {} }, log: ['Seat 1 drew the Ace.'], events: [{ type: 'battle' }], isComplete: false, winners: [] });
+    host.receive({ type: 'game_state', view: { data: {}, derived: {} }, log: ['Seat 1 drew the Ace.'], events: [{ type: 'battle' }], eventsId: 1, ending: null });
     host.roster(2);
-    host.receive({ type: 'game_state', view: { data: {}, derived: {} }, log: ['Seat 1 drew a card.'], isComplete: false, winners: [] });
+    host.receive({ type: 'game_state', view: { data: {}, derived: {} }, log: ['Seat 1 drew a card.'], ending: null });
     await flushPromises();
     expect(host.frame.log).toEqual(['Seat 1 drew a card.']);
   });
@@ -832,7 +769,7 @@ describe('a board playing back the last move', () => {
     const host = hostPage();
     const { board } = playingBoard(['move', 'endTurn']);
     const wrapper = table(host, { board, handles: ['move'] });
-    host.receive({ type: 'game_state', view: { ...view(checkers as never, jumpPosition(), 1), offers: choices(checkers as never, jumpPosition())[1] }, events: [{ type: 'battle' }], isComplete: false, winners: [] });
+    host.receive({ type: 'game_state', view: { ...view(checkers as never, jumpPosition(), 1), offers: choices(checkers as never, jumpPosition())[1] }, events: [{ type: 'battle' }], eventsId: 1, log: [], ending: null });
     await flushPromises();
     expect(panel(wrapper).exists(), 'End turn is not available by the rules, and Move the board makes').toBe(false);
   });
@@ -841,7 +778,7 @@ describe('a board playing back the last move', () => {
     const host = hostPage();
     const { board } = playingBoard();
     const wrapper = table(host, { board, handles: ['move'] });
-    host.receive({ type: 'game_state', view: { ...view(checkers as never, jumpPosition(), 1), offers: choices(checkers as never, jumpPosition())[1] }, events: [{ type: 'battle' }], isComplete: false, winners: [] });
+    host.receive({ type: 'game_state', view: { ...view(checkers as never, jumpPosition(), 1), offers: choices(checkers as never, jumpPosition())[1] }, events: [{ type: 'battle' }], eventsId: 1, log: [], ending: null });
     await flushPromises();
     expect(panel(wrapper).text()).toContain('The battle is playing.');
   });
@@ -862,7 +799,7 @@ describe('a board playing back the last move', () => {
     const { board, state } = playingBoard();
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     const wrapper = table(host, { board, handles: ['move', 'endTurn'] });
-    host.receive({ type: 'game_state', view: { ...view(checkers as never, jumpPosition(), 1), offers: choices(checkers as never, jumpPosition())[1] }, events: [{ type: 'battle' }], isComplete: false, winners: [] });
+    host.receive({ type: 'game_state', view: { ...view(checkers as never, jumpPosition(), 1), offers: choices(checkers as never, jumpPosition())[1] }, events: [{ type: 'battle' }], eventsId: 1, log: [], ending: null });
     await flushPromises();
     await actions(wrapper).trigger('click');
     expect(wrapper.text()).toContain('The battle is playing.');

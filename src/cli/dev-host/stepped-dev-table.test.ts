@@ -69,18 +69,18 @@ describe("the dev host's table for a boardsmith/stepped game", () => {
     take(table, 2, 2);
     const shown = table.shown();
     expect(shown.moves).toEqual([{ seat: 1, move: 'take', picks: { count: 3 } }, { seat: 2, move: 'take', picks: { count: 2 } }]);
-    expect(shown.frames[1]).toMatchObject({ view: { data: { stones: 2, turn: 1 } }, log: ['Seat 1 took 3.', 'Seat 2 took 2.'], isComplete: false });
+    expect(shown.frames[1]).toMatchObject({ view: { data: { stones: 2, turn: 1 } }, log: ['Seat 1 took 3.', 'Seat 2 took 2.'], ending: null });
     take(table, 1, 2);
-    expect(table.shown().frames[2]!.isComplete).toBe(true);
+    expect(table.shown().frames[2]!.ending).toEqual({ winners: [1] });
   });
 
   it('names the winners once the game is over', () => {
     const table = createDevTable(stones(3), { seats: 2, seed: 'dev', options: {}, carried: null, bots: [] });
-    expect(table.shown().frames[1]).toMatchObject({ isComplete: false, winners: [] });
+    expect(table.shown().frames[1]).toMatchObject({ ending: null });
     take(table, 1, 3);
     take(table, 2, 3);
     take(table, 1, 1);
-    expect(table.shown().frames[2]).toMatchObject({ isComplete: true, winners: [1], view: { canUndo: false } });
+    expect(table.shown().frames[2]).toMatchObject({ ending: { winners: [1] }, view: { canUndo: false } });
   });
 
   it("hands each seat the events addressed to it once, at the first showing after the move that emitted them", () => {
@@ -653,11 +653,11 @@ describe("the dev host's debug panel", () => {
       table.play(1, { move: 'take', picks: {}, step: 0 }, 0);
       expect(table.recording().ending).toEqual({ winners: [1] });
       const start = table.edit({ phase: 'over', stones: 5 });
-      expect(table.shown()).toMatchObject({ data: { phase: 'over', stones: 5 }, frames: { 1: { isComplete: true, winners: [1] } } });
+      expect(table.shown()).toMatchObject({ data: { phase: 'over', stones: 5 }, frames: { 1: { ending: { winners: [1] } } } });
       expect(replay(last, JSON.parse(JSON.stringify(table.recording())) as ReturnType<typeof table.recording>).data).toEqual({ phase: 'over', stones: 5 });
-      expect(createDevTable(last, { seats: 1, seed: 'dev', options: {}, carried: null, bots: [], edited: start }).shown().frames[1]!.isComplete).toBe(true);
+      expect(createDevTable(last, { seats: 1, seed: 'dev', options: {}, carried: null, bots: [], edited: start }).shown().frames[1]!.ending).toEqual({ winners: [1] });
       table.edit({ phase: 'play', stones: 5 });
-      expect(table.shown()).toMatchObject({ awaiting: [1], frames: { 1: { isComplete: false } } });
+      expect(table.shown()).toMatchObject({ awaiting: [1], frames: { 1: { ending: null } } });
     });
 
     it('refuses an edit of a game still in play that leaves nobody a move, naming the edit (#2226 review F5)', () => {
@@ -782,7 +782,7 @@ describe("the dev host's table for a world its rules end", () => {
     const table = createDevTable(ending, { seats: SEASON_SEATS, seed: 'dev', options: {}, carried: null, bots: [] });
     expect(table.play(STEWARD, { move: 'open', picks: {}, step: 0 }, 0)).toEqual({ ok: true });
     expect(table.play(STEWARD, { move: 'call', picks: {}, step: 1 }, 10)).toEqual({ ok: true });
-    expect(table.shown().frames[2]).toMatchObject({ isComplete: true, winners: [], view: { offers: { moves: [] } } });
+    expect(table.shown().frames[2]).toMatchObject({ ending: { winners: [] }, view: { offers: { moves: [] } } });
     expect(table.due()).toBeNull();
     expect(table.presence(2, 'arrive', 20)).toEqual({ ok: true });
     expect(table.shown()).toMatchObject({ moves: [{ move: 'open' }, { move: 'call' }] });

@@ -1,12 +1,18 @@
 import { computed, getCurrentScope, inject, onScopeDispose, provide, shallowRef, type InjectionKey } from 'vue';
 import { key } from '../moves.js';
-import type { Answer, TableView } from '../frame-messages.js';
+import type { Answer, ShownView } from '../../ui/host/format.js';
 import type { GameEvent, MovesOf, Offer, PickOffer, PicksOf } from '../moves.js';
 import type { Json } from '../state.js';
 import type { SeatView } from '../views.js';
 import { PLAYBACK_LIMIT_MS } from './playback.js';
 
 type Picks = Readonly<Record<string, Json>>;
+
+/** What a table shows one seat, with its time limit read on this page's clock. */
+export interface TableView extends ShownView {
+  /** When the time limit running now runs out, in milliseconds as `Date.now()` reads it; null or absent when none runs. */
+  readonly deadline?: number | null;
+}
 
 /** How a seat's page asks its table about moves. The table answers from the game's own rules. */
 export interface TableLink {

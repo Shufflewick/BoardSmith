@@ -3,7 +3,7 @@
 import { computed, provide, ref, watch } from 'vue';
 import ShellButton from './ShellButton.vue';
 import ShellPopover from './ShellPopover.vue';
-import type { HostChrome } from '../hostChrome.js';
+import type { HostChrome } from '../host/format.js';
 import { barButton, barByPriority, CONTROLS_CLOSED_KEY, fitBar, inDisplayOrder, unreadFor, type ActionsState, type BarItem, type HostBarItem } from './shellBar.js';
 
 const props = defineProps<{

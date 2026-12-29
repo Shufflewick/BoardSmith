@@ -7,7 +7,7 @@ import open from 'open';
 import type { Plugin as VitePlugin } from 'vite';
 
 import { REVEAL_LIMIT, type RealtimeGame } from '../../realtime/index.js';
-import { REALTIME_HOST_PARAM, REALTIME_RELAY_PATH, STEPS_PER_SECOND, type InputValue, type MatchIdentity } from '../../realtime/protocol.js';
+import { REALTIME_RELAY_PATH, STEPS_PER_SECOND, type InputValue, type MatchIdentity } from '../../realtime/protocol.js';
 import { createRealtimeDevMatches } from '../dev-host/realtime-dev-matches.js';
 import { createRealtimeRelay, describeDesync, type DesyncReport } from '../dev-host/realtime-relay.js';
 import { createRealtimeLobby } from '../dev-host/realtime-lobby.js';
@@ -33,12 +33,12 @@ function realtimeDevPlugin(devHostDir: string, hostConfig: { readonly game: stri
     },
     configureServer(server) {
       const main = `/@fs/${toPosix(join(devHostDir, 'realtime-host-main.ts'))}`;
-      serveDevDocuments(server, (url, query) => {
-        // The dev host, with its bar, frames the game page; /index.html serves that page on its own.
-        if (url === '/' && !query.has(REALTIME_HOST_PARAM)) {
+      serveDevDocuments(server, (url) => {
+        // The dev host, with its bar, frames the game page, which /index.html serves.
+        if (url === '/') {
           return readFileSync(join(devHostDir, 'host.html'), 'utf-8').replace('__HOST_MAIN_SRC__', main);
         }
-        return url === '/' || url === `/${UI_ENTRY}` ? realtimePageHtml(hostConfig.game) : null;
+        return url === `/${UI_ENTRY}` ? realtimePageHtml(hostConfig.game) : null;
       });
       return devNotFoundMiddleware(
         server,

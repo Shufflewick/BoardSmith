@@ -1,5 +1,5 @@
 {
-  "revision": 698,
+  "revision": 699,
   "history": [
     {
       "revision": 1,
@@ -3490,6 +3490,11 @@
       "revision": 698,
       "date": "2026-12-29",
       "summary": "worldOffers is worldChoices, which also gives each move's first pick, as choices does at a table; worldPlay is gone, so run a world move with worldMove; awaited takes a seat's offers alone; boardsmith/persistence is gone; and boardsmith build writes dist/ as publish uploads it (#2228)"
+    },
+    {
+      "revision": 699,
+      "date": "2026-12-29",
+      "summary": "Every game's page and the page that frames it speak one versioned message format, typed and read by boardsmith/host; FrameHostMessage and FramePageMessage are FromHost and FromPage there; HostChrome, HostAction, Answer, Roster and Viewer moved there; startRealtime takes host, from joinRealtimeHost or null (#2229)"
     }
   ]
 }

@@ -1,10 +1,10 @@
 import { describe, it, expect, vi } from 'vitest';
 
-import { nextContract, nextRealtime, nextRulesWire, realtimeProblems, rulesWireProblems } from './contract.js';
+import { formatProblems, nextContract, nextRulesWire, nextVersion, PAGE_FORMAT, REALTIME, rulesWireProblems } from './contract.js';
 import { createProgram } from '../cli.js';
 import type { EngineContract } from '../../contract/index.js';
 
-import.meta.glob(['../../contract/realtime-protocol.json', '../../contract/rules-wire.json']);
+import.meta.glob(['../../contract/realtime-protocol.json', '../../contract/page-format.json', '../../contract/rules-wire.json']);
 
 const BASE: EngineContract = {
   revision: 4,
@@ -53,8 +53,9 @@ async function runContract(...args: string[]): Promise<{ printed: string; exitCo
 const repoCheck = await runContract('--since', 'HEAD');
 
 describe('boardsmith contract (#1949)', () => {
-  it('is what verify checks in this repository: the real-time protocol and the rules wire', () => {
+  it('is what verify checks in this repository: the real-time protocol, the page format and the rules wire', () => {
     expect(repoCheck.printed).toContain('The real-time protocol matches the fingerprint recorded for its version');
+    expect(repoCheck.printed).toContain('The page format matches the fingerprint recorded for its version');
     expect(repoCheck.printed).toContain('The rules wire matches its newest recorded version');
     expect(repoCheck.exitCode).toBeUndefined();
   });
@@ -65,15 +66,14 @@ describe('boardsmith contract (#1949)', () => {
     expect(refused.exitCode).toBe(1);
   });
 
-  it('refuses --record-realtime alongside another option, so a check never records', async () => {
-    const refused = await runContract('--record-realtime', '--since', 'HEAD');
-    expect(refused.printed).toContain('--record-realtime records the real-time protocol on its own');
-    expect(refused.exitCode).toBe(1);
-  });
-
-  it('refuses both record flags together, so neither records alone (#2052)', async () => {
-    const refused = await runContract('--record-realtime', '--record-rules-wire');
-    expect(refused.printed).toContain('cannot be combined with --since, --update or --record-rules-wire');
+  it.each([
+    ['--record-realtime', '--since', 'HEAD'],
+    ['--record-page-format', '--update', '--summary', 'x'],
+    ['--record-realtime', '--record-rules-wire'],
+    ['--record-page-format', '--record-rules-wire'],
+  ])('refuses %s alongside another option, so a check never records and neither of two records alone (#2052)', async (...args) => {
+    const refused = await runContract(...args);
+    expect(refused.printed).toContain(`${args[0]} records one thing on its own`);
     expect(refused.exitCode).toBe(1);
   });
 
@@ -84,55 +84,49 @@ describe('boardsmith contract (#1949)', () => {
   });
 });
 
-describe('the real-time protocol version (#1971)', () => {
-  it('passes a wire that matches the fingerprint recorded for its version', () => {
-    expect(realtimeProblems({ 3: 'r3' }, { 3: 'r3' }, 3, 'r3')).toEqual([]);
+describe.each([REALTIME, PAGE_FORMAT])('the version of the $name (#1971, #2229)', (format) => {
+  const at = (version: number) => ({ ...format, version });
+
+  it('passes messages that match the fingerprint recorded for their version, or the first recorded where the base had none', () => {
+    expect(formatProblems(at(3), { 3: 'r3' }, { 3: 'r3' }, 'r3')).toEqual([]);
+    expect(formatProblems(at(3), {}, { 3: 'r3' }, 'r3')).toEqual([]);
   });
 
-  it('passes the first fingerprint recorded where the base had none', () => {
-    expect(realtimeProblems({}, { 3: 'r3' }, 3, 'r3')).toEqual([]);
+  it('passes a change that raises the version and records it', () => {
+    expect(formatProblems(at(4), { 3: 'r3' }, { 3: 'r3', 4: 'r4' }, 'r4')).toEqual([]);
   });
 
-  it('passes a wire change that raises the version and records it', () => {
-    expect(realtimeProblems({ 3: 'r3' }, { 3: 'r3', 4: 'r4' }, 4, 'r4')).toEqual([]);
+  it('refuses a change that keeps the version, saying where to raise it and how to record it', () => {
+    const [problem] = formatProblems(at(3), { 3: 'r3' }, { 3: 'r3' }, 'r9');
+    expect(problem).toContain(`${format.name} version 3 records it as it was`);
+    expect(problem).toContain(`Raise ${format.constant} in ${format.source}`);
+    expect(problem).toContain(format.record);
   });
 
-  it('refuses a wire change that keeps the version', () => {
-    const [problem] = realtimeProblems({ 3: 'r3' }, { 3: 'r3' }, 3, 'r9');
-    expect(problem).toContain('real-time protocol version 3 records it as it was');
-    expect(problem).toContain('REALTIME_PROTOCOL_VERSION in src/realtime/protocol.ts');
-    expect(problem).toContain('boardsmith contract --record-realtime');
-  });
-
-  it('refuses a fingerprint refreshed under the version it was recorded for', () => {
-    expect(realtimeProblems({ 3: 'r3' }, { 3: 'r9' }, 3, 'r9').join('\n')).toContain('rewrites the fingerprint of real-time protocol version 3');
-  });
-
-  it('refuses a recorded version dropped', () => {
-    expect(realtimeProblems({ 3: 'r3' }, { 4: 'r4' }, 4, 'r4').join('\n')).toContain('rewrites the fingerprint of real-time protocol version 3');
+  it('refuses a recorded version refreshed or dropped', () => {
+    expect(formatProblems(at(3), { 3: 'r3' }, { 3: 'r9' }, 'r9').join('\n')).toContain(`rewrites the fingerprint of ${format.name} version 3`);
+    expect(formatProblems(at(4), { 3: 'r3' }, { 4: 'r4' }, 'r4').join('\n')).toContain(`rewrites the fingerprint of ${format.name} version 3`);
   });
 
   it('refuses a version raised without recording its fingerprint', () => {
-    const [problem] = realtimeProblems({ 3: 'r3' }, { 3: 'r3' }, 4, 'r4');
-    expect(problem).toContain('Real-time protocol version 4 has no recorded fingerprint');
-    expect(problem).toContain('boardsmith contract --record-realtime');
+    const [problem] = formatProblems(at(4), { 3: 'r3' }, { 3: 'r3' }, 'r4');
+    expect(problem).toContain(`Version 4 of the ${format.name} has no recorded fingerprint`);
+    expect(problem).toContain(format.record);
   });
 
   it('refuses a version below one already recorded, which a published page may still speak (#1971 review F1)', () => {
-    expect(realtimeProblems({ 3: 'r3' }, { 2: 'r2', 3: 'r3' }, 2, 'r2').join('\n')).toContain('below version 3');
-    expect(realtimeProblems({ 3: 'r3' }, { 3: 'r3', 4: 'r4' }, 3, 'r3').join('\n')).toContain('below version 4');
+    expect(formatProblems(at(2), { 3: 'r3' }, { 2: 'r2', 3: 'r3' }, 'r2').join('\n')).toContain('below version 3');
+    expect(formatProblems(at(3), { 3: 'r3' }, { 3: 'r3', 4: 'r4' }, 'r3').join('\n')).toContain('below version 4');
   });
 
   it('records the fingerprint of a new version, keeping every earlier one', () => {
-    expect(nextRealtime({ 3: 'r3' }, 4, 'r4')).toEqual({ 3: 'r3', 4: 'r4' });
+    expect(nextVersion(at(4), { 3: 'r3' }, 'r4')).toEqual({ 3: 'r3', 4: 'r4' });
   });
 
-  it('refuses to record over a version that holds another fingerprint, so the version has to be raised', () => {
-    expect(() => nextRealtime({ 3: 'r3' }, 3, 'r9')).toThrow('REALTIME_PROTOCOL_VERSION in src/realtime/protocol.ts');
-  });
-
-  it('refuses to record a version below one already recorded', () => {
-    expect(() => nextRealtime({ 3: 'r3' }, 2, 'r2')).toThrow('below version 3');
+  it('refuses to record over a version that holds another fingerprint, below one already recorded, or with nothing new', () => {
+    expect(() => nextVersion(at(3), { 3: 'r3' }, 'r9')).toThrow(`Raise ${format.constant} in ${format.source}`);
+    expect(() => nextVersion(at(2), { 3: 'r3' }, 'r2')).toThrow('below version 3');
+    expect(() => nextVersion(at(3), { 3: 'r3' }, 'r3')).toThrow('Nothing to record');
   });
 });
 

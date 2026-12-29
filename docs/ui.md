@@ -614,19 +614,72 @@ A hold ends when its promise resolves or rejects (a rejection is logged), after 
 
 ## The host frame
 
-A host shows the page in a frame and talks to it with `postMessage`. `boardsmith dev`, the tutorial page and Shufflewick each do the host's side; a host of your own does the same. The host's messages carry `source: 'shufflewick'`, the page's `source: 'shufflewick-game'`. The page checks every message it hears, since any frame can post, ignores one from elsewhere, and keeps what it had, logging why, when one is malformed.
+A host shows a game's page in a frame and talks to it with `postMessage`. Every page, whether a table, world, tutorial, real-time or solo game's, uses the one format described here. `boardsmith dev`, the tutorial page and Shufflewick each do the host's side; a host of your own does the same with `boardsmith/host`, which has the types, the readers and `framePage`:
 
-From the page:
+```ts
+// framePage comes from boardsmith/host.
+const page = framePage(() => frame.contentWindow, 'https://game.example', (message) => {
+  if (message.type === 'ready') {
+    page.post({ type: 'init', scheme: 'dark' });
+    page.post({ type: 'host_chrome', items: ['home', 'leave'] });
+  }
+});
+frame.src = 'https://game.example/index.html';
+```
 
-- `game_ready`, `{ hostBar: true, playback: true, revealsGameOver: true }`, once it is mounted: it draws the host's items itself, so the host can drop its own bar, and it sends `playback` and `game_over_shown`, so the host may wait for them. A page built before BoardSmith sent them says neither, and a host never waits for it.
-- `game_over_shown`, once the page shows the game's result, after any playback of the moves that led to it: a host shows its own game-over card no sooner.
-- `server_request`, `{ requestId, op, payload }`, where `op` is `nextPick` (`{ move, picks }`, asked only for a pick the view's `offers.first` does not hold), `play` (`{ move, picks, step }`) or `undo` (`{ step }`). The host answers each with `server_response`, `{ requestId, result }`, and sends the new views first. When the host cannot reach the table, it answers `server_unreachable`, `{ requestId }`, instead: for each request still unanswered when it loses the table, and for any sent after. The page then says the table could not be reached and, unless a newer view has moved the game on, keeps the move being made, so the player can send it again. Never answer a lost table with a `server_response` refusal, which the page shows as the rules' own; and the page sets no time limit of its own on an answer, since only the host knows the table is gone.
-- `playback`, `{ holding, eventsId }`, after every `game_state` that carries events, and whenever the page starts or stops holding: `holding` is `true` while the board plays a move back (see [Playing a move back](#playing-a-move-back)), and `eventsId` the last one a `game_state` brought. After sending a seat's page events, a host makes no bot move until the page answers those events, by their `eventsId`, with `holding: false`; an answer naming older events does not end the wait. The wait runs from when the events were sent, so `holding: true` does not stretch it.
-- `host_action`, `{ action }`, when the player picks one of the host's items (see `host_chrome` in [Real-time games](./realtime-games.md)).
+A message is an object with `boardsmith`, the version of the format its sender was built with (`PAGE_FORMAT_VERSION`), its `type`, and the fields below. `framePage` and the page add the version and check every message with `readFromPage` or `readFromHost`: a message without a `boardsmith` field is someone else's and is passed over; one that cannot be read is ignored and the reason logged; a field the reader does not know is dropped.
 
-From the host:
+**Who hears what.** Any window may frame a page, so the page's first message, `ready`, goes to any origin and says nothing else. The page takes the origin of the first message its parent window answers with, and from then on sends only to that origin and hears only that window on that origin. What it has to say sooner waits for the answer. A host gives `framePage` the origin the game is served from: it hears only the frame's window on that origin, and posts nowhere else, so a frame that has moved to another address gets nothing. Every host message goes to the page this way, never with a target of `'*'`, since a view is private to its seat and a relay address is a credential.
 
-- `init`, `{ theme, scheme, actionPanel, firstTurnTip }`, each left out to keep what the page has: `--bsg-*` token overrides (seat colours among them), a pinned scheme (`light`, `dark` or `auto`), `'open'` or `'closed'` for the Action Panel of a player who has never chosen, and `false` to show no first-turn tip (the tutorial page sends it) or `true` to allow it again.
-- `roster`, `{ viewer, players }`, after `init` and again whenever either changes, such as when a world's seats come and go. `players` lists `{ seat, name }` for each seat the table holds, each seat once, a seat a whole number of 1 or more and a name text that is not blank; the page shows a name as text, never as markup. `viewer` is the seat the page shows, one of those in `players`, or `'spectator'` for a viewer who holds no seat. Before the first, the page shows no players; it never makes up a name. When the viewer changes or a seat joins, send the roster first and the view for it after: the page draws a seat's player stats only from a view that came after the roster that named its viewer and listed the seat.
-- `game_state`, `{ view, log, events, eventsId, isComplete, winners, awaiting, deadlineAt, serverNow, receivedAt }`: the seat's whole view (its `offers`, with the `first` pick of each move, and `canUndo` too), the log it may read, and the events of the move that led to it, sent once, with a number of the host's choosing for them that the page's `playback` gives back. `deadlineAt` is when the time limit runs out on the host's clock, or `null` for none; `serverNow` is that clock when the host sent the state, and `receivedAt` the host page's clock when it arrived, kept when the state is posted again. The page sets `seat.deadline` to `deadlineAt - (serverNow - receivedAt)`. `awaiting` lists the seat numbers, each 1 or more, that the table waits on: each seat with an available move that is not `optional`, the seats a host would ask a bot to move for. The page marks them (see [The players](#the-players)); left out, it marks no one.
-- `host_chrome` and `safe_area`, as a real-time page takes them (see [Real-time games](./realtime-games.md)).
+What a page says comes from the game's own code, so the readers show only that a message has the right form, not that it is true. A host takes a request as coming from the seat it framed the page for, and checks a result it will rank or reward by replaying the moves.
+
+**Starting.** Call `framePage` before the frame loads. Each time the page says `ready` (a reload says it again), send everything it needs: `init`, `safe_area`, `host_chrome`, and for a table or world page `roster` and then `game_state`. A page whose host sends no `game_state` waits for it.
+
+**Versions.** A built game's manifest names its page's version as `pageFormat`, and `pageFormatProblem(pageFormat)` says why a host cannot run it, or gives null. A new message or a new optional field raises the version, and each side passes over what it does not know, so a host runs pages older and newer than itself. A change that is not an addition also raises `FIRST_PAGE_FORMAT`, the oldest version still read. See [The page format version](./engine-contract.md#the-page-format-version).
+
+From every page:
+
+- `ready`: the page is loaded and hears its host. It has no other field.
+- `host_action`: `{ action }`, when the player picks one of the bar items `host_chrome` offers. `action` is one of `home`, `help`, `chat`, `messages`, `report_bug`, `leave`, `copy_lesson_link` and `reload_update` (`HOST_ACTIONS`). A page names an action and never a URL; the host decides what it does, and confirms anything that cannot be undone, such as leaving.
+
+To every page:
+
+- `init`: `{ theme, scheme, actionPanel, firstTurnTip }`, each left out to keep what the page has: `--bsg-*` token overrides (seat colours among them), a colour scheme (`light`, `dark` or `auto`), `'open'` or `'closed'` for the Action Panel of a player who has never chosen, and `false` to show no first-turn tip (the tutorial page sends it) or `true` to allow it again.
+- `safe_area`: `{ top, right, bottom, left }`, the frame's safe areas in CSS pixels, each 0 or more. The page keeps clear of them with its `--bsg-safe-*` insets.
+- `host_chrome`: the bar the host offers, which the page draws, so the host draws none. `items` lists the actions it offers now, each once (`[]` for none), with `reload_update` only while an update is waiting. The rest may be left out: `unread`, `{ chat, messages }` counts; `connection`, `good`, `slow` or `lost`; `helpUrl`, where Help opens (an `http:` or `https:` address, only with `help` among the items; without it, Help sends `host_action`); `notice`, a line about pacing or bots at work; and `theme`, `--bsg-*` tokens for the bar alone. Send it again, whole, whenever any of it changes. A tutorial page draws the bar over its steps, and the table page it frames draws none.
+
+From a table or world page:
+
+- `request`: `{ requestId, op, payload }`, where `op` is `nextPick` (`{ move, picks }`, asked only for a pick the view's `offers.first` does not hold), `play` (`{ move, picks, step }`) or `undo` (`{ step }`). The host answers each with `answer` or `unreachable`, and sends the new views first. The page sets no time limit of its own on an answer, since only the host knows the table is gone.
+- `playback`: `{ holding, playing, eventsId }`, after every `game_state` that carries events, and whenever any of it changes. `playing` is `true` while the board plays a move back, and `holding` while that closes every move (see [Playing a move back](#playing-a-move-back)). `eventsId` is the last one a `game_state` brought, left out before the first. After sending a seat's page events, a host makes no bot move until the page answers those events, by their `eventsId`, with `holding: false`; an answer naming older events does not end the wait. The wait runs from when the events were sent, so `holding: true` does not stretch it.
+- `game_over_shown`: the page shows the game's result, after any playback of the moves that led to it. A host shows its own game-over card no sooner.
+
+To a table or world page:
+
+- `roster`: `{ viewer, players }`, after `init` and again whenever either changes, such as when a world's seats come and go. `players` lists `{ seat, name }` for each seat the table holds, each seat once, a seat a whole number of 1 or more and a name text that is not blank; the page shows a name as text, never as markup. `viewer` is the seat the page shows, one of those in `players`, or `'spectator'` for a viewer who holds no seat. Before the first, the page shows no players; it never makes up a name. When the viewer changes or a seat joins, send the roster first and the view for it after: the page draws a seat's player stats only from a view that came after the roster that named its viewer and listed the seat.
+- `game_state`: `{ view, log, events, eventsId, ending, awaiting, timeLimit }`, the whole of what the seat sees now, never a change to what it had.
+  - `view` is `{ data, derived, offers, canUndo }`; a spectator's has no `offers`. `canUndo` is `true` when the rules let the seat take its last move back.
+  - `log` is the whole log the seat may read.
+  - `events` are those of the move that led to this view, sent once, with `eventsId`, a number of the host's choosing that the page's `playback` gives back. Leave both out of a view sent again.
+  - `ending` is `null` while the game goes on, and then what the rules ended it with: `{ winners, scores }`, or `{ draw: true, scores }`, with `scores` left out when the game gives none. A world that ended has no winners: `{ winners: [] }`.
+  - `awaiting` lists the seats the table waits on: each with an available move that is not `optional`, the seats a host would ask a bot to move for. The page marks them (see [The players](#the-players)); left out, it marks no one.
+  - `timeLimit` is `{ deadlineAt, serverNow, receivedAt }`, or `null` or left out when none runs: when the limit runs out on the host's server clock, that clock when it sent the state, and the host page's clock when the state arrived, kept when the state is posted again. The page sets `seat.deadline` to `deadlineAt - (serverNow - receivedAt)`.
+- `answer`: `{ requestId, result }`, where `result` is `{ ok: true }`, with the pick as `next` for a `nextPick`, or `{ ok: false, reason }`, which the page shows as the rules' own refusal. It also refuses a real-time page's `relay_request`.
+- `unreachable`: `{ requestId }`, when the host cannot reach the table or the relay: for each request still unanswered when it loses the table, and for any sent after. The page then says the table could not be reached and, unless a newer view has moved the game on, keeps the move being made, so the player can send it again. Never answer a lost table with a refusal.
+
+From a tutorial page:
+
+- `lessons_passed`: the learner has passed every lesson, sent once. The tutorial page is the host of the table page it frames, so your host hears nothing else about the game.
+
+From and to a real-time page, whose game runs in the page itself (see [Running under a host](./realtime-games.md#running-under-a-host)):
+
+- `relay_request`: `{ requestId }`, from the page on every try to reach its relay. Answer it with `relay_address`; with `unreachable` when there is no address to give now, which counts as a failed try; or with an `answer` whose `result` is `{ ok: false, reason }`, which the page shows and does not ask again.
+- `relay_address`: `{ requestId, url, names }`, from the host. `url` is a `ws:` or `wss:` address with no `#fragment`, freshly authorised for this one try (a new one-time code, say). `names` is each seat's player name, seat 1 first, one for every seat of the match; `null` names no one, and a name may not be blank. Leave it out to name no seat.
+- `game_over`: `{ ending }`, from the page when the game first ends, with the same `ending` a `game_state` has. The page sends it again after a reload, a reconnect or a repair that leaves the match ended, so take a repeat as the same result.
+
+A solo game is played in its page with nothing asked of the host, which only starts it and keeps what it says. No page BoardSmith builds sends these yet:
+
+- `solo_start`: `{ seed, moves }`, from the host. With neither, the page starts a new run; with `seed`, a new run from that seed, such as one every player shares; with both, it resumes a run left before.
+- `solo_progress`: `{ seed, moves }`, from the page after each move, the whole run so far. Keep the last one, and give it back in `solo_start` to resume. `moves` lists what the player and any bots did, in order: `{ seat, move, picks }`, or `{ seat, undo: true }`. The run replays exactly in the game version that made it. A player who leaves needs nothing more.
+- `solo_over`: `{ seed, moves, ending }`, from the page when the run ends. The player's score is `ending.scores[1]`.
+- `solo_failed`: `{ reason }`, from the page when it cannot start or resume the run, such as one saved in an older version of the game. The host may start a new one.

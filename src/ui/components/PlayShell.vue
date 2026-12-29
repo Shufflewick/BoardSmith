@@ -9,7 +9,7 @@ import HostNotice from './HostNotice.vue';
 import ShellButton from './ShellButton.vue';
 import Toast from './Toast.vue';
 import { SHORT_LANDSCAPE_PHONE, barButton, hostConnectionNote, noticeWaiting, type ActionsState, type HostBarItem } from './shellBar.js';
-import type { HostAction, HostChrome } from '../hostChrome.js';
+import type { HostAction, HostChrome } from '../host/format.js';
 import { handleEscape } from '../utils/escape.js';
 import { useActionPanel, type ActionPanelSeed } from '../composables/actionPanel.js';
 import { HIDE_CHROME_KEY, createHideChrome } from '../composables/hideChrome.js';

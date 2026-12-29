@@ -754,7 +754,7 @@ describe('pages on the dev relay', () => {
 
   function pageOf(browser: ReturnType<typeof fakeBrowser>, relay: Relay, game: RealtimeGame<ShoveState, ShoveInput>, input: ShoveInput) {
     const views: RealtimeView<ShoveState>[] = [];
-    startRealtime({ game, readInput: () => input, draw: (view) => views.push(view), stopped: (error) => { throw error; } });
+    startRealtime({ game, host: null, readInput: () => input, draw: (view) => views.push(view), stopped: (error) => { throw error; } });
     return { views, ...plug(relay, browser.socket()) };
   }
 

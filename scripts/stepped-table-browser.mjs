@@ -531,7 +531,7 @@ await runBrowserRegression({ script: 'stepped-table-browser.mjs', stepped: { fil
       const old = await (await page.locator('iframe').elementHandle()).contentFrame();
       await old.evaluate(() => {
         [...parent.document.querySelectorAll('#dev-seat-menu button')].find((item) => item.textContent.trim().startsWith('Seat 1')).click();
-        parent.postMessage({ source: 'shufflewick-game', type: 'server_request', requestId: 'old-page-r1', op: 'nextPick', payload: { move: 'take', picks: {} } }, '*');
+        parent.postMessage({ boardsmith: 1, type: 'request', requestId: 'old-page-r1', op: 'nextPick', payload: { move: 'take', picks: {} } }, '*');
       });
       const take = tableOf(page).getByRole('button', { name: 'Take 1' });
       await waitUntil(() => take.isEnabled({ timeout: 1000 }).catch(() => false), (enabled) => enabled);

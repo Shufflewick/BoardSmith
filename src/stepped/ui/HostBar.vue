@@ -4,7 +4,7 @@ import { computed } from 'vue';
 import HostNotice from '../../ui/components/HostNotice.vue';
 import ShellButton from '../../ui/components/ShellButton.vue';
 import { hostBarItems, hostButton, hostConnectionNote, noticeWaiting, type HostBarItem } from '../../ui/components/shellBar.js';
-import type { HostAction, HostChrome } from '../../ui/hostChrome.js';
+import type { HostAction, HostChrome } from '../../ui/host/format.js';
 
 const props = defineProps<{ chrome: HostChrome | null }>();
 const emit = defineEmits<{ choose: [action: HostAction] }>();

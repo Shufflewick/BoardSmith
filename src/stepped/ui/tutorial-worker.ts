@@ -1,11 +1,11 @@
 import type { GameRules } from '../moves.js';
 import type { Json } from '../state.js';
 import { createLesson } from '../tutorial.js';
-import type { FramePageMessage } from '../frame-messages.js';
+import type { Answer, TableRequest } from '../../ui/host/format.js';
 
 type Lesson = ReturnType<typeof createLesson<unknown, unknown>>;
 type Shown = ReturnType<Lesson['shown']>;
-type Request = Extract<FramePageMessage, { type: 'server_request' }> extends infer R ? (R extends unknown ? Omit<R, 'source' | 'type'> : never) : never;
+type Request = { readonly requestId: string } & TableRequest;
 
 // The lesson to start, once, then the table page's requests.
 export type ToLesson = { readonly type: 'start'; readonly lesson: string } | ({ readonly type: 'request' } & Request);
@@ -13,7 +13,7 @@ export type ToLesson = { readonly type: 'start'; readonly lesson: string } | ({ 
 export type FromLesson =
   | { readonly type: 'shown'; readonly shown: Shown; readonly events?: readonly Json[] }
   | { readonly type: 'broke'; readonly reason: string }
-  | { readonly type: 'answer'; readonly requestId: string; readonly result: { readonly ok: true; readonly next?: unknown } | { readonly ok: false; readonly reason: string } };
+  | { readonly type: 'answer'; readonly requestId: string; readonly result: Answer<{ readonly next?: unknown }> };
 
 // A browser worker's own global scope is one.
 export interface LessonPort {

@@ -1,8 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { defineSchema, nextPick, choices, play, rulesFor, start, value, view, type State } from '../index.js';
 import { checkers } from '../examples/checkers.js';
-import type { TableView } from '../frame-messages.js';
-import { createSeat, type TableLink } from './seat.js';
+import { createSeat, type TableLink, type TableView } from './seat.js';
 import { jumpPosition, opening, pieceOn, sent, shapes, shapesOpening, table } from './table.test-helper.js';
 
 const shown = (state: State<unknown>, seat: number): TableView => sent({ ...view(checkers, state as never, seat), offers: choices(checkers, state as never)[seat] }) as TableView;

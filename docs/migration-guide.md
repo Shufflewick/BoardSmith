@@ -2,6 +2,12 @@
 
 What changed in BoardSmith that a game or a build in progress has to act on, newest first.
 
+## Every game's page and its host speak one message format (#2229)
+
+- Rebuild and republish every game, real-time ones too: a page built before this and a host built after it cannot hear each other. Rules, boards and `defineUi` need no change.
+- A page of your own that frames a game uses `framePage` from `boardsmith/host`, and every message has a new form: see [The host frame](./ui.md#the-host-frame). `FrameHostMessage` and `FramePageMessage` are now `FromHost` and `FromPage` there. `HostChrome`, `HostAction` and `SeatNames` moved there from `boardsmith/realtime/protocol`, and `Answer`, `Roster`, `RosterPlayer` and `Viewer` from `boardsmith/stepped/ui`, whose `Ending` is now `GameEnding` in `boardsmith/stepped`. A real-time page's address needs no `boardsmith-host` parameter any more.
+- Code that calls `startRealtime` itself gives it `host`: `joinRealtimeHost(hear)`, or `null` for a page no host frames.
+
 ## The rules interface has one method per operation, and `dist/` is the upload (#2228)
 
 - Rebuild and republish every table game and world: a host runs only bundles built for rules version 16 or later. Rules and boards need no change; a test that mounts a board does. The platform side is in [Engine contract](./engine-contract.md#the-rules-wire-version).

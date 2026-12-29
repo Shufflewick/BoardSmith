@@ -100,7 +100,7 @@ function describer(checker: ts.TypeChecker, program: ts.Program): (type: ts.Type
 }
 
 // Each field of the interface called `name` declared in `source`, expanding every type it reaches.
-export function describeMembers(source: string, name: 'RealtimeProtocol' | 'RulesWire'): Record<string, string> {
+export function describeMembers(source: string, name: 'RealtimeProtocol' | 'PageFormat' | 'RulesWire'): Record<string, string> {
   const { checker, program, type } = protocolType(source, name);
   const describe = describer(checker, program);
   return Object.fromEntries(checker.getPropertiesOfType(type).map((property) => {
@@ -110,7 +110,7 @@ export function describeMembers(source: string, name: 'RealtimeProtocol' | 'Rule
 }
 
 // Reads the interface called `name` declared in `source`, expanding every type its fields reach.
-export function describeProtocol(source: string, name: 'RealtimeProtocol'): string {
+export function describeProtocol(source: string, name: 'RealtimeProtocol' | 'PageFormat'): string {
   return Object.entries(describeMembers(source, name))
     .map(([member, described]) => `${member}: ${described}`)
     .sort()

@@ -1,5 +1,5 @@
-import { addressedTo, awaited, canUndo, carryOf, choices, due, schemaJson, type Addressed, type BotAnswer, type BotRequest, type Carried, nextPick, offers, start, undo, view, viewOf, worldChoices, type FieldJson, type GameRules, type Json, type PickOffer, type PresenceChange, type Resident, type SchemaJson, type SeatChoices, type SetWake, type State, type TableState, type Timer, type UndoRow } from '../../stepped/index.js';
-import type { Answer, RosterPlayer, TableView } from '../../stepped/ui/index.js';
+import { addressedTo, awaited, canUndo, carryOf, choices, due, schemaJson, type Addressed, type BotAnswer, type BotRequest, type Carried, nextPick, offers, start, undo, view, viewOf, worldChoices, type FieldJson, type GameEnding, type GameRules, type Json, type PickOffer, type PresenceChange, type Resident, type SchemaJson, type SeatChoices, type SetWake, type State, type TableState, type Timer, type UndoRow } from '../../stepped/index.js';
+import type { Answer, RosterPlayer, ShownView } from '../../ui/host/format.js';
 import { playStep, reachedBy, type RecordedPosition, type RecordedStep, type Recording } from '../../stepped/testing.js';
 import { nextDue, pendingAfter } from '../../stepped/clock.js';
 import { freezeJson, isEnded, seatRefusal } from '../../stepped/state.js';
@@ -8,12 +8,11 @@ import { chooseOptions, chooseSeatOptions, type GameOption, type SeatOption, typ
 
 // What one seat's page is shown: as the Pub's play page posts it to the frame.
 export interface SeatFrame {
-  readonly view: TableView;
+  readonly view: ShownView;
   readonly log: readonly string[];
   // The events the steps since the last showing emitted to this seat.
   readonly events: readonly Json[];
-  readonly isComplete: boolean;
-  readonly winners: readonly number[];
+  readonly ending: GameEnding | null;
 }
 
 export interface DevTableShown {
@@ -276,28 +275,29 @@ export function createDevTable(game: GameRules<unknown>, options: Deal & { reado
     }
   };
 
-  // A draw has no winners for the page to name, and neither has a world.
-  const winners = (state: TableState<unknown>): readonly number[] => state.ending?.winners ?? [];
+  // A world has no winners to name.
+  const endingOf = (state: TableState<unknown>): GameEnding | null => (isEnded(state) ? (state.ending ?? { winners: [] }) : null);
 
   // A world's seats are listed as a host lists them, from what each sees.
   const listed = (state: State<unknown>): Readonly<Record<number, SeatChoices>> =>
     game.world === true ? Object.fromEntries(Object.keys(state.steps).map((seat) => [seat, worldChoices(game, { state: state as Resident['state'], absent: [] }, Number(seat))])) : choices(game, state);
 
   const frame = (seat: number, { state, log }: Position, events: readonly Addressed<Json>[], seatOffers: SeatChoices): SeatFrame => {
-    const isComplete = isEnded(state);
+    const ending = endingOf(state);
     return {
-      view: { ...(view(game, state, seat) as { data: Json; derived: Json }), offers: seatOffers, canUndo: !clocked && !isComplete && canUndo(game, state, rows.slice(0, at), seat) === true },
+      view: { ...(view(game, state, seat) as { data: Json; derived: Json }), offers: seatOffers, canUndo: !clocked && ending === null && canUndo(game, state, rows.slice(0, at), seat) === true },
       log: addressedTo(log, seat),
       events: addressedTo(events, seat),
-      isComplete,
-      winners: winners(state),
+      ending,
     };
   };
 
-  const watcher = ({ state, log }: Position, events: readonly Addressed<Json>[]): SeatFrame => {
-    const isComplete = isEnded(state);
-    return { view: view(game, state, 'spectator') as { data: Json; derived: Json }, log: addressedTo(log, 'spectator'), events: addressedTo(events, 'spectator'), isComplete, winners: winners(state) };
-  };
+  const watcher = ({ state, log }: Position, events: readonly Addressed<Json>[]): SeatFrame => ({
+    view: view(game, state, 'spectator') as { data: Json; derived: Json },
+    log: addressedTo(log, 'spectator'),
+    events: addressedTo(events, 'spectator'),
+    ending: endingOf(state),
+  });
 
   const latest = (): boolean => at === moves.length;
 

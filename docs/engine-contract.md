@@ -23,12 +23,14 @@ What the two sides must still agree on is recorded in `src/contract/`:
 |---|---|---|---|
 | rules wire version | `src/contract/rules-wire.json` | a member is added to `RulesWire` (`src/stepped/wire.ts`), what a rules bundle built from `boardsmith/stepped` exports; a member recorded at version 16 or later never changes or goes | stamped into that bundle's manifest as `rulesWire`; a host built for a version runs every bundle of that version or later |
 | real-time protocol fingerprint | `src/contract/realtime-protocol.json` | a message, parser or shared constant of `boardsmith/realtime/protocol` changes, which needs a new `REALTIME_PROTOCOL_VERSION` | stamped into a real-time manifest as `realtimeProtocol`; a real-time page and its relay each refuse a message for another version |
+| page format fingerprint | `src/contract/page-format.json` | a message, reader or constant of `src/ui/host/format.ts` changes, which needs a new `PAGE_FORMAT_VERSION` | stamped into every manifest as `pageFormat`; a host reads every version from `FIRST_PAGE_FORMAT` on |
 | `revision` | `src/contract/engine-contract.json` | someone records one with `--update` | information only (see [The engine revision](#the-engine-revision)) |
 
-`boardsmith contract` checks the first two against the engine, and
+`boardsmith contract` checks the first three against the engine, and
 `agent-policy verify` and every merge run it as
 `boardsmith contract --since <where the branch left main>`. A change to the
-CLI, the docs or the UI moves none of them, so it needs no contract step.
+CLI, the docs or the rest of the UI moves none of them, so it needs no contract
+step.
 
 ---
 
@@ -98,7 +100,7 @@ boardsmith contract --record-rules-wire
 ## The real-time protocol version
 
 `REALTIME_PROTOCOL_VERSION` in `src/realtime/protocol.ts` names the format of
-the messages a real-time page, its relay and its host exchange (see
+the messages a real-time page and its relay exchange (see
 [realtime-games.md](./realtime-games.md)). The platform's relay imports
 `boardsmith/realtime/protocol` from its host library, so a page and a relay
 built with different BoardSmith copies can both claim one version. They must
@@ -131,6 +133,33 @@ change that raises the version.
 
 ---
 
+## The page format version
+
+`PAGE_FORMAT_VERSION` in `src/ui/host/format.ts` names the format of the messages
+a game's page and the page that frames it exchange, whatever kind of game it is
+(see [The host frame](./ui.md#the-host-frame)). Both sides import the types and
+the readers from `boardsmith/host`. `boardsmith build` stamps the version into
+every manifest as `pageFormat`, and `pageFormatProblem` tells a host whether it
+can run the page.
+
+The format grows by adding: a new message or a new optional field raises
+`PAGE_FORMAT_VERSION`, and an older reader passes over both. Any other change also
+raises `FIRST_PAGE_FORMAT` to the new version, so a page and a host that would
+misread each other refuse instead.
+
+`src/contract/page-format.json` records a fingerprint for each version. It covers
+the fields of every message type, the module's constants, and whether each reader
+takes, refuses or passes over each example in `src/contract/page-examples.ts`
+with one value at a time changed; the wording of a refusal is left out. The check
+works as the real-time protocol's does. After a change, raise the version, add an
+example of what is new, and record it with:
+
+```bash
+boardsmith contract --record-page-format
+```
+
+---
+
 ## The engine revision
 
 `ENGINE_REVISION` is information only: nothing on the platform runs a game on
@@ -138,7 +167,7 @@ a particular revision. It is read in three places:
 
 - `boardsmith build` stamps it into every manifest as `engineRevision`. It
   moves on releases that leave every wire alone, so a host gates a bundle on
-  `rulesWire` or `realtimeProtocol`, never on this.
+  `rulesWire`, `realtimeProtocol` or `pageFormat`, never on this.
 - A chunk's `Verified Against` block records it (`npx --no-install boardsmith-pipeline chunk-check`).
 - `boardsmith validate`, when a game's code stops compiling after a BoardSmith
   change, shows the summaries of the revisions recorded since the game was last
@@ -172,14 +201,13 @@ the executor's limit on its JSON-encoded size.
 
 ## Publishing a game
 
-`boardsmith build` stamps `engineRevision`, and `rulesWire` for a table or
-world or `realtimeProtocol` for a real-time game, into the manifest. Game
-authors never set them, and `boardsmith.json` refuses an `engineRevision` or a
-`realtimeProtocol` of its own. Each is a declaration from a conforming build,
+`boardsmith build` stamps `engineRevision` and `pageFormat`, and `rulesWire` for a
+table or world or `realtimeProtocol` for a real-time game, into the manifest. Game
+authors never set them, and `boardsmith.json` refuses them. Each is a declaration from a conforming build,
 not a guarantee: a publisher who hand-edits one endangers only their own game.
 
-The platform refuses an upload built for a rules wire or real-time protocol
-version it does not speak.
+The platform refuses an upload built for a rules wire, real-time protocol or page
+format version it does not speak.
 
 The platform installs BoardSmith once, as a host library, to host tables and
 read the wire. ShufflewickPub's `docs/BOARDSMITH-HOST-LIBRARY.md` says how and

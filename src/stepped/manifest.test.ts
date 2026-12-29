@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { parseSteppedManifest, type SteppedManifest } from './index.js';
+import { FIRST_PAGE_FORMAT, PAGE_FORMAT_VERSION } from '../ui/host/format.js';
 
 const owned: Extract<SteppedManifest, { backend: 'table' }> = {
   backend: 'table',
@@ -13,9 +14,10 @@ const owned: Extract<SteppedManifest, { backend: 'table' }> = {
   firstTurnTip: 'Discard two cards to the crib.',
   engineRevision: 7,
   rulesWire: 16,
+  pageFormat: PAGE_FORMAT_VERSION,
 };
 
-const world: SteppedManifest = { backend: 'world', displayName: 'The Hall', world: { maxPlayers: 40 }, engineRevision: 7, rulesWire: 16 };
+const world: SteppedManifest = { backend: 'world', displayName: 'The Hall', world: { maxPlayers: 40 }, engineRevision: 7, rulesWire: 16, pageFormat: PAGE_FORMAT_VERSION };
 
 const refusal = (changes: Record<string, unknown>): string => {
   try {
@@ -64,6 +66,8 @@ describe('parseSteppedManifest reads the fields of a boardsmith/stepped manifest
     expect(refusal({ rulesWire: 0 })).toContain('"rulesWire" must be a whole number of at least 1');
     expect(refusal({ rulesWire: undefined })).toContain('"rulesWire"');
     expect(refusal({ rulesWire: 15 })).toBe('The game was built by an older BoardSmith, for rules version 15; a host runs version 16 or later. Install a current BoardSmith. Rebuild the game with `boardsmith build`, which writes the manifest.');
+    for (const pageFormat of [undefined, FIRST_PAGE_FORMAT - 1, '1']) expect(refusal({ pageFormat })).toContain(`a host reads version ${FIRST_PAGE_FORMAT} or later. Rebuild the game with a current BoardSmith.`);
+    expect(parseSteppedManifest({ ...owned, pageFormat: PAGE_FORMAT_VERSION + 1 }).pageFormat).toBe(PAGE_FORMAT_VERSION + 1);
     expect(refusal({ firstTurnTip: 3 })).toContain('"firstTurnTip"');
     expect(refusal({ gameOptions: {} })).toContain('"gameOptions" must be a list');
     expect(refusal({ bot: false })).toContain('The manifest\'s "bot" must be true or left out, got false.');

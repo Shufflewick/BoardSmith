@@ -108,13 +108,13 @@ function requestPath(req: Connect.IncomingMessage): string {
 
 export function serveDevDocuments(
   server: ViteDevServer,
-  read: (url: string, query: URLSearchParams) => string | null,
+  read: (url: string) => string | null,
 ): void {
   server.middlewares.use(async (req, res, next) => {
     const url = requestPath(req);
     let source: string | null;
     try {
-      source = read(url, new URLSearchParams(req.url?.slice(url.length)));
+      source = read(url);
     } catch (error) {
       next(error as Error);
       return;

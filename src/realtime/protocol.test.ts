@@ -4,18 +4,12 @@ import ts from 'typescript';
 import { describe, expect, it } from 'vitest';
 import {
   parsePageMessage,
-  parseHostBridgeMessage,
-  parsePageBridgeMessage,
   parseRelayMessage,
-  REALTIME_BRIDGE_SOURCE,
   REALTIME_PROTOCOL_VERSION,
   snapshotStateProblem,
   stateChecksum,
   type InputValue,
-  type PageBridgeMessage,
   type PageMessage,
-  type HostBridgeMessage,
-  type RelayAddressRequest,
   type RelayMessage,
   type StepRecord,
 } from './protocol.js';
@@ -79,33 +73,6 @@ const relayMessages: RelayMessage<InputValue>[] = [
 ];
 
 const json = (value: unknown) => JSON.stringify(value);
-
-const source = REALTIME_BRIDGE_SOURCE;
-const addressRequest: RelayAddressRequest = { source, type: 'relay-request', version: REALTIME_PROTOCOL_VERSION, requestId: 'relay-0' };
-const gameOvers: PageBridgeMessage[] = [
-  { source, type: 'game-over', version: REALTIME_PROTOCOL_VERSION, winners: [2] },
-  { source, type: 'game-over', version: REALTIME_PROTOCOL_VERSION, winners: [1, 3] },
-  { source, type: 'game-over', version: REALTIME_PROTOCOL_VERSION, winners: [] },
-  { source, type: 'game-over', version: REALTIME_PROTOCOL_VERSION, draw: true },
-];
-const hostBarMessages: PageBridgeMessage[] = [
-  { source, type: 'realtime_ready', version: REALTIME_PROTOCOL_VERSION },
-  { source, type: 'realtime_ready', version: REALTIME_PROTOCOL_VERSION, hostBar: true },
-  { source, type: 'host_action', version: REALTIME_PROTOCOL_VERSION, action: 'leave' },
-];
-const hostLooks: HostBridgeMessage[] = [
-  { source, type: 'safe_area', top: 47, right: 0, bottom: 34.5, left: 0 },
-  { source, type: 'realtime_theme', theme: { '--bsg-accent': '#00d9ff' }, scheme: 'dark' },
-  { source, type: 'realtime_theme' },
-  { source, type: 'host_chrome', items: [] },
-  { source, type: 'host_chrome', items: ['home', 'chat', 'leave'], unread: { chat: 3 }, connection: 'lost', notice: 'Waiting for Ada' },
-];
-const addressAnswers: HostBridgeMessage[] = [
-  { source, type: 'relay-address', requestId: 'relay-0', url: 'wss://relay.example/t-1?code=abc' },
-  { source, type: 'relay-address', requestId: 'relay-1', url: 'ws://localhost:8787/relay' },
-  { source, type: 'relay-address', requestId: 'relay-3', url: 'wss://relay.example/t-1', names: ['Ada', null, 'Grace'] },
-  { source, type: 'relay-refused', requestId: 'relay-2', reason: 'You are no longer seated at this table.' },
-];
 
 describe('the real-time message format', () => {
   it('reads back every message a page sends, as a relay receives it', () => {
@@ -178,94 +145,6 @@ describe('the real-time message format', () => {
   });
 });
 
-describe('the host bridge messages', () => {
-  it('reads back a page\'s request for the relay address and its game over, as its host receives them, and every answer, as the page receives it', () => {
-    expect([addressRequest, ...gameOvers].map(parsePageBridgeMessage)).toEqual([addressRequest, ...gameOvers]);
-    expect(addressAnswers.map(parseHostBridgeMessage)).toEqual(addressAnswers);
-  });
-
-  it('reads back a page\'s ready and bar actions, and the host\'s safe area, look and bar (#2083)', () => {
-    expect(hostBarMessages.map(parsePageBridgeMessage)).toEqual(hostBarMessages);
-    expect(hostLooks.map(parseHostBridgeMessage)).toEqual(hostLooks);
-  });
-
-  it('refuses a bar action, safe area, look or bar it cannot read, naming what it takes (#2083)', () => {
-    const refusedByHost = [
-      { ...hostBarMessages[1], hostBar: false },
-      { ...hostBarMessages[2], action: 'https://evil.example' },
-      { ...hostBarMessages[2], action: undefined },
-    ];
-    for (const message of refusedByHost) expect(() => parsePageBridgeMessage(message), json(message)).toThrow(/^A real-time page's host takes \{ "source"/);
-    expect(() => parsePageBridgeMessage({ ...hostBarMessages[0], version: REALTIME_PROTOCOL_VERSION - 1 })).toThrow('got a "realtime_ready" message for version');
-    const refusedByPage = [
-      { ...hostLooks[0], top: -1 },
-      { ...hostLooks[0], left: undefined },
-      { ...hostLooks[0], right: Number.POSITIVE_INFINITY },
-      { ...hostLooks[1], scheme: 'sepia' },
-      { ...hostLooks[1], theme: { accent: 'red' } },
-      { source, type: 'host_chrome' },
-      { ...hostLooks[4], items: ['navigate'] },
-      { ...hostLooks[4], connection: 'offline' },
-    ];
-    for (const message of refusedByPage) expect(() => parseHostBridgeMessage(message), json(message)).toThrow(/^A real-time page takes \{ "source"/);
-  });
-
-  it('passes over a message that is not part of the bridge, since a window hears messages from many senders', () => {
-    for (const other of [null, 'relay-request', [source], { source: 'shufflewick-game', type: 'server_request' }, { type: 'relay-address' }]) {
-      expect(parsePageBridgeMessage(other), json(other)).toBeNull();
-      expect(parseHostBridgeMessage(other), json(other)).toBeNull();
-    }
-  });
-
-  it('refuses a bridge message of the wrong kind or shape, naming what it takes', () => {
-    expect(() => parsePageBridgeMessage(addressAnswers[0])).toThrow(
-      `A real-time page's host takes "relay-request", "game-over", "realtime_ready" and "host_action" messages, got ${json(addressAnswers[0])}.`,
-    );
-    expect(() => parseHostBridgeMessage(addressRequest)).toThrow(
-      `A real-time page takes "relay-address", "relay-refused", "safe_area", "realtime_theme" and "host_chrome" messages, got ${json(addressRequest)}.`,
-    );
-    const refusedByPage = [
-      { ...addressAnswers[0], url: 'https://relay.example/t-1' },
-      { ...addressAnswers[0], url: 'wss://relay.example/t-1#seat' },
-      { ...addressAnswers[0], url: '/relay' },
-      { ...addressAnswers[0], requestId: '' },
-      { source, type: 'relay-refused', requestId: 'relay-2' },
-      ...[[], [''], ['  '], [1], 'Ada', null].map((names) => ({ ...addressAnswers[0], names })),
-    ];
-    for (const message of refusedByPage) expect(() => parseHostBridgeMessage(message), json(message)).toThrow(/^A real-time page takes \{ "source"/);
-    const refusedEnds = [
-      ...[[0], [1.5], ['1'], [2, 2], 2, null].map((winners) => ({ ...gameOvers[0], winners })),
-      { ...gameOvers[0], draw: true },
-      { ...gameOvers[0], winners: [], draw: true },
-      ...[false, 'true', null].map((draw) => ({ ...gameOvers[3], draw })),
-    ];
-    for (const message of refusedEnds) {
-      expect(() => parsePageBridgeMessage(message), json(message)).toThrow(
-        `A real-time page's host takes { "source": "${source}", "type": "game-over", "version": ${REALTIME_PROTOCOL_VERSION}, ` +
-          `"winners": [<seat number>, ...] with no seat twice } or { ..., "draw": true } with no winners, got ${json(message)}.`,
-      );
-    }
-    expect(() => parsePageBridgeMessage({ ...addressRequest, requestId: 7 })).toThrow(
-      `A real-time page's host takes { "source": "${source}", "type": "relay-request", "version": ${REALTIME_PROTOCOL_VERSION}, "requestId": <text> }, got `,
-    );
-  });
-
-  it('reads a message that cannot be written as JSON, since postMessage carries any value a structured clone can', () => {
-    const extra = { ...addressAnswers[0], sentAt: 1n };
-    expect(parseHostBridgeMessage(extra)).toEqual(extra);
-    const looped: Record<string, unknown> = { source, type: 'relay-address', requestId: 'relay-0' };
-    looped.self = looped;
-    expect(() => parseHostBridgeMessage(looped)).toThrow(/^A real-time page takes \{ "source".*, got a message that cannot be shown as JSON\.$/);
-  });
-
-  it('refuses a request from a page of another protocol version, saying what to do', () => {
-    expect(() => parsePageBridgeMessage({ ...addressRequest, version: REALTIME_PROTOCOL_VERSION - 1 })).toThrow(
-      `A real-time page's host takes real-time protocol version ${REALTIME_PROTOCOL_VERSION}, got a "relay-request" message for version ${REALTIME_PROTOCOL_VERSION - 1}. ` +
-        'The game page and its host come from different BoardSmith versions: reload the page, and if this stays, publish the game again.',
-    );
-  });
-});
-
 describe('boardsmith/realtime/protocol', () => {
   it('compiles for a platform relay on a runtime with no DOM, and under a consumer\'s noUncheckedIndexedAccess, with the checksum and step types it needs (#1918)', () => {
     const step: StepRecord<InputValue> = { inputs: { 1: 'left' }, reveal: 3 };
@@ -285,6 +164,6 @@ describe('snapshotStateProblem', () => {
 
 describe('docs/realtime-games.md', () => {
   it('describes every message kind of the format, for a platform relay to follow', () => {
-    for (const { type } of [...pageMessages, ...relayMessages, addressRequest, ...gameOvers, ...addressAnswers, ...hostBarMessages, ...hostLooks]) expect(guide).toContain(`- \`${type}\`:`);
+    for (const { type } of [...pageMessages, ...relayMessages]) expect(guide).toContain(`- \`${type}\`:`);
   });
 });

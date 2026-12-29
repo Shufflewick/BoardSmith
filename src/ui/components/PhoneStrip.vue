@@ -3,7 +3,7 @@
 import { computed, ref } from 'vue';
 import PlayersPanel, { type Player } from './PlayersPanel.vue';
 import PhoneMenuBar from './PhoneMenuBar.vue';
-import type { HostChrome } from '../hostChrome.js';
+import type { HostChrome } from '../host/format.js';
 import { unreadFor, type ActionsState, type HostBarItem } from './shellBar.js';
 
 const props = defineProps<{
