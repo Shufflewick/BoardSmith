@@ -1,6 +1,8 @@
 // The dev host page for a boardsmith/stepped game: it frames the table page and speaks to it as the Pub's play page does.
 import { createApp, h, shallowReactive } from 'vue';
 import { themeCSS } from '../../ui/theme.js';
+import type { FromPage } from '../../ui/host/format.js';
+import { framePage } from '../../ui/host/frame-page.js';
 import type { Json } from '../../stepped/index.js';
 import type { SeatMode, ToPage } from '../commands/stepped-dev-host.js';
 import type { Deal, DevTableShown } from './stepped-dev-table.js';
@@ -56,12 +58,10 @@ const bar = shallowReactive<{ table: Extract<ToPage, { type: 'table' }> | null; 
 
 const socket = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}${SOCKET}`);
 const send = (message: object) => socket.send(JSON.stringify(message));
-// The frame's requests the host has not answered yet, each answered server_unreachable if the socket closes first.
+// The frame's requests the host has not answered yet, each answered unreachable if the socket closes first.
 const unanswered = new Set<string>();
-const unreachable = (requestId: string) => toFrame({ type: 'server_unreachable', requestId });
-const toFrame = (message: object) => {
-  frame.contentWindow?.postMessage({ source: 'shufflewick', ...message }, '*');
-};
+const unreachable = (requestId: string) => toFrame({ type: 'unreachable', requestId });
+const { post: toFrame } = framePage(() => frame.contentWindow, location.origin, (message) => hearFrame(message));
 
 // A table's events go to the frame with the showing they came in, never again with a view sent once more.
 function showFrame(fresh: boolean): void {
@@ -69,7 +69,7 @@ function showFrame(fresh: boolean): void {
   const seatFrame = seatPage(shown, seat).frame;
   if (seatFrame === undefined) return;
   const { events, ...rest } = seatFrame;
-  toFrame({ type: 'game_state', ...rest, awaiting: shown.awaiting, deadlineAt: shown.deadlineAt, serverNow: shown.serverNow, receivedAt, ...(fresh && events.length > 0 ? { events, eventsId: shown.eventsId } : {}) });
+  toFrame({ type: 'game_state', ...rest, awaiting: shown.awaiting, timeLimit: shown.deadlineAt === null ? null : { deadlineAt: shown.deadlineAt, serverNow: shown.serverNow, receivedAt }, ...(fresh && events.length > 0 ? { events, eventsId: shown.eventsId } : {}) });
 }
 
 // The page applies a theme sent again without a reload, so a colour picked in the bar shows at once.
@@ -167,7 +167,7 @@ function seatProblem(table: DevTableShown, first: boolean): string | undefined {
 // An answer owed to a frame since reloaded goes nowhere.
 function answerFrame(message: Extract<ToPage, { type: 'answer' | 'unreachable' }>): void {
   if (!unanswered.delete(message.requestId)) return;
-  if (message.type === 'answer') toFrame({ type: 'server_response', requestId: message.requestId, result: message.result });
+  if (message.type === 'answer') toFrame({ type: 'answer', requestId: message.requestId, result: message.result });
   else unreachable(message.requestId);
 }
 
@@ -216,7 +216,7 @@ socket.addEventListener('close', () => {
   bar.notice = 'The dev host stopped. Run `boardsmith dev` again, then reload this page.';
 });
 
-function askTable(requestId: string, op: unknown, payload: unknown): void {
+function askTable({ requestId, op, payload }: Extract<FromPage, { type: 'request' }>): void {
   if (socket.readyState !== WebSocket.OPEN) return unreachable(requestId);
   unanswered.add(requestId);
   send({ type: 'request', requestId, seat, op, payload });
@@ -238,24 +238,19 @@ function frameLoaded(): void {
 }
 
 // The host's bots wait while the frame holds the page; a following tab waits until the last events have played.
-function playbackChanged(data: { readonly holding?: unknown; readonly playing?: unknown; readonly eventsId?: number }): void {
-  send({ type: 'playback', holding: data.holding === true, eventsId: data.eventsId });
-  if (data.playing !== false) return;
-  const ended = playback.ended(data.eventsId);
+function playbackChanged({ holding, playing, eventsId }: Extract<FromPage, { type: 'playback' }>): void {
+  send({ type: 'playback', holding, eventsId });
+  if (playing) return;
+  const ended = playback.ended(eventsId);
   if (ended === undefined) return;
-  if (ended !== data.eventsId) answerPlayback(ended);
+  if (ended !== eventsId) answerPlayback(ended);
   follow();
 }
 
-window.addEventListener('message', (event) => {
-  if (event.source !== frame.contentWindow) return;
-  const data = event.data as { source?: unknown; type?: unknown; requestId?: string; op?: string; payload?: unknown; holding?: unknown; playing?: unknown; eventsId?: number };
-  if (data?.source !== 'shufflewick-game') return;
-  if (data.type === 'game_ready') return frameLoaded();
+function hearFrame(message: FromPage): void {
+  if (message.type === 'ready') return frameLoaded();
   // Until the frame loaded for this seat says it is ready, what comes is from the one it replaced, for the seat before.
   if (!frameReady) return;
-  if (data.type === 'playback') playbackChanged(data);
-  else if (data.type === 'server_request' && typeof data.requestId === 'string') {
-    askTable(data.requestId, data.op, data.payload);
-  }
-});
+  if (message.type === 'playback') playbackChanged(message);
+  else if (message.type === 'request') askTable(message);
+}

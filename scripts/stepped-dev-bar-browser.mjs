@@ -329,7 +329,7 @@ await runBrowserRegression({ script: 'stepped-dev-bar-browser.mjs', stepped: { f
     await early.addInitScript(() => {
       if (window !== window.top) return;
       window.addEventListener('message', (event) => {
-        if (event.data?.source === 'shufflewick-game' && event.data.type === 'game_ready') window.__gameReady = true;
+        if (event.data?.boardsmith === 1 && event.data.type === 'ready') window.__gameReady = true;
       });
     });
     await early.routeWebSocket(/__boardsmith-stepped/, async (socket) => {

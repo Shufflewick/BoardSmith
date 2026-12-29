@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // The host's own news over the board, such as bots at work or an update waiting (#2084), in its own row so it never covers the phone strip.
 import { computed } from 'vue';
-import type { HostChrome } from '../hostChrome.js';
+import type { HostChrome } from '../host/format.js';
 import { UPDATE_WAITING } from './shellBar.js';
 
 const props = defineProps<{ chrome: HostChrome }>();

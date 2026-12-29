@@ -69,7 +69,8 @@ function fakeTarget(): FakeTarget & { emit(type: string, event: object): void } 
 export interface FakeBrowser {
   socket(): FakeSocket;
   frame(now: number): void;
-  readonly posted: unknown[];
+  // What the page posted the window that frames it, each with the origin it was addressed to.
+  readonly posted: { readonly message: unknown; readonly to: string }[];
   message(data: unknown, source?: unknown): void;
   windowEvent(type: string, event?: object): void;
   visibility(state: 'visible' | 'hidden'): void;
@@ -79,9 +80,9 @@ export interface FakeBrowser {
 export function fakeBrowser(href = 'http://localhost:5173/', framed = false): FakeBrowser {
   FakeSocket.opened = [];
   let pending: Array<(now: number) => void> = [];
-  const posted: unknown[] = [];
+  const posted: { message: unknown; to: string }[] = [];
   const target = fakeTarget();
-  const page: FakeWindow = { parent: { postMessage: (message) => posted.push(message) }, ...target };
+  const page: FakeWindow = { parent: { postMessage: (message, to) => posted.push({ message, to }) }, ...target };
   if (!framed) page.parent = page;
   const documentTarget = fakeTarget();
   const document = { visibilityState: 'visible', ...documentTarget };
@@ -95,7 +96,7 @@ export function fakeBrowser(href = 'http://localhost:5173/', framed = false): Fa
   });
   return {
     posted,
-    message: (data, source = page.parent) => target.emit('message', { source, data }),
+    message: (data, source = page.parent) => target.emit('message', { source, data, origin: 'https://site.example' }),
     windowEvent: (type, event = {}) => target.emit(type, event),
     visibility: (state) => {
       document.visibilityState = state;

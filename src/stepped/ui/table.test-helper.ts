@@ -1,7 +1,6 @@
 import { canUndo, choices, createState, defineSchema, nextPick, play, rulesFor, start, undo, value, view, type GameRules, type State, type StateOf, type UndoRow } from '../index.js';
 import { checkers, schema } from '../examples/checkers.js';
-import type { TableView } from '../frame-messages.js';
-import { createSeat, type Seat, type TableLink } from './seat.js';
+import { createSeat, type Seat, type TableLink, type TableView } from './seat.js';
 
 type Checkers = StateOf<typeof schema>;
 

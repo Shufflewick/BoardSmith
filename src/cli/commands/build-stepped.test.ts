@@ -7,6 +7,7 @@ import { buildProject, deriveSteppedManifest } from './build.js';
 import { caravan } from '../../stepped/examples/caravan.js';
 import { ENGINE_REVISION, RULES_WIRE_MEMBERS, RULES_WIRE_VERSION } from '../../contract/index.js';
 import { readDistDir } from '../lib/zip.js';
+import { PAGE_FORMAT } from '../../ui/host/format.js';
 import { tempTree } from '../../testing/temp-tree.test-helper.js';
 import { defineSchema, parseSteppedManifest, rulesFor, value, type RulesWire } from '../../stepped/index.js';
 
@@ -107,7 +108,7 @@ describe('boardsmith build for a game written with boardsmith/stepped (#2052)', 
   it('derives the manifest from the game definition, with no version, which the platform assigns, and says whether the game has a bot', () => {
     expect(checkersFailure).toBeUndefined();
     expect(manifestOf(checkers)).toMatchObject({ name: 'example', backend: 'table' });
-    expect(parseSteppedManifest(manifestOf(checkers))).toEqual({ backend: 'table', displayName: 'Checkers', playerCount: { min: 2, max: 2 }, bot: true, engineRevision: ENGINE_REVISION, rulesWire: RULES_WIRE_VERSION });
+    expect(parseSteppedManifest(manifestOf(checkers))).toEqual({ backend: 'table', displayName: 'Checkers', playerCount: { min: 2, max: 2 }, bot: true, engineRevision: ENGINE_REVISION, rulesWire: RULES_WIRE_VERSION, pageFormat: PAGE_FORMAT });
     expect(manifestOf(checkers)).not.toHaveProperty('version');
     expect(cribbageFailure).toBeUndefined();
     expect(parseSteppedManifest(manifestOf(cribbage))).toMatchObject({
@@ -214,7 +215,7 @@ describe('boardsmith build for a world written with boardsmith/stepped', () => {
   it('seats the world by world.maxPlayers, with no seat range or options, as the platform reads a world', () => {
     expect(hallFailure).toBeUndefined();
     expect(manifestOf(hall)).not.toHaveProperty('playerCount');
-    expect(parseSteppedManifest(manifestOf(hall))).toEqual({ backend: 'world', displayName: 'The Hall', world: { maxPlayers: 40 }, engineRevision: ENGINE_REVISION, rulesWire: RULES_WIRE_VERSION });
+    expect(parseSteppedManifest(manifestOf(hall))).toEqual({ backend: 'world', displayName: 'The Hall', world: { maxPlayers: 40 }, engineRevision: ENGINE_REVISION, rulesWire: RULES_WIRE_VERSION, pageFormat: PAGE_FORMAT });
   });
 
   it('builds rules.js that plays a move in the world, and the page a seat plays it on as world.html, where the platform loads a world', () => {

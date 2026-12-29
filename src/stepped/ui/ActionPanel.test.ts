@@ -3,9 +3,8 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { defineComponent, h, nextTick, type ComponentPublicInstance } from 'vue';
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
 import ActionPanel from './ActionPanel.vue';
-import { createSeat, provideSeat, type Labels } from './seat.js';
+import { createSeat, provideSeat, type Labels, type TableView } from './seat.js';
 import { defineSchema, nextPick, choices, rulesFor, start, value, view, type GameRules } from '../index.js';
-import type { TableView } from '../frame-messages.js';
 import type { State } from '../state.js';
 import { sent, shapes, shapesOpening, table } from './table.test-helper.js';
 

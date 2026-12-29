@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { stripVTControlCharacters } from 'node:util';
 import { describe, expect, it, vi } from 'vitest';
 import { REALTIME_PROTOCOL_VERSION } from '../../realtime/protocol.js';
+import { PAGE_FORMAT } from '../../ui/host/format.js';
 import { bundleDigest, readDistDir } from '../lib/zip.js';
 import { buildProject } from './build.js';
 import { validateProject } from './validate.js';
@@ -59,6 +60,7 @@ describe('a real-time game through build and validate', () => {
     });
     // A real-time page speaks REALTIME_PROTOCOL_VERSION, never the table and world protocol (#1946, #1999).
     expect(manifest.realtimeProtocol).toBe(REALTIME_PROTOCOL_VERSION);
+    expect(manifest.pageFormat).toEqual(PAGE_FORMAT);
     expect(manifest).not.toHaveProperty('platformProtocol');
     // It has no rules bundle for a host to run, so it makes no claim about one (#2016).
     expect(manifest).not.toHaveProperty('moduleState');

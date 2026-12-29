@@ -1,9 +1,9 @@
 <script setup lang="ts" generic="State, Input extends InputValue">
 import { computed, defineComponent, h, onMounted, onUnmounted, provide, ref, shallowRef, watch, type Component } from 'vue';
-import { startRealtime, type RealtimeClient, type RealtimeGame, type RealtimeOutcome, type RealtimeView } from '../../realtime/index.js';
-import { joinRealtimeHost, type RealtimeHost, type RealtimeHostNews } from '../../realtime/client.js';
-import { readHostChrome, type HostAction, type HostChrome } from '../hostChrome.js';
-import { applySafeAreaInsets } from '../safe-area.js';
+import { joinRealtimeHost, startRealtime, type RealtimeClient, type RealtimeGame, type RealtimeHost, type RealtimeOutcome, type RealtimeView } from '../../realtime/index.js';
+import type { FromHost, HostAction, HostChrome } from '../host/format.js';
+import type { ActionPanelSeed } from '../composables/actionPanel.js';
+import { applySafeArea } from '../safe-area.js';
 import type { InputValue } from '../../realtime/protocol.js';
 import PlayShell, { type PlayConnection } from '../components/PlayShell.vue';
 import { hostConnectionNote } from '../components/shellBar.js';
@@ -180,17 +180,16 @@ function blurred(): void {
 syncReducedMotionClass();
 
 const hostChrome = shallowRef<HostChrome | null>(null);
-function hearHost(news: RealtimeHostNews): void {
-  if (news.type === 'safe_area') applySafeAreaInsets(news);
-  else if (news.type === 'realtime_theme') applyTheme(news.theme, news.scheme === undefined ? undefined : { scheme: news.scheme });
-  else {
-    // The protocol checked it; reading it again keeps only the bar's own fields.
-    const chrome = readHostChrome(news);
-    if (typeof chrome !== 'string') hostChrome.value = chrome;
-  }
+const actionPanelSeed = ref<ActionPanelSeed | null>(null);
+function hearHost(message: FromHost): void {
+  if (message.type === 'safe_area') applySafeArea(message);
+  else if (message.type === 'init') {
+    applyTheme(message.theme, { scheme: message.scheme });
+    if (message.actionPanel !== undefined) actionPanelSeed.value = message.actionPanel;
+  } else if (message.type === 'host_chrome') hostChrome.value = message;
 }
 let host: RealtimeHost | null = null;
-const sendHostAction = (action: HostAction) => host?.action(action);
+const sendHostAction = (action: HostAction) => host?.post({ type: 'host_action', action });
 
 let client: RealtimeClient | null = null;
 onMounted(() => {
@@ -209,6 +208,7 @@ onMounted(() => {
   }
   client = startRealtime({
     game: props.game,
+    host,
     readInput: () => props.ui.input(controls.read()),
     draw: (drawn) => {
       view.value = drawn;
@@ -258,6 +258,7 @@ onUnmounted(() => {
       drawer-leaves-controls
       :phone-strip-extra="ui.phoneStripExtra"
       :host-chrome="hostChrome"
+      :action-panel-seed="actionPanelSeed"
       @host-action="sendHostAction"
     >
       <template #board-notice>

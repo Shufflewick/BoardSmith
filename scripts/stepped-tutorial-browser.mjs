@@ -105,7 +105,7 @@ await runBrowserRegression({ script: 'stepped-tutorial-browser.mjs', steppedTuto
     const checkers = await open(browser, hostUrl, 'checkers');
     await check('checkers: the page tells its host it is ready, and keeps the bar clear of the safe area it sends', async () => {
       const told = await checkers.evaluate(() => window.told);
-      assert(told.includes('game_ready'), `the host heard ${JSON.stringify(told)}, with no game_ready`);
+      assert(told[0] === 'ready', `the host heard ${JSON.stringify(told)}, not ready first`);
       const top = await waitUntil(() => tutorialOf(checkers).locator('.bs-tutorial-bar').evaluate((bar) => parseFloat(getComputedStyle(bar).paddingTop)), (padding) => padding >= 30);
       assert(top >= 30, `the bar's top padding is ${top}px, inside the host's 30px safe area`);
     });
@@ -132,11 +132,11 @@ await runBrowserRegression({ script: 'stepped-tutorial-browser.mjs', steppedTuto
       await press(checkers, 'd4 → b2');
       await showsStep(checkers, 'The capture chain is complete. End your turn.');
     });
-    await check('checkers: ending the turn passes its one lesson, offers no more moves, and tells the host game_over_shown', async () => {
+    await check('checkers: ending the turn passes its one lesson, offers no more moves, and tells the host lessons_passed', async () => {
       await press(checkers, 'End Turn');
       await showsStep(checkers, 'Lesson complete.');
-      const told = await waitUntil(() => checkers.evaluate(() => window.told), (seen) => seen.includes('game_over_shown'));
-      assert(told.filter((type) => type === 'game_over_shown').length === 1, `the host heard ${JSON.stringify(told)}, not one game_over_shown`);
+      const told = await waitUntil(() => checkers.evaluate(() => window.told), (seen) => seen.includes('lessons_passed'));
+      assert(told.filter((type) => type === 'lessons_passed').length === 1, `the host heard ${JSON.stringify(told)}, not one lessons_passed`);
       const moves = await waitUntil(() => panel(checkers).getByRole('button').count(), (count) => count === 0);
       assert(moves === 0, `the action panel still offers ${moves} buttons, moves or Undo, once the tutorial is complete`);
     });
@@ -215,8 +215,8 @@ await runBrowserRegression({ script: 'stepped-tutorial-browser.mjs', steppedTuto
       await tutorialOf(counting).getByRole('button', { name: 'Retry' }).click();
       await showsStep(counting, 'Reach six yourself.');
       await tutorial.evaluate(() => {
-        window.fromReplacedTable({ source: 'shufflewick-game', type: 'game_ready', hostBar: true });
-        window.fromReplacedTable({ source: 'shufflewick-game', type: 'server_request', requestId: 'stale', op: 'play', payload: { move: 'add', picks: { amount: 1 }, step: 0 } });
+        window.fromReplacedTable({ boardsmith: 1, type: 'ready' });
+        window.fromReplacedTable({ boardsmith: 1, type: 'request', requestId: 'stale', op: 'play', payload: { move: 'add', picks: { amount: 1 }, step: 0 } });
       });
       release();
       await fieldIs(counting, 'total', '3');

@@ -42,8 +42,9 @@ const BoardBoundary = defineComponent((_, { slots }) => {
 const ending = computed(() => {
   const ended = props.frame.ending;
   if (ended === null) return null;
-  if (ended.winners.length === 0) return 'The game is over.';
-  return `The game is over. ${ended.winners.length === 1 ? 'Seat' : 'Seats'} ${ended.winners.join(' and ')} won.`;
+  const winners = ended.winners ?? [];
+  if (winners.length === 0) return 'The game is over.';
+  return `The game is over. ${winners.length === 1 ? 'Seat' : 'Seats'} ${winners.join(' and ')} won.`;
 });
 
 const colourOf = useSeatColors();

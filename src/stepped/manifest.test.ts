@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { parseSteppedManifest, type SteppedManifest } from './index.js';
+import { FIRST_PAGE_FORMAT, PAGE_FORMAT, PAGE_FORMAT_VERSION } from '../ui/host/format.js';
 
 const owned: Extract<SteppedManifest, { backend: 'table' }> = {
   backend: 'table',
@@ -13,9 +14,10 @@ const owned: Extract<SteppedManifest, { backend: 'table' }> = {
   firstTurnTip: 'Discard two cards to the crib.',
   engineRevision: 7,
   rulesWire: 16,
+  pageFormat: PAGE_FORMAT,
 };
 
-const world: SteppedManifest = { backend: 'world', displayName: 'The Hall', world: { maxPlayers: 40 }, engineRevision: 7, rulesWire: 16 };
+const world: SteppedManifest = { backend: 'world', displayName: 'The Hall', world: { maxPlayers: 40 }, engineRevision: 7, rulesWire: 16, pageFormat: PAGE_FORMAT };
 
 const refusal = (changes: Record<string, unknown>): string => {
   try {
@@ -64,6 +66,10 @@ describe('parseSteppedManifest reads the fields of a boardsmith/stepped manifest
     expect(refusal({ rulesWire: 0 })).toContain('"rulesWire" must be a whole number of at least 1');
     expect(refusal({ rulesWire: undefined })).toContain('"rulesWire"');
     expect(refusal({ rulesWire: 15 })).toBe('The game was built by an older BoardSmith, for rules version 15; a host runs version 16 or later. Install a current BoardSmith. Rebuild the game with `boardsmith build`, which writes the manifest.');
+    for (const pageFormat of [undefined, null, 1, { version: FIRST_PAGE_FORMAT - 1, oldest: 0 }, { version: '1', oldest: 1 }, { version: 1 }]) expect(refusal({ pageFormat })).toContain(`a host reads version ${FIRST_PAGE_FORMAT} or later. Rebuild the game with a current BoardSmith.`);
+    const newer = { version: PAGE_FORMAT_VERSION + 1, oldest: FIRST_PAGE_FORMAT };
+    expect(parseSteppedManifest({ ...owned, pageFormat: newer }).pageFormat).toEqual(newer);
+    expect(refusal({ pageFormat: { version: PAGE_FORMAT_VERSION + 1, oldest: PAGE_FORMAT_VERSION + 1 } })).toContain(`reads page format ${PAGE_FORMAT_VERSION + 1} or later, and this host sends version ${PAGE_FORMAT_VERSION}. Update the host's BoardSmith.`);
     expect(refusal({ firstTurnTip: 3 })).toContain('"firstTurnTip"');
     expect(refusal({ gameOptions: {} })).toContain('"gameOptions" must be a list');
     expect(refusal({ bot: false })).toContain('The manifest\'s "bot" must be true or left out, got false.');

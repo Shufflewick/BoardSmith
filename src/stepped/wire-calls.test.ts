@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { applyChanges, audienceOf, canUndo, changedPartitions, choices, defineSchema, due, partitionsOf, perSeat, piece, residentState, schemaFromJson, value, view, viewOf, worldRulesFor, zone, type Change, type GameRules, type Json, type TablePosition, type Resident, type RulesWire, type SeatChoices, type State, type UndoRow } from './index.js';
-import type { TableView } from './frame-messages.js';
+import type { TableView } from './ui/seat.js';
 import { createSeat } from './ui/seat.js';
 import { caravan } from './examples/caravan.js';
 import { checkers } from './examples/checkers.js';

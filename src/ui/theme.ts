@@ -1,11 +1,5 @@
-/**
- * BoardSmith Slate token engine.
- *
- * Single source of truth for all --bsg-* CSS custom properties.
- * Emits the full Slate dark/light token set and provides `applyTheme()`
- * as the sole host-overridable theming knob. A game's own theme.css, loaded
- * after these tokens, overrides them.
- */
+// Every --bsg-* token. A game's own theme.css, loaded after these, overrides them.
+import { THEME_TOKEN } from './host/format.js';
 
 // CSS @media cannot read custom properties, so .vue @media literals must match these half-open tiers; breakpoints.test.ts checks.
 export const BREAKPOINTS = {
@@ -195,9 +189,6 @@ html[data-theme="dark"] {
 }
 `.trim();
 
-// Only --bsg-* keys are written, so a malicious host's postMessage theme cannot inject arbitrary CSS.
-export const BSG_KEY_RE = /^--bsg-[a-z0-9-]+$/;
-
 export function applyTheme(
   overrides?: Record<string, string>,
   options?: { scheme?: 'light' | 'dark' | 'auto' },
@@ -224,7 +215,7 @@ export function applyTheme(
     const root = html;
     const rejected: string[] = [];
     for (const [key, value] of Object.entries(overrides)) {
-      if (BSG_KEY_RE.test(key) && typeof value === 'string') {
+      if (THEME_TOKEN.test(key) && typeof value === 'string') {
         root.style.setProperty(key, value);
         continue;
       }

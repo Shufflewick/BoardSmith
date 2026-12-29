@@ -1,7 +1,8 @@
 import { test, type Browser, type BrowserContext, type Locator, type Page } from '@playwright/test';
 
 import type { InputValue, RealtimeGame } from '../realtime/game.js';
-import { REALTIME_BRIDGE_SOURCE, REALTIME_HOST_PARAM, REALTIME_RELAY_PATH, type RelayAddressAnswer } from '../realtime/protocol.js';
+import { REALTIME_RELAY_PATH } from '../realtime/protocol.js';
+import { posted } from '../ui/host/format.js';
 import {
   REALTIME_SMOKE_ANNOTATION,
   RealtimePageLog,
@@ -103,15 +104,16 @@ function watchThePage(page: Page, log: RealtimePageLog, watch: Watch): void {
 const HOST_PATH = '/__boardsmith-smoke-host';
 const HOST_PAGE = `<!DOCTYPE html>
 <html><head><meta charset="UTF-8"><link rel="icon" href="data:,"><style>html, body, iframe { margin: 0; border: 0; width: 100%; height: 100%; display: block; }</style></head>
-<body><iframe src="/?${REALTIME_HOST_PARAM}" title="The game"></iframe><script>
+<body><iframe src="/index.html" title="The game"></iframe><script>
 const frame = document.querySelector('iframe');
 addEventListener('message', (event) => {
-  const request = event.data;
-  if (event.source !== frame.contentWindow || request?.source !== ${JSON.stringify(REALTIME_BRIDGE_SOURCE)} || request.type !== 'relay-request') return;
+  if (event.source !== frame.contentWindow || !event.data?.boardsmith) return;
+  if (event.data.type === 'ready') frame.contentWindow.postMessage(${JSON.stringify(posted({ type: 'init' }))}, location.origin);
+  if (event.data.type !== 'relay_request') return;
   const url = new URL(${JSON.stringify(REALTIME_RELAY_PATH)}, location.href);
   url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
-  const answer = ${JSON.stringify({ source: REALTIME_BRIDGE_SOURCE, type: 'relay-address' } satisfies Partial<RelayAddressAnswer>)};
-  frame.contentWindow.postMessage({ ...answer, requestId: request.requestId, url: url.href }, location.origin);
+  const answer = ${JSON.stringify(posted({ type: 'relay_address', requestId: '', url: '' }))};
+  frame.contentWindow.postMessage({ ...answer, requestId: event.data.requestId, url: url.href }, location.origin);
 });
 </script></body></html>`;
 

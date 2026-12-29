@@ -8,7 +8,7 @@ import {
   type RealtimeClientOptions,
   type RealtimeView,
 } from './index.js';
-import { INPUT_DELAY_STEPS, REALTIME_BRIDGE_SOURCE, REALTIME_HOST_PARAM, REALTIME_PROTOCOL_VERSION, stateChecksum, type SnapshotBase, type StepRecord } from './protocol.js';
+import { INPUT_DELAY_STEPS, REALTIME_PROTOCOL_VERSION, stateChecksum, type SnapshotBase, type StepRecord } from './protocol.js';
 import { shove, type ShoveInput, type ShoveState } from './shove.test-helper.js';
 import type { RealtimeGame, RealtimeOutcome } from './index.js';
 import { fakeBrowser, FakeSocket } from './fake-browser.test-helper.js';
@@ -43,6 +43,7 @@ function page(
     },
     stopped: (error) => stops.push(error.message),
     connect,
+    host: null,
   });
   return { ...browser, views, stops, input, client };
 }
@@ -535,22 +536,41 @@ describe('a real-time page that loses its relay', () => {
 });
 
 describe('a real-time page its host frames', () => {
-  const HOSTED = `https://games.example/g/index.html?${REALTIME_HOST_PARAM}`;
-  const request = (requestId: string) => ({ source: REALTIME_BRIDGE_SOURCE, type: 'relay-request', version: REALTIME_PROTOCOL_VERSION, requestId });
-  const address = (requestId: string, url: string) => ({ source: REALTIME_BRIDGE_SOURCE, type: 'relay-address', requestId, url });
+  const address = (requestId: string, url: string) => ({ boardsmith: 1, type: 'relay_address', requestId, url });
 
-  function hosted(href = HOSTED, framed = true, game = shove) {
-    const browser = fakeBrowser(href, framed);
+  function framed(game = shove) {
+    const browser = fakeBrowser('https://games.example/g/index.html', true);
     const stops: string[] = [];
     const views: RealtimeView<ShoveState>[] = [];
-    const client = startRealtime({ game, readInput: () => null, draw: (view) => views.push(view), stopped: (error) => stops.push(error.message) });
-    const lastId = () => (browser.posted.at(-1) as { requestId: string }).requestId;
-    return { ...browser, stops, views, lastId, client };
+    const heard: unknown[] = [];
+    const host = joinRealtimeHost((message) => heard.push(message))!;
+    const client = startRealtime({ game, host, readInput: () => null, draw: (view) => views.push(view), stopped: (error) => stops.push(error.message) });
+    const said = (type: string) => browser.posted.map(({ message }) => message as { type: string; requestId: string }).filter((message) => message.type === type);
+    const lastId = () => said('relay_request').at(-1)!.requestId;
+    return { ...browser, stops, views, heard, said, lastId, host, client };
+  }
+
+  // The host has answered the page's ready, so the page has asked it for the relay's address.
+  async function hosted(game = shove) {
+    vi.useFakeTimers();
+    const page = framed(game);
+    page.message({ boardsmith: 1, type: 'init' });
+    await vi.advanceTimersByTimeAsync(0);
+    return page;
+  }
+
+  // The page has joined the match as seat 1 through the address its host gave.
+  async function playing(game: RealtimeGame<ShoveState, ShoveInput>, steps: Step[] = []) {
+    const page = await hosted(game);
+    page.message(address(page.lastId(), 'wss://relay.example/t-1'));
+    await vi.advanceTimersByTimeAsync(0);
+    joined(FakeSocket.opened[0], 1, steps);
+    page.frame(10);
+    return page;
   }
 
   it('names each seat as the host\'s latest answer does, and "Seat N" for a seat it leaves unnamed or when it names none', async () => {
-    vi.useFakeTimers();
-    const { message, lastId, frame, views } = hosted();
+    const { message, lastId, frame, views } = await hosted();
     message({ ...address(lastId(), 'wss://relay.example/t-1'), names: ['Ada', null] });
     await vi.advanceTimersByTimeAsync(0);
     joined(FakeSocket.opened[0], 1);
@@ -566,8 +586,7 @@ describe('a real-time page its host frames', () => {
   });
 
   it('stops, saying why, when the host names a different number of seats than the match has', async () => {
-    vi.useFakeTimers();
-    const { message, lastId, stops } = hosted();
+    const { message, lastId, stops } = await hosted();
     message({ ...address(lastId(), 'wss://relay.example/t-1'), names: ['Ada', 'Grace', 'Edsger'] });
     await vi.advanceTimersByTimeAsync(0);
     joined(FakeSocket.opened[0], 1);
@@ -576,65 +595,89 @@ describe('a real-time page its host frames', () => {
     ]);
   });
 
-  it('asks the window that frames it for the relay address on every try, and opens the address each answer gives', async () => {
+  it('asks nothing until its host answers, then asks that origin alone', async () => {
     vi.useFakeTimers();
-    const { posted, message, lastId, stops } = hosted();
+    const { posted, said, message, lastId } = framed();
+    await vi.advanceTimersByTimeAsync(RELAY_ADDRESS_TIMEOUT_MS - 1);
+    expect(posted).toHaveLength(said('ready').length);
+    message({ boardsmith: 1, type: 'host_chrome', items: [] });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(posted.filter(({ to }) => to !== '*')).toEqual([{ message: { boardsmith: 1, type: 'relay_request', requestId: lastId() }, to: 'https://site.example' }]);
     expect(FakeSocket.opened).toEqual([]);
-    expect(posted).toEqual([request(lastId())]);
-    message(address(lastId(), 'wss://relay.example/t-1?code=a'));
+  });
+
+  it('opens the relay on its own origin when the window that frames it is no host, and asks one that answers later', async () => {
+    vi.useFakeTimers();
+    const { said, message } = framed();
+    await vi.advanceTimersByTimeAsync(RELAY_ADDRESS_TIMEOUT_MS);
+    expect(FakeSocket.opened.map((socket) => socket.url)).toEqual(['wss://games.example/__boardsmith/realtime']);
+    FakeSocket.opened[0].close();
+    await vi.advanceTimersByTimeAsync(RECONNECT_DELAYS_MS[0]);
+    expect(FakeSocket.opened).toHaveLength(2);
+    message({ boardsmith: 1, type: 'init' });
+    FakeSocket.opened[1].close();
+    await vi.advanceTimersByTimeAsync(RECONNECT_DELAYS_MS[1]);
+    expect(FakeSocket.opened).toHaveLength(2);
+    expect(said('relay_request')).toHaveLength(1);
+  });
+
+  it("stops, saying why, when it cannot read the relay address its host gives", async () => {
+    const { message, lastId, stops } = await hosted();
+    message(address(lastId(), 'https://relay.example/t-1'));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(stops).toEqual([expect.stringContaining('url must be a ws:// or wss:// address')]);
+  });
+
+  it('asks its host for the relay address on every try, and opens the address each answer gives', async () => {
+    const { said, message, lastId, stops } = await hosted();
+    const first = lastId();
+    message(address(first, 'wss://relay.example/t-1?code=a'));
     await vi.advanceTimersByTimeAsync(0);
     expect(FakeSocket.opened.map((socket) => socket.url)).toEqual(['wss://relay.example/t-1?code=a']);
     joined(FakeSocket.opened[0], 1);
     FakeSocket.opened[0].close();
     await vi.advanceTimersByTimeAsync(RECONNECT_DELAYS_MS[0]);
-    expect(posted).toHaveLength(2);
-    expect(posted[1]).toEqual(request(lastId()));
-    expect(lastId()).not.toBe((posted[0] as { requestId: string }).requestId);
+    expect(said('relay_request')).toHaveLength(2);
+    expect(lastId()).not.toBe(first);
     message(address(lastId(), 'wss://relay.example/t-1?code=b'));
     await vi.advanceTimersByTimeAsync(0);
     expect(FakeSocket.opened.map((socket) => socket.url)).toEqual(['wss://relay.example/t-1?code=a', 'wss://relay.example/t-1?code=b']);
     expect(stops).toEqual([]);
   });
 
-  it('takes an answer only from the window that frames it, and only to its current request', async () => {
-    vi.useFakeTimers();
-    const { message, lastId } = hosted();
-    message(address(lastId(), 'wss://evil.example/'), { postMessage: () => {} });
+  it('takes an answer only to its current request, and hands on what else the host sends', async () => {
+    const { message, lastId, heard } = await hosted();
     message(address('another-request', 'wss://evil.example/'));
-    message({ source: 'shufflewick-game', type: 'state', requestId: lastId() });
+    message({ boardsmith: 1, type: 'safe_area', top: 47, right: 0, bottom: 34, left: 0 });
     await vi.advanceTimersByTimeAsync(0);
     expect(FakeSocket.opened).toEqual([]);
     message(address(lastId(), 'wss://relay.example/t-1'));
     await vi.advanceTimersByTimeAsync(0);
     expect(FakeSocket.opened.map((socket) => socket.url)).toEqual(['wss://relay.example/t-1']);
-  });
-
-  it('waits on through the host\'s safe area, look and bar, which answer no request, even a bar it cannot read (#2083, review F1)', async () => {
-    vi.useFakeTimers();
-    const { message, lastId, stops } = hosted();
-    message({ source: REALTIME_BRIDGE_SOURCE, type: 'safe_area', top: 47, right: 0, bottom: 34, left: 0 });
-    message({ source: REALTIME_BRIDGE_SOURCE, type: 'realtime_theme', scheme: 'dark' });
-    message({ source: REALTIME_BRIDGE_SOURCE, type: 'host_chrome', items: ['home', 'leave'] });
-    message({ source: REALTIME_BRIDGE_SOURCE, type: 'host_chrome', items: ['settings'] });
-    message(address(lastId(), 'wss://relay.example/t-1'));
-    await vi.advanceTimersByTimeAsync(0);
-    expect(FakeSocket.opened.map((socket) => socket.url)).toEqual(['wss://relay.example/t-1']);
-    expect(stops).toEqual([]);
+    expect(heard).toEqual([{ type: 'init' }, { type: 'safe_area', top: 47, right: 0, bottom: 34, left: 0 }]);
   });
 
   it('stops with the host\'s reason when the host refuses, and asks no more', async () => {
-    vi.useFakeTimers();
-    const { posted, message, lastId, stops } = hosted();
-    message({ source: REALTIME_BRIDGE_SOURCE, type: 'relay-refused', requestId: lastId(), reason: 'You are no longer seated at this table.' });
+    const { said, message, lastId, stops } = await hosted();
+    message({ boardsmith: 1, type: 'answer', requestId: lastId(), result: { ok: false, reason: 'You are no longer seated at this table.' } });
     await vi.advanceTimersByTimeAsync(RECONNECT_DELAYS_MS.at(-1)! + RELAY_ADDRESS_TIMEOUT_MS);
     expect(stops).toEqual(['You are no longer seated at this table.']);
-    expect(posted).toHaveLength(1);
+    expect(said('relay_request')).toHaveLength(1);
     expect(FakeSocket.opened).toEqual([]);
   });
 
+  it('asks again after the reconnect delay when the host says it could not reach the relay', async () => {
+    const { said, message, lastId, stops } = await hosted();
+    message({ boardsmith: 1, type: 'unreachable', requestId: lastId() });
+    await vi.advanceTimersByTimeAsync(RECONNECT_DELAYS_MS[0] - 1);
+    expect(said('relay_request')).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(said('relay_request')).toHaveLength(2);
+    expect(stops).toEqual([]);
+  });
+
   it('opens no socket from an address that arrives after the page stopped, so the one-time address stays unused', async () => {
-    vi.useFakeTimers();
-    const { message, lastId, client, stops } = hosted();
+    const { message, lastId, client, stops } = await hosted();
     client.stop();
     message(address(lastId(), 'wss://relay.example/t-1?code=a'));
     await vi.advanceTimersByTimeAsync(RELAY_ADDRESS_TIMEOUT_MS + RECONNECT_DELAYS_MS[0]);
@@ -642,142 +685,56 @@ describe('a real-time page its host frames', () => {
     expect(stops).toEqual([]);
   });
 
-  it('stops, saying what it takes, when the host answers with a message it cannot read', async () => {
-    vi.useFakeTimers();
-    const { message, lastId, stops } = hosted();
-    message(address(lastId(), 'https://relay.example/t-1'));
-    await vi.advanceTimersByTimeAsync(0);
-    expect(stops).toEqual([expect.stringMatching(/^A real-time page takes \{ "source": "boardsmith-realtime", "type": "relay-address", /)]);
-  });
-
   it(`counts a request the host leaves unanswered for ${RELAY_ADDRESS_TIMEOUT_MS} ms as a failed try, and keeps asking after each reconnect delay`, async () => {
-    vi.useFakeTimers();
-    const { posted, message, lastId, stops } = hosted();
+    const { said, message, lastId, stops } = await hosted();
     const first = lastId();
     await vi.advanceTimersByTimeAsync(RELAY_ADDRESS_TIMEOUT_MS - 1);
-    expect(posted).toHaveLength(1);
+    expect(said('relay_request')).toHaveLength(1);
     await vi.advanceTimersByTimeAsync(1 + RECONNECT_DELAYS_MS[0]);
-    expect(posted).toHaveLength(2);
+    expect(said('relay_request')).toHaveLength(2);
     message(address(first, 'wss://relay.example/late'));
     await vi.advanceTimersByTimeAsync(0);
     expect(FakeSocket.opened).toEqual([]);
     for (const delay of [...RECONNECT_DELAYS_MS.slice(1), RECONNECT_DELAYS_MS.at(-1)!]) await vi.advanceTimersByTimeAsync(RELAY_ADDRESS_TIMEOUT_MS + delay);
-    expect(posted).toHaveLength(RECONNECT_DELAYS_MS.length + 2);
+    expect(said('relay_request')).toHaveLength(RECONNECT_DELAYS_MS.length + 2);
     expect(stops).toEqual([]);
   });
 
-  it('stops, saying why, when its address says it has a host but no window frames it', () => {
-    const { stops, posted } = hosted(HOSTED, false);
-    expect(posted).toEqual([]);
-    expect(stops).toEqual([
-      `This page's address has ${REALTIME_HOST_PARAM}, so it asks the page that frames it for the relay's address, but no page frames it. Open the game from its host, or without ${REALTIME_HOST_PARAM}.`,
-    ]);
-  });
-
-  it('tells the window that frames it once when the game ends, with its winners', async () => {
-    vi.useFakeTimers();
-    const { posted, message, lastId, frame } = hosted(HOSTED, true, ended);
-    message(address(lastId(), 'wss://relay.example/t-1'));
-    await vi.advanceTimersByTimeAsync(0);
-    joined(FakeSocket.opened[0], 1);
-    frame(10);
+  it('tells its host once when the game ends, with its winners', async () => {
+    const { said, frame } = await playing(ended);
     FakeSocket.opened[0].receive({ type: 'step', index: 0, step: right });
     frame(20);
     FakeSocket.opened[0].receive({ type: 'step', index: 1, step: still });
     frame(30);
-    expect(posted.slice(1)).toEqual([{ source: REALTIME_BRIDGE_SOURCE, type: 'game-over', version: REALTIME_PROTOCOL_VERSION, winners: [1] }]);
+    expect(said('game_over')).toEqual([{ boardsmith: 1, type: 'game_over', ending: { winners: [1] } }]);
   });
 
-  it('tells the window that frames it when the game ends in a draw, apart from an end nobody won', async () => {
-    vi.useFakeTimers();
-    const { posted, message, lastId, frame } = hosted(HOSTED, true, { ...shove, outcome: () => ({ draw: true }) });
-    message(address(lastId(), 'wss://relay.example/t-1'));
-    await vi.advanceTimersByTimeAsync(0);
-    joined(FakeSocket.opened[0], 1);
-    frame(10);
-    expect(posted.slice(1)).toEqual([{ source: REALTIME_BRIDGE_SOURCE, type: 'game-over', version: REALTIME_PROTOCOL_VERSION, draw: true }]);
+  it('tells its host when the game ends in a draw, apart from an end nobody won', async () => {
+    const { said } = await playing({ ...shove, outcome: () => ({ draw: true }) });
+    expect(said('game_over')).toEqual([{ boardsmith: 1, type: 'game_over', ending: { draw: true } }]);
   });
 
   it('tells the host the winners, not a draw, when the game\'s outcome leaves its draw key undefined', async () => {
-    vi.useFakeTimers();
-    const { posted, message, lastId, frame } = hosted(HOSTED, true, { ...shove, outcome: () => ({ winners: [1], draw: undefined }) as unknown as RealtimeOutcome });
-    message(address(lastId(), 'wss://relay.example/t-1'));
-    await vi.advanceTimersByTimeAsync(0);
-    joined(FakeSocket.opened[0], 1);
-    frame(10);
-    expect(posted.slice(1)).toStrictEqual([{ source: REALTIME_BRIDGE_SOURCE, type: 'game-over', version: REALTIME_PROTOCOL_VERSION, winners: [1] }]);
+    const { said } = await playing({ ...shove, outcome: () => ({ winners: [1], draw: undefined }) as unknown as RealtimeOutcome });
+    expect(said('game_over')).toStrictEqual([{ boardsmith: 1, type: 'game_over', ending: { winners: [1] } }]);
   });
 
   it('tells the host again after a new snapshot, as when the next match ends with the same winners', async () => {
-    vi.useFakeTimers();
-    const { posted, message, lastId, frame } = hosted(HOSTED, true, ended);
-    message(address(lastId(), 'wss://relay.example/t-1'));
-    await vi.advanceTimersByTimeAsync(0);
-    joined(FakeSocket.opened[0], 1, [right]);
-    frame(10);
+    const { said, frame } = await playing(ended, [right]);
     FakeSocket.opened[0].receive({ ...snapshot(1, [right]), match: { ...match, id: 'm-2' } });
     frame(20);
-    const gameOver = { source: REALTIME_BRIDGE_SOURCE, type: 'game-over', version: REALTIME_PROTOCOL_VERSION, winners: [1] };
-    expect(posted.slice(1)).toEqual([gameOver, gameOver]);
-  });
-
-  it('tells no window of the game\'s end when no host frames it', () => {
-    const { posted, socket, frame } = hosted('https://games.example/g/index.html', true, ended);
-    joined(socket(), 1, [right]);
-    frame(10);
-    expect(posted).toEqual([]);
-  });
-
-  it('opens the relay on its own host when its address has no host marker, even inside a frame', () => {
-    const { posted } = hosted('https://games.example/g/index.html?seat=2');
-    expect(posted).toEqual([]);
-    expect(FakeSocket.opened.map((socket) => socket.url)).toEqual(['wss://games.example/__boardsmith/realtime']);
+    const gameOver = { boardsmith: 1, type: 'game_over', ending: { winners: [1] } };
+    expect(said('game_over')).toEqual([gameOver, gameOver]);
   });
 });
 
-describe('a real-time page draws the bar of the host that frames it (#2085)', () => {
-  const HOSTED = `https://games.example/g/index.html?${REALTIME_HOST_PARAM}`;
-  const fromHost = (data: Record<string, unknown>) => ({ source: REALTIME_BRIDGE_SOURCE, ...data });
-
-  it('tells its host it draws the bar, hands on what the host sends, and sends the item the player picks', () => {
-    const { posted, message } = fakeBrowser(HOSTED, true);
-    const heard: unknown[] = [];
-    const host = joinRealtimeHost((news) => heard.push(news))!;
-    expect(posted).toEqual([{ source: REALTIME_BRIDGE_SOURCE, type: 'realtime_ready', version: REALTIME_PROTOCOL_VERSION, hostBar: true }]);
-
-    const news = [
-      fromHost({ type: 'host_chrome', items: ['home', 'leave'], connection: 'lost' }),
-      fromHost({ type: 'safe_area', top: 47, right: 0, bottom: 34, left: 0 }),
-      fromHost({ type: 'realtime_theme', scheme: 'dark' }),
-    ];
-    for (const sent of news) message(sent);
-    message(fromHost({ type: 'relay-refused', requestId: 'relay-0', reason: 'no' }));
-    message(fromHost({ type: 'host_chrome', items: [] }), {});
-    expect(heard).toEqual(news);
-
-    host.action('leave');
-    expect(posted.at(-1)).toEqual({ source: REALTIME_BRIDGE_SOURCE, type: 'host_action', version: REALTIME_PROTOCOL_VERSION, action: 'leave' });
-    host.stop();
-    message(fromHost({ type: 'host_chrome', items: [] }));
-    expect(heard).toHaveLength(3);
-  });
-
-  it('keeps what it had when the host sends something it cannot read, and says why', () => {
-    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
-    const { message } = fakeBrowser(HOSTED, true);
-    const heard: unknown[] = [];
-    joinRealtimeHost((news) => heard.push(news));
-    message(fromHost({ type: 'host_chrome', items: ['navigate'] }));
-    message(fromHost({ type: 'safe_area', top: -1, right: 0, bottom: 0, left: 0 }));
-    expect(heard).toEqual([]);
-    expect(error).toHaveBeenCalledTimes(2);
-    expect(error).toHaveBeenCalledWith(expect.stringContaining('host_chrome'));
-    error.mockRestore();
-  });
-
-  it('draws no host bar and says nothing on a page no host frames', () => {
-    const { posted } = fakeBrowser('https://games.example/g/index.html', false);
-    expect(joinRealtimeHost(() => {})).toBeNull();
+describe('a real-time page nothing frames', () => {
+  it('has no host to ask, and opens the relay on its own origin', () => {
+    const { posted } = fakeBrowser('https://games.example/g/index.html?seat=2');
+    const host = joinRealtimeHost(() => {});
+    expect(host).toBeNull();
+    startRealtime({ game: shove, host, readInput: () => null, draw: () => {}, stopped: (error) => { throw error; } });
     expect(posted).toEqual([]);
+    expect(FakeSocket.opened.map((socket) => socket.url)).toEqual(['wss://games.example/__boardsmith/realtime']);
   });
 });

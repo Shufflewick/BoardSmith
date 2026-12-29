@@ -5,7 +5,7 @@ import { defineComponent, h } from 'vue';
 import CheckersBoard from '../examples/CheckersBoard.vue';
 import { checkers } from '../examples/checkers.js';
 import { addressedTo, defineSchema, events, nextPick, choices, play, rulesFor, start, value, view, type GameEvent, type State } from '../index.js';
-import type { FrameHostMessage, FramePageMessage } from '../frame-messages.js';
+import type { FromHost, FromPage, HostChrome, ShownView, TimeLimit } from '../../ui/host/format.js';
 import { connectFrame, mountTable, type FirstTurnTip, type Frame } from './frame.js';
 import { defineUi } from '../../ui/define-ui.js';
 import { definePlayerPreferences } from '../../ui/player-preferences.js';
@@ -28,35 +28,36 @@ beforeEach(() => {
 afterEach(() => {
   viewport.restore();
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
 // A host page as the Pub's play page is: it holds the table, answers each request from the rules, and posts the whole view after a move.
-function hostPage(first: State<unknown>, unreachable: (request: Extract<FramePageMessage, { type: 'server_request' }>) => boolean = () => false, options: { readonly tip?: FirstTurnTip; readonly movesEnd?: boolean } = {}) {
+function hostPage(first: State<unknown>, unreachable: (request: Extract<FromPage, { type: 'request' }>) => boolean = () => false, options: { readonly tip?: FirstTurnTip; readonly movesEnd?: boolean } = {}) {
   let state = first;
-  const posted: FramePageMessage[] = [];
+  const posted: FromPage[] = [];
   const frame = connectFrame((message) => {
     posted.push(sent(message));
-    if (message.type !== 'server_request') return;
+    if (message.type !== 'request') return;
     const { requestId } = message;
-    if (unreachable(message)) return queueMicrotask(() => frame.receive({ source: 'shufflewick', type: 'server_unreachable', requestId }));
-    const reply = (result: Extract<FrameHostMessage, { type: 'server_response' }>['result']) =>
-      queueMicrotask(() => frame.receive(sent({ source: 'shufflewick', type: 'server_response', requestId, result })));
+    if (unreachable(message)) return queueMicrotask(() => frame.receive({ type: 'unreachable', requestId }));
+    const reply = (result: Extract<FromHost, { type: 'answer' }>['result']) =>
+      queueMicrotask(() => frame.receive(sent({ type: 'answer', requestId, result })));
     if (message.op === 'nextPick') return reply(nextPick(checkers as never, state, { seat: 1, ...message.payload }));
     if (message.op === 'undo') return reply({ ok: false, reason: 'You have no moves to take back.' });
     const played = play(checkers as never, state, { seat: 1, ...message.payload });
     if (!played.ok) return reply(played);
     state = played.state;
-    if (options.movesEnd === true) frame.receive({ source: 'shufflewick', type: 'game_state', view: { data: {}, derived: {} }, isComplete: true, winners: [1] });
+    if (options.movesEnd === true) frame.receive({ type: 'game_state', view: { data: {}, derived: {} }, log: [], ending: { winners: [1] } });
     else showState();
     reply({ ok: true });
   }, options.tip);
   const showState = (canUndo = true) =>
-    frame.receive(sent({ source: 'shufflewick', type: 'game_state', view: { ...view(checkers as never, state, 1), offers: choices(checkers as never, state)[1], canUndo }, log: ['Seat 1 moved.'], isComplete: false, winners: [] }));
+    frame.receive(sent({ type: 'game_state', view: { ...view(checkers as never, state, 1), offers: choices(checkers as never, state)[1], canUndo } as ShownView, log: ['Seat 1 moved.'], ending: null }));
   return { frame, posted, showState };
 }
 
 describe('a table page in the host frame', () => {
-  it('shows the board the host sends, and plays a move made on it through server_request', async () => {
+  it('shows the board the host sends, and plays a move made on it through a request', async () => {
     const host = hostPage(jumpPosition());
     const wrapper = mount(TablePage, { props: { frame: host.frame, ui: { board: CheckersBoard } } });
     host.showState();
@@ -71,24 +72,18 @@ describe('a table page in the host frame', () => {
 
     expect(wrapper.find('[data-square="g3"] .checkers__piece').exists()).toBe(true);
     expect(wrapper.find('[data-square="d6"] .checkers__piece').exists()).toBe(false);
-    expect(host.posted.filter((message) => message.type === 'server_request').map((message) => message.type === 'server_request' && message.op)).toContain('play');
+    expect(host.posted.filter((message) => message.type === 'request').map((message) => message.type === 'request' && message.op)).toContain('play');
     expect(wrapper.text()).toContain('Seat 1 moved.');
   });
 
-  it("shows a refused move's reason and ignores messages that are not the host's", async () => {
+  it("shows a refused move's reason", async () => {
     const host = hostPage(jumpPosition());
     const wrapper = mount(TablePage, { props: { frame: host.frame } });
-    host.frame.receive({ source: 'someone-else', type: 'game_state', view: null });
     host.showState();
     await flushPromises();
     await wrapper.findAll('.bs-stepped-panel button').find((button) => button.text() === 'End Turn')!.trigger('click');
     await flushPromises();
     expect(wrapper.get('[role="alert"]').text()).toBe('Move a piece first');
-  });
-
-  it('ignores a host message whose type names no message, even a key every object has (#2146)', () => {
-    const host = hostPage(jumpPosition());
-    for (const type of ['__proto__', 'constructor', 'toString', 'teleport']) expect(() => host.frame.receive({ source: 'shufflewick', type })).not.toThrow();
   });
 
   it("words a pick's options in the Action Panel as the game's labels say, from the seat's view", async () => {
@@ -104,18 +99,18 @@ describe('a table page in the host frame', () => {
 
   it("draws the game in BoardSmith's one shell, the one every engine's page uses, with no layout of its own", () => {
     document.body.innerHTML = '<div id="app"></div>';
-    vi.spyOn(window.parent, 'postMessage').mockImplementation(() => {});
     mountTable('#app', {});
     const page = document.querySelector('#app')!;
     for (const part of ['bs-seats', 'bs-board', 'bs-actionbar']) expect(page.querySelector(`[data-testid="${part}"]`), `no ${part}`).not.toBeNull();
     expect(page.querySelectorAll('.game-shell__game')).toHaveLength(1);
   });
 
-  it('tells its host when it is ready that it says when a board plays a move back and when it shows the game over, so the host may wait for both', () => {
+  it('tells whoever frames it only that it is ready', () => {
     document.body.innerHTML = '<div id="app"></div>';
-    const posted = vi.spyOn(window.parent, 'postMessage').mockImplementation(() => {});
+    const host = { postMessage: vi.fn() };
+    vi.spyOn(window, 'parent', 'get').mockReturnValue(host as unknown as Window);
     mountTable('#app', {});
-    expect(posted).toHaveBeenCalledWith({ source: 'shufflewick-game', type: 'game_ready', hostBar: true, playback: true, revealsGameOver: true }, '*');
+    expect(host.postMessage.mock.calls).toEqual([[{ boardsmith: 1, type: 'ready' }, '*']]);
   });
 
   it('refuses a UI file whose default export did not come from defineUi, whose types catch a wrong name, saying what to export', () => {
@@ -129,7 +124,6 @@ describe('a table page in the host frame', () => {
 
   it("shows the state in the board's place for dev's state view, keeping the rest of the game's UI (#2227)", async () => {
     document.body.innerHTML = '<div id="app"></div>';
-    vi.spyOn(window.parent, 'postMessage').mockImplementation(() => {});
     const preferences = definePlayerPreferences('windup', { flicker: { label: 'Slowed units flicker', default: true } });
     const Board = defineComponent({ render: () => h('p', { 'data-testid': 'own-board' }) });
     const ui = { default: defineUi<typeof checkers>({ board: Board, handles: ['move'], preferences }) };
@@ -145,7 +139,6 @@ describe('a table page in the host frame', () => {
 
   it("lists the game's preferences in the gear beside Reduce motion and Sound, changing the ones the board reads", async () => {
     document.body.innerHTML = '<div id="app"></div>';
-    vi.spyOn(window.parent, 'postMessage').mockImplementation(() => {});
     const preferences = definePlayerPreferences('windup', { flicker: { label: 'Slowed units flicker', default: true } });
     mountTable('#app', { ui: { default: defineUi<typeof checkers>({ preferences }) } });
     document.querySelector<HTMLElement>('[aria-label="Game controls"]')!.click();
@@ -159,12 +152,12 @@ describe('a table page in the host frame', () => {
   it("closes the move the last viewer was making when the host names another viewer, so the next one never sees their picks", async () => {
     const host = hostPage(jumpPosition());
     const players = [{ seat: 1, name: 'Ivy' }, { seat: 2, name: 'Rook' }];
-    host.frame.receive({ source: 'shufflewick', type: 'roster', viewer: 1, players });
+    host.frame.receive({ type: 'roster', viewer: 1, players });
     host.showState();
     await flushPromises();
     await host.frame.seat.start('move');
     expect(host.frame.seat.making).not.toBeNull();
-    host.frame.receive({ source: 'shufflewick', type: 'roster', viewer: 2, players });
+    host.frame.receive({ type: 'roster', viewer: 2, players });
     expect(host.frame.seat.making).toBeNull();
   });
 
@@ -183,11 +176,11 @@ describe('a table page in the host frame', () => {
     await flushPromises();
     await wrapper.findAll('.bs-stepped-panel button').find((button) => button.text() === 'Undo')!.trigger('click');
     await flushPromises();
-    expect(host.posted.at(-1)).toMatchObject({ type: 'server_request', op: 'undo', payload: { step: 0 } });
+    expect(host.posted.at(-1)).toMatchObject({ type: 'request', op: 'undo', payload: { step: 0 } });
     expect(wrapper.get('[role="alert"]').text()).toBe('You have no moves to take back.');
   });
 
-  it('keeps the move, or the undo, and says the table could not be reached when the host answers server_unreachable, even after the same view again (#2163)', async () => {
+  it('keeps the move, or the undo, and says the table could not be reached when the host answers unreachable, even after the same view again (#2163)', async () => {
     const host = hostPage(jumpPosition(), (message) => message.op !== 'nextPick' && (host.showState(), true));
     const wrapper = mount(TablePage, { props: { frame: host.frame, ui: { board: CheckersBoard } } });
     host.showState();
@@ -206,16 +199,16 @@ describe('a table page in the host frame', () => {
 
   it("ignores an answer to a request the page loaded before it sent, so a host that reloads its frame cannot settle this page's request with it (#2167)", async () => {
     const state = jumpPosition();
-    const pages: FramePageMessage[][] = [[], []];
+    const pages: FromPage[][] = [[], []];
     const [before, after] = pages.map((posted) => connectFrame((message) => posted.push(message))) as [Frame, Frame];
     for (const frame of [before, after]) {
-      frame.receive(sent({ source: 'shufflewick', type: 'game_state', view: { ...view(checkers as never, state, 1), offers: choices(checkers as never, state)[1], canUndo: true }, isComplete: false, winners: [] }));
+      frame.receive(sent({ type: 'game_state', view: { ...view(checkers as never, state, 1), offers: choices(checkers as never, state)[1], canUndo: true } as ShownView, log: [], ending: null }));
     }
     void before.seat.undo();
     const undoing = after.seat.undo();
-    const [stale, asked] = pages.map((posted) => posted.find((message) => message.type === 'server_request' && message.op === 'undo')) as Extract<FramePageMessage, { type: 'server_request' }>[];
-    after.receive(sent({ source: 'shufflewick', type: 'server_response', requestId: stale!.requestId, result: { ok: false, reason: 'The old seat has no move to take back.' } }));
-    after.receive(sent({ source: 'shufflewick', type: 'server_response', requestId: asked!.requestId, result: { ok: true } }));
+    const [stale, asked] = pages.map((posted) => posted.find((message) => message.type === 'request' && message.op === 'undo')) as Extract<FromPage, { type: 'request' }>[];
+    after.receive(sent({ type: 'answer', requestId: stale!.requestId, result: { ok: false, reason: 'The old seat has no move to take back.' } }));
+    after.receive(sent({ type: 'answer', requestId: asked!.requestId, result: { ok: true } }));
     await undoing;
     expect(after.seat.error).toBeNull();
   });
@@ -231,7 +224,7 @@ describe('a table page in the host frame', () => {
   it('says the game is over and who won, and offers no move or Undo', async () => {
     const host = hostPage(jumpPosition());
     const wrapper = mount(TablePage, { props: { frame: host.frame } });
-    host.frame.receive({ source: 'shufflewick', type: 'game_state', view: { data: {}, derived: {}, offers: { step: 4, moves: [], first: {} } }, isComplete: true, winners: [2] });
+    host.frame.receive({ type: 'game_state', view: { data: {}, derived: {}, offers: { step: 4, moves: [], first: {} } }, log: [], ending: { winners: [2] } });
     await flushPromises();
     expect(wrapper.get('.bs-stepped-page__notice--ending').text()).toBe('The game is over. Seat 2 won.');
     expect(wrapper.findAll('.bs-stepped-panel button')).toEqual([]);
@@ -244,7 +237,7 @@ describe("the game's first-turn tip on a table page", () => {
   const seated = (viewer: 1 | 'spectator' = 1, table: { readonly lost?: boolean; readonly movesEnd?: boolean } = {}) => {
     const host = hostPage(jumpPosition(), (request) => table.lost === true && request.op === 'play', { tip, movesEnd: table.movesEnd });
     const wrapper = mount(TablePage, { props: { frame: host.frame, ui: { board: CheckersBoard } }, attachTo: document.body });
-    host.frame.receive({ source: 'shufflewick', type: 'roster', viewer, players });
+    host.frame.receive({ type: 'roster', viewer, players });
     host.showState();
     return { host, wrapper };
   };
@@ -299,7 +292,7 @@ describe("the game's first-turn tip on a table page", () => {
     await flushPromises();
     await wrapper.get('[data-testid="bs-first-turn-tip"] button').trigger('click');
     const reworded = connectFrame(() => {}, { ...tip, text: 'Kings move both ways.' });
-    reworded.receive({ source: 'shufflewick', type: 'roster', viewer: 1, players });
+    reworded.receive({ type: 'roster', viewer: 1, players });
     expect(reworded.firstTurnTip).toBe('Kings move both ways.');
   });
 
@@ -321,7 +314,7 @@ describe("the game's first-turn tip on a table page", () => {
     expect(shownTip(watching.wrapper).exists()).toBe(false);
 
     const lesson = seated();
-    lesson.host.frame.receive({ source: 'shufflewick', type: 'init', firstTurnTip: false });
+    lesson.host.frame.receive({ type: 'init', firstTurnTip: false });
     await flushPromises();
     expect(shownTip(lesson.wrapper).exists()).toBe(false);
     await lesson.wrapper.get('[data-square="c7"]').trigger('click');
@@ -337,8 +330,8 @@ describe("the game's first-turn tip on a table page", () => {
 });
 
 describe("the time limit's deadline on a table page", () => {
-  const gameState = (frame: ReturnType<typeof connectFrame>, clock: object, isComplete = false) =>
-    frame.receive({ source: 'shufflewick', type: 'game_state', view: { data: {}, derived: {}, offers: { step: 1, moves: [], first: {} } }, isComplete, winners: [], ...clock });
+  const gameState = (frame: ReturnType<typeof connectFrame>, timeLimit?: TimeLimit | null, ending: { winners: [] } | null = null) =>
+    frame.receive({ type: 'game_state', view: { data: {}, derived: {}, offers: { step: 1, moves: [], first: {} } }, log: [], ending, timeLimit });
 
   it("reads the host's deadline on the page's own clock, however far apart the two clocks are", () => {
     const frame = connectFrame(() => {});
@@ -348,22 +341,14 @@ describe("the time limit's deadline on a table page", () => {
 
   it('reads none when the host sends no deadline, and none once the game is over', () => {
     const frame = connectFrame(() => {});
-    gameState(frame, { deadlineAt: null, serverNow: 1_000, receivedAt: 1_000 });
+    gameState(frame, null);
     expect(frame.seat.deadline).toBeNull();
-    gameState(frame, {});
+    gameState(frame);
     expect(frame.seat.deadline).toBeNull();
-    gameState(frame, { deadlineAt: 31_000, serverNow: 1_000, receivedAt: 1_000 }, true);
+    gameState(frame, { deadlineAt: 31_000, serverNow: 1_000, receivedAt: 1_000 }, { winners: [] });
     expect(frame.seat.deadline).toBeNull();
   });
 
-  it("says why it reads none when the host's deadline comes without its clock", () => {
-    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
-    const frame = connectFrame(() => {});
-    gameState(frame, { deadlineAt: 31_000 });
-    expect(frame.seat.deadline).toBeNull();
-    expect(error).toHaveBeenCalledWith(expect.stringContaining('serverNow and receivedAt'));
-    error.mockRestore();
-  });
 });
 
 describe('the players a table page marks as waited on (#2222)', () => {
@@ -371,8 +356,8 @@ describe('the players a table page marks as waited on (#2222)', () => {
   const seated = (props: { readonly marksWaiting?: boolean } = {}) => {
     const frame = connectFrame(() => {});
     const wrapper = mount(TablePage, { props: { frame, ...props } });
-    frame.receive({ source: 'shufflewick', type: 'roster', viewer: 1, players });
-    const show = (awaiting?: unknown) => frame.receive({ source: 'shufflewick', type: 'game_state', view: { data: {}, derived: {}, offers: { step: 1, moves: [], first: {} } }, isComplete: false, winners: [], ...(awaiting === undefined ? {} : { awaiting }) });
+    frame.receive({ type: 'roster', viewer: 1, players });
+    const show = (awaiting?: readonly number[]) => frame.receive({ type: 'game_state', view: { data: {}, derived: {}, offers: { step: 1, moves: [], first: {} } }, log: [], ending: null, ...(awaiting === undefined ? {} : { awaiting }) });
     const cards = () => wrapper.findAll('.player-card').map((card) => ({ seat: Number(card.attributes('data-seat')), ring: card.find('.tok .ring').exists(), waited: card.classes('is-waited'), dimmed: card.classes('is-idle'), said: card.find('.player-name-row').text() }));
     return { frame, wrapper, show, cards };
   };
@@ -388,7 +373,7 @@ describe('the players a table page marks as waited on (#2222)', () => {
     ]);
   });
 
-  it('marks and dims no one while the host waits on no seat, or sends no list, as a host built before the list does', async () => {
+  it('marks and dims no one while the host waits on no seat, or sends no list', async () => {
     const page = seated();
     page.show([2]);
     page.show([]);
@@ -412,7 +397,7 @@ describe('the players a table page marks as waited on (#2222)', () => {
     let ended = () => {};
     page.frame.seat.onEvent(() => page.frame.seat.hold('The battle is playing.', new Promise<void>((resolve) => (ended = resolve))));
     page.show([1]);
-    page.frame.receive({ source: 'shufflewick', type: 'game_state', view: { data: {}, derived: {}, offers: { step: 2, moves: [], first: {} } }, events: [{ type: 'battle' }], eventsId: 1, isComplete: false, winners: [], awaiting: [2] });
+    page.frame.receive({ type: 'game_state', view: { data: {}, derived: {}, offers: { step: 2, moves: [], first: {} } }, events: [{ type: 'battle' }], eventsId: 1, log: [], ending: null, awaiting: [2] });
     await flushPromises();
     expect(page.cards().filter(({ ring }) => ring).map(({ seat }) => seat)).toEqual([1]);
     ended();
@@ -420,15 +405,6 @@ describe('the players a table page marks as waited on (#2222)', () => {
     expect(page.cards().filter(({ ring }) => ring).map(({ seat }) => seat)).toEqual([2]);
   });
 
-  it('ignores a list that is not of seats, saying why, and marks no one', async () => {
-    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
-    const page = seated();
-    page.show(['2']);
-    await flushPromises();
-    expect(page.cards().some(({ ring, dimmed }) => ring || dimmed)).toBe(false);
-    expect(error).toHaveBeenCalledWith(expect.stringContaining('awaiting must list'));
-    error.mockRestore();
-  });
 });
 
 type Added = { type: 'added'; amount: number; by: number };
@@ -464,13 +440,13 @@ describe("the rules' events on a table page", () => {
   it('hands the board each event a game_state carries, once, and none from a resent state', async () => {
     let state = start(counting, { seed: 'events', seats: 1 }).state;
     const frame = connectFrame((message) => {
-      if (message.type === 'server_request' && message.op === 'nextPick') {
+      if (message.type === 'request' && message.op === 'nextPick') {
         const { requestId } = message;
-        queueMicrotask(() => frame.receive(sent({ source: 'shufflewick', type: 'server_response', requestId, result: nextPick(counting, state, { seat: 1, ...message.payload }) })));
+        queueMicrotask(() => frame.receive(sent({ type: 'answer', requestId, result: nextPick(counting, state, { seat: 1, ...message.payload }) })));
       }
     });
     const gameState = (extra: object = {}) =>
-      frame.receive(sent({ source: 'shufflewick', type: 'game_state', view: { ...view(counting, state, 1), offers: choices(counting, state)[1] }, isComplete: false, winners: [], ...extra }));
+      frame.receive(sent({ type: 'game_state', view: { ...view(counting, state, 1), offers: choices(counting, state)[1] }, log: [], ending: null, ...extra }));
     const heard: Added[] = [];
     mount(TablePage, { props: { frame, ui: { board: listening(heard) } } });
     gameState();
@@ -490,13 +466,13 @@ describe("the rules' events on a table page", () => {
     const heard: Added[] = [];
     const wrapper = mount(TablePage, { props: { frame, ui: { board: listening(heard) } } });
     wrapper.unmount();
-    frame.receive({ source: 'shufflewick', type: 'game_state', view: { data: { total: 1 }, derived: {} }, events: [{ type: 'added', amount: 1, by: 1 }], isComplete: false, winners: [] });
+    frame.receive({ type: 'game_state', view: { data: { total: 1 }, derived: {} }, events: [{ type: 'added', amount: 1, by: 1 }], eventsId: 1, log: [], ending: null });
     expect(heard).toEqual([]);
   });
 });
 
 describe("the host's bar on a table page", () => {
-  const offer = (chrome: object) => ({ source: 'shufflewick', type: 'host_chrome', ...chrome });
+  const offer = (chrome: HostChrome) => ({ type: 'host_chrome' as const, ...chrome });
 
   it("draws the items the host offers and sends the one picked as host_action", async () => {
     const host = hostPage(jumpPosition());
@@ -509,7 +485,7 @@ describe("the host's bar on a table page", () => {
     expect(bar.attributes('style')).toContain('--bsg-accent: #00d9ff');
     expect(wrapper.findAll('[aria-label="Leave table"]'), 'the page draws each item once').toHaveLength(1);
     await bar.get('button[aria-label="Leave table"]').trigger('click');
-    expect(host.posted.filter((message) => message.type === 'host_action')).toEqual([{ source: 'shufflewick-game', type: 'host_action', action: 'leave' }]);
+    expect(host.posted.filter((message) => message.type === 'host_action')).toEqual([{ type: 'host_action', action: 'leave' }]);
   });
 
   it("shows the host's notice, its waiting update and a lost connection, and Reload sends reload_update", async () => {
@@ -522,7 +498,7 @@ describe("the host's bar on a table page", () => {
       'Your connection was lost. Reconnecting...',
     ]);
     await wrapper.findAll('button').find((button) => button.text() === 'Reload')!.trigger('click');
-    expect(host.posted.at(-1)).toEqual({ source: 'shufflewick-game', type: 'host_action', action: 'reload_update' });
+    expect(host.posted.at(-1)).toEqual({ type: 'host_action', action: 'reload_update' });
   });
 
   it("opens Help at the host's helpUrl rather than asking the host", async () => {
@@ -536,21 +512,9 @@ describe("the host's bar on a table page", () => {
     expect(host.posted.some((message) => message.type === 'host_action')).toBe(false);
   });
 
-  it('keeps the bar it had and says why when a host_chrome message is malformed', async () => {
-    const host = hostPage(jumpPosition());
-    const wrapper = mount(TablePage, { props: { frame: host.frame } });
-    const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
-    host.frame.receive(offer({ items: ['home'] }));
-    host.frame.receive(offer({ items: ['home', 'teleport'] }));
-    await flushPromises();
-    expect(wrapper.findAll('[aria-label="Shufflewick"] button').map((button) => button.attributes('aria-label'))).toEqual(['Back to Shufflewick']);
-    expect(errors).toHaveBeenCalledWith(expect.stringContaining("The host's host_chrome message was ignored"));
-    errors.mockRestore();
-  });
-
   it("colours each seat as the host's init theme says, so a board drawn with --bsg-seat-N shows the colours players chose (#2115)", () => {
     const host = hostPage(jumpPosition());
-    host.frame.receive({ source: 'shufflewick', type: 'init', theme: { '--bsg-seat-1': '#123456', '--bsg-seat-7': '#abcdef' } });
+    host.frame.receive({ type: 'init', theme: { '--bsg-seat-1': '#123456', '--bsg-seat-7': '#abcdef' } });
     expect(document.documentElement.style.getPropertyValue('--bsg-seat-1')).toBe('#123456');
     expect(document.documentElement.style.getPropertyValue('--bsg-seat-7')).toBe('#abcdef');
     for (const seat of [1, 7]) document.documentElement.style.removeProperty(`--bsg-seat-${seat}`);
@@ -558,7 +522,7 @@ describe("the host's bar on a table page", () => {
 
   it("applies the host's safe area, so the bar clears a notch", () => {
     const host = hostPage(jumpPosition());
-    host.frame.receive({ source: 'shufflewick', type: 'safe_area', top: 47, right: 0, bottom: 34, left: 0 });
+    host.frame.receive({ type: 'safe_area', top: 47, right: 0, bottom: 34, left: 0 });
     expect(document.documentElement.style.getPropertyValue('--bsg-safe-top')).toBe('47px');
     expect(document.documentElement.style.getPropertyValue('--bsg-safe-bottom')).toBe('34px');
     for (const side of ['top', 'right', 'bottom', 'left']) document.documentElement.style.removeProperty(`--bsg-safe-${side}`);

@@ -2,7 +2,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 import { styleText } from 'node:util';
 import type { Carried, Json, PresenceChange, SeatColour, Timer } from '../../stepped/index.js';
-import type { Answer } from '../../stepped/ui/index.js';
+import type { Answer } from '../../ui/host/format.js';
 import type { RecordedPosition, RecordedStep } from '../../stepped/testing.js';
 import type { BotSearch, BotSearched, Deal, DevTableShown } from '../dev-host/stepped-dev-table.js';
 import type { SteppedSearchCalls, SteppedTableCalls, SteppedTableReady, SteppedTableStart, SteppedWorkerStart } from '../dev-host/stepped-table-worker.js';

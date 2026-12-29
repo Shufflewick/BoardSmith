@@ -1,11 +1,7 @@
 import { defineComponent, h, onMounted, onUnmounted, ref, vModelSelect, withDirectives } from 'vue';
-import {
-  parsePageBridgeMessage,
-  REALTIME_BRIDGE_SOURCE,
-  REALTIME_HOST_PARAM,
-  REALTIME_RELAY_PATH,
-  type RelayAddressAnswer,
-} from '../../realtime/protocol.js';
+import { REALTIME_RELAY_PATH } from '../../realtime/protocol.js';
+import type { FromPage } from '../../ui/host/format.js';
+import { framePage } from '../../ui/host/frame-page.js';
 import { loadLobbyClientId, LOBBY_DUPLICATE_TAB } from './dev-client-id.js';
 import LobbyScreen from './LobbyScreen.js';
 import type { CheckInLobby } from './lobby.js';
@@ -23,7 +19,6 @@ export default defineComponent((props: { game: string; lobby: boolean }) => {
   const picked = ref('');
   const refused = ref<string | null>(null);
   const frame = ref<HTMLIFrameElement | null>(null);
-  const gameUrl = `/index.html?${REALTIME_HOST_PARAM}`;
   let checkIn: WebSocket | null = null;
   let bar: WebSocket | null = null;
   let started = false;
@@ -94,23 +89,14 @@ export default defineComponent((props: { game: string; lobby: boolean }) => {
     else refused.value = 'The dev host is not connected. Wait for it to reconnect, then pick New game again.';
   }
 
-  function offerRelay(event: MessageEvent): void {
-    const page = frame.value?.contentWindow;
-    if (!page || event.source !== page || event.origin !== location.origin) return;
-    const request = parsePageBridgeMessage(event.data);
-    // The page shows its own result, so the dev host has nothing to do when its game ends.
-    if (request?.type !== 'relay-request') return;
-    const answer: RelayAddressAnswer = {
-      source: REALTIME_BRIDGE_SOURCE,
-      type: 'relay-address',
-      requestId: request.requestId,
-      url: relayUrl('play'),
-    };
-    page.postMessage(answer, location.origin);
+  // The page shows its own result, so the dev host has nothing to do when its game ends.
+  function hearPage(message: FromPage): void {
+    if (message.type === 'ready') page.post({ type: 'init' });
+    else if (message.type === 'relay_request') page.post({ type: 'relay_address', requestId: message.requestId, url: relayUrl('play') });
   }
+  const page = framePage(() => frame.value?.contentWindow, location.origin, hearPage);
 
   onMounted(() => {
-    window.addEventListener('message', offerRelay);
     connectBar();
     if (props.lobby) connectCheckIn();
   });
@@ -119,7 +105,7 @@ export default defineComponent((props: { game: string; lobby: boolean }) => {
     for (const timer of retries) clearTimeout(timer);
     checkIn?.close();
     bar?.close();
-    window.removeEventListener('message', offerRelay);
+    page.stop();
   });
 
   function scenarioPicker(scenarios: readonly string[]) {
@@ -162,7 +148,7 @@ export default defineComponent((props: { game: string; lobby: boolean }) => {
         key: state.match,
         ref: frame,
         class: 'bs-realtime-game-frame',
-        src: gameUrl,
+        src: '/index.html',
         title: 'BoardSmith game',
         onLoad: () => frame.value?.focus(),
       });

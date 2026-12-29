@@ -83,7 +83,7 @@ await runBrowserRegression({ script: 'stepped-full-board-browser.mjs', stepped: 
       await tableOf(page).getByTestId('bs-actionbar-close').click();
       // The home indicator Shufflewick reports on a phone, arriving while the panel is closed.
       if (touch) {
-        await page.evaluate(() => document.querySelector('iframe').contentWindow.postMessage({ source: 'shufflewick', type: 'safe_area', top: 0, right: 0, bottom: 34, left: 0 }, '*'));
+        await page.evaluate(() => document.querySelector('iframe').contentWindow.postMessage({ boardsmith: 1, type: 'safe_area', top: 0, right: 0, bottom: 34, left: 0 }, location.origin));
         const table = await (await page.locator('iframe').elementHandle()).contentFrame();
         await table.waitForFunction(() => document.documentElement.style.getPropertyValue('--bsg-safe-bottom') === '34px');
       }

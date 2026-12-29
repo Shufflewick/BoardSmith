@@ -2,20 +2,17 @@ import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 
 import { describeProtocol } from './describe-protocol.js';
+import { constantsOf, outcome } from './wire-cases.js';
 import * as protocol from '../realtime/protocol.js';
 
 export type RealtimeWire = typeof protocol;
 
-// What a real-time page, its relay and its host exchange. The fingerprint is this interface expanded, the module's constants, and the cases below.
+// What a real-time page and its relay exchange. The fingerprint is this interface expanded, the module's constants, and the cases below.
 interface RealtimeProtocol {
   pageMessage: protocol.PageMessage<protocol.InputValue>;
   relayMessage: protocol.RelayMessage<protocol.InputValue>;
-  pageBridgeMessage: protocol.PageBridgeMessage;
-  hostBridgeMessage: protocol.HostBridgeMessage;
   parsePageMessage: typeof protocol.parsePageMessage;
   parseRelayMessage: typeof protocol.parseRelayMessage;
-  parsePageBridgeMessage: typeof protocol.parsePageBridgeMessage;
-  parseHostBridgeMessage: typeof protocol.parseHostBridgeMessage;
   stateChecksum: typeof protocol.stateChecksum;
 }
 
@@ -23,7 +20,6 @@ const VERSION = protocol.REALTIME_PROTOCOL_VERSION;
 const CHECKSUM_LIMIT = protocol.CHECKSUM_LIMIT;
 const REVEAL_LIMIT = 2 ** 32;
 const SPEED_LIMIT = protocol.MAX_STEPS_PER_SECOND;
-const SOURCE_FIELD = protocol.REALTIME_BRIDGE_SOURCE;
 
 const MATCH = { id: 'm', seed: 's', seats: 2 };
 const HELD = { step: 4, checksum: 7 };
@@ -31,14 +27,6 @@ const STEP = { inputs: { 1: 'up' }, reveal: 0 };
 const STATUS = { paused: false, stepsPerSecond: protocol.STEPS_PER_SECOND };
 const HELLO = { type: 'hello', version: VERSION, match: MATCH, seat: 1, held: HELD };
 const SNAPSHOT = { type: 'snapshot', version: VERSION, match: MATCH, seat: 1, base: { from: 'setup' }, steps: [STEP], status: STATUS };
-const REQUEST = { source: SOURCE_FIELD, type: 'relay-request', version: VERSION, requestId: 'r' };
-const GAME_OVER = { source: SOURCE_FIELD, type: 'game-over', version: VERSION, winners: [2] };
-const ADDRESS = { source: SOURCE_FIELD, type: 'relay-address', requestId: 'r', url: 'wss://relay.example/play?match=m' };
-const READY = { source: SOURCE_FIELD, type: 'realtime_ready', version: VERSION };
-const ACTION = { source: SOURCE_FIELD, type: 'host_action', version: VERSION, action: 'leave' };
-const SAFE_AREA = { source: SOURCE_FIELD, type: 'safe_area', top: 47, right: 0, bottom: 34, left: 0 };
-const THEME = { source: SOURCE_FIELD, type: 'realtime_theme', theme: { '--bsg-accent': '#00d9ff' }, scheme: 'dark' };
-const CHROME = { source: SOURCE_FIELD, type: 'host_chrome', items: ['home', 'help', 'leave'] };
 
 // A type fingerprint cannot see what a parser accepts, so these pin each parser at the edges of what it takes.
 const PAGE_CASES: readonly unknown[] = [
@@ -160,123 +148,20 @@ const RELAY_CASES: readonly unknown[] = [
   'not json',
 ];
 
-const REQUEST_CASES: readonly unknown[] = [
-  REQUEST,
-  { ...REQUEST, extra: true },
-  { ...REQUEST, version: VERSION + 1 },
-  { ...REQUEST, requestId: '' },
-  { ...REQUEST, source: 'another-sender' },
-  GAME_OVER,
-  { ...GAME_OVER, winners: [] },
-  { ...GAME_OVER, winners: [1, 3] },
-  { ...GAME_OVER, winners: [2, 2] },
-  { ...GAME_OVER, winners: [0] },
-  { ...GAME_OVER, winners: [1.5] },
-  { ...GAME_OVER, winners: ['1'] },
-  { ...GAME_OVER, winners: 1 },
-  { ...GAME_OVER, winners: undefined },
-  { ...GAME_OVER, winners: undefined, draw: true },
-  { ...GAME_OVER, draw: true },
-  { ...GAME_OVER, winners: [], draw: true },
-  { ...GAME_OVER, winners: undefined, draw: false },
-  { ...GAME_OVER, version: VERSION - 1 },
-  { ...ADDRESS },
-  READY,
-  { ...READY, hostBar: true },
-  { ...READY, hostBar: false },
-  { ...READY, version: VERSION - 1 },
-  ACTION,
-  ...['home', 'help', 'chat', 'messages', 'report_bug', 'copy_lesson_link', 'reload_update'].map((action) => ({ ...ACTION, action })),
-  { ...ACTION, action: 'https://evil.example' },
-  { ...ACTION, action: undefined },
-  { ...ACTION, version: VERSION - 1 },
-  CHROME,
-  { type: 'relay-request', version: VERSION, requestId: 'r' },
-  'relay-request',
-  null,
-];
-
-const ANSWER_CASES: readonly unknown[] = [
-  ADDRESS,
-  { ...ADDRESS, extra: true },
-  { ...ADDRESS, url: 'ws://localhost:8787/__boardsmith/realtime' },
-  { ...ADDRESS, url: 'wss://relay.example/play#match' },
-  { ...ADDRESS, url: 'https://relay.example/play' },
-  { ...ADDRESS, url: 'wss://' },
-  { ...ADDRESS, url: 'wss://relay example/play' },
-  { ...ADDRESS, requestId: '' },
-  { ...ADDRESS, names: ['Ada', null] },
-  { ...ADDRESS, names: [null] },
-  { ...ADDRESS, names: [] },
-  { ...ADDRESS, names: [''] },
-  { ...ADDRESS, names: [' '] },
-  { ...ADDRESS, names: [2] },
-  { ...ADDRESS, names: 'Ada' },
-  { ...ADDRESS, names: null },
-  { source: SOURCE_FIELD, type: 'relay-refused', requestId: 'r', reason: 'signed out' },
-  { source: SOURCE_FIELD, type: 'relay-refused', requestId: 'r' },
-  { ...ADDRESS, source: 'another-sender' },
-  SAFE_AREA,
-  { ...SAFE_AREA, top: 12.5 },
-  { ...SAFE_AREA, top: -1 },
-  { ...SAFE_AREA, left: undefined },
-  { ...SAFE_AREA, top: '47' },
-  THEME,
-  { source: SOURCE_FIELD, type: 'realtime_theme' },
-  { ...THEME, scheme: 'auto' },
-  { ...THEME, scheme: 'sepia' },
-  { ...THEME, theme: { accent: 'red' } },
-  { ...THEME, theme: { '--bsg-accent': 1 } },
-  CHROME,
-  { ...CHROME, items: [] },
-  { ...CHROME, items: ['home', 'home'] },
-  { ...CHROME, items: ['navigate'] },
-  { ...CHROME, items: undefined },
-  { ...CHROME, unread: { chat: 2, messages: 0 } },
-  { ...CHROME, unread: { chat: -1 } },
-  { ...CHROME, unread: { squawks: 1 } },
-  ...['good', 'slow', 'lost', 'offline'].map((connection) => ({ ...CHROME, connection })),
-  { ...CHROME, helpUrl: 'https://example.com/help' },
-  { ...CHROME, helpUrl: 'javascript:alert(1)' },
-  { ...CHROME, items: ['home'], helpUrl: 'https://example.com/help' },
-  { ...CHROME, notice: 'Bots are taking their turns' },
-  { ...CHROME, notice: ' ' },
-  { ...CHROME, theme: { '--bsg-accent': '#00d9ff' } },
-  { ...CHROME, theme: { accent: 'red' } },
-  ACTION,
-  REQUEST,
-  null,
-];
-
 const STATES: readonly unknown[] = [null, true, 0, -1, 'a', [], {}, [1, [2]], { b: [1, 2], a: 'x' }, { nested: { deep: [{ k: 1 }] } }];
 
 const asText = (message: unknown) => (typeof message === 'string' ? message : JSON.stringify(message));
-
-// The refusal's wording is for a person to read, so only whether a parser takes, refuses or passes over a message counts.
-function outcome(read: () => unknown): string {
-  try {
-    return read() === null ? 'passed over' : 'taken';
-  } catch {
-    return 'refused';
-  }
-}
 
 function cases(messages: readonly unknown[], read: (message: unknown) => unknown): [string, string][] {
   return messages.map((message) => [asText(message), outcome(() => read(message))]);
 }
 
 export function realtimeFingerprint(wire: RealtimeWire, types: string): string {
-  // Sorted by code unit rather than locale, and not left to the loader, so every machine and test runner lists them alike.
-  const constants = Object.entries(wire)
-    .filter(([, value]) => typeof value !== 'function')
-    .sort(([a], [b]) => (a < b ? -1 : 1));
   const described = {
     types,
-    constants,
+    constants: constantsOf(wire),
     page: cases(PAGE_CASES, (message) => wire.parsePageMessage(asText(message))),
     relay: cases(RELAY_CASES, (message) => wire.parseRelayMessage(asText(message))),
-    request: cases(REQUEST_CASES, wire.parsePageBridgeMessage),
-    answer: cases(ANSWER_CASES, wire.parseHostBridgeMessage),
     checksums: STATES.map((state) => wire.stateChecksum(state)),
   };
   return createHash('sha256').update(JSON.stringify(described)).digest('hex');

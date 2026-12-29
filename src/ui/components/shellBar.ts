@@ -1,6 +1,6 @@
 // The utility items the shell draws in its phone bar and sidebar footer: the host's (#2083) beside the shell's own Actions and Game controls (#2084).
 import type { InjectionKey } from 'vue';
-import type { HostAction, HostChrome } from '../hostChrome.js';
+import type { HostAction, HostChrome } from '../host/format.js';
 
 // A short landscape phone, which always gets the sidebar's rail; a short desktop window does not.
 export const SHORT_LANDSCAPE_PHONE = '(orientation: landscape) and (height <= 600px) and (pointer: coarse)';

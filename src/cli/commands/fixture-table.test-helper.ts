@@ -94,9 +94,9 @@ window.told = [];
 const frame = document.getElementById('tutorial');
 frame.src = 'tutorial.html' + location.search;
 addEventListener('message', (event) => {
-  if (event.source !== frame.contentWindow || event.data?.source !== 'shufflewick-game') return;
+  if (event.source !== frame.contentWindow || event.data?.boardsmith === undefined) return;
   told.push(event.data.type);
-  if (event.data.type === 'game_ready') frame.contentWindow.postMessage({ source: 'shufflewick', type: 'safe_area', top: 30, right: 0, bottom: 0, left: 0 }, '*');
+  if (event.data.type === 'ready') frame.contentWindow.postMessage({ boardsmith: 1, type: 'safe_area', top: 30, right: 0, bottom: 0, left: 0 }, location.origin);
 });
 </script></body></html>`;
 

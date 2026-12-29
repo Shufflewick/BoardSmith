@@ -7,7 +7,7 @@ import PlayShell from '../components/PlayShell.vue';
 import type { RealtimeControl } from './controls.js';
 import { FakeSocket } from '../../realtime/fake-browser.test-helper.js';
 import { shove, type ShoveInput, type ShoveState } from '../../realtime/shove.test-helper.js';
-import { INPUT_DELAY_STEPS, REALTIME_BRIDGE_SOURCE, REALTIME_HOST_PARAM, REALTIME_PROTOCOL_VERSION } from '../../realtime/protocol.js';
+import { INPUT_DELAY_STEPS, REALTIME_PROTOCOL_VERSION } from '../../realtime/protocol.js';
 import type { RealtimeGame, RealtimeView } from '../../realtime/index.js';
 import type { RealtimeUi } from '../define-ui.js';
 import { DEFAULT_COLOR_PALETTE } from '../seat-defaults.js';
@@ -749,7 +749,7 @@ describe('RealtimeShell under a host: its names (#2012) and its bar (#2085)', ()
   const host = {
     postMessage: (message: { type: string; requestId: string }) => {
       posted.push(message);
-      if (message.type === 'relay-request') requests.push(message.requestId);
+      if (message.type === 'relay_request') requests.push(message.requestId);
     },
   };
   let requests: string[] = [];
@@ -757,18 +757,21 @@ describe('RealtimeShell under a host: its names (#2012) and its bar (#2085)', ()
   beforeEach(() => {
     requests = [];
     posted = [];
-    vi.stubGlobal('location', { href: `https://games.example/g/index.html?${REALTIME_HOST_PARAM}` });
     Object.defineProperty(window, 'parent', { value: host, configurable: true });
   });
   afterEach(() => {
     Object.defineProperty(window, 'parent', { value: window, configurable: true });
   });
 
+  const fromHost = (data: Record<string, unknown>) =>
+    window.dispatchEvent(Object.assign(new Event('message'), { data: { boardsmith: 1, ...data }, source: host, origin: 'https://site.example' }));
+
   async function hosted(names: readonly (string | null)[], game: RealtimeGame<ShoveState, ShoveInput> = shove) {
     const shell = mount(RealtimeShell, { props: { game, displayName: 'Shove', ui: { controls: CONTROLS, input, board: Board } }, attachTo: document.body });
     shells.push(shell);
-    const answer = { source: REALTIME_BRIDGE_SOURCE, type: 'relay-address', requestId: requests.at(-1), url: 'wss://relay.example/t-1', names };
-    window.dispatchEvent(Object.assign(new Event('message'), { data: answer, source: host }));
+    fromHost({ type: 'init' });
+    await vi.waitFor(() => expect(requests).toHaveLength(1));
+    fromHost({ type: 'relay_address', requestId: requests[0], url: 'wss://relay.example/t-1', names });
     await vi.waitFor(() => expect(FakeSocket.opened).toHaveLength(1));
     stepIndex = 0;
     socket().open();
@@ -785,6 +788,15 @@ describe('RealtimeShell under a host: its names (#2012) and its bar (#2085)', ()
     expect(names(shell)).toEqual(['Ada (bot)', 'Seat 2']);
   });
 
+  it("opens the Action Panel for a player who has never chosen when the host's init says so", async () => {
+    localStorage.clear();
+    const shell = await hosted(['Ada', 'Grace']);
+    expect(shell.find('[data-bs-control="push"]').exists()).toBe(false);
+    fromHost({ type: 'init', actionPanel: 'open' });
+    await nextTick();
+    expect(shell.find('[data-bs-control="push"]').exists()).toBe(true);
+  });
+
   it.each([
     [[1], 'Game over. Ada wins.'],
     [[1, 2], 'Game over. Ada and Grace win.'],
@@ -797,7 +809,6 @@ describe('RealtimeShell under a host: its names (#2012) and its bar (#2085)', ()
     const viewport = fakeViewport({ width: 390, height: 844 });
     try {
       const shell = await hosted(['Ada', 'Grace']);
-      const fromHost = (data: Record<string, unknown>) => window.dispatchEvent(Object.assign(new Event('message'), { data: { source: REALTIME_BRIDGE_SOURCE, ...data }, source: host }));
       await shell.get('[data-testid="bs-menu-toggle"]').trigger('click');
       fromHost({ type: 'host_chrome', items: [], connection: 'slow' });
       socket().close();
@@ -813,16 +824,13 @@ describe('RealtimeShell under a host: its names (#2012) and its bar (#2085)', ()
 
   it('draws the host\'s bar, sends the item picked back, and keeps the top strip clear of the host\'s notch (#2085)', async () => {
     const shell = await hosted(['Ada', 'Grace']);
-    expect(posted).toContainEqual({ source: REALTIME_BRIDGE_SOURCE, type: 'realtime_ready', version: REALTIME_PROTOCOL_VERSION, hostBar: true });
-    const fromHost = (data: Record<string, unknown>) => window.dispatchEvent(Object.assign(new Event('message'), { data: { source: REALTIME_BRIDGE_SOURCE, ...data }, source: host }));
-
     fromHost({ type: 'host_chrome', items: ['home', 'leave'] });
     fromHost({ type: 'safe_area', top: 47, right: 0, bottom: 34, left: 0 });
-    fromHost({ type: 'realtime_theme', scheme: 'dark' });
+    fromHost({ type: 'init', scheme: 'dark' });
     await nextTick();
     await shell.get('.side-footer [aria-label="Leave table"]').trigger('click');
 
-    expect(posted).toContainEqual({ source: REALTIME_BRIDGE_SOURCE, type: 'host_action', version: REALTIME_PROTOCOL_VERSION, action: 'leave' });
+    expect(posted).toContainEqual({ boardsmith: 1, type: 'host_action', action: 'leave' });
     expect(document.documentElement.style.getPropertyValue('--bsg-safe-top')).toBe('47px');
     expect(document.documentElement.getAttribute('data-theme')).toBe('dark');
     for (const side of ['top', 'right', 'bottom', 'left']) document.documentElement.style.removeProperty(`--bsg-safe-${side}`);
