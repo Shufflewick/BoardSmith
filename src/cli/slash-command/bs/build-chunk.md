@@ -23,16 +23,16 @@ the body; never narrate bookkeeping. An ordinary step completion is one to three
 
 ## Typed by the Designer
 
-Every step in this file writes files, and the designer's session writes none
-(`${CLAUDE_SKILL_DIR}/../bs-shared/routing.md` "The Designer's Session Writes No File"). So when
-the designer typed `bs-build-chunk`, this session builds nothing itself:
+Every chunk is built in its own fresh subagent (`${CLAUDE_SKILL_DIR}/../bs-shared/routing.md`
+"When to Delegate and When to Write Directly"). So when the designer typed `bs-build-chunk`, this
+session builds nothing itself:
 
 - **"what's left?" or another status question** — read
   `${CLAUDE_SKILL_DIR}/../bs-check-status/SKILL.md` and follow it, which reads state and writes
   nothing.
 - **"do the Chance cards next" or another reorder** — read
   `${CLAUDE_SKILL_DIR}/../bs-insert-chunk/SKILL.md` and follow it, which re-validates dependency
-  order and dispatches its writes; never reorder `SKETCH.md` ad hoc.
+  order and makes the agreed edit; never reorder `SKETCH.md` ad hoc.
 - **Anything else** — read `${CLAUDE_SKILL_DIR}/../bs-build-game/SKILL.md` and follow it from its
   Step 0 in this same turn. Its loop dispatches this file for each chunk into a fresh subagent of
   the `judgement` role, in orchestrated mode, and conducts the gates here. If the designer asked
@@ -73,8 +73,8 @@ informs the designer goes in the return's `designerSummary` and stops nothing.
 
 Which role does each piece of work, when review may start, and what happens when a step fails:
 `${CLAUDE_SKILL_DIR}/../bs-shared/routing.md`, the one authority.
-In the designer's session nothing is written by hand: `${CLAUDE_SKILL_DIR}/../bs-shared/routing.md`
-"The Designer's Session Writes No File".
+When the designer's session writes directly and when it delegates: `${CLAUDE_SKILL_DIR}/../bs-shared/routing.md`
+"When to Delegate and When to Write Directly".
 On entry, run `npx --no-install boardsmith-pipeline agents-check` before this skill dispatches anything,
 and stop if it refuses (`${CLAUDE_SKILL_DIR}/../bs-shared/routing.md` "Before the First Dispatch").
 

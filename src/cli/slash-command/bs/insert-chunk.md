@@ -16,20 +16,18 @@ Run any time the designer wants to add, reorder, split, or remove a chunk from t
 
 ## Typed by the Designer
 
-The designer's session writes no file (`${CLAUDE_SKILL_DIR}/../bs-shared/routing.md` "The
-Designer's Session Writes No File"). So when the designer typed `bs-insert-chunk`, this session
-runs Steps 0a and 0, works the reshape out with the designer through operations (a) and (b), which
-only read, and once they agree dispatches the `judgement` role's agent, with the reshaped chunk's
-slug as the work package, handed the resolved absolute path of this file and the agreed reshape
-in the designer's words. The brief says Steps 0a and 0 and the lock check have run and the
-designer agreed the reshape, so the agent skips them, runs operations (a) to (e), and makes the
-writes; if it finds anything that needs the designer (a dependency violation, a mandated chunk the
-reshape would break, a live lock that appeared since), it writes nothing and returns that. This
-session relays what it returns and prints the Close step's next command. Dispatched (by
-`bs-build-game`, or by this hand-off), the agent does everything below itself. A reshape is one
-piece of work, on the `insert-chunk-<slug>` branch the dispatching session makes from `main`
-before the dispatch, and the agent lands it at Close (`${CLAUDE_SKILL_DIR}/../bs-shared/state-machine.md`
-"Branches and Landing").
+A sketch reshape is a small direct edit (`${CLAUDE_SKILL_DIR}/../bs-shared/routing.md` "When to
+Delegate and When to Write Directly"), so when the designer typed `bs-insert-chunk`, this session
+makes the agreed edit itself — no subagent. Run Steps 0a and 0 and work out the reshape with the
+designer through read-only operations (a) and (b) first; only once the reshape and its slug are
+agreed, make the `insert-chunk-<slug>` branch from `main`
+(`${CLAUDE_SKILL_DIR}/../bs-shared/state-machine.md` "Branches and Landing"), apply operations
+(c), (e) and (d) in Write Order, and land the branch at Close. If operation (a) rejects the
+reshape or the designer cancels after seeing overlaps in (b), leave `main` checked out and create
+no branch. Dispatched by `bs-build-game` (such as inserting a missing animation or bot chunk), the
+dispatched agent runs the operations below, commits on the `insert-chunk-<slug>` branch
+`bs-build-game` made from `main`, and returns the commit for `bs-build-game` to close the run-log
+entry and land.
 
 ## How to Talk to the Designer
 
@@ -44,8 +42,8 @@ you may need to play that part again"), never as a raw diff.
 
 Which role does each piece of work, when review may start, and what happens when a step fails:
 `${CLAUDE_SKILL_DIR}/../bs-shared/routing.md`, the one authority.
-In the designer's session nothing is written by hand: `${CLAUDE_SKILL_DIR}/../bs-shared/routing.md`
-"The Designer's Session Writes No File".
+When the designer's session writes directly and when it delegates: `${CLAUDE_SKILL_DIR}/../bs-shared/routing.md`
+"When to Delegate and When to Write Directly".
 On entry, run `npx --no-install boardsmith-pipeline agents-check` before this skill dispatches anything,
 and stop if it refuses (`${CLAUDE_SKILL_DIR}/../bs-shared/routing.md` "Before the First Dispatch").
 
@@ -164,7 +162,9 @@ Per `${CLAUDE_SKILL_DIR}/../bs-shared/state-machine.md` "Write Order": `CHUNK.md
 
 ## Close
 
-After all operations land, commit them and land the `insert-chunk-<slug>` branch on `main`
-(`state-machine.md` "Branches and Landing"). Then print the exact next command: most reshapes end with
-`bs-build-chunk` (to continue building), but if more reshaping is queued in the same
-conversation, the next command is another `bs-insert-chunk`.
+After all operations land, commit them. When typed by the designer, land the `insert-chunk-<slug>`
+branch on `main` (`state-machine.md` "Branches and Landing"), then print the exact next command:
+most reshapes end with `bs-build-chunk` (to continue building), but if more reshaping is queued in
+the same conversation, the next command is another `bs-insert-chunk`. When dispatched by
+`bs-build-game`, return the commit so `bs-build-game` can close the run-log entry and land the
+branch.

@@ -33,8 +33,8 @@ the designer about the opponent ("it beat a player making random moves in 9 game
 
 Which role does each piece of work, when review may start, and what happens when a step fails:
 `${CLAUDE_SKILL_DIR}/../bs-shared/routing.md`, the one authority.
-In the designer's session nothing is written by hand: `${CLAUDE_SKILL_DIR}/../bs-shared/routing.md`
-"The Designer's Session Writes No File".
+When the designer's session writes directly and when it delegates: `${CLAUDE_SKILL_DIR}/../bs-shared/routing.md`
+"When to Delegate and When to Write Directly".
 On entry, run `npx --no-install boardsmith-pipeline agents-check` before this skill dispatches anything,
 and stop if it refuses (`${CLAUDE_SKILL_DIR}/../bs-shared/routing.md` "Before the First Dispatch").
 
@@ -59,9 +59,10 @@ as the bot-opponent chunk's pipeline (`${CLAUDE_SKILL_DIR}/../bs-shared/orchestr
 
 ## Typed by the Designer
 
-The designer's session writes no file (`${CLAUDE_SKILL_DIR}/../bs-shared/routing.md` "The
-Designer's Session Writes No File"), and Phases 4-6 write the bot. So when the designer typed
-`bs-build-bot`, this session runs Phase 1's checks and asks the designer what this file asks them
+Building and testing the bot is a whole-chunk job dispatched to a fresh subagent
+(`${CLAUDE_SKILL_DIR}/../bs-shared/routing.md` "When to Delegate and When to Write Directly"). So
+when the designer typed `bs-build-bot`, this session runs Phase 1's checks and asks the designer
+what this file asks them
 (Phase 1's existing-bot question, Phase 3, and Phase 7's positions), and dispatches the writing to
 the `judgement` role's agent in orchestrated mode: Phases 4 to 6, and each fix Phase 7's answers
 call for. Its brief is `orchestrate/chunk-dispatch.md`'s, with the resolved absolute path of this

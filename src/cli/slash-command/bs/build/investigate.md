@@ -6,14 +6,15 @@ numbered, citation-backed claims list and an explicit hidden-information visibil
 stopping for the designer only on a rules question the rulebook, the other sources archived with
 it, and `RULINGS.md` cannot answer.
 
-## The Orchestrator Never Re-Opens the Sources
+## The Orchestrator Never Re-Opens Whole Sources
 
-The orchestrator never reads this chunk's sources (the cited and INDEX-discovered slices,
-`RULINGS.md`, `DECISIONS.md`, the docs, `DESIGN.md`) to double-check the subagent. Its one read is
-CHUNK.md's `## Interpretation` and `## Visibility Declaration` (`build-chunk.md`
-"Context-Economics Hard Rule"). If something looks wrong in a returned summary or in the written
-claims, dispatch a narrower follow-up subagent of the `judgement` role (`routing.md`), or ask the
-designer.
+The orchestrator never re-reads this chunk's whole sources (the cited and INDEX-discovered slices,
+`RULINGS.md`, `DECISIONS.md`, the docs, `DESIGN.md`) to double-check the subagent. Its routine read
+is CHUNK.md's `## Interpretation` and `## Visibility Declaration` (`build-chunk.md`
+"Context-Economics Hard Rule"). If a specific line in a returned summary or written claim looks wrong, read the cited source lines
+directly (never editing source files) and fix a one-line quote or citation slip in `CHUNK.md`
+yourself; for anything broader, dispatch a follow-up subagent of the `judgement` role
+(`routing.md`), or ask the designer.
 
 ## Required Reading
 
@@ -130,8 +131,9 @@ Return exactly: { claimsList (a short pointer/count summary, e.g. "7 claims writ
 newlyDiscoveredCitations (the list of any newly discovered citations, or empty) }
 ```
 
-The subagent is the sole writer of `## Interpretation`, `## Visibility Declaration`, and
-`## Newly Discovered Citations`. What flows back **through the return value** is the short
+The subagent writes `## Interpretation`, `## Visibility Declaration`, and
+`## Newly Discovered Citations` (the orchestrator edits them only for a one-line quote or citation
+fix above). What flows back **through the return value** is the short
 structured summary above, never the full claims text. Once this step completes, the orchestrator
 reads CHUNK.md's `## Interpretation` and `## Visibility Declaration` and embeds that text verbatim
 as `{numberedClaimsList}` in the redteam dispatch prompts. The redteam subagents receive only raw
