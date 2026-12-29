@@ -196,7 +196,7 @@ below); it does not get silently worked around here.
    added or changed no test file fails it, unless its Spec Manifest marks it exempt
    (`build/spec.md` "Exemptions"), which passes on typecheck alone. A real-time game's smoke test,
    the two-page control check `realtime.md` "Tests" describes, is not part of verify: it runs only
-   on request, as `npx boardsmith smoke` (a machine without its browser runs
+   on request, as `npx boardsmith smoke` (a machine without the browser of the game's Playwright runs
    `npx boardsmith install-browser` once). This step is not done until it exits zero on a clean
    tree; a failure routes the chunk back per "Failures Loop Back to
    `build`", using what each failed check names, and the gate runs again on the new commit. Never

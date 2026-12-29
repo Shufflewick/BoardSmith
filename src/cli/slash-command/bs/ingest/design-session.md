@@ -110,7 +110,7 @@ When the designer has a combination they want, run these on exactly that combina
 asking them to sign it off, in a fresh subagent of the `judgement` role (`Work: design-check`,
 logged beside the mock dispatches), with Playwright (the game's own `@playwright/test`, or, when the
 game does not list it, a copy installed in a temporary folder outside the project: `npm install
-@playwright/test`, then `npx playwright install chromium`, both run there) and axe-core (in every game's devDependencies):
+@playwright/test`, then `npx playwright install chromium`, both run there; launch Chromium with `channel: 'chromium'`) and axe-core (in every game's devDependencies):
 
 - **Portrait one-thumb phone (390×844):** at 390×844 portrait in light and dark, zero horizontal
   overflow, interactive targets meet `--bsg-tap-min`, primary controls stay in one-thumb reach,
