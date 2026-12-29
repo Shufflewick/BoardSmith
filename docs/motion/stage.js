@@ -7,9 +7,14 @@ const bsm = (() => {
     return node;
   }
   const g = (...children) => el('g', {}, ...children);
+  const put = (x, y, ...children) => el('g', { transform: `translate(${x} ${y})` }, ...children);
   const text = (x, y, size, words, look = '', anchor = 'start') => el('text', { x, y, class: look, 'font-size': size, 'text-anchor': anchor }, words);
   const lines = (x, y, size, rows, look, anchor, leading = size * 1.35) => g(...rows.map((row, i) => text(x, y + i * leading, size, row, look, anchor)));
   const box = (x, y, width, height, rx, attributes) => el('rect', { x, y, width, height, rx, ...attributes });
+
+  // Yes and no, drawn around their own centres.
+  const tick = (size) => el('path', { class: 'ink-line', d: `M${-size / 2} 0L${-size * 0.14} ${size * 0.4}L${size / 2} ${-size * 0.45}`, style: `stroke-width:${size * 0.21}` });
+  const cross = (size) => el('path', { class: 'ink-line', d: `M${-size / 2} ${-size / 2}L${size / 2} ${size / 2}M${size / 2} ${-size / 2}L${-size / 2} ${size / 2}`, style: `stroke-width:${size * 0.25}` });
 
   const SUITS = {
     hearts: { red: true, d: 'M0 9.5C-3.5 6-10 1.6-10-3.6C-10-7-7.6-9-5-9C-2.8-9-.9-7.8 0-5.6C.9-7.8 2.8-9 5-9C7.6-9 10-7 10-3.6C10 1.6 3.5 6 0 9.5Z' },
@@ -481,5 +486,5 @@ const bsm = (() => {
     figure.film = { order: () => order, now, seek: (ms) => { turns.hold(player); seek(ms); } };
   }
 
-  return { film, el, g, text, lines, box, suit, card, cardBack, cardHeight, token, ghost };
+  return { film, el, g, put, text, lines, box, tick, cross, suit, card, cardBack, cardHeight, token, ghost };
 })();
