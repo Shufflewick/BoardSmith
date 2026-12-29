@@ -63,7 +63,7 @@ describe('Action Panel parity doctrine', () => {
       `${path} must say the panel is held open while the board cannot make a move the seat has. ` +
         `Without it, a board author takes the closed panel as a licence to leave moves off the board.`,
     ).toMatch(/holds it open while the board cannot make a move/i);
-    expect(text, `${path} must name src/ui/coverage.ts, where a board declares the moves it makes whole.`).toMatch(/src\/ui\/coverage\.ts/);
+    expect(text, `${path} must name handles, the list in src/ui/index.ts of the moves the board makes whole.`).toMatch(/\bhandles\b/);
   });
 
   it.each(PARITY_SURFACES)('%s states that a board control is IN ADDITION to the panel', (path) => {

@@ -543,9 +543,8 @@ says when undo is allowed.
 
 ## Add a board
 
-The page uses `src/ui/Board.vue` when it exists. Adding or deleting the file
-while `boardsmith dev` runs reloads the page with or without it. The board and the Action Panel
-share one seat, from `useSeat`, so a pick made on either shows on both:
+The board is a Vue component, `src/ui/Board.vue`, and `src/ui/index.ts` gives it to
+the page. The board and the Action Panel share one seat, from `useSeat`, so a pick made on either shows on both:
 
 - `seat.view` is the seat's view, typed from the rules (`null` until the first
   one arrives).
@@ -664,20 +663,22 @@ and sends picks through it, and the engine checks every pick again. Every move
 can still be made from the Action Panel, which **Actions** opens under the
 board.
 
-The board makes all three moves from start to finish, so say so in
-`src/ui/coverage.ts`. The page then starts with the Action Panel closed and
-the board on the whole screen; it holds the panel open for any move the file
-leaves out:
+`src/ui/index.ts` gives the page the board, and lists in `handles` the moves it
+makes from start to finish, here all three. The page then starts with the Action
+Panel closed and the board on the whole screen; the panel opens by itself for any
+move the list leaves out:
 
-<!-- typecheck: game src/ui/coverage.ts -->
+<!-- typecheck: game src/ui/index.ts -->
 ```ts
-import type { BoardCoverage } from 'boardsmith/stepped/ui';
+import { defineUi } from 'boardsmith/ui';
 import type { game } from '../rules/index.js';
+import Board from './Board.vue';
 
-const coverage: BoardCoverage<typeof game> = ['playCard', 'playEight', 'draw'];
-
-export default coverage;
+export default defineUi<typeof game>({ board: Board, handles: ['playCard', 'playEight', 'draw'] });
 ```
+
+Adding or deleting this file while `boardsmith dev` runs reloads the page with or
+without the board.
 
 `boardsmith typecheck` checks the board against the rules' types, so a renamed
 field or move fails the type check (and `boardsmith verify`), not a game in
@@ -815,7 +816,7 @@ boardsmith publish --prod --publisher <slug>   # shufflewick.pub, where players 
   platform-run work.
 - [The standard kit](./kit.md): cards and decks, hands, moving pieces, turn order,
   square and hex grids.
-- [The game page](./ui.md): the Action Panel, `src/ui/Board.vue`, `useSeat`, and
+- [The game page](./ui.md): the Action Panel, `src/ui/index.ts`, `useSeat`, and
   playing on a phone.
 - [Testing](./testing.md): the test kit, what `boardsmith test` checks by itself,
   recordings, `boardsmith verify` and `boardsmith validate`.

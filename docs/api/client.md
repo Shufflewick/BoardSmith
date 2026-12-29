@@ -91,21 +91,21 @@ and `show()` takes the same and lights both arms. A quick diagonal tap reads
 once as both directions; two separate taps between reads read as the later
 one, never as a diagonal.
 
-Under `RealtimeShell`, the page's input comes from the shell's one input state,
-not from `read()`: put the pad in the shell's `#touch-controls` slot, pass
-`onChange` to the slot's `hold` (it takes a diagonal's two directions as one
+On a real-time game's page, the input comes from the page's one input state,
+not from `read()`: put the pad in the component `defineUi` takes as `touchControls`, pass
+`onChange` to its `hold` (it takes a diagonal's two directions as one
 list) and draw its `held` with `show(direction)`, so the pad lights the direction the page holds
 from any key, panel button or touch (see realtime-games.md, The page). The
 action button's `show(pressed)` does the same.
-The shell counts every press since the last step, so a slide from Up to
+The page counts every press since the last step, so a slide from Up to
 Right within one step reaches its `input` as both, where `read()` alone gives
 Right.
 
 `handedness` is a BoardSmith setting, so a player chooses it once for every
 game. A right-handed player gets movement under the left thumb. The choice is
-kept across reloads. Under `RealtimeShell`, place the controls by
+kept across reloads. On a real-time game's page, place the controls by
 `useHandedness()` from `boardsmith/ui`, and the controls menu offers the choice
-under Preferences (see realtime-games.md, Slots); elsewhere the game shows the
+under Preferences (see realtime-games.md, Components beside the board); elsewhere the game shows the
 choice and calls `handedness.set`.
 
 <!-- typecheck: game src/ui/dpad.ts -->

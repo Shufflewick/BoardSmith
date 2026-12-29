@@ -23,7 +23,7 @@ Every investigate dispatch names, by exact filename, the docs relevant to this c
 - `node_modules/boardsmith/docs/getting-started.md`, `node_modules/boardsmith/docs/rules.md`,
   `node_modules/boardsmith/docs/kit.md`, `node_modules/boardsmith/docs/ui.md` and
   `node_modules/boardsmith/docs/testing.md` — always. The game is written with `boardsmith/stepped`:
-  rules in `src/rules/index.ts`, the board in `src/ui/Board.vue`, tests through `table(...)`.
+  rules in `src/rules/index.ts`, the board in `src/ui/Board.vue` (given to `defineUi` in `src/ui/index.ts`), tests through `table(...)`.
 - `node_modules/boardsmith/docs/bots.md` — when the chunk gives the game a bot.
 - `node_modules/boardsmith/docs/tutorials.md` — when the chunk writes the game's tutorial.
 - `node_modules/boardsmith/docs/persistent-worlds.md` — when the game is a persistent world

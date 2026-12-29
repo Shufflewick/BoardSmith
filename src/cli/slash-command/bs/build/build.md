@@ -13,13 +13,15 @@ The game is written with `boardsmith/stepped` only (`node_modules/boardsmith/doc
 - **Rules** live in `src/rules/index.ts`, which exports `game` from `rules.game({ ... })`. Other
   rules modules may sit beside it in `src/rules/`, imported by it. Everything the game remembers is
   a field of the schema, with who may see it; rules keep no state anywhere else.
-- **The board**, when the chunk has one, is `src/ui/Board.vue`, the one board component BoardSmith
-  mounts, reading the seat through `useSeat` from `boardsmith/stepped/ui`. It gets only the seat's
-  view, so it cannot show what the seat may not see. Beside it, `src/ui/coverage.ts` names the moves
-  the board makes whole, start to last pick (`node_modules/boardsmith/docs/ui.md` "Declaring what the board makes"). With no
+- **The game's own UI** goes through `src/ui/index.ts`, whose default export is
+  `defineUi<typeof game>({ board, handles, ... })` (`node_modules/boardsmith/docs/ui.md` "The game's own UI").
+- **The board**, when the chunk has one, is `src/ui/Board.vue`, the one `board` that file names,
+  reading the seat through `useSeat` from `boardsmith/stepped/ui`. It gets only the seat's
+  view, so it cannot show what the seat may not see. `handles` lists the moves
+  the board makes whole, start to last pick (`node_modules/boardsmith/docs/ui.md` "Moves the board handles"). With no
   board the page is BoardSmith's shell with the Action Panel held open and a listing of the seat's
   view, so a chunk with no UI of its own is still playable. Each player's score, health or gear goes
-  in `src/ui/PlayerStats.vue`, which the shell draws in the player strip and cards, never in a stats
+  in the component `defineUi` takes as `stats`, which the shell draws in the player strip and cards, never in a stats
   bar on the board (`node_modules/boardsmith/docs/ui.md` "Player stats").
 - **Art and fonts** go in `public/` and are named by a relative path (`cards/ace.png`, never
   `/cards/ace.png`): the page is served from a folder on the platform, and `boardsmith validate`
@@ -210,9 +212,9 @@ section is about moves and picks, which a real-time game has none of.
 Every move a player can make is in the Action Panel: BoardSmith lists every move the rules offer the
 seat there, with its picks, so the rules alone make a playable game. **Actions** opens it under the
 board, and BoardSmith holds it open while the board cannot make a move the seat has: with no board,
-a board that threw, or an available move `src/ui/coverage.ts` does not name. Name a move there only
+a board that threw, or an available move `handles` in `src/ui/index.ts` does not list. List a move there only
 when the board makes all of it, from starting it to its last pick; a board that leaves a pick to the
-panel does not make that move, and naming it would strand a player with the panel closed. A custom board control is IN ADDITION to the panel, never instead of it. The rule
+panel does not make that move, and listing it leaves a player to work out that they must press **Actions**. A custom board control is IN ADDITION to the panel, never instead of it. The rule
 runs one way: the board may show only state, or offer some of those moves, because a game starts
 with the panel alone and gains its own board in stages. Whatever the board offers must also be in
 the panel: it is a pick of a move the rules define, made through the seat (`seat.pick`, `seat.extend`, `seat.confirm`), never a

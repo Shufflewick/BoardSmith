@@ -19,8 +19,8 @@ export interface TouchActionButton {
   read(): boolean;
   /**
    * Draw the button as pressed or not from now on, in place of its own touch, which it still reports through
-   * `onChange` and `read()`. For a page whose input comes from more than this button, such as RealtimeShell's
-   * controls, so the button shows what the page holds.
+   * `onChange` and `read()`. For a page whose input comes from more than this button, such as a real-time
+   * game's controls, so the button shows what the page holds.
    */
   show(pressed: boolean): void;
   /** Release any press and take the control off the page. */

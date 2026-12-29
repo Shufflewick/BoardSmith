@@ -480,7 +480,7 @@ Other ways to run it:
 
 ## `boardsmith typecheck`
 
-Runs `vue-tsc` over the project's `tsconfig.json`: the rules, `src/ui/Board.vue` (script and template), and the tests. Move names, pick names and values, positions given as `data`, and what a board reads from its view are all checked here. `npx tsc` is not a substitute: it cannot read `.vue` files.
+Runs `vue-tsc` over the project's `tsconfig.json`: the rules, `src/ui` (each component's script and template), and the tests. Move names, pick names and values, positions given as `data`, and what a board reads from its view are all checked here. `npx tsc` is not a substitute: it cannot read `.vue` files.
 
 ## `boardsmith validate`
 

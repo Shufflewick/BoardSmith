@@ -24,7 +24,7 @@ written.
 | [Getting started](./getting-started.md) | Install BoardSmith, then build, test, play and publish a small card game step by step. Start here. |
 | [Rules](./rules.md) | Writing rules: schema and state, moves and picks, the after hook, game end, seats, options, randomness, the message log, hidden information, undo, reactions, timers and platform-run work. |
 | [The standard kit](./kit.md) | Cards and decks, hands, moving pieces, turn order, square and hex grids. |
-| [The game page](./ui.md) | The page BoardSmith builds, the Action Panel, `src/ui/Board.vue` and `useSeat`, playing on a phone. |
+| [The game page](./ui.md) | The page BoardSmith builds, the Action Panel, `src/ui/index.ts`, the board and `useSeat`, playing on a phone. |
 | [Testing](./testing.md) | The test kit, what `boardsmith test` checks by itself, recordings from `boardsmith dev`, `boardsmith verify` and `boardsmith validate`. |
 | [Bots](./bots.md) | An opponent that searches for its move from what its seat can see. |
 | [Tutorials](./tutorials.md) | Lessons that teach the rules, scripted or played against the bot, in the browser. |
@@ -40,7 +40,7 @@ Read [Getting started](./getting-started.md) first for the project layout and th
 commands. Then read only what the task needs:
 
 - Writing or changing rules: [Rules](./rules.md) and [The standard kit](./kit.md).
-- Writing a board (`src/ui/Board.vue`): [The game page](./ui.md).
+- Writing a board (`src/ui/index.ts` and its components): [The game page](./ui.md).
 - Writing tests: [Testing](./testing.md).
 
 Run `boardsmith test`, `boardsmith typecheck` and, before calling a change done,

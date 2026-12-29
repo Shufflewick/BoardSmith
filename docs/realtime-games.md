@@ -10,7 +10,7 @@ compares the pages' checksums, and checks the states it hands on.
 ## The project
 
 `boardsmith init <name> --realtime` (with `--rulebook <path>` or `--without-rulebook`)
-writes one: the rules entry, the page on `RealtimeShell` with its controls, a
+writes one: the rules entry, the page's UI (`src/ui/index.ts`) with its controls, a
 board, the touch D-pad and action button, a test that plays an input log
 with `playRealtime`, and the smoke spec below.
 
@@ -59,12 +59,14 @@ with `playRealtime`, and the smoke spec below.
     'Almost painted': ({ seats }) => ({ pawns: START.slice(0, seats), cells: oneCellLeft() }),
   },
   ```
-- **Page.** `index.html`, in `paths.ui` or the project root. Its script mounts
-  `RealtimeShell` with the same `realtimeGame` export (see the next section).
+- **Page.** BoardSmith builds the page from the rules entry and `src/ui/index.ts`,
+  whose default export says what the game draws on it (see the next section).
+  A project has no `index.html` of its own, and its `vite.config` does not shape
+  the page: `boardsmith dev` and `boardsmith build` use BoardSmith's settings.
   Build bundles the page and the simulation together.
 
 `boardsmith validate` checks the metadata, types, lint, bundle size and
-required files (`package.json`, the rules entry and the page). It loads the
+required files (`package.json`, the rules entry and `src/ui/index.ts`). It loads the
 game headless, checks its seat range and `botInput`, and plays it twice from
 one seed with no input at both ends of the range, and for a game with
 `botInput` twice more with a bot at every seat. It fails if the checksums of the state after
@@ -74,17 +76,29 @@ and fractions.
 
 ## The page
 
-`RealtimeShell` from `boardsmith/ui` is the page a real-time game mounts. It
-calls `startRealtime` once, so it plays the same served directly and inside a
-host's frame (see "Running under a host" below). It draws its chrome
-through `PlayShell`: a row for each seat, named as the host names its player
+`src/ui/index.ts` default-exports what `defineUi` from `boardsmith/ui` returns, as
+a table game's does. The scaffold's:
+
+```ts
+export default defineUi<typeof realtimeGame>({
+  board: PaintBoard,
+  controls: CONTROLS,
+  input: paintInput,
+  touchControls: TouchControls,
+});
+```
+
+BoardSmith's page joins the match once, so it plays the same served directly and
+inside a host's frame (see "Running under a host" below). It draws the same shell
+as a table game's page: a row for each seat, named as the host names its player
 (`Seat 1` and so on for a seat it does not name, see "Running under a host"),
 with the viewer's marked, the connection dot, the controls menu, toasts, the
 shared theme and the Action Panel. Presence, turn status and a log are not part
 of it, since the relay sends none: the drawer and the phone toggle name only the
 players. A board reads the same names from its view's `names`, one per seat,
-seat 1 first. The scaffold's `src/ui/main.ts` mounts it with the
-props below.
+seat 1 first.
+
+A real-time game must give `board`, `controls` and `input`; the rest is optional:
 
 - `controls` lists every control a player has, as `{ name, label, keys }`,
   `keys` being `KeyboardEvent.code` names (`'ArrowUp'`, `'KeyW'`, `'Space'`).
@@ -104,7 +118,7 @@ props below.
   all hold through this one input state, so the panel, the board and the input
   sent never disagree.
 
-### Shell options
+### Options
 
 - `seatColors`: each seat's colour, seat 1 first, on its row, its token and the
   action bar's token. Default: BoardSmith's seat palette. A game that draws
@@ -117,37 +131,39 @@ props below.
   has no turns.
 - `sidebarStartsCollapsed`: start the sidebar on its rail; the player can still
   open it.
-- `preferences`: the game's own player preferences, listed in the controls menu.
+- `preferences`: the game's own player preferences, from `definePlayerPreferences`,
+  listed in the controls menu (see [Game preferences](./ui.md#game-preferences)).
+- `seatOut(seat, current)`: marks a seat the game has put out, such as a pawn
+  that fell. Return a short label, such as `'Fell'`, or null while the seat is
+  in. BoardSmith crosses that seat's token in the open cards, the rail and the
+  phone strip, outlines its card with a dashed line and strikes its name, and
+  screen readers hear the name and the label together. It runs on every step's
+  `current`, so the mark clears as soon as the game brings the seat back.
+- `phoneStripExtra: 'below'`: puts `stats` under the token in the phone strip
+  instead of beside it, so six seats with a small score fit at 390px.
 
 The Action Panel starts OFF, as on a table's custom board, and the player turns
-it ON from Actions.
+it ON from Actions, which is always there, by keyboard too and over a board that
+hides the chrome.
 
-`seatOut(seat, current)` marks a seat the game has put out, such as a pawn
-that fell: return a short label, such as `'Fell'`, or null while the seat is
-in. BoardSmith crosses that seat's token in the open cards, the rail and the
-phone strip, outlines its card with a dashed line and strikes its name, and
-screen readers hear the name and the label together. It runs on every step's
-`current`, so the mark clears as soon as the game brings the seat back.
+A board can call `useHideChrome`, `useMenuCommands` and `useToast`, as a table
+board can (see [Asking the page for more](./ui.md#asking-the-page-for-more)).
 
-A board can call `useHideChrome` and `useMenuCommands`, as a table board can.
+### Components beside the board
 
-### Slots
+Each is a Vue component given to `defineUi`. `current` is the typed state the
+last step left. It changes once a step, not every frame, so a score in the panel
+redraws only when a step changes it.
 
-The seat slots get `player` (the seat's `{ seat, name, color }`), `playerSeat`
-(the viewer's seat, or null for a watcher) and `current`, the typed state the
-last step left. `current` changes once a step, not every frame, so a score in
-the panel redraws only when a step changes it.
-
-- `#player-strip-extra`: under each token in the rail and beside it in the
-  phone strip, shown while the panel is collapsed. Leave it out and the strip
-  keeps its usual layout. `phoneStripExtra: 'below'` puts it under the token in
-  the phone strip too, so six seats with a small score fit at 390px.
-- `#player-stats` and `#player-token-extra`: on each open card.
-- `#sidebar-extra`: under the seat list, given `current` and `players`.
-- `#action-panel`: replaces the control buttons, given `controls`, `held` and
-  `hold`. Hold through `hold`, so keys, this panel and the board share one
+- `stats`, given `seat`, `compact` and `current`: on each open card with
+  `compact` false, and under each token in the rail and beside it in the phone
+  strip with `compact` true.
+- `details`, given `seat` and `current`: across each open card, under its stats.
+- `sidebar`, given `current` and `players`: under the seat list.
+- `actionPanel`, given `controls`, `held` and `hold`: replaces the control
+  buttons. Hold through `hold`, so keys, this panel and the board share one
   input state; it must still offer every control.
-- `#touch-controls`: the game's touch controls, given `held` and `hold`, along
+- `touchControls`, given `held` and `hold`: the game's touch controls, along
   the bottom of the board area above the action bar. A touch D-pad or action
   button from `boardsmith/client` reports through `hold` from its `onChange`
   and draws `held` with its `show()` (see
@@ -176,17 +192,6 @@ the panel redraws only when a step changes it.
   const hand = useHandedness();
   // <div class="touch" :class="{ 'left-handed': hand === 'left' }">
   ```
-
-```vue
-<RealtimeShell
-  :game="realtimeGame" display-name="My Game" :controls="controls" :input="input" :board="Board"
-  :seat-colors="SEAT_COLORS" sidebar-starts-collapsed
->
-  <template #player-strip-extra="{ player, current }">
-    <span :aria-label="`${player.name} score`">{{ current.scores[player.seat - 1] }}</span>
-  </template>
-</RealtimeShell>
-```
 
 ### While nobody can play
 
@@ -362,7 +367,7 @@ format, and a platform relay must too:
 
 ## Running under a host
 
-The game author's page calls `startRealtime` without `connect`, so it knows
+The game's page asks for no address of its own, so it knows
 nothing about the platform it is published on. A platform that frames the page
 gives it each relay address through `postMessage`, the way a table game's frame
 talks to its table. The page holds no credential, and no cookie can reach the
@@ -439,7 +444,7 @@ Every bridge message has `source: "boardsmith-realtime"`
   action }`, with no `version`. A tutorial page draws the bar over its steps,
   and the table page it frames draws none.
 
-`RealtimeShell` does the page's side of the last five on its own: it posts
+The page does its side of the last five on its own: it posts
 `realtime_ready` with `hostBar: true` once mounted, draws the host's items in
 its phone menu and sidebar footer, posts `host_action` for the one picked,
 applies `safe_area` as the `--bsg-safe-*` insets and `realtime_theme` as the
