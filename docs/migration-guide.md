@@ -4,10 +4,10 @@ What changed in BoardSmith that a game or a build in progress has to act on, new
 
 ## The rules interface has one method per operation, and `dist/` is the upload (#2228)
 
-- Rebuild and republish every table game and world: a host runs only bundles built for rules version 16 or later. Rules and boards need no change. The platform side is in [Engine contract](./engine-contract.md#the-rules-wire-version).
+- Rebuild and republish every table game and world: a host runs only bundles built for rules version 16 or later. Rules and boards need no change; a test that mounts a board does. The platform side is in [Engine contract](./engine-contract.md#the-rules-wire-version).
 - `boardsmith build` writes `dist/` just as publish uploads it: `boardsmith.json`, `rules.js` and `index.html` (or `world.html`) at the root, in place of `manifest.json`, `rules/` and `ui/`. Delete a `dist/` that an older BoardSmith built, which build will not empty for you. A file in `public/` may not have the name of one the build writes, such as `index.html`.
 - A page is sent each move's first pick with the moves. In a world, a first pick that reads a partition the seat does not see is not: its options are not highlighted on the board until the player starts the move. Put what a first pick reads where the seat sees it to have it highlighted.
-- In tests, `awaited(offers)` takes a seat's offers alone, an optional move's offer has `optional: true`, `worldPlay` is gone (`worldMove` takes the time as `now`), and `worldChoices` replaces `worldOffers`. `choices(game, state)` gives every seat's moves with their first picks.
+- In tests, `awaited(offers)` takes a seat's offers alone, an optional move's offer has `optional: true`, `worldPlay` is gone (`worldMove` takes the time as `now`), and `worldChoices` replaces `worldOffers`. `choices(game, state)` gives every seat's moves with their first picks: a test that hands a board its view uses `choices(game, state)[seat]` for `offers` in place of `offers(game, state)[seat]`, or the board highlights nothing. See [Testing](./testing.md).
 - `boardsmith/persistence` is gone.
 
 ## A real-time game installs its own Playwright (#2225)
