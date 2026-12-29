@@ -38,13 +38,13 @@ const validated = await quietly(() => validateProject(project, 'boardsmith valid
 const game = await projectSteppedGame(project, 'test');
 
 // A small world on the same scaffold, with "backend": "world": each room is a partition seen by whoever stands in it.
-const WORLD_RULES = `import { defineSchema, piece, rulesFor, value, zone } from 'boardsmith/stepped';
+const WORLD_RULES = `import { defineSchema, piece, worldRulesFor, value, zone } from 'boardsmith/stepped';
 
 const schema = defineSchema({
   standing: value<Record<string, string>>(),
   rooms: zone(piece({ seenBy: value<number[]>(), exits: value<string[]>() }), { see: 'each' }),
 });
-const rules = rulesFor(schema);
+const rules = worldRulesFor(schema);
 const seats = () => [1, 2, 3];
 
 const walk = rules

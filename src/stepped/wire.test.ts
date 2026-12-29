@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { audienceOf, changedPartitions, defineSchema, partitionsOf, residentState, rulesFor, schemaFromJson, start, value, view, viewOf, wakes, type GameResult, type Json, type State } from './index.js';
+import { audienceOf, changedPartitions, defineSchema, partitionsOf, residentState, rulesFor, schemaFromJson, start, value, view, viewOf, wakes, worldRulesFor, type Json, type State } from './index.js';
 import { hall } from './examples/hall.js';
 import { campfire, MS_PER_LOG } from './examples/campfire.js';
 import { notes } from './examples/notes.js';
@@ -186,7 +186,7 @@ describe("a world's presence handlers on the wire", () => {
 
 describe('a repeating wake on the wire', () => {
   const schema = defineSchema({ beats: value<{ now: number; missed: number }[]>() });
-  const rules = rulesFor(schema, { wakes: wakes<{ beat: null }>() });
+  const rules = worldRulesFor(schema, { wakes: wakes<{ beat: null }>() });
   const metronome = rules.world({
     name: 'Metronome',
     seats: 1,
@@ -239,38 +239,6 @@ describe('a repeating wake on the wire', () => {
       ok: false,
       reason: 'This sets the wake beat to repeat, which this host cannot run: it was built for rules wire 8 or earlier. A host built for rules wire 9 calls worldMoveRepeating, worldWakeRepeating and worldPresenceRepeating.',
     });
-  });
-});
-
-describe("a game's result", () => {
-  const schema = defineSchema({ over: value<boolean>() });
-  // A game with no moves has ended as soon as it starts.
-  const over = (result?: () => GameResult) => {
-    const game = rulesFor(schema).game({ name: 'Instant', players: { min: 2, max: 2 }, setup: () => ({ over: true }), moves: {}, ...(result === undefined ? {} : { result }) });
-    const wire = rulesWire(game);
-    return () => wire.result(sent(wire.setup({ seed: 'result', seats: 2, options: {} })).state);
-  };
-
-  it('is a loss for every seat when the game declares none', () => {
-    expect(over()()).toEqual({ winners: [] });
-  });
-
-  it('gives the winners or the draw the game declares', () => {
-    expect(over(() => ({ winners: [2, 1] }))()).toEqual({ winners: [2, 1] });
-    expect(over(() => ({ draw: true }))()).toEqual({ draw: true });
-  });
-
-  it("refuses a result naming a seat the game does not have, or one seat twice, as the author's mistake", () => {
-    expect(over(() => ({ winners: [3] }))).toThrow("Instant's result names seat 3 as a winner, but this game's seats are the numbers 1, 2. Name only seats at the table.");
-    expect(over(() => ({ winners: ['1'] }) as never)).toThrow(`Instant's result names seat "1" as a winner, but this game's seats are the numbers 1, 2.`);
-    expect(over(() => ({ winners: [1, 1] }))).toThrow("Instant's result names seat 1 as a winner twice. Name each winning seat once.");
-  });
-
-  it('refuses a result that gives both winners and a draw, or neither', () => {
-    // @ts-expect-error a result is winners or a draw, never both
-    expect(over(() => ({ winners: [1], draw: true }))).toThrow("Instant's result gives winners and a draw. Return { winners: [seats] } or { draw: true }, not both.");
-    expect(over(() => null as never)).toThrow("Instant's result gives neither winners nor a draw.");
-    expect(over(() => ({}) as never)).toThrow("Instant's result gives neither winners nor a draw. Return { winners: [seats] }, with none for a loss for everyone, or { draw: true }.");
   });
 });
 
@@ -374,14 +342,14 @@ describe('optional moves on the wire', () => {
 });
 
 describe("a number pick's starting value on the wire", () => {
-  const ages = rulesFor(defineSchema({ age: value<number>() }));
-  const join = ages.move({ label: 'Join', who: () => [1] }).number('age', () => ({ min: 16, max: 65, initial: 35 })).apply(({ draft, picks }) => {
-    draft.age = picks.age;
-  });
+  const schema = defineSchema({ age: value<number>() });
+  const ages = rulesFor(schema);
+  const worldAges = worldRulesFor(schema);
+  const range = () => ({ min: 16, max: 65, initial: 35 });
   const offered = { name: 'age', kind: 'number', min: 16, max: 65 };
 
   it('reaches a host built for rules wire 14, and is left out for one built earlier, which does not know it', () => {
-    const wire = rulesWire(ages.game({ name: 'Ages', players: { min: 1, max: 1 }, setup: () => ({ age: 0 }), moves: { join } }));
+    const wire = rulesWire(ages.game({ name: 'Ages', players: { min: 1, max: 1 }, setup: () => ({ age: 0 }), moves: { join: ages.move({ label: 'Join', who: () => [1] }).number('age', range).apply(() => {}) } }));
     const { state } = sent(wire.setup({ seed: 'wire', seats: 1, options: {} }));
     const partial = { seat: 1, move: 'join', picks: {} };
     expect(sent(wire.nextPickInitial(state, partial))).toEqual({ ok: true, next: { ...offered, initial: 35 } });
@@ -389,7 +357,7 @@ describe("a number pick's starting value on the wire", () => {
   });
 
   it('reaches a world host built for rules wire 14, and is left out for one built earlier', () => {
-    const wire = rulesWire(ages.world({ name: 'Ages', seats: 1, setup: () => ({ age: 0 }), moves: { join } }));
+    const wire = rulesWire(worldAges.world({ name: 'Ages', seats: 1, setup: () => ({ age: 0 }), moves: { join: worldAges.move({ label: 'Join', who: () => [1] }).number('age', range).apply(() => {}) } }));
     const resident = { state: sent(wire.setup({ seed: 'wire', seats: 1, options: {} })).state, absent: [] };
     const partial = { seat: 1, move: 'join', picks: {} };
     expect(sent(wire.worldNextPickInitial(resident, partial))).toEqual({ ok: true, next: { ...offered, initial: 35 } });
@@ -398,15 +366,16 @@ describe("a number pick's starting value on the wire", () => {
 });
 
 describe('options listed as unavailable on the wire', () => {
-  const maze = rulesFor(defineSchema({ went: value<string>() }));
-  const walk = maze.move({ label: 'Walk', who: () => [1] }).choose('way', () => ['north', 'east'], { when: ({ option }) => (option === 'north' ? 'A wall.' : true) }).apply(({ draft, picks }) => {
-    draft.went = picks.way;
-  });
+  const schema = defineSchema({ went: value<string>() });
+  const maze = rulesFor(schema);
+  const worldMaze = worldRulesFor(schema);
+  const ways = () => ['north', 'east'];
+  const walled = { when: ({ option }: { readonly option: string }) => (option === 'north' ? 'A wall.' : true) };
   const offered = { name: 'way', kind: 'choose', options: ['east'] };
   const unavailable = [{ option: 'north', at: 0, reason: 'A wall.' }];
 
   it('reach a host built for rules wire 15, and are left out for one built earlier, which does not know them', () => {
-    const wire = rulesWire(maze.game({ name: 'Maze', players: { min: 1, max: 1 }, setup: () => ({ went: '' }), moves: { walk } }));
+    const wire = rulesWire(maze.game({ name: 'Maze', players: { min: 1, max: 1 }, setup: () => ({ went: '' }), moves: { walk: maze.move({ label: 'Walk', who: () => [1] }).choose('way', ways, walled).apply(() => {}) } }));
     const { state } = sent(wire.setup({ seed: 'wire', seats: 1, options: {} }));
     const partial = { seat: 1, move: 'walk', picks: {} };
     expect(sent(wire.nextPickReasons(state, partial))).toEqual({ ok: true, next: { ...offered, unavailable } });
@@ -415,7 +384,7 @@ describe('options listed as unavailable on the wire', () => {
   });
 
   it('reach a world host built for rules wire 15, and are left out for one built earlier', () => {
-    const wire = rulesWire(maze.world({ name: 'Maze', seats: 1, setup: () => ({ went: '' }), moves: { walk } }));
+    const wire = rulesWire(worldMaze.world({ name: 'Maze', seats: 1, setup: () => ({ went: '' }), moves: { walk: worldMaze.move({ label: 'Walk', who: () => [1] }).choose('way', ways, walled).apply(() => {}) } }));
     const resident = { state: sent(wire.setup({ seed: 'wire', seats: 1, options: {} })).state, absent: [] };
     const partial = { seat: 1, move: 'walk', picks: {} };
     expect(sent(wire.worldNextPickReasons(resident, partial))).toEqual({ ok: true, next: { ...offered, unavailable } });

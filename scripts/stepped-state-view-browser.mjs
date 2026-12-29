@@ -9,8 +9,9 @@ const RULES = `import { defineSchema, rulesFor, value } from 'boardsmith/stepped
 
 const rules = rulesFor(defineSchema({ stones: value<number>() }));
 
-const take = rules.move({ label: 'Take a stone', who: ({ stones }) => (stones === 0 ? [] : 2 - (stones % 2)) }).apply(({ draft }) => {
+const take = rules.move({ label: 'Take a stone', who: ({ stones }) => 2 - (stones % 2) }).apply(({ draft, seat, end }) => {
   draft.stones -= 1;
+  if (draft.stones === 0) end({ winners: [seat] });
 });
 
 export const game = rules.game({ name: 'Pile', players: { min: 2, max: 2 }, setup: () => ({ stones: 15 }), moves: { take } });

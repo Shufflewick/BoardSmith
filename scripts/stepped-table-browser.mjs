@@ -36,22 +36,22 @@ const mine = computed(() => seat.moves.some((offer) => offer.move === 'take' && 
 // The scaffold's game, but the seat whose turn it is not is offered its move as unavailable, so the panel has a disabled move to draw. Its time limit's idle move is offered to no seat, so the panel lists only Take stones.
 const RULES = `import { defineSchema, nextSeat, rulesFor, value } from 'boardsmith/stepped';
 
-const schema = defineSchema({ stones: value<number>(), turn: value<number>(), winner: value<number | null>() });
+const schema = defineSchema({ stones: value<number>(), turn: value<number>() });
 const rules = rulesFor(schema);
 
 const take = rules
-  .move({ label: 'Take stones', who: (state) => (state.winner === null ? [1, 2] : []), when: ({ state, seat }) => seat === state.turn || 'It is not your turn.' })
+  .move({ label: 'Take stones', who: () => [1, 2], when: ({ state, seat }) => seat === state.turn || 'It is not your turn.' })
   .number('count', ({ state }) => ({ min: 1, max: Math.min(3, state.stones) }), 'How many stones to take')
-  .apply(({ draft, picks, seat, log }) => {
+  .apply(({ draft, picks, seat, log, end }) => {
     draft.stones -= picks.count;
     log(\`Seat \${seat} took \${picks.count}.\`);
-    if (draft.stones === 0) draft.winner = seat;
+    if (draft.stones === 0) end({ winners: [seat] });
     else draft.turn = nextSeat(seat, 2);
   });
 
 const pass = rules.move({ label: 'Pass', who: () => [] }).apply(() => {});
 
-export const game = rules.game({ name: 'Stones', players: { min: 2, max: 2 }, setup: () => ({ stones: 15, turn: 1, winner: null }), timer: () => ({ window: 1, seconds: 600, idle: 'pass' }), moves: { take, pass } });
+export const game = rules.game({ name: 'Stones', players: { min: 2, max: 2 }, setup: () => ({ stones: 15, turn: 1 }), timer: () => ({ window: 1, seconds: 600, idle: 'pass' }), moves: { take, pass } });
 `;
 const STATS = `<template><span>Some stats</span></template>
 `;

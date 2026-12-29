@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { checkHiddenInformation, defineSchema, events, perSeat, piece, rulesFor, value, wakes, zone, type Move, type StateOf } from './index.js';
+import { checkHiddenInformation, defineSchema, events, perSeat, piece, rulesFor, value, wakes, worldRulesFor, zone, type Move, type StateOf } from './index.js';
 import { cribbage } from './examples/cribbage.js';
 import { checkers } from './examples/checkers.js';
 
@@ -181,7 +181,7 @@ describe('the hidden-information check', () => {
 
   it('lets a world show a seat what it could not see, since a world has no undo', () => {
     const roomSchema = defineSchema({ rooms: zone(piece({ seenBy: value<number[]>(), gold: value<number>() }), { see: 'each' }), heard: value<number[]>() });
-    const roomRules = rulesFor(roomSchema);
+    const roomRules = worldRulesFor(roomSchema);
     const listen = roomRules.move({ label: 'Listen', who: () => [1, 2] }).apply(({ draft, seat }) => {
       draft.heard = [...draft.heard, draft.rooms[seat === 1 ? 'b' : 'a']!.gold];
     });
@@ -213,7 +213,7 @@ describe('the hidden-information check', () => {
 
   it("runs a world's pending wake when no seat has a move until it falls due", () => {
     const slowSchema = defineSchema({ purse: perSeat(value<number>(), { see: 'owner' }), waiting: value<boolean>() });
-    const slowRules = rulesFor(slowSchema, { wakes: wakes<{ payday: null }>() });
+    const slowRules = worldRulesFor(slowSchema, { wakes: wakes<{ payday: null }>() });
     const work = slowRules.move({ label: 'Work', who: () => [1], when: ({ state }) => (state.waiting ? 'Wait for payday' : true) }).apply(({ draft, now, wake }) => {
       draft.waiting = true;
       wake('pay', { at: now + 3_600_000, move: 'payday', args: null });
@@ -248,7 +248,7 @@ describe('the hidden-information check', () => {
 // A world where seat 1 works and the clock then pays it into a purse only it sees; seat 2 may spend once the purse it is given is full.
 function purseWorld(payday: (context: { draft: { purse: Record<number, number> }; args: { seat: number }; random: { nextInt(max: number): number }; log: (text: string, options?: { to: number[] }) => void }) => void, spentFrom: (seat: number) => number) {
   const purseSchema = defineSchema({ purse: perSeat(value<number>(), { see: 'owner' }) });
-  const purseRules = rulesFor(purseSchema, { wakes: wakes<{ payday: { seat: number } }>() });
+  const purseRules = worldRulesFor(purseSchema, { wakes: wakes<{ payday: { seat: number } }>() });
   const work = purseRules.move({ label: 'Work', who: () => [1] }).apply(({ seat, now, wake }) => {
     wake('pay', { at: now + 1, move: 'payday', args: { seat } });
   });

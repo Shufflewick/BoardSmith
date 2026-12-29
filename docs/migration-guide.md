@@ -2,6 +2,13 @@
 
 What changed in BoardSmith that a game or a build in progress has to act on, newest first.
 
+## A table game ends only when its rules call `end` (#2226)
+
+- `rules.game` no longer takes `result`, and a game no longer ends because no seat is offered a move. Call `end({ winners: [seat] })`, `end({ winners: [] })` when everyone lost, or `end({ draw: true })` where the game is over: in `apply`, `after` or work's `apply`. Each may give `scores`, one number per seat. See [How a game ends](./rules.md#how-a-game-ends).
+- A position where no seat has a move it can make, no work is waiting and `end` has not been called now throws, in play and in `boardsmith test`. `who` needs no "the game is over" case any more: after `end` no seat is offered a move.
+- A persistent world declares its rules with `worldRulesFor(schema, options)` in place of `rulesFor`; `rulesFor` is for table games, and its `rules.world` is gone. A world's `end()` still takes nothing.
+- A game already in play that finished under the old rules has no `ending` in its saved state: play it again.
+
 ## The Action Panel can draw a move as destructive (#2213)
 
 - A game's labels may name its destructive moves, such as one that ends a player's game: `const labels: Labels<typeof game> = { destructive: ['endSurvivor'] };`. The panel draws each with a ring, a warning sign and words for a screen reader, on the theme's `--bsg-destructive-surface` and `--bsg-destructive-ink`. The element-tree engine had `.destructive()` on an action.

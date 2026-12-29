@@ -236,7 +236,7 @@ describe('boardsmith build for a world written with boardsmith/stepped', () => {
   });
 
   it('refuses a backend that disagrees with the rules, naming the one to declare', () => {
-    expect(hallAsTableFailure?.message).toContain('boardsmith.json declares "backend": "table", but the rules declare a world with `rulesFor(schema).world`. Declare "backend": "world" in boardsmith.json.');
-    expect(checkersAsWorldFailure?.message).toContain('boardsmith.json declares "backend": "world", but the rules declare a game with `rulesFor(schema).game`. Declare "backend": "table" in boardsmith.json, or declare the world with `rulesFor(schema).world`.');
+    expect(hallAsTableFailure?.message).toContain('boardsmith.json declares "backend": "table", but the rules declare a world with `worldRulesFor(schema).world`. Declare "backend": "world" in boardsmith.json.');
+    expect(checkersAsWorldFailure?.message).toContain('boardsmith.json declares "backend": "world", but the rules declare a game with `rulesFor(schema).game`. Declare "backend": "table" in boardsmith.json, or declare the world with `worldRulesFor(schema).world`.');
   });
 });

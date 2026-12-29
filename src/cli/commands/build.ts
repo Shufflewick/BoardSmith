@@ -60,7 +60,7 @@ export function readBackend(config: Record<string, unknown>): GameBackend {
   const named = GAME_BACKENDS.map((backend) => `"${backend}"`).join(' or ');
   throw new Error(
     `boardsmith.json must declare a "backend": ${named}. `
-    + '"table" is a game declared with `rulesFor(schema).game`, "world" one declared with `rulesFor(schema).world`, '
+    + '"table" is a game declared with `rulesFor(schema).game`, "world" one declared with `worldRulesFor(schema).world`, '
     + 'and "realtime" runs in every player\'s browser in step with a relay, many steps a second, with no server rules. '
     + (declared === undefined
       ? 'It has no default: what a game may promise its players follows from it.'
@@ -84,9 +84,9 @@ const STATED_IN_RULES: Readonly<Record<string, string>> = { displayName: 'name' 
 function steppedSeating(config: Record<string, unknown>, game: GameRules<unknown>): Seating {
   const backend = game.world === true ? 'world' : 'table';
   if (config.backend !== backend) {
-    const declared = backend === 'world' ? 'world' : 'game';
-    const fix = backend === 'world' ? '' : ', or declare the world with `rulesFor(schema).world`';
-    throw new Error(`boardsmith.json declares "backend": ${JSON.stringify(config.backend)}, but the rules declare a ${declared} with \`rulesFor(schema).${declared}\`. Declare "backend": "${backend}" in boardsmith.json${fix}.`);
+    const declared = backend === 'world' ? 'world with `worldRulesFor(schema).world`' : 'game with `rulesFor(schema).game`';
+    const fix = backend === 'world' ? '' : ', or declare the world with `worldRulesFor(schema).world`';
+    throw new Error(`boardsmith.json declares "backend": ${JSON.stringify(config.backend)}, but the rules declare a ${declared}. Declare "backend": "${backend}" in boardsmith.json${fix}.`);
   }
   if (backend === 'world') {
     return { backend, world: { maxPlayers: game.players.max } };

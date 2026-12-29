@@ -23,11 +23,12 @@ const schema = defineSchema({
   turnTotal: value<number>(),
   scores: perSeat(value<number>()),
   turn: value<number>(),
+  // For the board to show; `end` is what ends the game.
   winner: value<number | null>(),
 });
 type Pig = DeepReadonly<StateOf<typeof schema>>;
 
-const mover = (state: Pig): number | number[] => (state.winner === null ? state.turn : []);
+const mover = (state: Pig): number => state.turn;
 
 const rules = rulesFor(schema);
 
@@ -45,13 +46,17 @@ const roll = rules.move({ label: 'Roll the dice', who: mover }).apply(({ draft, 
 
 const hold = rules
   .move({ label: 'Hold', who: mover, when: ({ state }) => (state.turnTotal > 0 ? true : 'Roll at least once first') })
-  .apply(({ draft, seat, seats, log }) => {
+  .apply(({ draft, seat, seats, log, end }) => {
     draft.scores[seat]! += draft.turnTotal;
     log(`Seat ${seat} holds ${draft.turnTotal}, for ${draft.scores[seat]}.`);
     draft.turnTotal = 0;
     draft.dice = [];
-    if (draft.scores[seat]! >= TARGET) draft.winner = seat;
-    else draft.turn = nextSeat(seat, seats);
+    if (draft.scores[seat]! < TARGET) {
+      draft.turn = nextSeat(seat, seats);
+      return;
+    }
+    draft.winner = seat;
+    end({ winners: [seat], scores: draft.scores });
   });
 
 export const game = rules.game({

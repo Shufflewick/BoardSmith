@@ -1,8 +1,9 @@
-import { ended, key, made, offers, play, waitingOn, type Advanced, type GameResult, type GameRules, type Played, type Timer, type WorkOptions } from './moves.js';
+import { key, made, offers, play, waitingIn, type Advanced, type GameRules, type Played, type Timer, type WorkOptions } from './moves.js';
 import { carriedOut, CarryRefused, type Carried, type Carry } from './carry.js';
+import type { GameEnding } from './ending.js';
 import { pure } from './pure.js';
 import type { Views } from './schema.js';
-import { seatRefusal, type Json, type State } from './state.js';
+import { isEnded, seatRefusal, type Json, type State, type TableState } from './state.js';
 
 /** What the platform owes a game now: a clock to run, and work to do. */
 export interface Due {
@@ -13,8 +14,8 @@ export interface Due {
 type AnyWork = WorkOptions<unknown, Json, Json, Json, unknown>;
 
 function timerOf<T>(game: GameRules<T>, state: State<T>): Timer | null {
-  const timer = game.timer?.(state.data) ?? null;
-  if (timer === null || waitingOn(game, state.data, Object.keys(state.steps).length) !== null) return null;
+  const timer = isEnded(state) ? null : (game.timer?.(state.data) ?? null);
+  if (timer === null || waitingIn(game, state) !== null) return null;
   if (!Number.isFinite(timer.seconds) || timer.seconds <= 0) throw new Error(`${game.name}'s timer gives ${timer.seconds} seconds. Give a time limit of more than 0 seconds, or return null for none.`);
   checkIdle(game, timer.idle);
   return timer;
@@ -29,7 +30,7 @@ function checkIdle<T>(game: GameRules<T>, idle: string): void {
 /** The time limit the game is under now, and the work it waits on, for the host to run. */
 export function due<T>(game: GameRules<T>, state: State<T>): Due {
   return pure('The timer and the work the game waits on', () => {
-    const waiting = waitingOn(game, state.data, Object.keys(state.steps).length);
+    const waiting = waitingIn(game, state);
     return { timer: timerOf(game, state), work: waiting !== null && 'work' in waiting ? { name: waiting.work, input: waiting.input } : null };
   });
 }
@@ -52,7 +53,7 @@ export function finish<T, E>(game: GameRules<T, Views, unknown, unknown, E>, sta
   const work = workNamed(game, report.work);
   if (work === undefined) return { ok: false, reason: `This game has no work named "${report.work}".` };
   return pure(`The work "${report.work}"`, () => {
-    const waiting = waitingOn(game, state.data, Object.keys(state.steps).length);
+    const waiting = waitingIn(game, state);
     if (waiting === null || !('work' in waiting) || waiting.work !== report.work) return { ok: false, reason: `The game is not waiting on ${work.label}.` };
     if (key(waiting.input) !== key(report.input)) return { ok: false, reason: `This result was worked out from other input than the one ${work.label} waits on.` };
     let done;
@@ -79,34 +80,19 @@ export function expire<T, E>(game: GameRules<T, Views, unknown, unknown, E>, sta
   return played.ok ? { ...played, undo: { ...played.undo, fence: 'Your time ran out, so your moves before it cannot be taken back.' } } : played;
 }
 
-export function gameResult<T>(game: GameRules<T>, state: State<T>): GameResult {
-  if (!ended(game, state)) throw new Error(`${game.name} has not ended, so it has no result yet.`);
-  if (game.result === undefined) return { winners: [] };
-  const declared: unknown = pure('The result', () => game.result!(state.data));
-  return checkedResult(`${game.name}'s result`, declared, Object.keys(state.steps).map(Number));
+/** How a table game ended, as its rules said when they ended it. */
+export function endingOf<T>(game: Pick<GameRules<T>, 'name'>, state: TableState<T>): GameEnding {
+  if (state.ending === undefined) throw new Error(`${game.name} has not ended, so it has no result yet.`);
+  return state.ending;
 }
 
 /** What an ended game leaves the next sitting of its campaign, checked as the host will store it. */
 export function carryOf<T>(game: GameRules<T>, state: State<T>): Carried {
   if (game.carry === undefined) throw new Error(`${game.name} carries nothing from one sitting to the next. Give its rules.game a carry to make it a campaign.`);
-  if (!ended(game, state)) throw new Error(`${game.name} has not ended, so it carries nothing yet.`);
+  if (!isEnded(state)) throw new Error(`${game.name} has not ended, so it carries nothing yet.`);
   const carry = game.carry as Carry<unknown, unknown, unknown>;
   const out: unknown = pure('The carry', () => carry.of(state.data));
   return carriedOut(game.name, carry, out, Object.keys(state.steps).length);
-}
-
-function checkedResult(name: string, declared: unknown, seats: readonly number[]): GameResult {
-  const { winners, draw }: { winners?: unknown; draw?: unknown } = typeof declared === 'object' && declared !== null ? declared : {};
-  if (winners !== undefined && draw !== undefined) throw new Error(`${name} gives winners and a draw. Return { winners: [seats] } or { draw: true }, not both.`);
-  if (draw === true) return { draw: true };
-  if (!Array.isArray(winners)) throw new Error(`${name} gives neither winners nor a draw. Return { winners: [seats] }, with none for a loss for everyone, or { draw: true }.`);
-  winners.forEach((seat: unknown, index) => checkWinner(name, seat, winners.indexOf(seat) !== index, seats));
-  return { winners: [...(winners as number[])] };
-}
-
-function checkWinner(name: string, seat: unknown, repeated: boolean, seats: readonly number[]): void {
-  if (!seats.includes(seat as number)) throw new Error(`${name} names seat ${JSON.stringify(seat)} as a winner, but this game's seats are the numbers ${seats.join(', ')}. Name only seats at the table.`);
-  if (repeated) throw new Error(`${name} names seat ${seat as number} as a winner twice. Name each winning seat once.`);
 }
 
 // The platform stops work that has not finished after this many units.

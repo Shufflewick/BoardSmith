@@ -20,16 +20,16 @@ const stones = (most: number): GameRules<unknown> =>
     setup: () => ({ stones: 7, turn: 1 }),
     moves: {
       take: rules
-        .move({ label: 'Take', who: (state) => (state.stones > 0 ? state.turn : []) })
+        .move({ label: 'Take', who: (state) => state.turn })
         .number('count', ({ state }) => ({ min: 1, max: Math.min(most, state.stones) }))
-        .apply(({ draft, picks, seat, log, emit }) => {
+        .apply(({ draft, picks, seat, log, emit, end }) => {
           draft.stones -= picks.count;
+          if (draft.stones === 0) end({ winners: [seat] });
           draft.turn = 3 - seat;
           log(`Seat ${seat} took ${picks.count}.`);
           emit({ type: 'took', seat, count: picks.count }, { to: [3 - seat] });
         }),
     },
-    result: (state) => ({ winners: [3 - state.turn] }),
     bot: { fill: (view) => view, score: (state, seat) => (state.stones === 0 ? (state.turn === seat ? 0 : 1) : 0.5) },
   }) as unknown as GameRules<unknown>;
 
@@ -48,6 +48,7 @@ const factions = seated.game({
     return { factions: each((seat) => seatOptions[seat]!.faction), handicaps: each((seat) => seatOptions[seat]!.handicap), ruler: options.ruler };
   },
   moves: {},
+  after: (_, { end }) => end({ draw: true }),
 });
 
 // What the dev host does with what the table owes: a bot's search runs, then its answer goes back to the table.
@@ -430,7 +431,7 @@ describe("the dev host's table for a boardsmith/stepped game", () => {
       expect(reloaded.shown().frames[1]!.view.data).toEqual({ stones: 1, turn: 1 });
     });
 
-    it('refuses a scenario whose setup throws, leaves out a field the schema declares, or deals a position it cannot show, naming it, and keeps the table as it was', () => {
+    it('refuses a scenario whose setup throws, leaves out a field the schema declares, or deals a position it cannot show, naming it, keeps the table as it was, and refuses to load rules on one (#2184 review F2)', () => {
       const broken = { ...scenarioGame({ Throws: () => { throw new Error('no such pile'); }, Partial: () => ({ stones: 2 }) as never }), derived: { shared: (shown: { stones: number }) => { if (shown.stones === 0) throw new Error('nothing to count'); return {}; } } } as unknown as GameRules<unknown>;
       const empty = { ...broken, scenarios: { ...broken.scenarios, Empty: () => ({ stones: 0, turn: 1 }) } } as GameRules<unknown>;
       const table = createDevTable(empty, { seats: 2, seed: 'dev', options: {}, carried: null, bots: [] });
@@ -439,15 +440,7 @@ describe("the dev host's table for a boardsmith/stepped game", () => {
       expect(() => table.restart(null, { seed: 'again', seats: 2, options: {}, scenario: 'Partial' })).toThrow('The scenario "Partial" did not start: it leaves out turn, which the schema of Stones declares. Give turn a value in the scenario.');
       expect(() => table.restart(null, { seed: 'again', seats: 2, options: {}, scenario: 'Empty' })).toThrow('The scenario "Empty" deals a position dev cannot show: nothing to count');
       expect(table.shown()).toMatchObject({ seed: 'dev', scenario: null, moves: [{ seat: 1 }], frames: { 1: { view: { data: { stones: 6 } } } } });
-    });
-
-    it("refuses a scenario whose result the table cannot show, keeping the table, and refuses to load rules on such a scenario (#2184 review F2)", () => {
-      const game = { ...scenarioGame({ Won: () => ({ stones: 0, turn: 1 }) }), result: () => { throw new Error('no winner yet'); } } as GameRules<unknown>;
-      const table = createDevTable(game, { seats: 2, seed: 'dev', options: {}, carried: null, bots: [] });
-      take(table, 1, 1);
-      expect(() => table.restart(null, { seed: 'dev', seats: 2, options: {}, scenario: 'Won' })).toThrow('The scenario "Won" deals a position dev cannot show: no winner yet');
-      expect(table.shown()).toMatchObject({ scenario: null, moves: [{ seat: 1 }], frames: { 1: { view: { data: { stones: 6 } } } } });
-      expect(() => createDevTable(game, { seats: 2, seed: 'dev', options: {}, scenario: 'Won', carried: null, bots: [] })).toThrow('The scenario "Won" deals a position dev cannot show: no winner yet');
+      expect(() => createDevTable(empty, { seats: 2, seed: 'dev', options: {}, scenario: 'Empty', carried: null, bots: [] })).toThrow('The scenario "Empty" deals a position dev cannot show: nothing to count');
     });
 
     it('deals from the game\'s own setup, and says so, when reloaded rules no longer declare the scenario', () => {
@@ -587,7 +580,7 @@ describe("the dev host's debug panel", () => {
 
   it('marks a hidden field inside the pieces of a zone and the copies of a per-seat field by its path', () => {
     const secretive = rulesFor(defineSchema({ pieces: zone(piece({ secret: value<number>({ see: 'nobody' }) })), notes: perSeat(value<{ plan: string }>()) }));
-    const game = secretive.game({ name: 'Secretive', players: { min: 1, max: 1 }, setup: () => ({ pieces: {}, notes: { 1: { plan: '' } } }), moves: {} }) as unknown as GameRules<unknown>;
+    const game = secretive.game({ name: 'Secretive', players: { min: 1, max: 1 }, setup: () => ({ pieces: {}, notes: { 1: { plan: '' } } }), moves: {}, after: (_, { end }) => end({ draw: true }) }) as unknown as GameRules<unknown>;
     expect(createDevTable(game, { seats: 1, seed: 'dev', options: {}, carried: null, bots: [] }).shown().hidden).toEqual([{ path: 'pieces.*.secret', see: 'nobody' }]);
   });
 

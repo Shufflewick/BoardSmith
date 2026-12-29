@@ -22,19 +22,24 @@ import { defineSchema, nextSeat, rulesFor, value } from 'boardsmith/stepped';
 const schema = defineSchema({
   stones: value<number>(),
   turn: value<number>(),
+  // Who won, for the bot's score and the lesson's goal to read.
   winner: value<number | null>(),
 });
 
 const rules = rulesFor(schema);
 
 const take = rules
-  .move({ label: 'Take stones', who: (state) => (state.winner === null ? state.turn : []) })
+  .move({ label: 'Take stones', who: (state) => state.turn })
   .number('count', ({ state }) => ({ min: 1, max: Math.min(3, state.stones) }), 'How many stones to take')
-  .apply(({ draft, picks, seat, log }) => {
+  .apply(({ draft, picks, seat, log, end }) => {
     draft.stones -= picks.count;
     log(`Seat ${seat} took ${picks.count}.`);
-    if (draft.stones === 0) draft.winner = seat;
-    else draft.turn = nextSeat(seat, 2);
+    if (draft.stones > 0) {
+      draft.turn = nextSeat(seat, 2);
+      return;
+    }
+    draft.winner = seat;
+    end({ winners: [seat] });
   });
 
 export const game = rules.game({

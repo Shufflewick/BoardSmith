@@ -1,6 +1,7 @@
-import { checkSeats, offers, play, playAt, start, undeclared, type GameResult, type GameRules, type LessonOutcome, type Played, type MovesOf, type PicksOf, type SeatOffers, type Submission } from './moves.js';
+import { checkSeats, offers, play, playAt, start, undeclared, type GameRules, type LessonOutcome, type Played, type MovesOf, type PicksOf, type SeatOffers, type Submission } from './moves.js';
 import { candidates, pickRandomMove, type RandomMove } from './picking.js';
-import { carryOf, expire, gameResult, runWork } from './platform.js';
+import type { GameEnding } from './ending.js';
+import { carryOf, endingOf, expire, runWork } from './platform.js';
 import type { Carried } from './carry.js';
 import type { SeatPicks } from './options.js';
 import { createLesson, lessonOf } from './tutorial.js';
@@ -113,8 +114,8 @@ export interface TestTable<G> {
   refusal<K extends MoveName<G>>(seat: number, move: K, ...picks: PicksArg<G, K>): string;
   offers(seat: number): SeatOffers;
   view(seat: number): SeatView<G>;
-  /** Who won, as the host records it; throws while the game has not ended. */
-  result(): GameResult;
+  /** What the rules ended the game with: who won, or a draw, and each seat's score when they gave them. Throws while the game has not ended. */
+  result(): GameEnding;
   /** What the game leaves the next sitting of its campaign, as the host stores it: start the next table with it as `carried`. Throws while the game has not ended. */
   carry(): Carried;
   /** What this table played, to keep in a file and replay. */
@@ -176,7 +177,7 @@ export function table<G>(game: G, setup: TableStart<G>): TestTable<G> {
       return seatOffers;
     },
     view: (seat) => view(rules, state, seat) as SeatView<G>,
-    result: () => gameResult(rules, state),
+    result: () => endingOf(rules, state),
     carry: () => carryOf(rules, state),
     recording: () => ({ ...began, moves: [...moves], data: state.data as Json }),
   };
@@ -266,8 +267,8 @@ export function playLesson<G>(game: G, id: string): TestLesson<G> {
 
 /**
  * The checks every game needs, which `boardsmith test` runs on each game: random games at the fewest
- * and the most seats, failing on a hidden-information leak (see checkHiddenInformation), a result the
- * engine refuses at a game's end, or a state larger than a host keeps.
+ * and the most seats, failing on a hidden-information leak (see checkHiddenInformation), a position
+ * nobody can move on from that the rules did not end, or a state larger than a host keeps.
  */
 export function checkGame<T>(game: GameRules<T>, options: { readonly maxStateBytes: number; readonly games?: number }): { readonly positions: number; readonly largestState: number } {
   let positions = 0;

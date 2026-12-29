@@ -40,11 +40,10 @@ const schema = defineSchema({
   // The id of the face-up card on the discard pile.
   top: value<string>(),
   turn: value<number>(),
-  winner: value<number | null>(),
 });
 type Match = DeepReadonly<StateOf<typeof schema>>;
 
-const mover = (state: Match): number | number[] => (state.winner === null ? state.turn : []);
+const mover = (state: Match): number => state.turn;
 
 // A card matches the top of the discard pile by rank or by suit.
 function playable(state: Match, seat: number): string[] {
@@ -58,11 +57,11 @@ const rules = rulesFor(schema);
 const play = rules
   .move({ label: 'Play a card', who: mover, when: ({ state, seat }) => (playable(state, seat).length > 0 ? true : 'No card in your hand matches') })
   .choose('card', ({ state, seat }) => playable(state, seat), 'Choose a card that matches the rank or suit')
-  .apply(({ draft, seat, seats, picks, log }) => {
+  .apply(({ draft, seat, seats, picks, log, end }) => {
     const card = movePiece(handOf(draft.hands, seat), draft.discard, picks.card);
     draft.top = picks.card;
     log(`Seat ${seat} played ${cardName(card)}.`);
-    if (Object.keys(handOf(draft.hands, seat)).length === 0) draft.winner = seat;
+    if (Object.keys(handOf(draft.hands, seat)).length === 0) end({ winners: [seat] });
     else draft.turn = nextSeat(seat, seats);
   });
 
@@ -91,7 +90,7 @@ export const game = rules.game({
     const top = order[seats * HAND]!;
     const discard = { [top]: deck[top]! };
     for (const id of order.slice(0, seats * HAND + 1)) delete deck[id];
-    return { deck, hands, discard, top, turn: 1, winner: null };
+    return { deck, hands, discard, top, turn: 1 };
   },
   moves: { play, draw },
 });

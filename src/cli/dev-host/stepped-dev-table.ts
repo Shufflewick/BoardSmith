@@ -1,10 +1,9 @@
-import { addressedTo, awaited, canUndo, carryOf, due, schemaJson, type Addressed, type BotAnswer, type BotRequest, type Carried, nextPick, offers, start, undo, view, viewOf, type FieldJson, type GameRules, type Json, type PickOffer, type PresenceChange, type SchemaJson, type SetWake, type State, type Timer, type UndoRow } from '../../stepped/index.js';
-import { gameResult } from '../../stepped/platform.js';
+import { addressedTo, awaited, canUndo, carryOf, due, schemaJson, type Addressed, type BotAnswer, type BotRequest, type Carried, nextPick, offers, start, undo, view, viewOf, type FieldJson, type GameRules, type Json, type PickOffer, type PresenceChange, type SchemaJson, type SetWake, type State, type TableState, type Timer, type UndoRow } from '../../stepped/index.js';
 import type { Answer, RosterPlayer, TableView } from '../../stepped/ui/index.js';
 import { playStep, type RecordedPosition, type RecordedStep, type Recording } from '../../stepped/testing.js';
 import { nextDue, pendingAfter } from '../../stepped/clock.js';
 import { freezeJson, isEnded, seatRefusal } from '../../stepped/state.js';
-import { undeclared } from '../../stepped/moves.js';
+import { checkGoesOn, undeclared } from '../../stepped/moves.js';
 import { chooseOptions, chooseSeatOptions, type GameOption, type SeatOption, type SeatPicks } from '../../stepped/options.js';
 
 // What one seat's page is shown: as the Pub's play page posts it to the frame.
@@ -189,7 +188,10 @@ export function createDevTable(game: GameRules<unknown>, options: Deal & { reado
   let fresh: Addressed<Json>[] = [];
 
   const begin = (): Position => {
-    if (edited !== null) return { state: edited, log: [], wakes: [] };
+    if (edited !== null) {
+      checkGoesOn(game, edited);
+      return { state: edited, log: [], wakes: [] };
+    }
     const started = start(game, { ...deal, carried });
     return { state: started.state, log: started.log, wakes: [] };
   };
@@ -266,26 +268,24 @@ export function createDevTable(game: GameRules<unknown>, options: Deal & { reado
     }
   };
 
-  const ended = (state: State<unknown>, seatOffers = offers(game, state)): boolean => due(game, state).work === null && Object.values(seatOffers).every(({ moves: offered }) => offered.length === 0);
-
-  // A draw has no winners for the page to name.
-  const winners = (state: State<unknown>): readonly number[] => gameResult(game, state).winners ?? [];
+  // A draw has no winners for the page to name, and neither has a world.
+  const winners = (state: TableState<unknown>): readonly number[] => state.ending?.winners ?? [];
 
   const frame = (seat: number, { state, log }: Position, events: readonly Addressed<Json>[]): SeatFrame => {
     const seatOffers = offers(game, state);
-    const isComplete = ended(state, seatOffers);
+    const isComplete = isEnded(state);
     return {
       view: { ...(view(game, state, seat) as { data: Json; derived: Json }), offers: seatOffers[seat]!, canUndo: !clocked && !isComplete && canUndo(game, state, rows.slice(0, at), seat) === true },
       log: addressedTo(log, seat),
       events: addressedTo(events, seat),
       isComplete,
-      winners: isComplete ? winners(state) : [],
+      winners: winners(state),
     };
   };
 
   const watcher = ({ state, log }: Position, events: readonly Addressed<Json>[]): SeatFrame => {
-    const isComplete = ended(state);
-    return { view: view(game, state, 'spectator') as { data: Json; derived: Json }, log: addressedTo(log, 'spectator'), events: addressedTo(events, 'spectator'), isComplete, winners: isComplete ? winners(state) : [] };
+    const isComplete = isEnded(state);
+    return { view: view(game, state, 'spectator') as { data: Json; derived: Json }, log: addressedTo(log, 'spectator'), events: addressedTo(events, 'spectator'), isComplete, winners: winners(state) };
   };
 
   const latest = (): boolean => at === moves.length;
@@ -483,7 +483,7 @@ export function createDevTable(game: GameRules<unknown>, options: Deal & { reado
     // What the game the table stands at leaves the next sitting: null for a game that is no campaign or has not ended. Throws what the engine refuses.
     carry(): Carried | null {
       const { state } = positions[at]!;
-      return game.carry === undefined || !ended(state) ? null : carryOf(game, state);
+      return game.carry === undefined || !isEnded(state) ? null : carryOf(game, state);
     },
     // A new sitting, from what the last one carried and a new deal.
     restart(next: Carried | null, nextDeal: Deal): void {
@@ -499,7 +499,8 @@ export function createDevTable(game: GameRules<unknown>, options: Deal & { reado
       if (game.world === true) throw new Error(`Dev edits a table game's state, not a world's: starting ${game.name} again would clear who is present and the wakes pending.`);
       const missing = undeclared(game, data);
       if (missing !== undefined) throw new Error(`The edit leaves out ${missing}, which the schema of ${game.name} declares. Give ${missing} a value.`);
-      const { state } = positions[at]!;
+      // An edit of a game that has ended plays on from the edited data.
+      const { ending: _, ...state }: TableState<unknown> = positions[at]!.state;
       // Every seat moves on a step, so a move sent from the board before the edit is refused as stale.
       const steps = Object.fromEntries(Object.entries(state.steps).map(([seat, step]) => [seat, step + 1]));
       const from = freezeJson({ ...state, data, steps, nextId: Math.max(state.nextId, highestId(data) + 1) }, 'the edit') as unknown as RecordedPosition;

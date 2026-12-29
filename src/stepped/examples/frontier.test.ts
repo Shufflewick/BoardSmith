@@ -1,5 +1,5 @@
 import { describe, expect, expectTypeOf, it } from 'vitest';
-import { addressedTo, defineSchema, rulesFor, value } from '../index.js';
+import { addressedTo, defineSchema, rulesFor, value, worldRulesFor } from '../index.js';
 import { checkHostedWorld, world } from '../testing.js';
 import { frontier, PLOTS_APART } from './frontier.js';
 import { notes } from './notes.js';
@@ -59,7 +59,8 @@ describe('a frontier world that takes referrals', () => {
 });
 
 describe('declaring a referral', () => {
-  const rules = rulesFor(defineSchema({ note: value<string>() }));
+  const schema = defineSchema({ note: value<string>() });
+  const rules = worldRulesFor(schema);
   const write = rules.move({ label: 'Write', who: () => [1] }).apply(({ draft }) => {
     draft.note = 'x';
   });
@@ -78,6 +79,7 @@ describe('declaring a referral', () => {
   });
 
   it("is a world's only", () => {
-    expectTypeOf<Parameters<typeof rules.game>[0]>().not.toHaveProperty('referral');
+    const table = rulesFor(schema);
+    expectTypeOf<Parameters<typeof table.game>[0]>().not.toHaveProperty('referral');
   });
 });

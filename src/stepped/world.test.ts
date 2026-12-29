@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { defineSchema, perSeat, piece, rulesFor, value, zone } from './index.js';
+import { defineSchema, perSeat, piece, rulesFor, value, worldRulesFor, zone } from './index.js';
 import { world } from './testing.js';
 import { residentState, worldOffers, worldPlay } from './index.js';
 
@@ -10,7 +10,7 @@ const schema = defineSchema({
   notes: perSeat(value<string[]>(), { see: 'owner' }),
   report: value<number[]>(),
 });
-const rules = rulesFor(schema);
+const rules = worldRulesFor(schema);
 const SEATS = [1, 2];
 const OTHERS = ['r1', 'r2', 'r3', 'r4', 'r5', 'r6'];
 
@@ -69,7 +69,7 @@ describe('a world runs a move again when it reaches a partition that is not load
   it('is marked a world, which only rules.world can mark', () => {
     expect(surveyor({}).world).toBe(true);
     const claimed = () =>
-      rules.game({
+      rulesFor(schema).game({
         name: 'Not a world',
         players: { min: 1, max: 1 },
         setup: () => ({ standing: {}, rooms: {}, notes: {}, report: [] }),
@@ -164,7 +164,7 @@ describe('whether a move is available never loads a partition', () => {
 
 describe('a world declares who sees each partition', () => {
   it('refuses a zone seen by everyone, which would put the whole world in every view', () => {
-    const open = rulesFor(defineSchema({ rooms: zone(room) }));
+    const open = worldRulesFor(defineSchema({ rooms: zone(room) }));
     expect(() => open.world({ name: 'Open', seats: 1, setup: () => ({ rooms: {} }), moves: {} })).toThrow("Declare it { see: 'each' }");
   });
 });

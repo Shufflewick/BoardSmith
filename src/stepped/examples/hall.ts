@@ -1,4 +1,4 @@
-import { defineSchema, piece, rulesFor, value, zone, type DeepReadonly, type StateOf } from '../index.js';
+import { defineSchema, piece, worldRulesFor, value, zone, type DeepReadonly, type StateOf } from '../index.js';
 
 // example-mud's hall as a world: each room is a partition seen by whoever stands in it, and the moves name no partitions.
 
@@ -22,7 +22,7 @@ export const WANDERERS = 40;
 export const LINES_KEPT = 8;
 const SEATS = Array.from({ length: WANDERERS }, (_, i) => i + 1);
 
-const rules = rulesFor(schema);
+const rules = worldRulesFor(schema);
 const wanderers = () => SEATS;
 const standing = (state: DeepReadonly<Hall>, seat: number) => state.standing[seat]!;
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { defineSchema, rulesFor, value, wakes } from './index.js';
+import { defineSchema, rulesFor, value, wakes, worldRulesFor } from './index.js';
 import { world } from './testing.js';
 
 const schema = defineSchema({ ticks: value<number[]>(), note: value<string>(), beats: value<{ now: number; missed: number }[]>() });
@@ -9,7 +9,7 @@ const tickArgs = (stored: unknown): Tick => {
   if (typeof every !== 'number') throw new Error(`A tick names how often it comes, in ms; this one gives ${JSON.stringify(stored)}.`);
   return { every };
 };
-const rules = rulesFor(schema, { wakes: wakes<{ tick: Tick; beat: { readonly upTo: number | null }; swarm: null }>() });
+const rules = worldRulesFor(schema, { wakes: wakes<{ tick: Tick; beat: { readonly upTo: number | null }; swarm: null }>() });
 
 const tick = rules.wake({
   args: tickArgs,

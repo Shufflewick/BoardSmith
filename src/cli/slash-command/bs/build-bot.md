@@ -161,10 +161,9 @@ Read `src/rules/index.ts` and every module it imports:
 
 - **The schema.** Each field's `see` says who sees it. A field some seat cannot see is what `fill`
   must guess; list them all.
-- **How the game ends.** The game is over when no seat is offered a move. Find where the rules
-  stop offering moves and the field they record the result in. If they record no result `score`
-  can read, stop and return a question: the game-end chunk must record one, and the bot cannot
-  invent it.
+- **How the game ends.** Find where the rules call `end`, and the fields that say who won there:
+  `score` reads the state, not what `end` was given. If no field says who won, stop and return a
+  question: the game-end chunk must record it, and the bot cannot invent it.
 - **The moves and their picks**, against "What the search tries" above.
 - **The tests under `tests/`**, for the positions they already build and the type the rules export
   for the state.

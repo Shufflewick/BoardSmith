@@ -1,7 +1,8 @@
 import type { Schema, StateOf, Views, ViewsOf, WorldViewsOf } from './schema.js';
 import { telling, type Effects, type EventTypes, type Told } from './events.js';
+import { ending, type TableEnd, type WorldEnd } from './ending.js';
 import { revealed } from './reveal.js';
-import { applyChanges, createState, edit, type Change, type DeepReadonly, type Draft, type WorldEnd, type Json, type SetupTools, type State, type Tools, isEnded, isSeat, seatRefusal, type WorldState } from './state.js';
+import { applyChanges, createState, edit, type Change, type DeepReadonly, type Draft, type Json, type SetupTools, type State, type Tools, isEnded, isSeat, seatRefusal, type WorldState } from './state.js';
 import { checkOptions, checkSeatOptions, chooseOptions, chooseSeatOptions, type GameOptions, type OptionValues, type SeatOptions, type SeatOptionValues, type SeatPicks } from './options.js';
 import { pure } from './pure.js';
 import { checkWorld } from './partitions.js';
@@ -24,7 +25,7 @@ export interface PickContext<T, P> extends MoveContext<T> {
   readonly picks: P;
 }
 
-export interface ApplyContext<T, P, E = never> extends Tools, Effects<E>, WorldEnd {
+export interface ApplyContext<T, P, E = never> extends Tools, Effects<E> {
   readonly draft: Draft<T>;
   readonly seat: number;
   readonly picks: P;
@@ -77,26 +78,26 @@ type Picked<P, K extends string, V> = { readonly [Key in keyof P | K]: Key exten
 // The message is written inline, not as a named type, so the compiler prints it rather than a name.
 type Stage<V, Built> = [V] extends [never] ? { 'This pick stage can never offer an option: its options are an empty list. Return the items to pick from, with their type (for example `[] as string[]`).': never } : Built;
 
-/** A move being declared: its picks in order, then what it does. `A` is the world's wake moves, when its rules declared them. */
-export interface MoveBuilder<T, P, E = never, A = never> {
+/** A move being declared: its picks in order, then what it does. `Lent` is what apply is also given: a table's `end`, or a world's `end` and its clock. */
+export interface MoveBuilder<T, P, E = never, Lent = TableEnd> {
   /** Pick one of the options. Give `{ prompt, when }` in place of the prompt to list some that may not be picked now: `when` returns true, or the reason, shown on the greyed-out option. */
-  choose<K extends string, V extends Json>(name: K, options: (context: PickContext<T, P>) => readonly V[], prompt?: string | ChooseRule<T, P, NoInfer<V>>): Stage<V, MoveBuilder<T, Picked<P, K, V>, E, A>>;
+  choose<K extends string, V extends Json>(name: K, options: (context: PickContext<T, P>) => readonly V[], prompt?: string | ChooseRule<T, P, NoInfer<V>>): Stage<V, MoveBuilder<T, Picked<P, K, V>, E, Lent>>;
   /** Pick from `min` to `max` different options. */
   chooseMany<K extends string, V extends Json>(
     name: K,
     options: (context: PickContext<T, P>) => { readonly from: readonly V[]; readonly min: number; readonly max: number },
     prompt?: string,
-  ): Stage<V, MoveBuilder<T, Picked<P, K, readonly V[]>, E, A>>;
+  ): Stage<V, MoveBuilder<T, Picked<P, K, readonly V[]>, E, Lent>>;
   /** Pick a whole number from `min` to `max`, starting at `initial` when the range gives one. */
-  number<K extends string>(name: K, range: (context: PickContext<T, P>) => { readonly min: number; readonly max: number; readonly initial?: number }, prompt?: string): MoveBuilder<T, Picked<P, K, number>, E, A>;
+  number<K extends string>(name: K, range: (context: PickContext<T, P>) => { readonly min: number; readonly max: number; readonly initial?: number }, prompt?: string): MoveBuilder<T, Picked<P, K, number>, E, Lent>;
   /** Write text from `minLength` to `maxLength` characters long. */
-  text<K extends string>(name: K, limits: (context: PickContext<T, P>) => { readonly minLength: number; readonly maxLength: number }, prompt?: string): MoveBuilder<T, Picked<P, K, string>, E, A>;
+  text<K extends string>(name: K, limits: (context: PickContext<T, P>) => { readonly minLength: number; readonly maxLength: number }, prompt?: string): MoveBuilder<T, Picked<P, K, string>, E, Lent>;
   /** In a world: the partitions this move goes on to reach, loaded together instead of one run of the move at a time. A table holds every partition, so there it does nothing. */
-  hint(loads: (context: PickContext<T, P>) => Loads<T>): MoveBuilder<T, P, E, A>;
+  hint(loads: (context: PickContext<T, P>) => Loads<T>): MoveBuilder<T, P, E, Lent>;
   /** A rule on the whole move, once every pick is made: true, or the reason the picks together are refused. */
-  check(rule: (context: PickContext<T, P>) => true | string): MoveBuilder<T, P, E, A>;
-  /** What the move does. Nothing changes until it is submitted. In a world with wake moves it is also given the time and the clock. */
-  apply(effect: (context: ApplyContext<T, P, E> & ClockOf<A>) => void): Move<T, P>;
+  check(rule: (context: PickContext<T, P>) => true | string): MoveBuilder<T, P, E, Lent>;
+  /** What the move does. Nothing changes until it is submitted. It is given `end`, which a table game calls with who won and a world with nothing; in a world with wake moves it is also given the time and the clock. */
+  apply(effect: (context: ApplyContext<T, P, E> & Lent) => void): Move<T, P>;
 }
 
 /** Partitions of a world to load together: a part of the state by name, or the keys of a part kept as one partition per key or per seat. */
@@ -145,7 +146,7 @@ interface MoveDefinition {
   readonly stages: readonly StageDefinition[];
   readonly checks: readonly ((context: AnyContext) => true | string)[];
   readonly hints: readonly Hint[];
-  readonly effect: (context: ApplyContext<unknown, Record<string, unknown>, unknown>) => void;
+  readonly effect: (context: ApplyContext<unknown, Record<string, unknown>, unknown> & TableEnd & WorldEnd) => void;
   readonly reaction?: ReactionOptions<unknown>;
 }
 
@@ -178,13 +179,13 @@ export interface ReactionOptions<T> {
 }
 
 /** A reaction being declared: its moves, made only by the seats it asks. */
-export interface Reaction<T, E> {
+export interface Reaction<T, E, Lent = TableEnd> {
   /** Declare one of the answers to this reaction. The seats it asks make it, in any phase. */
-  move(options: Omit<MoveBase<T, never>, 'who' | 'phase' | 'optional'> & UndoOption<T>): MoveBuilder<T, {}, E>;
+  move(options: Omit<MoveBase<T, never>, 'who' | 'phase' | 'optional'> & UndoOption<T>): MoveBuilder<T, {}, E, Lent>;
 }
 
 /** What a work's apply is handed: the draft, the result the platform worked out, and the engine's tools. */
-export interface WorkContext<T, R, E = never> extends Tools, Effects<E> {
+export interface WorkContext<T, R, E = never> extends Tools, Effects<E>, TableEnd {
   readonly draft: Draft<T>;
   readonly result: R;
 }
@@ -248,8 +249,8 @@ export interface GameRules<T, W extends Views = Views, Shared = unknown, Mine = 
   readonly scenarios?: Readonly<Record<string, GameRules<T>['setup']>>;
   /** What a table game carries from one sitting of a campaign to the next, read by setup and produced once the game ends. */
   readonly carry?: Carry<T, unknown, unknown>;
-  /** Runs after setup and after every move, for the steps nobody chooses: dealing, passing the turn, starting a round. */
-  readonly after?: (draft: Draft<T>, tools: Tools & Effects<E>) => void;
+  /** Runs after setup and after every move, for the steps nobody chooses: dealing, passing the turn, starting a round, ending the game. It does not run once the game has ended. */
+  readonly after?: (draft: Draft<T>, tools: Tools & Effects<E> & TableEnd) => void;
   readonly moves: M;
   /** Values the UI needs, such as scores or an outcome, computed from what each audience may see. */
   readonly derived?: Derived<W, Shared, Mine>;
@@ -263,8 +264,6 @@ export interface GameRules<T, W extends Views = Views, Shared = unknown, Mine = 
   readonly bot?: Bot<T, W, M>;
   /** A tutorial: the moves a learner makes, one step at a time, from a position of its own. */
   readonly tutorial?: Tutorial<T, M>;
-  /** Who won a game that has ended, for the host to record. A game with no result, or no winners, is a loss for every seat. */
-  readonly result?: (state: DeepReadonly<T>) => GameResult;
   /** A world's wake moves by name, which its clock runs with no seat when a wake a move asked for falls due. */
   readonly wakes?: Readonly<Record<string, unknown>>;
   /** A world's presence handlers, which the host runs for a seat as its pages open and close and when it is given up. */
@@ -272,9 +271,6 @@ export interface GameRules<T, W extends Views = Views, Shared = unknown, Mine = 
   /** How a world takes the referrals only the platform knows of: the move a referred seat founds with, and the handlers the host runs. */
   readonly referral?: Referring;
 }
-
-/** Who won an ended game: the winning seats, or a draw. */
-export type GameResult = { readonly winners: readonly number[]; readonly draw?: never } | { readonly draw: true; readonly winners?: never };
 
 type PicksOfMove<X> = X extends Move<infer _T, infer P> ? P : never;
 
@@ -412,13 +408,23 @@ type WorldDefinition<T, W extends Views, Shared, Mine, E, M extends Moves<T>, A>
   readonly referral?: Referral<T, E, A, NoInfer<keyof M & string>>;
 } & ([A] extends [never] ? { readonly wakes?: undefined } : { readonly wakes: { readonly [K in keyof A]: Wake<T, A[K]> } });
 
-export interface Rules<T, Phase, W extends Views, E, A = never> {
+interface MoveRules<T, Phase, E, Lent> {
   /** Declare a move: who may make it and when, then its picks in order, then what it does. */
-  move(options: MoveOptions<T, Phase>): MoveBuilder<T, {}, E, A>;
-  /** The whole game: its name, players and options, its setup, the steps nobody chooses, its moves, and the values its UI derives. Rules declared with wake moves are a world's, and have none. */
-  game: [A] extends [never]
-    ? <Shared = {}, Mine = {}, const O extends GameOptions = {}, const SO extends SeatOptions = {}, M extends Moves<T> = Moves<T>, CS = never, CP = never>(definition: GameDefinition<T, W, Shared, Mine, E, O, SO, M, CS, CP>) => GameRules<T, W, Shared, Mine, E, M>
-    : never;
+  move(options: MoveOptions<T, Phase>): MoveBuilder<T, {}, E, Lent>;
+  /** Declare a reaction: seats asked out of turn, whose answers are its moves. While it asks, every other move waits, and play returns to where it was once nobody is asked. */
+  reaction(options: ReactionOptions<T>): Reaction<T, E, Lent>;
+}
+
+/** What `rulesFor` gives for declaring a table game. */
+export interface Rules<T, Phase, W extends Views, E> extends MoveRules<T, Phase, E, TableEnd> {
+  /** The whole game: its name, players and options, its setup, the steps nobody chooses, its moves, and the values its UI derives. */
+  game<Shared = {}, Mine = {}, const O extends GameOptions = {}, const SO extends SeatOptions = {}, M extends Moves<T> = Moves<T>, CS = never, CP = never>(definition: GameDefinition<T, W, Shared, Mine, E, O, SO, M, CS, CP>): GameRules<T, W, Shared, Mine, E, M>;
+  /** Declare long work, such as a battle simulation, that the platform runs while every move waits and applies as a move no seat can make. */
+  work<I extends Json, R extends Json, G extends Json = never>(options: WorkOptions<T, I, R, G, E>): Work<T>;
+}
+
+/** What `worldRulesFor` gives for declaring a persistent world. */
+export interface WorldRules<T, Phase, W extends Views, E, A = never> extends MoveRules<T, Phase, E, WorldEnd & ClockOf<A>> {
   /**
    * A persistent world: the same schema and moves as a game, with each top-level field kept as its own
    * partitions. A zone is one partition per piece, seen by the seats in each piece's `seenBy`; a
@@ -427,10 +433,6 @@ export interface Rules<T, Phase, W extends Views, E, A = never> {
   world<Shared = {}, Mine = {}, M extends Moves<T> = Moves<T>>(definition: WorldDefinition<T, WorldViewsOf<W>, Shared, Mine, E, M, A>): GameRules<T, WorldViewsOf<W>, Shared, Mine, E, M>;
   /** Declare a move a world's clock runs when a wake a move asked for falls due: no seat, no picks, and args its parser reads back from the host's store. */
   wake<Args>(options: WakeOptions<T, Args, E, A>): Wake<T, Args>;
-  /** Declare a reaction: seats asked out of turn, whose answers are its moves. While it asks, every other move waits, and play returns to where it was once nobody is asked. */
-  reaction(options: ReactionOptions<T>): Reaction<T, E>;
-  /** Declare long work, such as a battle simulation, that the platform runs while every move waits and applies as a move no seat can make. */
-  work<I extends Json, R extends Json, G extends Json = never>(options: WorkOptions<T, I, R, G, E>): Work<T>;
 }
 
 /** A game's moves by name, typed from its rules, for a UI to import. */
@@ -442,14 +444,30 @@ export type PicksOf<G, K extends keyof MovesOf<G>> = MovesOf<G>[K] extends Move<
 /** The events a game emits, typed from its rules, for a UI to import. */
 export type GameEvent<G> = G extends GameRules<infer _T, infer _W, infer _Shared, infer _Mine, infer E> ? E : never;
 
+type PhaseOf<S extends Schema<unknown>, K extends PropertyKey> = [K] extends [never] ? never : StateOf<S>[K & keyof StateOf<S>];
+
+interface RulesOptions<K, E> {
+  readonly phase?: K;
+  readonly events?: EventTypes<E>;
+}
+
 /**
- * The way to declare a game for this schema. Name the state field that holds the phase, when
+ * The way to declare a table game for this schema. Name the state field that holds the phase, when
  * the game has phases, so each move can say which it belongs to, and the events it emits, if any.
  */
-export function rulesFor<S extends Schema<unknown>, const K extends PhaseKey<StateOf<S>> = never, E = never, A = never>(
+export function rulesFor<S extends Schema<unknown>, const K extends PhaseKey<StateOf<S>> = never, E = never>(schema: S, options?: RulesOptions<K, E>): Rules<StateOf<S>, PhaseOf<S, K>, ViewsOf<S>, E> {
+  return declaring<S, K, E, never>(schema, options);
+}
+
+/** The way to declare a persistent world for this schema, as `rulesFor` declares a table game, with the wake moves its clock runs, if any. */
+export function worldRulesFor<S extends Schema<unknown>, const K extends PhaseKey<StateOf<S>> = never, E = never, A = never>(
   schema: S,
-  options?: { readonly phase?: K; readonly events?: EventTypes<E>; readonly wakes?: WakeTypes<A> },
-): Rules<StateOf<S>, [K] extends [never] ? never : StateOf<S>[K], ViewsOf<S>, E, A> {
+  options?: RulesOptions<K, E> & { readonly wakes?: WakeTypes<A> },
+): WorldRules<StateOf<S>, PhaseOf<S, K>, ViewsOf<S>, E, A> {
+  return declaring<S, K, E, A>(schema, options) as never;
+}
+
+function declaring<S extends Schema<unknown>, K extends PhaseKey<StateOf<S>>, E, A>(schema: S, options: RulesOptions<K, E> | undefined): Rules<StateOf<S>, PhaseOf<S, K>, ViewsOf<S>, E> & WorldRules<StateOf<S>, PhaseOf<S, K>, ViewsOf<S>, E, A> {
   return {
     move: (move) => builder({ options: move as MoveDefinition['options'], stages: [], checks: [], hints: [] }) as never,
     reaction: (reaction) => ({
@@ -582,39 +600,37 @@ export function setUp<T>(game: GameRules<T>, table: StartOptions): State<T> {
 
 export function begin<T, E>(game: GameRules<T, Views, unknown, unknown, E>, first: State<T>): { readonly state: State<T> } & Told<E> {
   const { effects, told } = telling<E>(first as State<unknown>);
+  const close = ending(game as GameRules<unknown>, seatsOf(first as State<unknown>).length);
   // A world's clock has not started at setup.
   const clock = game.world === true ? { now: undefined } : {};
-  return { state: edit(first, (draft, tools) => goOn(game, draft, { ...tools, ...effects, ...clock })).state, ...told };
+  const begun = edit(first, (draft, tools) => goOn(game, draft, { ...tools, ...effects, ...close.tools, ...clock })).state;
+  const { state } = close.settled(begun, []);
+  checkGoesOn(game as GameRules<T>, state);
+  return { state, ...told };
 }
 
 // The steps nobody chooses run only while nothing waits: a reaction or work holds the game where it is.
-export function goOn<T, E>(game: GameRules<T, Views, unknown, unknown, E>, draft: Draft<T>, tools: Tools & Effects<E>): void {
+export function goOn<T, E>(game: GameRules<T, Views, unknown, unknown, E>, draft: Draft<T>, tools: Tools & Effects<E> & TableEnd): void {
   if (game.after && waitingOn(game, draft as DeepReadonly<T>, tools.seats) === null) game.after(draft, tools);
 }
 
 export const ENDED = 'This world has ended, so nothing more can happen in it.';
 
-const END: Change = { op: 'set', path: ['ended'], value: true };
+const STUCK = 'no seat has a move it can make, no work is running, and its rules have not ended it.';
 
-// The end a run asks for is set once the run is done, so `after` still runs on the draft.
-export function ending(game: Pick<GameRules<unknown>, 'name' | 'world'>): { readonly tools: WorldEnd; settled<S extends object>(state: S, changes: readonly Change[]): { readonly state: S; readonly changes: readonly Change[] } } {
-  let ends = false;
-  return {
-    tools: {
-      end: () => {
-        if (game.world !== true) throw new Error(`${game.name} called end(), which ends a persistent world. A game ends by itself once no seat has a move: leave every move unavailable instead.`);
-        ends = true;
-      },
-    },
-    settled: (state, changes) => (ends ? { state: applyChanges(state, [END]), changes: [...changes, END] } : { state, changes }),
-  };
+/** Refuses a table game's position that nothing can move on from: a table would wait on it forever. A world may wait for its clock, or for a player to come back. */
+export function checkGoesOn<T>(game: GameRules<T>, state: State<T>, seatOffers?: Readonly<Record<number, SeatOffers>>): void {
+  if (game.world === true || isEnded(state)) return;
+  const listed = Object.entries(seatOffers ?? offers(game, state)).flatMap(([seat, { moves }]) => moves.map((offer) => ({ seat, offer })));
+  if (listed.some(({ offer }) => offer.available)) return;
+  const waiting = waitingIn(game, state);
+  if (waiting !== null && 'work' in waiting) return;
+  const phase = game.phase === undefined ? '' : ` in the phase ${JSON.stringify((state.data as Record<string, unknown>)[game.phase])}`;
+  const greyed = listed.flatMap(({ seat, offer }) => (offer.available ? [] : ` Seat ${seat}'s "${offer.label}" is greyed out: ${offer.reason}`))[0] ?? '';
+  throw new Error(`${game.name} is stuck${phase}: ${STUCK}${greyed}\nWhere the game is over, call end({ winners: [seats] }) or end({ draw: true }); otherwise leave some seat a move it can make.`);
 }
 
 export type Waiting = { readonly label: string; readonly reaction: ReactionOptions<unknown>; readonly seats: readonly number[] } | { readonly label: string; readonly work: string; readonly input: Json };
-
-export function ended<T>(game: GameRules<T>, state: State<T>, seatOffers: Readonly<Record<number, SeatOffers>> = offers(game, state)): boolean {
-  return waitingOn(game, state.data, seatsOf(state as State<unknown>).length) === null && Object.values(seatOffers).every(({ moves }) => moves.length === 0);
-}
 
 export function optionalMoves<T>(game: GameRules<T>): readonly string[] {
   return Object.entries(game.moves).flatMap(([name, move]) => (definitionOf(move as Move<unknown>).options.optional === true ? [name] : []));
@@ -626,7 +642,12 @@ export function awaited<T>(game: GameRules<T>, seatOffers: SeatOffers): boolean 
   return seatOffers.moves.some((offer) => offer.available && !optional.includes(offer.move));
 }
 
-export function waitingOn<T>(game: GameRules<T>, data: DeepReadonly<T>, seats: number): Waiting | null {
+/** What the game waits on now: nothing once it has ended. */
+export function waitingIn<T>(game: GameRules<T>, state: State<T>): Waiting | null {
+  return isEnded(state) ? null : waitingOn(game, state.data, seatsOf(state as State<unknown>).length);
+}
+
+function waitingOn<T>(game: GameRules<T>, data: DeepReadonly<T>, seats: number): Waiting | null {
   const waiting = [...reactionsAsking(game, data, seats), ...workWaiting(game, data)];
   if (waiting.length > 1) {
     throw new Error(`${game.name} waits on ${waiting.map(({ label }) => label).join(' and ')} at once. Let one wait at a time: open the next only once the last has nothing to wait on.`);
@@ -767,12 +788,12 @@ export function offers<T>(game: GameRules<T>, state: State<T>): Record<number, S
 }
 
 export function offersTo<T>(game: GameRules<T>, state: State<T>, seat: number): SeatOffers {
-  return pure("Listing a seat's moves", () => ({ step: state.steps[seat]!, moves: seatMoves(game, state, seat, waitingOn(game, state.data, seatsOf(state as State<unknown>).length)) }));
+  return pure("Listing a seat's moves", () => ({ step: state.steps[seat]!, moves: seatMoves(game, state, seat, waitingIn(game, state)) }));
 }
 
 export function listOffers<T>(game: GameRules<T>, state: State<T>): Record<number, SeatOffers> {
   const seats = seatsOf(state as State<unknown>);
-  const listed = movesOf(game, state, seats, waitingOn(game, state.data, seats.length));
+  const listed = movesOf(game, state, seats, waitingIn(game, state));
   return Object.fromEntries(seats.map((seat) => [seat, { step: state.steps[seat]!, moves: listed.get(seat)! }]));
 }
 
@@ -862,7 +883,7 @@ type Walked =
   | Refusal;
 
 export function allowedMove<T>(game: GameRules<T>, state: WorldState<T>, seat: number, name: string): { readonly ok: true; readonly definition: MoveDefinition } | Refusal {
-  return isEnded(state) ? refuse(ENDED) : allowedWhilePlaying(game, state, seat, name);
+  return isEnded(state) ? refuse(game.world === true ? ENDED : 'This game has ended, so nothing more can happen in it.') : allowedWhilePlaying(game, state, seat, name);
 }
 
 function allowedWhilePlaying<T>(game: GameRules<T>, state: State<T>, seat: number, name: string): { readonly ok: true; readonly definition: MoveDefinition } | Refusal {
@@ -872,7 +893,7 @@ function allowedWhilePlaying<T>(game: GameRules<T>, state: State<T>, seat: numbe
   if (!inPhase(game, definition, state)) return refuse(`${label} is not part of this phase of the game.`);
   const seats = seatsOf(state as State<unknown>).length;
   if (!whoOf(name, definition, state as State<unknown>, seats).includes(seat)) return refuse(`${label} is not yours to make now.`);
-  const waiting = waitingOn(game, state.data, seats);
+  const waiting = waitingIn(game, state);
   if (waiting !== null && paused(waiting, definition)) return refuse(`The game is waiting on ${waiting.label}.`);
   const allowed = when?.({ state: state.data, seat, seats }) ?? true;
   return allowed === true ? { ok: true, definition } : refuse(allowed);
@@ -949,7 +970,7 @@ function playOnce<T, E>(game: GameRules<T, Views, unknown, unknown, E>, state: S
 }
 
 function checkAnswered<T>(game: GameRules<T>, reaction: ReactionOptions<unknown>, label: string, seat: number, moved: Settled<T>): void {
-  if (moved.changes.some(({ path }) => path[0] === 'data')) return;
+  if (isEnded(moved.state) || moved.changes.some(({ path }) => path[0] === 'data')) return;
   const asked = reaction.asks(moved.state.data, seatsOf(moved.state as State<unknown>).length) ?? [];
   if (!(typeof asked === 'number' ? [asked] : asked).includes(seat)) return;
   throw new Error(`${game.name}: ${label} answers ${reaction.label} but changed nothing, so ${reaction.label} still asks seat ${seat} and the table would wait on it forever. Make every answer change the state so that asks stops naming the seat.`);
@@ -973,8 +994,11 @@ const SILENT: Effects<unknown> = { emit: () => {}, log: () => {} };
 export function playInPlace<T>(game: GameRules<T>, state: State<T>, choice: Omit<Submission, 'step'>, tools: Tools): void {
   const draft = state.data as Draft<T>;
   // A pick may be an object in the state, which play's draft copies before the move changes it; here a copy of the picks does that.
-  definitionOf(game.moves[choice.move] as Move<unknown>).effect({ draft: draft as Draft<unknown>, seat: choice.seat, picks: structuredClone(choice.picks) as Record<string, unknown>, ...tools, ...SILENT, ...ending(game as GameRules<unknown>).tools });
-  goOn(game, draft, { ...tools, ...SILENT });
+  const close = ending(game as GameRules<unknown>, tools.seats);
+  const lent = { ...tools, ...SILENT, ...close.tools };
+  definitionOf(game.moves[choice.move] as Move<unknown>).effect({ draft: draft as Draft<unknown>, seat: choice.seat, picks: structuredClone(choice.picks) as Record<string, unknown>, ...lent });
+  if (close.goesOn) goOn(game, draft, lent);
+  close.mark(state);
 }
 
 // The platform makes its moves as seat 0, which no seat's undo ever reaches.
@@ -982,15 +1006,15 @@ export function made<T, E>(
   game: GameRules<T, Views, unknown, unknown, E>,
   state: State<T>,
   row: Pick<UndoRow, 'seat' | 'move' | 'picks' | 'irreversible'>,
-  effect: (draft: Draft<T>, tools: Tools & Effects<E> & WorldEnd) => void,
+  effect: (draft: Draft<T>, tools: Tools & Effects<E> & TableEnd & WorldEnd) => void,
   clock?: AnyClock,
 ): Extract<Played<T, E>, { ok: true }> {
   const { effects, told } = telling<E>(state as State<unknown>);
-  const close = ending(game as GameRules<unknown>);
+  const close = ending(game as GameRules<unknown>, seatsOf(state as State<unknown>).length);
   const moved = edit(state, (draft, tools) => {
     const lent = joined({ ...tools, ...effects, ...close.tools }, clock ?? {});
     effect(draft, lent);
-    goOn(game, draft, lent);
+    if (close.goesOn) goOn(game, draft, lent);
   });
   const done = close.settled(moved.state, moved.changes);
   const { raised, over, ...settled } = settle(game, state, done.state, done.changes, row.seat);
@@ -1024,14 +1048,14 @@ function fenceOf<T>(game: GameRules<T>, before: State<T>, after: Settled<T>, rai
 
 // Steps only ever go up, so a submission made before a move or an undo never matches again; a world raises only the mover's, as its host does.
 export function settle<T>(game: GameRules<T>, before: State<T>, after: State<T>, changes: readonly Change[], seat: number): Settled<T> & { readonly raised: readonly number[]; readonly over: boolean } {
-  const { raised, over } = game.world === true ? { raised: isSeat(before, seat) ? [seat] : [], over: isEnded(after) } : tableRaised(game, before, after, seat);
+  const raised = game.world === true ? (isSeat(before, seat) ? [seat] : []) : tableRaised(game, before, after, seat);
   const raises: Change[] = raised.map((other) => ({ op: 'set', path: ['steps', String(other)], value: after.steps[other]! + 1 }));
-  return { raised, over, state: applyChanges(after, raises), changes: [...changes, ...raises] };
+  return { raised, over: isEnded(after), state: applyChanges(after, raises), changes: [...changes, ...raises] };
 }
 
-function tableRaised<T>(game: GameRules<T>, before: State<T>, after: State<T>, seat: number): { readonly raised: number[]; readonly over: boolean } {
+function tableRaised<T>(game: GameRules<T>, before: State<T>, after: State<T>, seat: number): number[] {
   const was = listOffers(game, before);
   const now = listOffers(game, after);
-  const raised = seatsOf(before as State<unknown>).filter((other) => other === seat || key(was[other]!.moves) !== key(now[other]!.moves));
-  return { raised, over: ended(game, after, now) };
+  checkGoesOn(game, after, now);
+  return seatsOf(before as State<unknown>).filter((other) => other === seat || key(was[other]!.moves) !== key(now[other]!.moves));
 }

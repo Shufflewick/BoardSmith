@@ -20,7 +20,6 @@ const pawn = piece({ seat: value<number>(), square: value<string>() });
 const schema = defineSchema({
   pawns: zone(pawn),
   turn: value<number>(),
-  winner: value<number | null>(),
 });
 type Breakthrough = DeepReadonly<StateOf<typeof schema>>;
 
@@ -51,16 +50,16 @@ const movable = (state: Breakthrough, seat: number): string[] =>
 const rules = rulesFor(schema);
 
 const advance = rules
-  .move({ label: 'Move a pawn', who: (state) => (state.winner === null ? state.turn : []) })
+  .move({ label: 'Move a pawn', who: (state) => state.turn })
   .choose('from', ({ state, seat }) => movable(state, seat), 'Choose a pawn')
   .choose('to', ({ state, seat, picks }) => destinations(state, picks.from, seat), 'Choose where it goes')
-  .apply(({ draft, seat, picks, log }) => {
+  .apply(({ draft, seat, picks, log, end }) => {
     const taken = pawnAt(draft, picks.to);
     if (taken !== undefined) delete draft.pawns[taken];
     draft.pawns[pawnAt(draft, picks.from)!]!.square = picks.to;
     log(`Seat ${seat} moved ${picks.from} to ${picks.to}${taken === undefined ? '' : ', taking a pawn'}.`);
     const next = nextSeat(seat, 2);
-    if (board.cell(picks.to).row === goalRow(seat) || movable(draft, next).length === 0) draft.winner = seat;
+    if (board.cell(picks.to).row === goalRow(seat) || movable(draft, next).length === 0) end({ winners: [seat] });
     else draft.turn = next;
   });
 
@@ -74,7 +73,7 @@ export const game = rules.game({
       if (row >= LAST_ROW - 1) pawns[newId()] = { seat: 1, square };
       if (row <= 1) pawns[newId()] = { seat: 2, square };
     }
-    return { pawns, turn: 1, winner: null };
+    return { pawns, turn: 1 };
   },
   moves: { advance },
 });

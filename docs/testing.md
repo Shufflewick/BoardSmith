@@ -10,7 +10,7 @@ This page walks through each with one small game. Rules are in [Writing rules](.
 
 ## The example game
 
-Showdown: each seat holds three cards. Both seats commit one card face down at the same time; once both have, the cards are shown and the higher one scores. A game option sets how many rounds are played.
+Showdown: each seat holds three cards. Both seats commit one card face down at the same time; once both have, the cards are shown and the higher one scores. A game option sets how many rounds are played, and the seat that won most of them wins.
 
 <!-- typecheck: game src/rules/index.ts -->
 ```ts
@@ -37,7 +37,7 @@ const rules = rulesFor(schema);
 const commit = rules
   .move({
     label: 'Commit a card',
-    who: (state) => (state.roundsLeft === 0 ? [] : SEATS.filter((seat) => Object.keys(handOf(state.committed, seat)).length === 0)),
+    who: (state) => SEATS.filter((seat) => Object.keys(handOf(state.committed, seat)).length === 0),
   })
   .choose('card', ({ state, seat }) => Object.keys(handOf(state.hands, seat)), 'Choose a card to commit')
   .apply(({ draft, seat, picks, log }) => {
@@ -57,8 +57,8 @@ export const game = rules.game({
     for (const id of order.slice(0, 6)) delete deck[id];
     return { deck, hands, committed: eachSeat(() => ({})), shown: {}, scores: eachSeat(() => 0), roundsLeft: options.rounds };
   },
-  // Once both seats have committed, both cards are shown and the higher one scores.
-  after: (draft, { log }) => {
+  // Once both seats have committed, both cards are shown and the higher one scores. The last round ends the game.
+  after: (draft, { log, end }) => {
     if (!SEATS.every((seat) => Object.keys(handOf(draft.committed, seat)).length === 1)) return;
     for (const id of Object.keys(draft.shown)) delete draft.shown[id];
     for (const seat of SEATS) {
@@ -70,6 +70,9 @@ export const game = rules.game({
     draft.scores[high!.by]! += 1;
     log(`Seat ${high!.by} wins the round, ${high!.rank} to ${low!.rank}.`);
     draft.roundsLeft -= 1;
+    if (draft.roundsLeft > 0) return;
+    const [lead, trail] = [...SEATS].sort((a, b) => draft.scores[b]! - draft.scores[a]!);
+    end(draft.scores[lead!] === draft.scores[trail!] ? { draw: true, scores: draft.scores } : { winners: [lead!], scores: draft.scores });
   },
   moves: { commit },
   tutorial: {
@@ -109,7 +112,7 @@ export const game = rules.game({
 | `offers(seat)` | The seat's moves now: `{ step, moves }`, each move with `move`, `label` and `available`, and `reason` only when `available` is `false` (check `available` before reading `reason`, or the type will not let you). Throws for a seat not at the table. |
 | `moves` | Every move played so far, in order: `{ seat, move, picks }`. |
 | `state` | The whole engine state (`data` plus each seat's step, the random state and the next id), for the lower-level calls below. |
-| `result()` | Who won, as the host records it: `{ winners: [seats] }` or `{ draw: true }` (see [How a game ends](./rules.md#how-a-game-ends)). Throws while the game has not ended. |
+| `result()` | What the rules gave `end`: `{ winners: [seats] }` or `{ draw: true }`, with `scores` when they gave them (see [How a game ends](./rules.md#how-a-game-ends)). Throws while the game has not ended. |
 | `carry()` | What the game leaves the next sitting of its campaign, as the host stores it: `{ shared, seats }` (see [Campaigns](./rules.md#campaigns-state-carried-between-sittings)). Throws while the game has not ended, or when a part does not fit. |
 | `recording()` | What this table played, as a [recording](#recordings) to keep or replay. |
 
@@ -448,7 +451,7 @@ This checks markup and behaviour, not looks: whether the board fits a phone, or 
 `boardsmith test` runs the project's Vitest suite. When it is run with no file patterns (and without `--changed`), and every test passed, it then runs the engine's checks of the game and prints one line for each:
 
 1. **The manifest derives from the rules**: `boardsmith.json` and the rules agree (the `backend` matches, nothing is stated twice).
-2. **Random games**: `checkGame` plays 5 random games, of up to 100 moves each, at the fewest and at the most seats the game takes. It fails on a hidden-information leak (as `checkHiddenInformation` above), on a `result` the engine refuses at a game's end, or on a state larger than a host keeps (8,323,072 bytes of JSON). A world is checked instead with `checkHostedWorld` (see [Persistent worlds](./persistent-worlds.md)).
+2. **Random games**: `checkGame` plays 5 random games, of up to 100 moves each, at the fewest and at the most seats the game takes. It fails on a hidden-information leak (as `checkHiddenInformation` above), on a position nobody can move on from that the rules have not ended (see [How a game ends](./rules.md#how-a-game-ends)), or on a state larger than a host keeps (8,323,072 bytes of JSON). A world is checked instead with `checkHostedWorld` (see [Persistent worlds](./persistent-worlds.md)).
 3. **Recordings**: every `tests/recordings/*.json` is replayed. With none it says so.
 4. **The tutorial**, when the game has one: `playLesson` for each of its lessons.
 
