@@ -64,8 +64,8 @@ function randomAnswer(offer: PickOffer, random: SeededRandom): unknown {
   return random.shuffle(from).slice(0, sizes.min + random.nextInt(sizes.max - sizes.min + 1));
 }
 
-export function availableMoves(offers: Readonly<Record<number, SeatOffers>>): { readonly seat: number; readonly move: string }[] {
-  return Object.entries(offers).flatMap(([seat, { moves }]) => moves.filter((offer) => offer.available).map((offer) => ({ seat: Number(seat), move: offer.move })));
+export function availableMoves(offers: Readonly<Record<number, SeatOffers>>): { readonly seat: number; readonly move: string; readonly optional: boolean }[] {
+  return Object.entries(offers).flatMap(([seat, { moves }]) => moves.filter((offer) => offer.available).map((offer) => ({ seat: Number(seat), move: offer.move, optional: offer.optional === true })));
 }
 
 export interface RandomMove {

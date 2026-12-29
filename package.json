@@ -13,10 +13,6 @@
       "types": "./src/ui/index.ts",
       "import": "./src/ui/index.ts"
     },
-    "./persistence": {
-      "types": "./src/persistence/index.ts",
-      "import": "./src/persistence/index.ts"
-    },
     "./testing/browser": {
       "types": "./src/testing/browser-realtime-smoke.ts",
       "import": "./src/testing/browser-realtime-smoke.ts"

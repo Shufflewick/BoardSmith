@@ -1,5 +1,5 @@
 {
-  "revision": 697,
+  "revision": 698,
   "history": [
     {
       "revision": 1,
@@ -3485,6 +3485,11 @@
       "revision": 697,
       "date": "2026-12-27",
       "summary": "A table page's game_state may carry awaiting, the seats the table waits on now (each with an available move the rules wire's optional list does not name, as a host asks a bot to move). The page enlarges and rings their tokens and dims the rest; a host that leaves it out gets no marker. A game may declare waitingMarker: false in rules.game to turn the marker off (#2222)."
+    },
+    {
+      "revision": 698,
+      "date": "2026-12-29",
+      "summary": "worldOffers is worldChoices, which also gives each move's first pick, as choices does at a table; worldPlay is gone, so run a world move with worldMove; awaited takes a seat's offers alone; boardsmith/persistence is gone; and boardsmith build writes dist/ as publish uploads it (#2228)"
     }
   ]
 }

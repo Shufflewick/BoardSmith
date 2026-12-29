@@ -136,53 +136,63 @@ describe('the real-time protocol version (#1971)', () => {
   });
 });
 
-describe('the rules wire only grows (#2052)', () => {
-  const V1 = { 1: { play: 'p', setup: 's' } };
+describe('from version 16 the rules wire only grows (#2052, #2228)', () => {
+  const FIRST = { 16: { play: 'p', setup: 's' } };
 
   it('passes a wire whose members match the newest version', () => {
-    expect(rulesWireProblems(V1, V1, { play: 'p', setup: 's' })).toEqual([]);
+    expect(rulesWireProblems(FIRST, FIRST, { play: 'p', setup: 's' })).toEqual([]);
   });
 
   it('passes a new version that adds a member and keeps the rest', () => {
-    expect(rulesWireProblems(V1, { ...V1, 2: { play: 'p', setup: 's', undo: 'u' } }, { play: 'p', setup: 's', undo: 'u' })).toEqual([]);
+    expect(rulesWireProblems(FIRST, { ...FIRST, 17: { play: 'p', setup: 's', undo: 'u' } }, { play: 'p', setup: 's', undo: 'u' })).toEqual([]);
   });
 
   it('refuses a member that changed, naming it and the version that recorded it', () => {
-    const [problem] = rulesWireProblems(V1, V1, { play: 'p2', setup: 's' });
-    expect(problem).toContain('The rules wire member play changed since version 1 recorded it');
+    const [problem] = rulesWireProblems(FIRST, FIRST, { play: 'p2', setup: 's' });
+    expect(problem).toContain('The rules wire member play changed since version 16 recorded it');
     expect(problem).toContain('add a member with a new name');
   });
 
   it('refuses a member taken away', () => {
-    expect(rulesWireProblems(V1, V1, { setup: 's' }).join('\n')).toContain('The rules wire no longer has play, which version 1 has');
+    expect(rulesWireProblems(FIRST, FIRST, { setup: 's' }).join('\n')).toContain('The rules wire no longer has play, which version 16 has');
   });
 
   it('refuses a member added without recording a version', () => {
-    const [problem] = rulesWireProblems(V1, V1, { play: 'p', setup: 's', undo: 'u' });
-    expect(problem).toContain('gained undo since version 1');
+    const [problem] = rulesWireProblems(FIRST, FIRST, { play: 'p', setup: 's', undo: 'u' });
+    expect(problem).toContain('gained undo since version 16');
     expect(problem).toContain('boardsmith contract --record-rules-wire');
   });
 
   it('refuses a recorded version rewritten or dropped', () => {
-    expect(rulesWireProblems(V1, { 1: { play: 'p', setup: 's', undo: 'u' } }, { play: 'p', setup: 's', undo: 'u' }).join('\n')).toContain('rewrites version 1 of the rules wire');
-    expect(rulesWireProblems(V1, {}, {}).join('\n')).toContain('rewrites version 1 of the rules wire');
+    expect(rulesWireProblems(FIRST, { 16: { play: 'p', setup: 's', undo: 'u' } }, { play: 'p', setup: 's', undo: 'u' }).join('\n')).toContain('rewrites version 16 of the rules wire');
+    expect(rulesWireProblems(FIRST, {}, {}).join('\n')).toContain('rewrites version 16 of the rules wire');
+  });
+
+  it('lets the versions before 16 go, whose members are superseded, and no later one', () => {
+    const before = { 14: { play: 'old', worldPlay: 'w' }, 15: { play: 'old', worldPlay: 'w', worldMove: 'm' } };
+    expect(rulesWireProblems(before, FIRST, { play: 'p', setup: 's' })).toEqual([]);
+    expect(rulesWireProblems({ ...before, ...FIRST }, { 17: { play: 'p' } }, { play: 'p' }).join('\n')).toContain('rewrites version 16 of the rules wire');
+  });
+
+  it('refuses a version numbered before 16', () => {
+    expect(rulesWireProblems({}, { 15: { play: 'p' } }, { play: 'p' }).join('\n')).toContain('version 15 is out of place: versions count up from 16');
   });
 
   it('records an addition as the next version, keeping every earlier one', () => {
-    expect(nextRulesWire(V1, { play: 'p', setup: 's', undo: 'u' })).toEqual({ ...V1, 2: { play: 'p', setup: 's', undo: 'u' } });
-    expect(nextRulesWire({}, { play: 'p' })).toEqual({ 1: { play: 'p' } });
+    expect(nextRulesWire(FIRST, { play: 'p', setup: 's', undo: 'u' })).toEqual({ ...FIRST, 17: { play: 'p', setup: 's', undo: 'u' } });
+    expect(nextRulesWire({}, { play: 'p' })).toEqual({ 16: { play: 'p' } });
   });
 
   it('refuses to record a wire that changed or lost a member, or that adds nothing', () => {
-    expect(() => nextRulesWire(V1, { play: 'p2', setup: 's' })).toThrow('The rules wire member play changed');
-    expect(() => nextRulesWire({ 1: V1[1], 3: V1[1] }, { play: 'p', setup: 's' })).toThrow('Nothing to record');
+    expect(() => nextRulesWire(FIRST, { play: 'p2', setup: 's' })).toThrow('The rules wire member play changed');
+    expect(() => nextRulesWire({ 16: FIRST[16], 18: FIRST[16] }, { play: 'p', setup: 's' })).toThrow('Nothing to record');
   });
 
   it('names a changed member once, from the first version that recorded it', () => {
-    expect(rulesWireProblems({}, { ...V1, 2: V1[1] }, { play: 'p2', setup: 's' })).toEqual([expect.stringContaining('member play changed since version 1')]);
+    expect(rulesWireProblems({}, { ...FIRST, 17: FIRST[16] }, { play: 'p2', setup: 's' })).toEqual([expect.stringContaining('member play changed since version 16')]);
   });
 
   it('refuses a version that drops a member of the one before', () => {
-    expect(rulesWireProblems({}, { ...V1, 2: { play: 'p' } }, { play: 'p', setup: 's' }).join('\n')).toContain('version 2 drops or changes a member of version 1');
+    expect(rulesWireProblems({}, { ...FIRST, 17: { play: 'p' } }, { play: 'p', setup: 's' }).join('\n')).toContain('version 17 drops or changes a member of version 16');
   });
 });

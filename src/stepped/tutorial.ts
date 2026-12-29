@@ -1,4 +1,4 @@
-import { awaited, begin, definitionOf, key, nextPick, offers, play, setUp, type GameRules, type Lesson, type LessonOutcome, type Move, type PickOffer, type Played, type SeatOffers, type Submission, type Tutorial, type TutorialStep } from './moves.js';
+import { awaited, begin, choices, definitionOf, key, nextPick, offers, play, setUp, type GameRules, type Lesson, type LessonOutcome, type Move, type PickOffer, type Played, type SeatChoices, type Submission, type Tutorial, type TutorialStep } from './moves.js';
 import { searchMove } from './bot.js';
 import { addressedTo, type Addressed } from './events.js';
 import { due, runWork } from './platform.js';
@@ -50,7 +50,7 @@ function follow<T, E>(game: GameRules<T, Views, unknown, unknown, E>, state: Sta
 
 interface LessonShown {
   readonly title: string;
-  readonly view: { readonly data: Json; readonly derived: Json; readonly offers?: SeatOffers; readonly canUndo?: boolean };
+  readonly view: { readonly data: Json; readonly derived: Json; readonly offers?: SeatChoices; readonly canUndo?: boolean };
   readonly log: readonly string[];
   readonly text: string;
   // Null once the steps are made, or for a lesson with none.
@@ -94,7 +94,7 @@ export function createLesson<T, E>(game: GameRules<T, Views, unknown, unknown, E
   // The move of the first seat the bot finds one for; null when no other seat can move, or the bot finds none, so the learner is to act.
   const botMove = (at: Position<T, E>): Position<T, E> | null => {
     const seatOffers = offers(game, at.state);
-    const seats = Object.keys(seatOffers).map(Number).filter((one) => one !== learner && awaited(game, seatOffers[one]!));
+    const seats = Object.keys(seatOffers).map(Number).filter((one) => one !== learner && awaited(seatOffers[one]!));
     if (seats.length === 0) return null;
     if (lesson.bot === undefined) throw new Error(`${game.name}’s lesson "${id}" leaves seat ${seats[0]} a move to make, but no bot plays it. Give the lesson a bot, or script the move as a step.`);
     for (const seat of seats) {
@@ -143,7 +143,7 @@ export function createLesson<T, E>(game: GameRules<T, Views, unknown, unknown, E
       return {
         title: lesson.title,
         // Once the lesson is over the learner watches: a move would only be refused.
-        view: { ...(view(game, state, learner) as { data: Json; derived: Json }), ...(outcome === null ? { offers: offers(game, state)[learner]!, canUndo: before.length > 0 } : {}) },
+        view: { ...(view(game, state, learner) as { data: Json; derived: Json }), ...(outcome === null ? { offers: choices(game, state)[learner]!, canUndo: before.length > 0 } : {}) },
         log: addressedTo(log, learner),
         text: outcome === null ? (steps[done]?.text ?? lesson.goal!.text) : (outcome.passed ?? outcome.failed),
         progress: done < steps.length ? { done, steps: steps.length } : null,

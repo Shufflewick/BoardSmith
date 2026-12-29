@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { defineSchema, perSeat, piece, rulesFor, value, worldRulesFor, zone } from './index.js';
 import { world } from './testing.js';
-import { residentState, worldOffers, worldPlay } from './index.js';
+import { residentState, worldChoices, worldMove } from './index.js';
 
 const room = piece({ seenBy: value<number[]>(), visitors: value<number>() });
 const schema = defineSchema({
@@ -137,7 +137,7 @@ describe('a world runs a move again when it reaches a partition that is not load
   it('answers the host with the partitions to load, changing nothing', () => {
     const corridor = surveyor({ survey: hintedSurvey });
     const state = residentState(corridor.schema, { random: { s0: 1, s1: 2, s2: 3, s3: 4 } as never, nextId: 1, steps: { 1: 0, 2: 0 } }, { standing: { 1: 'r0', 2: 'r0' }, report: [] });
-    expect(worldPlay(corridor, { state, absent: [] }, { seat: 1, move: 'survey', picks: {}, step: 0 })).toEqual({ ok: false, missing: OTHERS.map((id) => `rooms/${id}`) });
+    expect(worldMove(corridor, { state, absent: [] }, { seat: 1, move: 'survey', picks: {}, step: 0, now: 0 })).toEqual({ ok: false, missing: OTHERS.map((id) => `rooms/${id}`) });
   });
 });
 
@@ -153,8 +153,8 @@ describe('whether a move is available never loads a partition', () => {
       report: [],
       'rooms/r1': { seenBy: [], visitors: 1 },
     });
-    expect(() => worldOffers(corridor, { state: loaded, absent: [] }, 1)).toThrow('which seat 1 does not see');
-    expect(() => worldPlay(corridor, { state: loaded, absent: [] }, { seat: 1, move: 'nosy', picks: {}, step: 0 })).toThrow('which seat 1 does not see');
+    expect(() => worldChoices(corridor, { state: loaded, absent: [] }, 1)).toThrow('which seat 1 does not see');
+    expect(() => worldMove(corridor, { state: loaded, absent: [] }, { seat: 1, move: 'nosy', picks: {}, step: 0, now: 0 })).toThrow('which seat 1 does not see');
   });
 
   it('shows a seat its own per-seat partition and not another seat’s', () => {

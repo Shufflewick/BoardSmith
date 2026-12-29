@@ -1,11 +1,25 @@
 import { describe, expect, it, vi } from 'vitest';
-import { defineSchema, nextPick, offers, play, rulesFor, start, value, view, type State } from '../index.js';
+import { defineSchema, nextPick, choices, play, rulesFor, start, value, view, type State } from '../index.js';
 import { checkers } from '../examples/checkers.js';
 import type { TableView } from '../frame-messages.js';
 import { createSeat, type TableLink } from './seat.js';
 import { jumpPosition, opening, pieceOn, sent, shapes, shapesOpening, table } from './table.test-helper.js';
 
-const shown = (state: State<unknown>, seat: number): TableView => sent({ ...view(checkers, state as never, seat), offers: offers(checkers, state as never)[seat] }) as TableView;
+const shown = (state: State<unknown>, seat: number): TableView => sent({ ...view(checkers, state as never, seat), offers: choices(checkers, state as never)[seat] }) as TableView;
+
+// Seat 1 has moved, so it may end its turn.
+const moved = () => {
+  const state = opening();
+  const done = play(checkers, state, { seat: 1, step: 0, move: 'move', picks: { piece: pieceOn(state, 'b6'), path: ['a5'] } });
+  if (!done.ok) throw new Error(done.reason);
+  return done.state;
+};
+
+// As a world shows a seat whose moves' first picks read what is not loaded: none is listed.
+const unlisted = (state: State<unknown>, seat: number): TableView => {
+  const view = shown(state, seat);
+  return { ...view, offers: { ...view.offers!, first: {} } };
+};
 
 // North is walled off; from a, the jump to b is blocked.
 const maze = rulesFor(defineSchema({ went: value<string>() }));
@@ -96,6 +110,42 @@ describe('a seat shared by a board and an action panel', () => {
     expect(game.seat(2).isTarget(pieceOn(game.state, 'a3'))).toBe(false);
     await game.seat(2).pick(pieceOn(game.state, 'a3'));
     expect(game.seat(2).making).toBeNull();
+  });
+
+  const counted = (state: State<unknown>, answer: TableLink['nextPick']) => {
+    const calls: string[] = [];
+    const seat = createSeat<typeof checkers>({
+      nextPick: (partial) => (calls.push(`nextPick ${partial.move} ${Object.keys(partial.picks).join()}`), answer(partial)),
+      play: async ({ move }) => (calls.push(`play ${move}`), { ok: true }),
+      undo: async () => ({ ok: true }),
+    });
+    return { seat, calls, show: (view = shown(state, 1)) => seat.show(view) };
+  };
+
+  it('asks the table nothing to show a view, start a move or check one with no picks yet, which the view already answers (#2228)', async () => {
+    const state = opening();
+    const { seat, calls, show } = counted(state, async () => ({ ok: false, reason: 'not asked' }));
+    await show();
+    expect(seat.isTarget(pieceOn(state, 'b6'))).toBe(true);
+    await seat.start('move');
+    await show();
+    expect([seat.making?.next.name, calls]).toEqual(['piece', []]);
+  });
+
+  it('asks for a first pick the view leaves out only once the player starts that move (#2228)', async () => {
+    const state = opening();
+    const { seat, calls, show } = counted(state, async (partial) => sent(nextPick(checkers, state as never, { seat: 1, ...partial })));
+    await show(unlisted(state, 1));
+    expect([seat.isTarget(pieceOn(state, 'b6')), seat.error, calls]).toEqual([false, null, []]);
+    await seat.start('move');
+    expect([seat.making?.next.name, calls]).toEqual(['piece', ['nextPick move ']]);
+  });
+
+  it('plays a move that takes no pick at once, without asking what it needs (#2228)', async () => {
+    const { seat, calls, show } = counted(moved(), async () => ({ ok: false, reason: 'not asked' }));
+    await show();
+    await seat.start('endTurn');
+    expect([seat.error, calls]).toEqual([null, ['play endTurn']]);
   });
 
   it('keeps a half-made move whose picks still stand when the same seat plays from another tab', async () => {
@@ -280,7 +330,7 @@ describe('a seat shared by a board and an action panel', () => {
       undo: async () => ({ ok: true }),
     };
     const seat = createSeat<typeof shapes>(link);
-    await seat.show(sent({ ...view(shapes, state, 1), offers: offers(shapes, state)[1] }) as TableView);
+    await seat.show(sent({ ...view(shapes, state, 1), offers: choices(shapes, state)[1] }) as TableView);
     await seat.start('place');
     const first = seat.pick([3, 4]);
     const second = seat.pick([5, 6]);
@@ -382,11 +432,12 @@ describe('a seat shared by a board and an action panel', () => {
       play: async () => ({ ok: true }),
       undo: async () => ({ ok: true }),
     });
-    await seat.show(shown(game.state, 1));
+    await seat.show(unlisted(game.state, 1));
     const piece = pieceOn(game.state, 'b6');
     const lost = 'The table could not be reached. Try again.';
+    await seat.start('move');
     expect(seat.error).toBe(lost);
-    await seat.start('move').then(() => seat.pick(piece));
+    await seat.pick(piece);
     expect([seat.making, seat.error]).toEqual([null, lost]);
     await seat.pick(piece);
     expect(seat.error).toBe(lost);
@@ -409,10 +460,11 @@ describe('a seat shared by a board and an action panel', () => {
       play: async () => ({ ok: true }),
       undo: async () => ({ ok: true }),
     });
-    await seat.show(shown(game.state, 1));
+    await seat.show(unlisted(game.state, 1));
+    await seat.start('move');
     expect(seat.error).toBe('The table could not be reached. Try again.');
     link.reachable = true;
-    await seat.show(shown(game.state, 1));
+    await seat.show(unlisted(game.state, 1));
     expect(seat.error).toBeNull();
   });
 });
@@ -556,7 +608,7 @@ describe("a board's playback", () => {
       play: async () => ({ ok: true }),
       undo: async () => ({ ok: true }),
     });
-    void seat.show(shown(game.state, 1));
+    void seat.show(unlisted(game.state, 1));
     const starting = seat.start('move');
     seat.hold('The battle is playing.', playback().done);
     for (const answer of answers) answer();

@@ -51,7 +51,7 @@ describe('a real-time game through build and validate', () => {
   });
 
   it('writes a manifest with the real-time backend, the game\'s own seat range and the real-time capabilities', () => {
-    const manifest = JSON.parse(readFileSync(join(project, 'dist', 'manifest.json'), 'utf-8'));
+    const manifest = JSON.parse(readFileSync(join(project, 'dist', 'boardsmith.json'), 'utf-8'));
     expect(manifest).toMatchObject({
       backend: 'realtime',
       playerCount: { min: 1, max: 4 },
@@ -65,7 +65,6 @@ describe('a real-time game through build and validate', () => {
   });
 
   it('bundles the page with the simulation and no server rules, which verify and publish can hash', () => {
-    expect(existsSync(join(project, 'dist', 'rules'))).toBe(false);
     const files = readDistDir(join(project, 'dist'));
     expect(files.has('index.html')).toBe(true);
     expect(files.has('rules.js')).toBe(false);
@@ -82,7 +81,7 @@ describe('a real-time game through build and validate', () => {
 
   it('publishes bots for a game with botInput, and validates it with a bot at every seat', () => {
     expect(botBuild.thrown).toBeUndefined();
-    expect(JSON.parse(readFileSync(join(botProject, 'dist', 'manifest.json'), 'utf-8')).capabilities).toMatchObject({ bots: true });
+    expect(JSON.parse(readFileSync(join(botProject, 'dist', 'boardsmith.json'), 'utf-8')).capabilities).toMatchObject({ bots: true });
     expect(botValidated.thrown).toBeUndefined();
     expect(botValidated.printed).toMatch(/Real-time smoke check: PASS/);
   });

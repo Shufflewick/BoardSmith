@@ -142,7 +142,7 @@ steps nor a goal. Renaming a move cannot leave a tutorial behind.
 
 ## The tutorial page
 
-When the rules have a tutorial, `boardsmith build` writes `dist/ui/tutorial.html` beside the table
+When the rules have a tutorial, `boardsmith build` writes `dist/tutorial.html` beside the table
 page. Its bar holds a list of the lessons (shown when there is more than one), a Retry button that
 starts the lesson again from its own position, "Step 2 of 3" while the steps run, and the text to
 follow. Below it is the game's own table page, so your board, if you have one, is the board the

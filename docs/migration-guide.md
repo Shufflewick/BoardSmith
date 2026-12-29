@@ -2,6 +2,14 @@
 
 What changed in BoardSmith that a game or a build in progress has to act on, newest first.
 
+## The rules interface has one method per operation, and `dist/` is the upload (#2228)
+
+- Rebuild and republish every table game and world: a host runs only bundles built for rules version 16 or later. Rules and boards need no change. The platform side is in [Engine contract](./engine-contract.md#the-rules-wire-version).
+- `boardsmith build` writes `dist/` just as publish uploads it: `boardsmith.json`, `rules.js` and `index.html` (or `world.html`) at the root, in place of `manifest.json`, `rules/` and `ui/`. Delete a `dist/` that an older BoardSmith built, which build will not empty for you. A file in `public/` may not have the name of one the build writes, such as `index.html`.
+- A page is sent each move's first pick with the moves. In a world, a first pick that reads a partition the seat does not see is not: its options are not highlighted on the board until the player starts the move. Put what a first pick reads where the seat sees it to have it highlighted.
+- In tests, `awaited(offers)` takes a seat's offers alone, an optional move's offer has `optional: true`, `worldPlay` is gone (`worldMove` takes the time as `now`), and `worldChoices` replaces `worldOffers`. `choices(game, state)` gives every seat's moves with their first picks.
+- `boardsmith/persistence` is gone.
+
 ## A real-time game installs its own Playwright (#2225)
 
 - BoardSmith no longer brings Playwright, so games that never open a browser from the command line do not download it. In a real-time game made before this change, run `npm install -D @playwright/test`, then `npx boardsmith install-browser` if `boardsmith smoke` says its Chromium is missing. If `boardsmith typecheck` then cannot find `@playwright/test`, add `"@playwright/test": ["./node_modules/@playwright/test"]` to `paths` in `tsconfig.json`. A new `boardsmith init --realtime` project has both already.
@@ -28,17 +36,14 @@ What changed in BoardSmith that a game or a build in progress has to act on, new
 ## A choose pick can list an option that may not be picked now, with the reason (#2212)
 
 - `.choose` takes `{ prompt, when }` in place of its prompt: `when` is handed the pick's context and each `option`, and returns `true`, or the reason it may not be picked now, such as `{ prompt: 'Which way?', when: ({ state, option }) => (state.walls.includes(option) ? 'You remember a wall that way.' : true) }`. The Action Panel greys it in its place with the reason; the rules refuse it with that reason, and it is never a board target or a bot's pick. A game that lists such an option and refuses it in a `.check` can move the rule into `when`. The element-tree engine had `disabled` on a choice.
-- The reasons reach the page on rules wire 15: a host asks for the next pick with `nextPickReasons` or `worldNextPickReasons`. Through the members before, the option is left out, as if the rules had not listed it.
 
 ## A number pick can open on a starting value (#2211)
 
 - `.number`'s range may give `initial`, the value the Action Panel's field opens on, such as `{ min: 16, max: 65, initial: 35 }`. The element-tree engine's `enterNumber` had it; nothing else needs changing.
-- The value reaches the page on rules wire 14: a host asks for the next pick with `nextPickInitial` or `worldNextPickInitial`. Through `nextPick` and `worldNextPick` the field opens empty, as before.
 
 ## Each seat chooses its own options, and a table option can name a seat (#2190)
 
 - A table game declares `seatOptions` in `rules.game`, such as a faction or a handicap each seat picks, and `setup` reads them as `seatOptions`, by seat. A `select` seat option may be `exclusive`, so no two seats share a value. A table option `{ type: 'seat', label, default: 'first' | 'last' }` names the seat that holds a role. A game that hard-codes which seat holds a role can declare it now. See [Seat options](./rules.md#seat-options).
-- These need rules wire 13: a host starts such a game through `setupSeated`, and `parseSteppedManifest` refuses `seatOptions` or a `seat` option on a manifest below it. A host updates its BoardSmith copy before it accepts such a game.
 
 ## `boardsmith claude` is now `boardsmith skills install` (#2094)
 

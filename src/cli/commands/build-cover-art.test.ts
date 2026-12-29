@@ -36,7 +36,7 @@ async function build(dir: string): Promise<unknown> {
 }
 
 function manifest(dir: string): Record<string, unknown> {
-  return JSON.parse(readFileSync(join(dir, 'dist', 'manifest.json'), 'utf-8'));
+  return JSON.parse(readFileSync(join(dir, 'dist', 'boardsmith.json'), 'utf-8'));
 }
 
 const withArt = project({ backdrop: './art/backdrop.jpg', logo: 'art/logo.png', box: 'public/box.png' });

@@ -7,7 +7,6 @@ import { consumerInstall } from './consumer-install.test-helper.js';
 import { expectCleanCompile } from './vue-tsc-run.test-helper.js';
 
 const PLATFORM_ENTRY_POINTS = [
-  'src/persistence/index.ts',
   'src/stepped/index.ts',
 ] as const;
 

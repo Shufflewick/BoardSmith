@@ -1,4 +1,4 @@
-import { addressedTo, awaited, canUndo, carryOf, due, schemaJson, type Addressed, type BotAnswer, type BotRequest, type Carried, nextPick, offers, start, undo, view, viewOf, type FieldJson, type GameRules, type Json, type PickOffer, type PresenceChange, type SchemaJson, type SetWake, type State, type TableState, type Timer, type UndoRow } from '../../stepped/index.js';
+import { addressedTo, awaited, canUndo, carryOf, choices, due, schemaJson, type Addressed, type BotAnswer, type BotRequest, type Carried, nextPick, offers, start, undo, view, viewOf, worldChoices, type FieldJson, type GameRules, type Json, type PickOffer, type PresenceChange, type Resident, type SchemaJson, type SeatChoices, type SetWake, type State, type TableState, type Timer, type UndoRow } from '../../stepped/index.js';
 import type { Answer, RosterPlayer, TableView } from '../../stepped/ui/index.js';
 import { playStep, reachedBy, type RecordedPosition, type RecordedStep, type Recording } from '../../stepped/testing.js';
 import { nextDue, pendingAfter } from '../../stepped/clock.js';
@@ -279,11 +279,14 @@ export function createDevTable(game: GameRules<unknown>, options: Deal & { reado
   // A draw has no winners for the page to name, and neither has a world.
   const winners = (state: TableState<unknown>): readonly number[] => state.ending?.winners ?? [];
 
-  const frame = (seat: number, { state, log }: Position, events: readonly Addressed<Json>[]): SeatFrame => {
-    const seatOffers = offers(game, state);
+  // A world's seats are listed as a host lists them, from what each sees.
+  const listed = (state: State<unknown>): Readonly<Record<number, SeatChoices>> =>
+    game.world === true ? Object.fromEntries(Object.keys(state.steps).map((seat) => [seat, worldChoices(game, { state: state as Resident['state'], absent: [] }, Number(seat))])) : choices(game, state);
+
+  const frame = (seat: number, { state, log }: Position, events: readonly Addressed<Json>[], seatOffers: SeatChoices): SeatFrame => {
     const isComplete = isEnded(state);
     return {
-      view: { ...(view(game, state, seat) as { data: Json; derived: Json }), offers: seatOffers[seat]!, canUndo: !clocked && !isComplete && canUndo(game, state, rows.slice(0, at), seat) === true },
+      view: { ...(view(game, state, seat) as { data: Json; derived: Json }), offers: seatOffers, canUndo: !clocked && !isComplete && canUndo(game, state, rows.slice(0, at), seat) === true },
       log: addressedTo(log, seat),
       events: addressedTo(events, seat),
       isComplete,
@@ -324,7 +327,7 @@ export function createDevTable(game: GameRules<unknown>, options: Deal & { reado
   // A bot seat's search, from what its seat sees, seeded by the move list so a replay finds the same move.
   const botSearch = (state: State<unknown>): Answer | { readonly search: BotSearch } | null => {
     const seatOffers = offers(game, state);
-    const seat = bots.find((bot) => awaited(game, seatOffers[bot]!));
+    const seat = bots.find((bot) => awaited(seatOffers[bot]!));
     if (seat === undefined) return null;
     let run = 0;
     while (run < moves.length && botMoves.has(moves[moves.length - 1 - run]!)) run += 1;
@@ -335,12 +338,12 @@ export function createDevTable(game: GameRules<unknown>, options: Deal & { reado
   // What the pages are shown of where the table stands, with what the next showing tells; throws what the rules throw.
   const showing = (): DevTableShown => {
     const position = positions[at]!;
-    const frames = Object.fromEntries(Array.from({ length: deal.seats }, (_, i) => [i + 1, frame(i + 1, position, fresh)]));
+    const seatOffers = listed(position.state);
+    const frames = Object.fromEntries(Array.from({ length: deal.seats }, (_, i) => [i + 1, frame(i + 1, position, fresh, seatOffers[i + 1]!)]));
     const watching = watcher(position, fresh);
     const notice = notices.join(' ');
     const seated = game.world === true ? held() : Array.from({ length: deal.seats }, (_, i) => i + 1);
     const players = seated.map((seat) => ({ seat, name: bots.includes(seat) ? `Seat ${seat} (bot)` : `Seat ${seat}` }));
-    const seatOffers = offers(game, position.state);
     return {
       seats: deal.seats,
       moves,
@@ -351,7 +354,7 @@ export function createDevTable(game: GameRules<unknown>, options: Deal & { reado
       isWorld: game.world === true,
       timer: due(game, position.state).timer,
       nextWake: nextWake(),
-      awaiting: Object.keys(seatOffers).map(Number).filter((seat) => awaited(game, seatOffers[seat]!)),
+      awaiting: Object.keys(seatOffers).map(Number).filter((seat) => awaited(seatOffers[seat]!)),
       bots,
       botLevel: BOT_LEVEL,
       seed: deal.seed,

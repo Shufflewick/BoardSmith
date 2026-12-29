@@ -116,7 +116,7 @@ async function buildSteppedGame(parent: string, name: string, rules: string): Pr
   } finally {
     console.log = log;
   }
-  return join(dir, 'dist', 'ui');
+  return join(dir, 'dist');
 }
 
 // Each boardsmith/stepped game, by name, built from its rules and its built pages served at /<name>/, with /<name>/host.html framing its tutorial.html as the platform does.

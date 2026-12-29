@@ -20,7 +20,7 @@ export type Seating =
       readonly backend: 'table';
       readonly playerCount: { readonly min: number; readonly max: number };
       readonly gameOptions?: readonly ({ readonly id: string } & GameOption)[];
-      /** The options each seat chooses for itself, which a host starts the game with through setupSeated. */
+      /** The options each seat chooses for itself, which a host passes to setup. */
       readonly seatOptions?: readonly ({ readonly id: string } & SeatOption)[];
       /** The colours a lobby offers each seat; the host sends each seat's choice to the board as `--bsg-seat-N`. The rules never see it. */
       readonly colorPalette?: readonly SeatColour[];
@@ -30,6 +30,9 @@ export type Seating =
       readonly backend: 'world';
       readonly world: { readonly maxPlayers: number };
     };
+
+// The interface was reduced to one method per operation at this version, and has only grown since.
+export const FIRST_RULES_WIRE = 16;
 
 const REBUILD = 'Rebuild the game with `boardsmith build`, which writes the manifest.';
 
@@ -90,17 +93,6 @@ function parseOptionList<O>(list: unknown, key: 'gameOptions' | 'seatOptions', c
   return Object.entries(options).map(([id, option]) => ({ id, ...option }));
 }
 
-const SEATED_WIRE = 13;
-
-// A host on an older wire calls only setup and setupCarried, which deal every seat its defaults and cannot start a chosen seat.
-function refuseUnseated(rulesWire: number, gameOptions: readonly ({ readonly id: string } & GameOption)[] | undefined, seatOptions: unknown): void {
-  if (rulesWire >= SEATED_WIRE) return;
-  const later = `which a host starts only through setupSeated, from rules wire ${SEATED_WIRE}; it says rules wire ${rulesWire}.`;
-  if (seatOptions !== undefined) refuse(`The manifest has "seatOptions", ${later}`);
-  const seat = gameOptions?.find((option) => option.type === 'seat');
-  if (seat !== undefined) refuse(`The manifest has the seat option ${seat.id}, ${later}`);
-}
-
 function parsePlayerCount(playerCount: unknown): { min: number; max: number } {
   if (!isObject(playerCount) || !isWhole(playerCount.min, 1) || !isWhole(playerCount.max, playerCount.min)) {
     refuse(`The manifest's "playerCount" must be whole numbers with 1 <= min <= max, got ${JSON.stringify(playerCount)}.`);
@@ -150,7 +142,7 @@ function palette(value: unknown, seats: number): { colorPalette?: readonly SeatC
 }
 
 // What only a table or only a world carries, from the backend the manifest declares.
-function seating(raw: Record<string, unknown>, rulesWire: number): Seating {
+function seating(raw: Record<string, unknown>): Seating {
   const { backend, playerCount, gameOptions, seatOptions, world } = raw;
   if (backend === 'world') {
     for (const key of ['playerCount', 'gameOptions', 'seatOptions', 'colorPalette', 'carry'] as const) {
@@ -163,12 +155,11 @@ function seating(raw: Record<string, unknown>, rulesWire: number): Seating {
   if (backend !== 'table') refuse(`The manifest's "backend" must be "table" or "world", got ${JSON.stringify(backend)}.`);
   if (world !== undefined) refuse('A table carries no "world": only a world declared with worldRulesFor(schema).world has one.');
   const seats = parsePlayerCount(playerCount);
-  return { backend, playerCount: seats, ...tableOptions(gameOptions, seatOptions, seats.max, rulesWire), ...palette(raw.colorPalette, seats.max) };
+  return { backend, playerCount: seats, ...tableOptions(gameOptions, seatOptions, seats.max), ...palette(raw.colorPalette, seats.max) };
 }
 
-function tableOptions(gameOptions: unknown, seatOptions: unknown, most: number, rulesWire: number): Pick<Extract<Seating, { backend: 'table' }>, 'gameOptions' | 'seatOptions'> {
+function tableOptions(gameOptions: unknown, seatOptions: unknown, most: number): Pick<Extract<Seating, { backend: 'table' }>, 'gameOptions' | 'seatOptions'> {
   const table = gameOptions === undefined ? undefined : parseOptionList<GameOption>(gameOptions, 'gameOptions', (options) => checkOptions(options as GameOptions));
-  refuseUnseated(rulesWire, table, seatOptions);
   return {
     ...(table === undefined ? {} : { gameOptions: table }),
     ...(seatOptions === undefined ? {} : { seatOptions: parseOptionList<SeatOption>(seatOptions, 'seatOptions', (options) => checkSeatOptions('The game', options as SeatOptions, most)) }),
@@ -207,9 +198,10 @@ export function parseSteppedManifest(raw: unknown): SteppedManifest {
   if (typeof displayName !== 'string' || displayName.trim() === '') refuse(`The manifest's "displayName" must be the game's name, got ${JSON.stringify(displayName)}.`);
   if (!isWhole(engineRevision, 0)) refuse(`The manifest's "engineRevision" must be a whole number, got ${JSON.stringify(engineRevision)}.`);
   if (!isWhole(rulesWire, 1)) refuse(`The manifest's "rulesWire" must be a whole number of at least 1, got ${JSON.stringify(rulesWire)}.`);
+  if (rulesWire < FIRST_RULES_WIRE) refuse(`The game was built by an older BoardSmith, for rules version ${rulesWire}; a host runs version ${FIRST_RULES_WIRE} or later. Install a current BoardSmith.`);
   return {
     displayName,
-    ...seating(raw, rulesWire),
+    ...seating(raw),
     ...optionalFields(raw),
     engineRevision,
     rulesWire,

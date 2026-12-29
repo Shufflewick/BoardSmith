@@ -8,13 +8,9 @@ let dir: string;
 
 function dist(manifest: Record<string, unknown>, entry: 'index.html' | 'world.html' | null): string {
   dir = tempTree('bs-zip-');
-  mkdirSync(join(dir, 'ui'), { recursive: true });
-  writeFileSync(join(dir, 'manifest.json'), JSON.stringify(manifest));
-  if (manifest.backend !== 'realtime') {
-    mkdirSync(join(dir, 'rules'), { recursive: true });
-    writeFileSync(join(dir, 'rules', 'rules.js'), 'export const gameDefinition = {};');
-  }
-  if (entry) writeFileSync(join(dir, 'ui', entry), '<!doctype html>');
+  writeFileSync(join(dir, 'boardsmith.json'), JSON.stringify(manifest));
+  if (manifest.backend !== 'realtime') writeFileSync(join(dir, 'rules.js'), 'export const members = {};');
+  if (entry) writeFileSync(join(dir, entry), '<!doctype html>');
   return dir;
 }
 
@@ -23,25 +19,25 @@ const WORLD = { backend: 'world', world: { maxPlayers: 40 } };
 const REALTIME = { backend: 'realtime', playerCount: { min: 1, max: 4 } };
 
 describe('readDistDir — the entry and seat count each backend actually has', () => {
-  it('packages a table, whose entry is ui/index.html', () => {
+  it('packages a table, whose entry is index.html', () => {
     const files = readDistDir(dist(TABLE, 'index.html'));
     expect(files.has('index.html')).toBe(true);
     expect(files.has('boardsmith.json')).toBe(true);
     expect(files.has('rules.js')).toBe(true);
   });
 
-  it('packages a world, whose entry is ui/world.html and which has no playerCount', () => {
+  it('packages a world, whose entry is world.html and which has no playerCount', () => {
     const files = readDistDir(dist(WORLD, 'world.html'));
     expect(files.has('world.html')).toBe(true);
     expect(files.has('boardsmith.json')).toBe(true);
   });
 
   it('refuses a table with no index.html, naming the entry that backend needs', () => {
-    expect(() => readDistDir(dist(TABLE, null))).toThrow(/ui\/index\.html/);
+    expect(() => readDistDir(dist(TABLE, null))).toThrow(/^index\.html not found/);
   });
 
   it('refuses a world with no world.html, naming the entry that backend needs', () => {
-    expect(() => readDistDir(dist(WORLD, null))).toThrow(/ui\/world\.html/);
+    expect(() => readDistDir(dist(WORLD, null))).toThrow(/^world\.html not found/);
   });
 
   it('refuses a table with no playerCount', () => {
@@ -54,20 +50,20 @@ describe('readDistDir — the entry and seat count each backend actually has', (
 
   it('packages a real-time game as its manifest and its page alone, with no server rules', () => {
     const root = dist(REALTIME, 'index.html');
-    mkdirSync(join(root, 'ui', 'assets'));
-    writeFileSync(join(root, 'ui', 'assets', 'page.js'), 'startRealtime({});');
+    mkdirSync(join(root, 'assets'));
+    writeFileSync(join(root, 'assets', 'page.js'), 'startRealtime({});');
     expect([...readDistDir(root).keys()].sort()).toEqual(['assets/page.js', 'boardsmith.json', 'index.html']);
   });
 
   it('refuses a real-time game with no page or no seat range', () => {
-    expect(() => readDistDir(dist(REALTIME, null))).toThrow(/ui\/index\.html/);
+    expect(() => readDistDir(dist(REALTIME, null))).toThrow(/^index\.html not found/);
     expect(() => readDistDir(dist({ backend: 'realtime' }, 'index.html'))).toThrow(/playerCount/);
   });
 
   it('still refuses a table with no rules, which only a real-time game goes without', () => {
     const root = dist(TABLE, 'index.html');
-    rmSync(join(root, 'rules'), { recursive: true });
-    expect(() => readDistDir(root)).toThrow('rules/rules.js not found in dist directory. Run `boardsmith build` first.');
+    rmSync(join(root, 'rules.js'));
+    expect(() => readDistDir(root)).toThrow('rules.js not found in dist directory. Run `boardsmith build` first.');
   });
 
   it('refuses a manifest that names no backend at all', () => {
@@ -80,8 +76,8 @@ describe('readDistDir — the entry and seat count each backend actually has', (
 describe('readDistDir packages the whole build, dot folders included (#1048)', () => {
   it('keeps files in nested and dot folders, since a build output has nothing to skip', () => {
     const root = dist(TABLE, 'index.html');
-    mkdirSync(join(root, 'ui', '.vite'), { recursive: true });
-    writeFileSync(join(root, 'ui', '.vite', 'manifest.json'), '{}');
+    mkdirSync(join(root, '.vite'), { recursive: true });
+    writeFileSync(join(root, '.vite', 'manifest.json'), '{}');
     mkdirSync(join(root, 'cards', 'node_modules'), { recursive: true });
     writeFileSync(join(root, 'cards', 'node_modules', 'ace.png'), 'png');
     const files = readDistDir(root);

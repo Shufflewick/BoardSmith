@@ -6,6 +6,7 @@ import { styleText } from 'node:util';
 import type { EngineContract } from '../../contract/index.js';
 import { computeRealtimeHash } from '../../contract/realtime-fingerprint.js';
 import { computeRulesWireMembers } from '../../contract/rules-wire-fingerprint.js';
+import { FIRST_RULES_WIRE } from '../../stepped/manifest.js';
 import { REALTIME_PROTOCOL_VERSION } from '../../realtime/protocol.js';
 import { gitNames, gitOutput } from '../lib/git-output.js';
 
@@ -172,20 +173,21 @@ function addedMembers(head: RulesWireRecord, members: Readonly<Record<string, st
 }
 
 export function rulesWireProblems(base: RulesWireRecord, head: RulesWireRecord, members: Readonly<Record<string, string>>): string[] {
+  // The versions before the first are retired: no host runs a bundle of one.
   const rewritten = versionsOf(base)
-    .filter((version) => JSON.stringify(head[version]) !== JSON.stringify(base[version]))
+    .filter((version) => version >= FIRST_RULES_WIRE && JSON.stringify(head[version]) !== JSON.stringify(base[version]))
     .map((version) => `This change rewrites version ${version} of the rules wire in ${RULES_WIRE_PATH}. A recorded version never changes; put it back.`);
   const versions = versionsOf(head);
   const misnumbered = versions
-    .filter((version, index) => version !== index + 1)
-    .map((version) => `In ${RULES_WIRE_PATH}, version ${version} is out of place: versions count up from 1, one at a time.`);
+    .filter((version, index) => version !== FIRST_RULES_WIRE + index)
+    .map((version) => `In ${RULES_WIRE_PATH}, version ${version} is out of place: versions count up from ${FIRST_RULES_WIRE}, one at a time.`);
   const shrunk = versions.slice(1)
     .filter((version) => Object.entries(head[version - 1] ?? {}).some(([member, recorded]) => head[version]![member] !== recorded))
     .map((version) => `In ${RULES_WIRE_PATH}, version ${version} drops or changes a member of version ${version - 1}. Each version keeps every member of the one before.`);
   const added = addedMembers(head, members);
   const unrecorded = added.length === 0
     ? []
-    : [`The rules wire gained ${added.join(', ')} since version ${versions.at(-1) ?? 0}. Record the new version so a host can tell which bundles have it:\n  ${RECORD_RULES_WIRE}`];
+    : [`The rules wire gained ${added.join(', ')} since version ${versions.at(-1) ?? FIRST_RULES_WIRE - 1}. Record the new version so a host can tell which bundles have it:\n  ${RECORD_RULES_WIRE}`];
   return [...rewritten, ...misnumbered, ...shrunk, ...brokenMembers(head, members), ...unrecorded];
 }
 
@@ -193,7 +195,7 @@ export function nextRulesWire(head: RulesWireRecord, members: Readonly<Record<st
   const [broken] = brokenMembers(head, members);
   if (broken !== undefined) throw new Error(broken);
   if (addedMembers(head, members).length === 0) throw new Error('Nothing to record: the newest version of the rules wire already has every member.');
-  return { ...head, [(versionsOf(head).at(-1) ?? 0) + 1]: members };
+  return { ...head, [(versionsOf(head).at(-1) ?? FIRST_RULES_WIRE - 1) + 1]: members };
 }
 
 const RULES_WIRE_FILE = resolve(CONTRACT_PATH, '../rules-wire.json');

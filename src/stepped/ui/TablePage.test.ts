@@ -4,7 +4,7 @@ import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
 import { defineComponent, h } from 'vue';
 import CheckersBoard from '../examples/CheckersBoard.vue';
 import { checkers } from '../examples/checkers.js';
-import { createState, defineSchema, nextPick, offers, perSeat, play, rulesFor, value, view, type State } from '../index.js';
+import { createState, defineSchema, nextPick, choices, perSeat, play, rulesFor, value, view, type State } from '../index.js';
 import type { FrameHostMessage, FramePageMessage } from '../frame-messages.js';
 import { connectFrame } from './frame.js';
 import { useSeat } from './seat.js';
@@ -55,7 +55,7 @@ function hostPage(first: State<unknown> = jumpPosition()) {
   });
   const receive = (message: object) => frame.receive(sent({ source: 'shufflewick', ...message }));
   const showState = (seat = 1) =>
-    receive({ type: 'game_state', view: { ...view(checkers as never, state, seat), offers: offers(checkers as never, state)[seat], canUndo: true }, log: ['Seat 1 moved.'], isComplete: false, winners: [] });
+    receive({ type: 'game_state', view: { ...view(checkers as never, state, seat), offers: choices(checkers as never, state)[seat], canUndo: true }, log: ['Seat 1 moved.'], isComplete: false, winners: [] });
   const roster = (viewer: number | 'spectator' = 1, players: readonly object[] = [{ seat: 1, name: 'Ivy' }, { seat: 2, name: 'Rook' }]) => receive({ type: 'roster', viewer, players });
   return { frame, posted, receive, showState, roster };
 }
@@ -832,7 +832,7 @@ describe('a board playing back the last move', () => {
     const host = hostPage();
     const { board } = playingBoard(['move', 'endTurn']);
     const wrapper = table(host, { board, handles: ['move'] });
-    host.receive({ type: 'game_state', view: { ...view(checkers as never, jumpPosition(), 1), offers: offers(checkers as never, jumpPosition())[1] }, events: [{ type: 'battle' }], isComplete: false, winners: [] });
+    host.receive({ type: 'game_state', view: { ...view(checkers as never, jumpPosition(), 1), offers: choices(checkers as never, jumpPosition())[1] }, events: [{ type: 'battle' }], isComplete: false, winners: [] });
     await flushPromises();
     expect(panel(wrapper).exists(), 'End turn is not available by the rules, and Move the board makes').toBe(false);
   });
@@ -841,7 +841,7 @@ describe('a board playing back the last move', () => {
     const host = hostPage();
     const { board } = playingBoard();
     const wrapper = table(host, { board, handles: ['move'] });
-    host.receive({ type: 'game_state', view: { ...view(checkers as never, jumpPosition(), 1), offers: offers(checkers as never, jumpPosition())[1] }, events: [{ type: 'battle' }], isComplete: false, winners: [] });
+    host.receive({ type: 'game_state', view: { ...view(checkers as never, jumpPosition(), 1), offers: choices(checkers as never, jumpPosition())[1] }, events: [{ type: 'battle' }], isComplete: false, winners: [] });
     await flushPromises();
     expect(panel(wrapper).text()).toContain('The battle is playing.');
   });
@@ -862,7 +862,7 @@ describe('a board playing back the last move', () => {
     const { board, state } = playingBoard();
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     const wrapper = table(host, { board, handles: ['move', 'endTurn'] });
-    host.receive({ type: 'game_state', view: { ...view(checkers as never, jumpPosition(), 1), offers: offers(checkers as never, jumpPosition())[1] }, events: [{ type: 'battle' }], isComplete: false, winners: [] });
+    host.receive({ type: 'game_state', view: { ...view(checkers as never, jumpPosition(), 1), offers: choices(checkers as never, jumpPosition())[1] }, events: [{ type: 'battle' }], isComplete: false, winners: [] });
     await flushPromises();
     await actions(wrapper).trigger('click');
     expect(wrapper.text()).toContain('The battle is playing.');

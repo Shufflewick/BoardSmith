@@ -1,6 +1,6 @@
 import { isDevMode } from '../utils/dev.js';
 import { ending, type WorldEnd } from './ending.js';
-import { allowedMove, ENDED, goOn, made, seatMoves, waitingIn, walk, type GameRules, type Timed, type Loads, type PickOffer, type SeatOffers, type Submission } from './moves.js';
+import { allowedMove, ENDED, firstPicks, goOn, made, seatMoves, waitingIn, walk, type GameRules, type Timed, type Loads, type PickOffer, type SeatChoices, type Submission } from './moves.js';
 import { telling, type Effects, type Told } from './events.js';
 import { audienceOf, layoutOf, parsePartition, type Part } from './partitions.js';
 import { pure } from './pure.js';
@@ -9,12 +9,11 @@ import { applyChanges, edit, freezeJson, isEnded, seatRefusal, type Change, type
 import { grantToRun, joinToRun, type GrantRun, type JoinRun } from './referral.js';
 import { clocked, joined, presenceToRun, repeated, WakeRefused, wakeToRun, type AnyClock, type PresenceRun, type WakeRun, type Wakes } from './clock.js';
 
-type Stored = State<Readonly<Record<string, unknown>>>;
 type Kept = WorldState<Readonly<Record<string, unknown>>>;
 
 /** A world's state as a host hands it to the rules: the partitions it loaded, and those it found do not exist. */
-export interface Resident<S extends Stored = Kept> {
-  readonly state: S;
+export interface Resident {
+  readonly state: Kept;
   /** Partitions the host looked for and found do not exist, so reading one gives nothing rather than asking for it. */
   readonly absent: readonly string[];
 }
@@ -25,15 +24,9 @@ export interface Missing {
   readonly missing: readonly string[];
 }
 
-/** A move made in a world, with its changes and what it told the seats; the reason it was refused; or the partitions it needs first. */
-export type WorldPlayed<E = Json, S extends Stored = Kept> =
-  | ({ readonly ok: true; readonly state: S; readonly changes: readonly Change[] } & Told<E>)
-  | { readonly ok: false; readonly reason: string }
-  | Missing;
-
 /** A move or wake run in a world with the time the host gave it: its changes, what it told the seats and the wakes it set and took back; the reason it was refused; or the partitions it needs first. */
-export type WorldMoved<E = Json, S extends Stored = Kept> =
-  | ({ readonly ok: true; readonly state: S; readonly changes: readonly Change[]; readonly wakes: Wakes } & Told<E>)
+export type WorldMoved<E = Json> =
+  | ({ readonly ok: true; readonly state: Kept; readonly changes: readonly Change[]; readonly wakes: Wakes } & Told<E>)
   | { readonly ok: false; readonly reason: string }
   | Missing;
 
@@ -120,16 +113,18 @@ function readable(world: Residency, check: (name: string) => void): Readonly<Rec
   return guarded(data, (key) => (reach(data, key), proxies.get(key) ?? data[key]));
 }
 
-function moving(world: Residency): (name: string) => void {
+const known = (world: Residency) => (name: string): boolean => world.loaded(name) || world.absent.has(name);
+
+function moving(has: (name: string) => boolean): (name: string) => void {
   return (name) => {
-    if (!world.loaded(name) && !world.absent.has(name)) throw new Unreached([name]);
+    if (!has(name)) throw new Unreached([name]);
   };
 }
 
 // Dev and test work availability out from what the seat sees alone, so a check that would load a partition fails there however much is loaded.
 function seeing(world: Residency, seat: number): (name: string) => void {
   return (name) => {
-    const seen = isDevMode() ? world.loaded(name) && sees(world, name, seat) : world.loaded(name) || world.absent.has(name);
+    const seen = isDevMode() ? world.loaded(name) && sees(world, name, seat) : known(world)(name);
     if (!seen) {
       throw new Error(
         `A move's who or when read ${name}, which seat ${seat} does not see. Whether a move is available is worked out from what the seat sees, so it never loads a partition: read ${name} in a pick or in apply, or keep what the check needs where the seat sees it.`,
@@ -149,7 +144,7 @@ function unloaded(world: Residency): Unloaded {
   return {
     reach: (record, key) => {
       const name = world.nameAt(record, key);
-      if (name !== undefined) moving(world)(name);
+      if (name !== undefined) moving(known(world))(name);
     },
     list: (record) => {
       if (record === world.state.data || world.records.has(record)) throw new Error(LISTED);
@@ -157,7 +152,7 @@ function unloaded(world: Residency): Unloaded {
   };
 }
 
-function prefetch(world: Residency): (loads: Loads<unknown>) => void {
+function prefetch(world: Residency, has: (name: string) => boolean = known(world)): (loads: Loads<unknown>) => void {
   return (loads) => {
     const names = Object.entries(loads as Readonly<Record<string, true | readonly (string | number)[]>>).flatMap(([field, wanted]) => {
       const part = Object.hasOwn(world.layout, field) ? world.layout[field]! : undefined;
@@ -165,7 +160,7 @@ function prefetch(world: Residency): (loads: Loads<unknown>) => void {
       if ((part.kind === 'single') !== (wanted === true)) throw new Error(`A hint names ${field} with ${JSON.stringify(wanted)}: name a field kept whole with true, and one kept per key or per seat with a list of its keys.`);
       return wanted === true ? [field] : wanted.map((key) => `${field}/${key}`);
     });
-    const missing = [...new Set(names)].filter((name) => !world.loaded(name) && !world.absent.has(name));
+    const missing = [...new Set(names)].filter((name) => !has(name));
     if (missing.length > 0) throw new Unreached(missing);
   };
 }
@@ -192,7 +187,7 @@ function inWorld<R>(game: GameRules<unknown>, resident: Resident, submission: Om
     if (noSeat !== undefined) return { ok: false as const, reason: noSeat };
     const allowed = allowedMove(game, { ...world.state, data: readable(world, seeing(world, submission.seat)) }, submission.seat, submission.move);
     if (!allowed.ok) return allowed;
-    return run(world, { ...world.state, data: readable(world, moving(world)) });
+    return run(world, { ...world.state, data: readable(world, moving(known(world))) });
   });
 }
 
@@ -214,15 +209,21 @@ function applied<E>(game: GameRules<unknown>, world: Residency, clock: AnyClock,
   return { ...close.settled<Kept>(moved.state, moved.changes), ...told };
 }
 
-/** A seat's moves in a world, worked out from the partitions it sees: whether a move is available never loads one. */
-export function worldOffers<T>(rules: GameRules<T>, resident: Resident, seat: number): SeatOffers {
+/**
+ * A seat's moves in a world, worked out from the partitions it sees: whether a move is available never loads one. A first pick that reads
+ * a partition the seat does not see is left out, whatever is loaded, so a change the seat is not told of never leaves it out of date.
+ */
+export function worldChoices<T>(rules: GameRules<T>, resident: Resident, seat: number): SeatChoices {
   const game = asWorld(rules);
   return pure("Listing a seat's moves", () => {
     const world = residency(game, resident);
     const noSeat = seatRefusal(world.state, seat, 'world');
     if (noSeat !== undefined) throw new Error(noSeat);
     const state = { ...world.state, data: readable(world, seeing(world, seat)) };
-    return { step: world.state.steps[seat]!, moves: seatMoves(game, state, seat, waitingIn(game, state)) };
+    const moves = seatMoves(game, state, seat, waitingIn(game, state));
+    const seen = (name: string) => world.loaded(name) && sees(world, name, seat);
+    const first = firstPicks(game, { ...world.state, data: readable(world, moving(seen)) }, seat, moves, prefetch(world, seen));
+    return { step: world.state.steps[seat]!, moves, first };
   });
 }
 
@@ -238,23 +239,13 @@ export function worldNextPick<T>(rules: GameRules<T>, resident: Resident, partia
 }
 
 /**
- * Make a move in a world. When it reaches a partition that is not loaded, nothing changes and the answer names what to load before running it again.
- * Only the mover's step goes up: a world cannot work out every seat's moves, so another seat's late submission is checked against the world as it is now.
+ * Make a move in a world at the time the host stamped on it, and return the wakes it set and took back. When it reaches a partition that
+ * is not loaded, nothing changes and the answer names what to load before running it again. Only the mover's step goes up: a world cannot
+ * work out every seat's moves, so another seat's late submission is checked against the world as it is now.
  */
-export function worldPlay<T, E>(rules: GameRules<T, Views, unknown, unknown, E>, resident: Resident, submission: Submission): WorldPlayed<E> {
-  const played = moveAt<E>(asWorld(rules), resident, submission, undefined);
-  if (!played.ok) return played;
-  const { wakes: _, ...rest } = played;
-  return rest;
-}
-
-/** Make a move in a world at the time the host stamped on it, as worldPlay does, and return the wakes it set and took back. */
 export function worldMove<T, E>(rules: GameRules<T, Views, unknown, unknown, E>, resident: Resident, move: Submission & { readonly now: number }): WorldMoved<E> {
+  const game = asWorld(rules);
   const { now, ...submission } = move;
-  return moveAt<E>(asWorld(rules), resident, submission, now);
-}
-
-function moveAt<E>(game: GameRules<unknown>, resident: Resident, submission: Submission, now: number | undefined): WorldMoved<E> {
   const { seat } = submission;
   return pure(`Move "${submission.move}"`, () =>
     inWorld(game, resident, submission, (world, state) => {

@@ -32,7 +32,7 @@ function game(ui: string): string {
   return dir;
 }
 
-const held = (dir: string) => viteBuild({ root: dir, build: { ...floorBuildOptions, outDir: 'dist/ui' }, plugins: [browserFloorCheck()], logLevel: 'silent' });
+const held = (dir: string) => viteBuild({ root: dir, build: { ...floorBuildOptions, outDir: 'dist' }, plugins: [browserFloorCheck()], logLevel: 'silent' });
 
 async function build(dir: string, run: (dir: string) => Promise<unknown> = held): Promise<unknown> {
   const log = vi.spyOn(console, 'log').mockImplementation(() => {});
@@ -47,7 +47,7 @@ async function build(dir: string, run: (dir: string) => Promise<unknown> = held)
 }
 
 const built = (dir: string, extension: string) => {
-  const assets = join(dir, 'dist', 'ui', 'assets');
+  const assets = join(dir, 'dist', 'assets');
   return readdirSync(assets).filter((file) => file.endsWith(extension)).map((file) => readFileSync(join(assets, file), 'utf-8')).join('\n');
 };
 

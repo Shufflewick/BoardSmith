@@ -222,7 +222,7 @@ const SEATS = 2;
 
 // The first seat the table waits on, as the platform asks its bot (a seat with only optional moves open is not), or null when there is none.
 function due(state: State<GameData>): number | null {
-  const open = Object.entries(offers(game, state)).find(([, offer]) => awaited(game, offer));
+  const open = Object.entries(offers(game, state)).find(([, offer]) => awaited(offer));
   return open ? Number(open[0]) : null;
 }
 

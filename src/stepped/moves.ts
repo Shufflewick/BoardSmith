@@ -635,14 +635,9 @@ export function checkGoesOn<T>(game: GameRules<T>, state: State<T>, seatOffers?:
 
 export type Waiting = { readonly label: string; readonly reaction: ReactionOptions<unknown>; readonly seats: readonly number[] } | { readonly label: string; readonly work: string; readonly input: Json };
 
-export function optionalMoves<T>(game: GameRules<T>): readonly string[] {
-  return Object.entries(game.moves).flatMap(([name, move]) => (definitionOf(move as Move<unknown>).options.optional === true ? [name] : []));
-}
-
 /** Whether the table waits on a seat, so a host asks its bot to move: it has an open move that is not optional. */
-export function awaited<T>(game: GameRules<T>, seatOffers: SeatOffers): boolean {
-  const optional = optionalMoves(game);
-  return seatOffers.moves.some((offer) => offer.available && !optional.includes(offer.move));
+export function awaited(seatOffers: SeatOffers): boolean {
+  return seatOffers.moves.some((offer) => offer.available && offer.optional !== true);
 }
 
 // What the game waits on now: nothing once it has ended.
@@ -683,12 +678,20 @@ export type Offer = {
   readonly prompt?: string;
   readonly group?: string;
   readonly order: number;
+  /** Set on a move no seat is waited on for. */
+  readonly optional?: true;
 } & ({ readonly available: true } | { readonly available: false; readonly reason: string });
 
 export interface SeatOffers {
   /** The step a submission from this seat must name. */
   readonly step: number;
   readonly moves: readonly Offer[];
+}
+
+/** A seat's moves with the first pick of each it may make, kept apart from `moves`, which alone says whose turn it is. */
+export interface SeatChoices extends SeatOffers {
+  /** By move: its first pick, or null when it takes none. An open move left out could not be worked out here: ask nextPick when the player starts it. */
+  readonly first: Readonly<Record<string, PickOffer | null>>;
 }
 
 export interface Submission {
@@ -770,13 +773,14 @@ function movesOf<T>(game: GameRules<T>, state: WorldState<T>, seats: readonly nu
 }
 
 function offerOf(name: string, definition: MoveDefinition, allowed: true | string): Offer {
-  const { label, prompt, group, order = 0 } = definition.options;
+  const { label, prompt, group, order = 0, optional } = definition.options;
   return {
     move: name,
     label,
     ...(prompt === undefined ? {} : { prompt }),
     ...(group === undefined ? {} : { group }),
     order,
+    ...(optional === true ? { optional } : {}),
     ...(allowed === true ? { available: true as const } : { available: false as const, reason: allowed }),
   };
 }
@@ -798,6 +802,28 @@ export function listOffers<T>(game: GameRules<T>, state: State<T>): Record<numbe
   const seats = seatsOf(state as State<unknown>);
   const listed = movesOf(game, state, seats, waitingIn(game, state));
   return Object.fromEntries(seats.map((seat) => [seat, { step: state.steps[seat]!, moves: listed.get(seat)! }]));
+}
+
+/** Every seat's moves now, with the first pick of each it may make. */
+export function choices<T>(game: GameRules<T>, state: State<T>): Record<number, SeatChoices> {
+  return pure("Listing each seat's moves", () =>
+    Object.fromEntries(Object.entries(listOffers(game, state)).map(([seat, listed]) => [seat, { ...listed, first: firstPicks(game, state, Number(seat), listed.moves) }])),
+  );
+}
+
+// A first pick that fails is left out, so one move's mistake never stops another player's move; asking nextPick for it says what went wrong.
+export function firstPicks<T>(game: GameRules<T>, state: State<T>, seat: number, moves: readonly Offer[], prefetch?: (loads: Loads<unknown>) => void): SeatChoices['first'] {
+  return Object.fromEntries(
+    moves.flatMap(({ move, available }) => {
+      if (!available) return [];
+      try {
+        const walked = walkAllowed(definitionOf(game.moves[move] as Move<unknown>), state, { seat, move, picks: {} }, prefetch);
+        return walked.ok ? [[move, walked.next] as const] : [];
+      } catch {
+        return [];
+      }
+    }),
+  );
 }
 
 const sortedKeys = (_: string, value: unknown): unknown =>
@@ -903,10 +929,12 @@ function allowedWhilePlaying<T>(game: GameRules<T>, state: State<T>, seat: numbe
 }
 
 export function walk<T>(game: GameRules<T>, state: State<T>, submission: Omit<Submission, 'step'>, prefetch?: (loads: Loads<unknown>) => void): Walked {
+  const allowed = allowedMove(game, state, submission.seat, submission.move);
+  return allowed.ok ? walkAllowed(allowed.definition, state, submission, prefetch) : allowed;
+}
+
+function walkAllowed<T>(definition: MoveDefinition, state: State<T>, submission: Omit<Submission, 'step'>, prefetch?: (loads: Loads<unknown>) => void): Walked {
   const { seat, move: name, picks: submitted } = submission;
-  const allowed = allowedMove(game, state, seat, name);
-  if (!allowed.ok) return allowed;
-  const { definition } = allowed;
   const stray = Object.keys(submitted).find((pick) => !definition.stages.some((stage) => stage.name === pick));
   if (stray !== undefined) return refuse(`${definition.options.label} has no pick named ${stray}.`);
   const picks: Record<string, unknown> = {};

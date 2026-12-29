@@ -1,5 +1,5 @@
 import { SeededRandom } from '../utils/random.js';
-import { BOT_LEVELS, definitionOf, key, listOffers, optionalMoves, playInPlace, specOf, walk, type Bot, type BotLevel, type BotMove, type GameRules, type Move, type Moves } from './moves.js';
+import { BOT_LEVELS, definitionOf, key, listOffers, playInPlace, specOf, walk, type Bot, type BotLevel, type BotMove, type GameRules, type Move, type Moves } from './moves.js';
 import { availableMoves, candidates } from './picking.js';
 import { randomTools, seatRefusal, type Json, type State, type Tools } from './state.js';
 import type { Views } from './schema.js';
@@ -43,12 +43,11 @@ const node = (choice: Choice | null): Node => ({ choice, visits: 0, reward: 0, c
 // Depth first through each available move's picks, working out each stage's options once for the picks before it. `order` sets what is tried first; `found` returning true stops the walk.
 function eachMove<T>(game: GameRules<T>, state: State<T>, seats: readonly number[], order: <X>(items: X[]) => X[], found: (choice: Choice) => boolean): void {
   // A seat's optional moves are tried only when it can make no other, since a repeatable one can win the search every time while a required move stays open.
-  const optional = optionalMoves(game);
   const open = availableMoves(listOffers(game, state)).filter(({ seat }) => seats.includes(seat));
   const moved = new Set<number>();
   const walkAll = (moves: { readonly seat: number; readonly move: string }[]): boolean => order(moves).some(({ seat, move }) => walkMove(game, state, seat, move, order, (choice) => moved.add(seat) && found(choice)));
-  if (walkAll(open.filter(({ move }) => !optional.includes(move)))) return;
-  walkAll(open.filter(({ seat, move }) => optional.includes(move) && !moved.has(seat)));
+  if (walkAll(open.filter(({ optional }) => !optional))) return;
+  walkAll(open.filter(({ seat, optional }) => optional && !moved.has(seat)));
 }
 
 function walkMove<T>(game: GameRules<T>, state: State<T>, seat: number, move: string, order: <X>(items: X[]) => X[], found: (choice: Choice) => boolean): boolean {

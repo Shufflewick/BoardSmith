@@ -11,7 +11,8 @@ import { buildCli, CLI_ENTRY, CLI_OUTFILE } from '../lib/build-cli.js';
 import { resolveUserPath } from '../lib/user-path.js';
 import { withCommandBuildDir } from '../lib/command-build-dir.js';
 import { isSameOrInside } from '../lib/path-inside.js';
-import { requireGameProjectManifests, requireRulesIndex, requireProjectUi, resolveRulesDir, UI_FILE, type GameProjectConfig } from '../lib/game-project.js';
+import { posixRelative } from '../lib/posix-path.js';
+import { requireGameProjectManifests, requireRulesIndex, requireProjectUi, resolveRulesDir, UI_ENTRY, UI_FILE, type GameProjectConfig } from '../lib/game-project.js';
 import { realtimePageConfig, realtimePages, refuseStrayPage, STEPPED_TUTORIAL, steppedPageConfig, steppedPageFile, steppedPages, type PageConfig } from '../lib/stepped-page.js';
 import { listFiles } from '../lib/source-files.js';
 import { coverArtPaths } from '../lib/cover-art.js';
@@ -153,10 +154,13 @@ export function deriveRealtimeManifest(
   };
 }
 
-interface BuiltSurfaces {
-  readonly manifest: Record<string, unknown>;
-  // What the output folder holds besides manifest.json, for the summary.
-  readonly layout: readonly string[];
+// What the output folder holds besides boardsmith.json, for the summary.
+type Layout = readonly string[];
+
+// Written before anything else, so even a build that stopped part way is recognised as one.
+function writeManifest(outDir: string, manifest: Record<string, unknown>): void {
+  mkdirSync(outDir, { recursive: true });
+  writeFileSync(join(outDir, 'boardsmith.json'), JSON.stringify(manifest, null, 2));
 }
 
 async function buildPages(outDir: string, page: PageConfig, pages: ReadonlyMap<string, string>): Promise<void> {
@@ -165,9 +169,9 @@ async function buildPages(outDir: string, page: PageConfig, pages: ReadonlyMap<s
     base: './',
     build: {
       ...floorBuildOptions,
-      outDir: join(outDir, 'ui'),
+      outDir,
       copyPublicDir: false,
-      emptyOutDir: true,
+      emptyOutDir: false,
       rolldownOptions: { input: [...pages.keys()] },
     },
     plugins: [...page.plugins, browserFloorCheck()],
@@ -179,37 +183,37 @@ async function buildPages(outDir: string, page: PageConfig, pages: ReadonlyMap<s
 async function buildSteppedRules(
   project: { cwd: string; outDir: string; config: Record<string, unknown>; context: 'monorepo' | 'standalone'; rulesPath: string; game: GameRules<unknown> },
   spinner: Ora,
-): Promise<BuiltSurfaces> {
+): Promise<Layout> {
   const { cwd, outDir, context, rulesPath } = project;
   const manifest = deriveSteppedManifest(project.config, project.game);
+  writeManifest(outDir, manifest);
   spinner.start('Building game rules...');
   const bundle = await withCommandBuildDir(cwd, 'build', (tempDir) => buildSteppedBundle({ rulesPath, tempDir, context, members: RULES_WIRE_MEMBERS }));
-  mkdirSync(join(outDir, 'rules'), { recursive: true });
-  writeFileSync(join(outDir, 'rules', 'rules.js'), bundle);
+  writeFileSync(join(outDir, 'rules.js'), bundle);
   spinner.succeed('Game rules built');
   spinner.start('Building the page...');
   const file = steppedPageFile(project.game);
   const page = await steppedPageConfig(cwd, rulesPath, project.game, manifest.firstTurnTip);
   await buildPages(outDir, page, steppedPages(cwd, project.game));
   spinner.succeed('Page built');
-  const tutorial = project.game.tutorial === undefined ? [] : [`  ${STEPPED_TUTORIAL} - the tutorial, played in the browser with no server`];
-  return { manifest, layout: ['rules/  - Game rules bundle', `ui/     - The page, ${file}${existsSync(join(cwd, UI_FILE)) ? `, with ${UI_FILE}` : ''}`, ...tutorial] };
+  const tutorial = project.game.tutorial === undefined ? [] : [`${STEPPED_TUTORIAL} - The tutorial, played in the browser with no server`];
+  return ['rules.js - Game rules bundle', `${file} - The page${existsSync(join(cwd, UI_FILE)) ? `, with ${UI_FILE}` : ''}`, ...tutorial];
 }
 
 // A real-time game runs only in its players' browsers, so its page bundles the simulation and there are no server rules to build.
 async function buildRealtimeSurfaces(
   { cwd, outDir, config, pkg, rulesPath }: { cwd: string; outDir: string; config: GameProjectConfig; pkg: Record<string, unknown>; rulesPath: string },
   spinner: Ora,
-): Promise<BuiltSurfaces> {
+): Promise<Layout> {
   // Loaded first so a game that fails to load leaves the output folder empty rather than unrecognisable as a build.
   const game = await loadRealtimeGame(cwd, config, 'build');
-  const manifest = deriveRealtimeManifest(config, pkg, game);
+  writeManifest(outDir, deriveRealtimeManifest(config, pkg, game));
   const displayName = config.displayName || config.name;
   if (!displayName) throw new Error('boardsmith.json gives this game no "displayName", the name players see. Add one.');
   spinner.start('Building the real-time page...');
   await buildPages(outDir, await realtimePageConfig(cwd, rulesPath, displayName), realtimePages(cwd, displayName));
   spinner.succeed('Real-time page built');
-  return { manifest, layout: ['ui/     - The game page, with the game\'s simulation bundled in'] };
+  return [`${UI_ENTRY} - The page, with the game's simulation bundled in`];
 }
 
 async function buildLibrary(repoRoot: string): Promise<void> {
@@ -237,11 +241,10 @@ export function buildOutputDir(cwd: string, outDir: string | undefined): string 
   return resolveUserPath(cwd, outDir ?? DEFAULT_OUT_DIR);
 }
 
-// A table or world build writes its rules first, so even one that stopped part way is recognisable; a real-time build has none.
+// Only a build writes engineRevision, so a project's own boardsmith.json is never taken for one.
 function looksLikeBuildOutput(dir: string): boolean {
-  if (existsSync(join(dir, 'rules', 'rules.js'))) return true;
   try {
-    return JSON.parse(readFileSync(join(dir, 'manifest.json'), 'utf-8')).backend === 'realtime';
+    return typeof JSON.parse(readFileSync(join(dir, 'boardsmith.json'), 'utf-8')).engineRevision === 'number';
   } catch {
     return false;
   }
@@ -258,7 +261,7 @@ export function outDirRefusal(projectDir: string, outDir: string): string | unde
   if (real === realpathSync.native(homedir())) return 'it is your home folder.';
   if (!statSync(real).isDirectory()) return 'it is a file, not a folder.';
   if (readdirSync(real).length > 0 && !looksLikeBuildOutput(real)) {
-    return 'it is not empty and holds neither rules/rules.js nor a real-time manifest.json, so it does not look like an earlier build output.';
+    return 'it is not empty and holds no boardsmith.json that a build wrote, so it does not look like an earlier build output. If an older BoardSmith built it, delete it.';
   }
   return undefined;
 }
@@ -300,6 +303,15 @@ export async function buildProject(projectDir: string, options: BuildOptions): P
   }
 }
 
+// The files a build writes beside those copied from public/, which would replace them.
+const BUILT_FILES = new Set(['boardsmith.json', 'rules.js', 'index.html', 'world.html', STEPPED_TUTORIAL]);
+
+function refuseReplaced(cwd: string, publicFiles: readonly string[]): void {
+  // Lower-cased because a case-insensitive disk opens Rules.js as rules.js.
+  const clash = publicFiles.find((file) => BUILT_FILES.has(posixRelative(join(cwd, 'public'), file).toLowerCase()));
+  if (clash !== undefined) throw new Error(`${clash} has the name of a file the build writes at the same place. Rename it.`);
+}
+
 async function buildProjectIn(projectDir: string, options: BuildOptions): Promise<void> {
   // Vite names HTML entries relative to the root, and a root reached through a symlink (macOS /var) puts the entry outside it.
   const cwd = realpathSync(projectDir);
@@ -322,7 +334,7 @@ async function buildProjectIn(projectDir: string, options: BuildOptions): Promis
   }
   refuseStrayPage(cwd, game);
   // Walked for its refusal: public/ is copied into the bundle as is, and publish cannot follow a linked folder there (#1114).
-  listFiles(join(cwd, 'public'), { sourceTree: false });
+  refuseReplaced(cwd, listFiles(join(cwd, 'public'), { sourceTree: false }));
   emptyBuildOutputDir(cwd, outDir);
 
   console.log(styleText('cyan', `\nBuilding ${game?.name ?? (config.displayName || config.name)}...\n`));
@@ -330,7 +342,7 @@ async function buildProjectIn(projectDir: string, options: BuildOptions): Promis
   const spinner = ora();
 
   try {
-    const built = game === undefined
+    const layout = game === undefined
       ? await buildRealtimeSurfaces({ cwd, outDir, config, pkg, rulesPath }, spinner)
       : await buildSteppedRules({ cwd, outDir, config, context, rulesPath, game }, spinner);
 
@@ -339,9 +351,6 @@ async function buildProjectIn(projectDir: string, options: BuildOptions): Promis
       cpSync(publicDir, outDir, { recursive: true });
     }
 
-    spinner.start('Generating manifest...');
-    const { manifest } = built;
-
     for (const [key, path] of Object.entries(coverArtPaths(config))) {
       if (!existsSync(join(cwd, path)) || !statSync(join(cwd, path)).isFile()) {
         throw new Error(`boardsmith.json "${key}" names ${path}, which is not a file. Add the file at ${join(cwd, path)}, or remove the "${key}" key.`);
@@ -349,17 +358,10 @@ async function buildProjectIn(projectDir: string, options: BuildOptions): Promis
       cpSync(join(cwd, path), join(outDir, path));
     }
 
-    mkdirSync(outDir, { recursive: true });
-    writeFileSync(
-      join(outDir, 'manifest.json'),
-      JSON.stringify(manifest, null, 2)
-    );
-    spinner.succeed('Manifest generated');
-
     console.log(styleText('green', '\nBuild complete!\n'));
     console.log(styleText('dim', `  Output: ${outDir}/`));
-    for (const line of built.layout) console.log(styleText('dim', `    ${line}`));
-    console.log(styleText('dim', `    manifest.json - Game metadata\n`));
+    for (const line of layout) console.log(styleText('dim', `    ${line}`));
+    console.log(styleText('dim', '    boardsmith.json - Game metadata\n'));
 
     console.log(styleText('cyan', 'Next steps:'));
     console.log(styleText('dim', '  boardsmith validate  - Run pre-publish checks'));

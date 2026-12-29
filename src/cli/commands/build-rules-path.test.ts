@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { buildCommand, buildProject, outDirRefusal } from './build.js';
@@ -42,19 +42,19 @@ async function buildIn(dir: string): Promise<unknown> {
 }
 
 function builtManifest(dir: string): { playerCount?: { min: number; max: number } } {
-  return JSON.parse(readFileSync(join(dir, 'dist', 'manifest.json'), 'utf-8'));
+  return JSON.parse(readFileSync(join(dir, 'dist', 'boardsmith.json'), 'utf-8'));
 }
 
 function builtRules(dir: string): string {
-  return readFileSync(join(dir, 'dist', 'rules', 'rules.js'), 'utf-8');
+  return readFileSync(join(dir, 'dist', 'rules.js'), 'utf-8');
 }
 
 const onlyCustom = customRulesProject(false);
 const onlyCustomError = await buildIn(onlyCustom);
 
 const withStale = customRulesProject(false);
-mkdirSync(join(withStale, 'dist', 'rules'), { recursive: true });
-writeFileSync(join(withStale, 'dist', 'rules', 'rules.js'), '');
+mkdirSync(join(withStale, 'dist'), { recursive: true });
+writeFileSync(join(withStale, 'dist', 'boardsmith.json'), JSON.stringify({ engineRevision: 1 }));
 writeFileSync(join(withStale, 'dist', 'removed-from-public.png'), '');
 const withStaleError = await buildIn(withStale);
 
@@ -138,24 +138,34 @@ describe('boardsmith build empties its output folder, and only a build output fo
     const out = join(dir, 'notes');
     mkdirSync(out);
     writeFileSync(join(out, 'todo.txt'), 'keep me');
-    await expect(buildProject(dir, { outDir: out })).rejects.toThrow(/rules\/rules\.js/);
+    await expect(buildProject(dir, { outDir: out })).rejects.toThrow(/holds no boardsmith\.json that a build wrote/);
     expect(readFileSync(join(out, 'todo.txt'), 'utf-8')).toBe('keep me');
   });
 
-  it('refuses a folder that merely has a ui folder or a manifest.json, as an unrelated app might', () => {
+  it('refuses another game\'s project folder, whose boardsmith.json no build wrote', () => {
     const dir = customRulesProject(false);
-    const app = join(dir, '..', 'webapp');
-    mkdirSync(join(app, 'ui'), { recursive: true });
-    writeFileSync(join(app, 'manifest.json'), JSON.stringify({ name: 'webapp' }));
-    expect(outDirRefusal(dir, app)).toMatch(/does not look like an earlier build output/);
+    const other = join(dir, '..', 'other-game');
+    mkdirSync(other);
+    writeFileSync(join(other, 'boardsmith.json'), JSON.stringify({ name: 'other', backend: 'realtime' }));
+    expect(outDirRefusal(dir, other)).toMatch(/does not look like an earlier build output/);
+  });
+});
+
+describe('boardsmith build writes dist/ as publish uploads it (#2228)', () => {
+  it('writes the manifest, the rules and the page at the root, with every file publish sends and no other', () => {
+    const dist = join(onlyCustom, 'dist');
+    expect(['boardsmith.json', 'rules.js', 'index.html'].map((file) => existsSync(join(dist, file)))).toEqual([true, true, true]);
+    expect(['manifest.json', 'rules', 'ui'].map((file) => existsSync(join(dist, file)))).toEqual([false, false, false]);
   });
 
-  it('accepts an earlier real-time build, recognised by its manifest', () => {
+  it.each(['rules.js', 'Index.html', 'boardsmith.json'])('refuses public/%s, which would replace the file the build writes there, leaving the earlier dist/', async (name) => {
     const dir = customRulesProject(false);
-    const out = join(dir, '..', 'realtime-dist');
-    mkdirSync(join(out, 'ui'), { recursive: true });
-    writeFileSync(join(out, 'manifest.json'), JSON.stringify({ name: 'fixture', backend: 'realtime' }));
-    expect(outDirRefusal(dir, out)).toBeUndefined();
+    mkdirSync(join(dir, 'public'));
+    writeFileSync(join(dir, 'public', name), 'mine');
+    mkdirSync(join(dir, 'dist'));
+    writeFileSync(join(dir, 'dist', 'boardsmith.json'), JSON.stringify({ engineRevision: 1 }));
+    await expect(buildProject(dir, {})).rejects.toThrow(`${join(realpathSync(dir), 'public', name)} has the name of a file the build writes at the same place. Rename it.`);
+    expect(existsSync(join(dir, 'dist', 'boardsmith.json'))).toBe(true);
   });
 });
 
@@ -165,11 +175,11 @@ describe('boardsmith build refuses a linked folder in public/ (#1114)', () => {
     mkdirSync(join(dir, 'art'));
     mkdirSync(join(dir, 'public'));
     symlinkSync(join(dir, 'art'), join(dir, 'public', 'cards'), 'dir');
-    mkdirSync(join(dir, 'dist', 'rules'), { recursive: true });
-    writeFileSync(join(dir, 'dist', 'rules', 'rules.js'), 'earlier build');
+    mkdirSync(join(dir, 'dist'), { recursive: true });
+    writeFileSync(join(dir, 'dist', 'rules.js'), 'earlier build');
     await expect(buildProject(dir, {})).rejects.toThrow(
       `${join(dir, 'public', 'cards')} is a link to a folder, and links are followed only to files. Replace the link with a copy of what it should point to.`,
     );
-    expect(readFileSync(join(dir, 'dist', 'rules', 'rules.js'), 'utf-8')).toBe('earlier build');
+    expect(readFileSync(join(dir, 'dist', 'rules.js'), 'utf-8')).toBe('earlier build');
   });
 });
