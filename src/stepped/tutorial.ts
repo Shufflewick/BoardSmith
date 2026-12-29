@@ -1,10 +1,10 @@
-import { awaited, begin, definitionOf, ended, key, nextPick, offers, play, setUp, type GameRules, type Lesson, type LessonOutcome, type Move, type PickOffer, type Played, type SeatOffers, type Submission, type Tutorial, type TutorialStep } from './moves.js';
+import { awaited, begin, definitionOf, key, nextPick, offers, play, setUp, type GameRules, type Lesson, type LessonOutcome, type Move, type PickOffer, type Played, type SeatOffers, type Submission, type Tutorial, type TutorialStep } from './moves.js';
 import { searchMove } from './bot.js';
 import { addressedTo, type Addressed } from './events.js';
 import { due, runWork } from './platform.js';
 import { pure } from './pure.js';
 import type { Views } from './schema.js';
-import type { Json, State } from './state.js';
+import { isEnded, type Json, type State } from './state.js';
 import { view, viewOf } from './views.js';
 
 // One seed for every lesson, so its draws come out the same each time it is played.
@@ -81,7 +81,7 @@ export function createLesson<T, E>(game: GameRules<T, Views, unknown, unknown, E
     if (at.done < steps.length) return null;
     const { goal } = lesson;
     if (goal === undefined) return COMPLETE;
-    return pure(`The goal of the lesson "${id}"`, () => goal.outcome(at.state.data)) ?? (ended(rules, at.state) ? UNDECIDED : null);
+    return pure(`The goal of the lesson "${id}"`, () => goal.outcome(at.state.data)) ?? (isEnded(at.state) ? UNDECIDED : null);
   };
 
   const made = (at: Position<T, E>, played: Played<T, E>, what: string, scripted: boolean): Position<T, E> => {

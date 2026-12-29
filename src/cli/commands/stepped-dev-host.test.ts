@@ -24,11 +24,12 @@ export const game = rules.game({
   setup: () => ({ stones: 15, turn: 1 }),
   moves: {
     take: rules
-      .move({ label: 'Take', who: (state) => (state.stones > 0 ? state.turn : []) })
+      .move({ label: 'Take', who: (state) => state.turn })
       .number('count', ({ state }) => ({ min: 1, max: Math.min(3, state.stones) }))
-      .apply(({ draft, picks, seat }) => {
+      .apply(({ draft, picks, seat, end }) => {
         if (picks.count === ${throwsAt ?? 0}) throw new Error('the take is broken');
         draft.stones -= picks.count;
+        if (draft.stones === 0) end({ winners: [seat] });
         draft.turn = 3 - seat;
       }),
   },
@@ -227,7 +228,7 @@ describe("boardsmith dev's table for a boardsmith/stepped game", () => {
     const deploySource = `import { defineSchema, perSeat, rulesFor, value } from 'boardsmith/stepped';
 const schema = defineSchema({ ready: perSeat(value<boolean>()), battle: value<boolean>(), fought: value<number>() });
 const rules = rulesFor(schema);
-const deploying = (state) => (state.battle || state.fought > 0 ? [] : [1, 2].filter((seat) => !state.ready[seat]));
+const deploying = (state) => (state.battle ? [] : [1, 2].filter((seat) => !state.ready[seat]));
 export const game = rules.game({
   name: 'Deploy',
   players: { min: 2, max: 2 },
@@ -246,9 +247,10 @@ export const game = rules.game({
       label: 'the battle',
       input: (state) => (state.battle ? 1 : null),
       advance: () => ({ result: 1 }),
-      apply: ({ draft }) => {
+      apply: ({ draft, end }) => {
         draft.battle = false;
         draft.fought += 1;
+        end({ draw: true });
       },
     }),
   },
@@ -653,9 +655,9 @@ describe("boardsmith dev's bot for a tab that stops following turns (#2205)", ()
 });
 
 // A bell that rings a moment after it is struck, run by the world's clock.
-const bellSource = `import { defineSchema, rulesFor, value, wakes } from 'boardsmith/stepped';
+const bellSource = `import { defineSchema, worldRulesFor, value, wakes } from 'boardsmith/stepped';
 const schema = defineSchema({ rung: value<number>() });
-const rules = rulesFor(schema, { wakes: wakes<{ ring: null }>() });
+const rules = worldRulesFor(schema, { wakes: wakes<{ ring: null }>() });
 export const game = rules.world({
   name: 'Bell',
   seats: 1,
@@ -727,9 +729,9 @@ describe("boardsmith dev's table for a boardsmith/stepped world with a clock", (
 });
 
 // A porch that notes who comes and goes, run by the host as pages open and close.
-const porchSource = `import { defineSchema, rulesFor, value } from 'boardsmith/stepped';
+const porchSource = `import { defineSchema, worldRulesFor, value } from 'boardsmith/stepped';
 const schema = defineSchema({ comings: value<string[]>() });
-const rules = rulesFor(schema);
+const rules = worldRulesFor(schema);
 export const game = rules.world({
   name: 'Porch',
   seats: 2,
@@ -803,7 +805,7 @@ describe("boardsmith dev's table for a boardsmith/stepped world with presence ha
 
 // A campaign of one take: each sitting carries on the count of sittings played.
 const campaignSource = `import { defineSchema, rulesFor, value, type Json } from 'boardsmith/stepped';
-const schema = defineSchema({ sittings: value<number>(), done: value<boolean>() });
+const schema = defineSchema({ sittings: value<number>() });
 const rules = rulesFor(schema);
 function count(stored: Json): number {
   if (typeof stored !== 'number') throw new Error('The count of sittings is a number.');
@@ -813,10 +815,10 @@ export const game = rules.game({
   name: 'Sittings',
   players: { min: 1, max: 1 },
   carry: { shared: count, of: (state) => ({ shared: state.sittings }) },
-  setup: ({ carried }) => ({ sittings: (carried?.shared ?? 0) + 1, done: false }),
+  setup: ({ carried }) => ({ sittings: (carried?.shared ?? 0) + 1 }),
   moves: {
-    finish: rules.move({ label: 'Finish', who: (state) => (state.done ? [] : 1) }).apply(({ draft }) => {
-      draft.done = true;
+    finish: rules.move({ label: 'Finish', who: () => 1 }).apply(({ end }) => {
+      end({ draw: true });
     }),
   },
 });
@@ -849,7 +851,7 @@ describe("boardsmith dev's campaign", () => {
   });
 
   it('carries nothing from a sitting dealt from a scenario, and deals the scenario again (#2184 review F4)', async () => {
-    const cwd = steppedProject({ 'src/rules/index.ts': campaignSource.replace('  moves: {', "  scenarios: { 'Tenth sitting': () => ({ sittings: 10, done: false }) },\n  moves: {") });
+    const cwd = steppedProject({ 'src/rules/index.ts': campaignSource.replace('  moves: {', "  scenarios: { 'Tenth sitting': () => ({ sittings: 10 }) },\n  moves: {") });
     const store = join(cwd, '.boardsmith-dev-store.json');
     const host = await startSteppedDevHost({ cwd, rulesPath: join(cwd, 'src', 'rules'), seats: 1, seed: 'test', carryStore: store, bots: [], palette: [] });
     hosts.push(host);
@@ -859,7 +861,7 @@ describe("boardsmith dev's campaign", () => {
     await page.receive({ type: 'deal', seed: 'test', seats: 1, options: {}, scenario: 'Tenth sitting' });
     await page.receive({ type: 'request', requestId: 'r1', seat: 1, op: 'play', payload: { move: 'finish', picks: {}, step: table().frames[1]!.view.offers!.step } });
     await page.receive({ type: 'restart' });
-    expect(table()).toMatchObject({ scenario: 'Tenth sitting', notice: 'A sitting dealt from a scenario carries nothing into the campaign, so this one deals the scenario again.', frames: { 1: { view: { data: { sittings: 10, done: false } } } } });
+    expect(table()).toMatchObject({ scenario: 'Tenth sitting', notice: 'A sitting dealt from a scenario carries nothing into the campaign, so this one deals the scenario again.', frames: { 1: { view: { data: { sittings: 10 } } } } });
     expect(existsSync(store)).toBe(false);
   });
   it('carries nothing from a sitting started from an edit, and deals it again (#2185)', async () => {
@@ -870,9 +872,9 @@ describe("boardsmith dev's campaign", () => {
     const told: ToPage[] = [];
     const page = await host.join((message) => told.push(message));
     const table = () => told.filter((message) => message.type === 'table').at(-1)!;
-    await page.receive({ type: 'edit', data: { sittings: 10, done: true } });
+    await page.receive({ type: 'edit', data: { sittings: 10 } });
     await page.receive({ type: 'restart' });
-    expect(table()).toMatchObject({ notice: 'A sitting started from an edit carries nothing into the campaign, so this one is dealt again.', data: { sittings: 1, done: false } });
+    expect(table()).toMatchObject({ notice: 'A sitting started from an edit carries nothing into the campaign, so this one is dealt again.', data: { sittings: 1 } });
     expect(existsSync(store)).toBe(false);
   });
 });
@@ -919,8 +921,9 @@ export const game = rules.game({
   players: { min: 2, max: 2 },
   setup: () => ({ stones: 15, turn: 1 }),
   moves: {
-    take: rules.move({ label: 'Take', who: (state) => (state.stones > 0 ? state.turn : []) }).apply(({ draft, seat, emit }) => {
+    take: rules.move({ label: 'Take', who: (state) => state.turn }).apply(({ draft, seat, emit, end }) => {
       draft.stones -= 1;
+      if (draft.stones === 0) end({ winners: [seat] });
       draft.turn = 3 - seat;
       emit({ type: 'battle' });
     }),

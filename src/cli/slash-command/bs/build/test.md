@@ -181,9 +181,9 @@ below); it does not get silently worked around here.
    otherwise it is a regression. A rule that applies only under a game option the random games do
    not choose is covered by the chunk's own tests, started with `table(game, { seats, options })`.
 
-   A random game that runs out of moves before the game ends is not a failure: a game whose ending
-   a later chunk builds simply stops. So nothing here needs a declared resting point, and no rest
-   is recorded for a later chunk to remove.
+   A random game that reaches a position where no seat has a move it can make, and the rules have
+   not called `end`, fails as stuck. While a later chunk still has the next step or the ending to
+   build, call `end({ draw: true })` where play runs out, and have that later chunk replace it.
 
 5. **A11y floor (conditional on `ui: touches|major`)** — if this chunk's CHUNK.md `## ui:` tag
    is `touches` or `major`, run all five a11y floor items below as part of this same numbered

@@ -445,7 +445,7 @@ describe('platform-consumed blocks', () => {
     const [message] = checkMetadataIssues({ ...validConfig(), world: { maxPlayers: 200 } });
     expect(message).toContain("Unknown key 'world'");
     expect(message).toContain('"backend": "world"');
-    expect(message).toContain('rulesFor(schema).world');
+    expect(message).toContain('worldRulesFor(schema).world');
   });
 
   it('rejects `bot` and `persistence`, which come from the rules', () => {

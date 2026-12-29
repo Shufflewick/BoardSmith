@@ -1,5 +1,5 @@
 import { describe, expect, expectTypeOf, it } from 'vitest';
-import { defineSchema, perSeat, rulesFor, start, value } from './index.js';
+import { defineSchema, perSeat, rulesFor, start, value, worldRulesFor } from './index.js';
 import { rulesWire } from './wire.js';
 import { replay, table } from './testing.js';
 
@@ -24,6 +24,7 @@ const game = rules.game({
     return { factions: each((seat) => seatOptions[seat]!.faction), handicaps: each((seat) => seatOptions[seat]!.handicap), dictator: options.dictator };
   },
   moves: {},
+  after: (_, { end }) => end({ draw: true }),
 });
 
 const wire = rulesWire(game);
@@ -105,6 +106,7 @@ describe('a seat option named like a built-in of every object (#2190 review F1)'
       seatOptions: { constructor: { type: 'select', label: 'Car', default: 'ford', choices: [{ value: 'ford', label: 'Ford' }] }, toString: { type: 'number', label: 'Strings', default: 4 } },
       setup: ({ seatOptions }) => ({ factions: { 1: seatOptions[1]!.constructor }, handicaps: { 1: seatOptions[1]!.toString }, dictator: 1 }),
       moves: {},
+      after: (_, { end }) => end({ draw: true }),
     });
     expect(start(named, { seed: 's', seats: 1, seatOptions: { 1: {} } }).state.data).toEqual({ factions: { 1: 'ford' }, handicaps: { 1: 4 }, dictator: 1 });
   });
@@ -112,7 +114,7 @@ describe('a seat option named like a built-in of every object (#2190 review F1)'
 
 describe('a world (#2190 review F6)', () => {
   it.each(['options', 'seatOptions'])('refuses %s, as no lobby seats it', (key) => {
-    const world = rulesFor(defineSchema({ note: value<string>() }));
+    const world = worldRulesFor(defineSchema({ note: value<string>() }));
     expect(() => world.world({ name: 'Lasting', seats: 2, [key]: {}, setup: () => ({ note: '' }), moves: {} } as never)).toThrow(
       `Lasting declares ${key}, but a world cannot: it seats players as they arrive, with no lobby to choose in. Leave ${key} out.`,
     );

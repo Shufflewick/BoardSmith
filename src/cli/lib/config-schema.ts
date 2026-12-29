@@ -145,7 +145,7 @@ const RETIRED_KEY_MESSAGES: Readonly<Record<string, string>> = {
     + 'real-time game declares `seats`, in src/rules/index.ts. Remove this key from boardsmith.json.',
   world:
     "Unknown key 'world': a project says it is a persistent world with \"backend\": \"world\", and declares "
-    + 'the world in src/rules/index.ts with `rulesFor(schema).world({ ... })`. Remove this key from boardsmith.json.',
+    + 'the world in src/rules/index.ts with `worldRulesFor(schema).world({ ... })`. Remove this key from boardsmith.json.',
   bot:
     "Unknown key 'bot': whether a seat may be played by a bot comes from your game's rules, so a manifest "
     + 'can never claim a bot the bundle does not ship. Remove this key from boardsmith.json.',

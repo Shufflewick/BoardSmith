@@ -1,12 +1,12 @@
 import { SeededRandom } from '../utils/random.js';
 import { addressedTo, type Told } from './events.js';
 import { candidates, pickRandomMove, type RandomMove } from './picking.js';
-import { begin, ended, nextPick, offers, offersTo, play, playAt, setUp, type GameRules, type Played, type UndoRow } from './moves.js';
-import { carryOf, gameResult } from './platform.js';
+import { begin, nextPick, offers, offersTo, play, playAt, setUp, type GameRules, type Played, type UndoRow } from './moves.js';
+import { carryOf } from './platform.js';
 import { nextDue, pendingAfter, runsAt, type SetWake, type WakeRun, type Wakes } from './clock.js';
 import { wakeAt } from './world.js';
 import { declarationOf, pieceIn, type Field, type FieldNode, type PieceKind } from './schema.js';
-import { freezeJson, type State } from './state.js';
+import { freezeJson, isEnded, type State } from './state.js';
 import { view } from './views.js';
 
 export interface HiddenCheckOptions {
@@ -166,8 +166,8 @@ function randomMove<T>(game: GameRules<T>, state: State<T>, random: SeededRandom
  * difference in what the seat is offered is a leak. It also replays each move on those changed
  * positions, and fails when the seat is told different events or log lines while its view stays the
  * same, or, for a move undo could take back, sees a different result: the move showed it something
- * undo cannot see. Types protect the UI, not the rules: this is the check for rules code. A random
- * game that ends also asks the game's result and what it carries, and fails on either the engine refuses.
+ * undo cannot see. Types protect the UI, not the rules: this is the check for rules code. It also
+ * fails where a random game is stuck, or ends with something to carry that the engine refuses.
  */
 export function checkHiddenInformation<T>(game: GameRules<T>, options: HiddenCheckOptions): HiddenCheckCounts {
   const { seats, games = 10, plies = 100, seed = 'hidden-check', watched = seats } = options;
@@ -215,7 +215,7 @@ function checkRandomGame<T>(game: GameRules<T>, options: { seats: number; watche
       position = woken;
       continue;
     }
-    if (ended(game, state)) checkResult(game, state, where);
+    naming(where, () => checkCarried(game, state));
     return;
   }
 }
@@ -247,7 +247,8 @@ function playChecked<T>(game: GameRules<T>, state: State<T>, next: RandomMove, n
     const submission = { ...next, step: from.steps[next.seat]! };
     return now === undefined ? play(game, from, submission) : playAt(game, from, submission, now);
   };
-  const result = made(state);
+  const step = `${where}, move "${next.move}" by seat ${next.seat}`;
+  const result = naming(step, () => made(state));
   if (!result.ok) throw new Error(`The check made a move the game offered and the game refused it: ${result.reason}`);
   // A world keeps no undo, so a move may show what it reads.
   const undoable = game.world !== true && result.undo.fence === undefined && result.undo.irreversible === undefined;
@@ -255,7 +256,7 @@ function playChecked<T>(game: GameRules<T>, state: State<T>, next: RandomMove, n
     const replayed = made(variant);
     return replayed.ok ? replayed : null;
   };
-  counts.comparisons += checkReplays(game, result, again, unseenBy, { where: `${where}, move "${next.move}" by seat ${next.seat}`, undoable });
+  counts.comparisons += checkReplays(game, result, again, unseenBy, { where: step, undoable });
   return result;
 }
 
@@ -324,10 +325,13 @@ function worldClock<T>(game: GameRules<T>, seed: string, checkPosition: (state: 
   };
 }
 
-function checkResult<T>(game: GameRules<T>, state: State<T>, where: string): void {
+function checkCarried<T>(game: GameRules<T>, state: State<T>): void {
+  if (game.carry !== undefined && isEnded(state)) carryOf(game, state);
+}
+
+function naming<R>(where: string, run: () => R): R {
   try {
-    gameResult(game, state);
-    if (game.carry !== undefined) carryOf(game, state);
+    return run();
   } catch (error) {
     throw new Error(`${where}: ${(error as Error).message}`);
   }

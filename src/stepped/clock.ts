@@ -1,10 +1,11 @@
 import type { Effects } from './events.js';
-import { detached, isEnded, type Draft, type WorldEnd, type Json, type Tools, type WorldState } from './state.js';
+import type { WorldEnd } from './ending.js';
+import { detached, isEnded, type Draft, type Json, type Tools, type WorldState } from './state.js';
 
 declare const WAKES: unique symbol;
 declare const WAKE: unique symbol;
 
-/** The wake moves a world declares, by name with each one's args, declared once with `wakes<...>()` and passed to `rulesFor`. */
+/** The wake moves a world declares, by name with each one's args, declared once with `wakes<...>()` and passed to `worldRulesFor`. */
 export interface WakeTypes<A> {
   readonly [WAKES]?: A;
 }
@@ -69,7 +70,7 @@ export function presenceToRun(game: { readonly presence?: Readonly<Partial<Recor
   return { ok: true, handler: (game.presence?.[change as PresenceChange] as AnyPresence | undefined) ?? (() => {}) };
 }
 
-/** A move the world's clock runs, with no seat and no picks, made only by `rulesFor(schema).wake`. */
+/** A move the world's clock runs, with no seat and no picks, made only by `worldRulesFor(schema).wake`. */
 export interface Wake<T, Args> {
   readonly [WAKE]: [T, (args: Args) => Args];
 }

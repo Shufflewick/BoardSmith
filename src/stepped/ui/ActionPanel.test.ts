@@ -625,11 +625,11 @@ describe('the action panel', () => {
   });
 
   describe('keyboard focus', () => {
-    // A move that leaves its seat nothing more to do, and one it may take back.
+    // A move that leaves its seat nothing more to do while the other seat plays on, and one it may take back.
     const ending = rulesFor(defineSchema({ over: value<boolean>() }));
     const finale = ending.game({
       name: 'Finale',
-      players: { min: 1, max: 1 },
+      players: { min: 2, max: 2 },
       setup: () => ({ over: false }),
       moves: {
         finish: ending
@@ -638,6 +638,7 @@ describe('the action panel', () => {
           .apply(({ draft }) => {
             draft.over = true;
           }),
+        wait: ending.move({ label: 'Wait', who: () => 2 }).apply(() => {}),
       },
     });
     type Found = { game: { settled(): Promise<unknown> }; wrapper: VueWrapper };
@@ -669,11 +670,11 @@ describe('the action panel', () => {
     });
 
     it('rests on the panel, not on Undo, when the move leaves the seat no move, and goes to the move list when one comes back', async () => {
-      const found = await panelOn(table(finale, start(finale, { seed: 'finale', seats: 1 }).state));
+      const found = await panelOn(table(finale, start(finale, { seed: 'finale', seats: 2 }).state));
       await pressFocused(found, 'Finish');
       await pressFocused(found, 'now');
       expect(document.activeElement).toBe(found.wrapper.get('.bs-stepped-panel').element);
-      await found.game.set(start(finale, { seed: 'finale', seats: 1 }).state);
+      await found.game.set(start(finale, { seed: 'finale', seats: 2 }).state);
       await nextTick();
       expect(focused()).toBe('Finish');
     });

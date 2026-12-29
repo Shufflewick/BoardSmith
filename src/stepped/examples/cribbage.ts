@@ -227,7 +227,7 @@ export const cribbage = rules.game({
       acknowledged: eachSeat(() => false),
     };
   },
-  after: (draft, { random }) => {
+  after: (draft, { random, end }) => {
     if (draft.phase === 'show' && SEATS.every((seat) => draft.acknowledged[seat])) {
       draft.dealer = other(draft.dealer);
       draft.phase = 'deal';
@@ -242,6 +242,7 @@ export const cribbage = rules.game({
       if (draft.starter[cut]!.rank === 11) addPoints(draft, draft.dealer, 2);
     }
     settlePegging(draft);
+    if (draft.phase === 'over') end({ winners: SEATS.filter((seat) => draft.scores[seat]! >= draft.target), scores: draft.scores });
   },
   moves: { discard, playCard, sayGo, acknowledge },
 });

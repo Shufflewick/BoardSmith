@@ -25,14 +25,16 @@ const parseRenown = (stored: Json): number => wholeNumber('A traveller’s renow
 const rules = rulesFor(schema);
 
 const travel = rules
-  .move({ label: 'Travel', who: (state) => (state.leg < LEGS ? state.turn : []) })
+  .move({ label: 'Travel', who: (state) => state.turn })
   .number('spend', ({ state }) => ({ min: 0, max: Math.min(MOST_SPENT, state.supplies) }), 'How many supplies to spend on this leg')
-  .apply(({ draft, seat, seats, picks, log }) => {
+  .apply(({ draft, seat, seats, picks, log, end }) => {
     draft.supplies -= picks.spend;
     draft.renown[seat] = (draft.renown[seat] ?? 0) + picks.spend;
     draft.leg += 1;
     draft.turn = nextSeat(seat, seats);
     log(`Seat ${seat} spends ${picks.spend} supplies on leg ${draft.leg}.`);
+    // The travellers arrive together, and each one's renown is its score.
+    if (draft.leg === LEGS) end({ winners: Object.keys(draft.renown).map(Number), scores: draft.renown });
   });
 
 export const caravan = rules.game({

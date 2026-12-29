@@ -1,4 +1,5 @@
 import { SeededRandom, type RandomState } from '../utils/random.js';
+import type { GameEnding } from './ending.js';
 import type { Schema, StateOf } from './schema.js';
 
 export type Json = string | number | boolean | null | readonly Json[] | { readonly [key: string]: Json };
@@ -24,8 +25,11 @@ export interface State<T> {
 /** A world's state, which gains `ended` once its rules end it. The rules wire's State predates it, so it is a type of its own. */
 export type WorldState<T> = State<T> & { readonly ended?: true };
 
-export function isEnded(state: WorldState<unknown>): boolean {
-  return state.ended === true;
+/** A table game's state, which gains `ending` once its rules end it. A host keeps it with the engine's other fields. */
+export type TableState<T> = State<T> & { readonly ending?: GameEnding };
+
+export function isEnded(state: WorldState<unknown> | TableState<unknown>): boolean {
+  return ('ended' in state && state.ended === true) || ('ending' in state && state.ending !== undefined);
 }
 
 // Object.hasOwn alone would take a seat sent as text, such as "1".
@@ -57,12 +61,6 @@ export interface Tools {
   readonly random: Random;
   /** A new id, unique in this game; the same seed issues the same ids. */
   newId(): string;
-}
-
-/** What a world's moves, wake moves and presence handlers are lent to end it. */
-export interface WorldEnd {
-  /** End the world once this run is done: no move, wake or presence handler runs after it, and the host is told. A game ends by itself once no seat has a move, so in a game this throws. */
-  end(): void;
 }
 
 export interface SetupTools extends Tools {

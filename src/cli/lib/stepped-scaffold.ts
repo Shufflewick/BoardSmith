@@ -15,26 +15,25 @@ const rulesIndex = (displayName: string) => `import { defineSchema, nextSeat, ru
 const schema = defineSchema({
   stones: value<number>(),
   turn: value<number>(),
-  winner: value<number | null>(),
 });
 
 const rules = rulesFor(schema);
 
 // One move: its picks give the board and the action panel what may be chosen, and apply says what it does.
 const take = rules
-  .move({ label: 'Take stones', who: (state) => (state.winner === null ? state.turn : []) })
+  .move({ label: 'Take stones', who: (state) => state.turn })
   .number('count', ({ state }) => ({ min: 1, max: Math.min(3, state.stones) }), 'How many stones to take')
-  .apply(({ draft, picks, seat, log }) => {
+  .apply(({ draft, picks, seat, log, end }) => {
     draft.stones -= picks.count;
     log(\`Seat \${seat} took \${picks.count}.\`);
-    if (draft.stones === 0) draft.winner = seat;
+    if (draft.stones === 0) end({ winners: [seat] });
     else draft.turn = nextSeat(seat, 2);
   });
 
 export const game = rules.game({
   name: ${JSON.stringify(displayName)},
   players: { min: 2, max: 2 },
-  setup: () => ({ stones: 15, turn: 1, winner: null }),
+  setup: () => ({ stones: 15, turn: 1 }),
   moves: { take },
 });
 `;
@@ -50,15 +49,15 @@ describe('the game', () => {
   });
 
   it('starts with fifteen stones and seat 1 to move', () => {
-    expect(table(game, { seats: 2 }).data).toEqual({ stones: 15, turn: 1, winner: null });
+    expect(table(game, { seats: 2 }).data).toEqual({ stones: 15, turn: 1 });
   });
 
   it('passes the turn back and forth', () => {
     const played = table(game, { seats: 2 });
     played.play(1, 'take', { count: 1 });
-    expect(played.data).toEqual({ stones: 14, turn: 2, winner: null });
+    expect(played.data).toEqual({ stones: 14, turn: 2 });
     played.play(2, 'take', { count: 3 });
-    expect(played.data).toEqual({ stones: 11, turn: 1, winner: null });
+    expect(played.data).toEqual({ stones: 11, turn: 1 });
   });
 
   it('tells everyone how many stones a seat took', () => {
@@ -68,9 +67,9 @@ describe('the game', () => {
   });
 
   it('lets the seat that takes the last stone win', () => {
-    const played = table(game, { seats: 2, data: { stones: 2, turn: 1, winner: null } });
+    const played = table(game, { seats: 2, data: { stones: 2, turn: 1 } });
     played.play(1, 'take', { count: 2 });
-    expect(played.data.winner).toBe(1);
+    expect(played.result()).toEqual({ winners: [1] });
   });
 
   it('refuses taking no stones, or more than three', () => {

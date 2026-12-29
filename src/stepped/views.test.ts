@@ -80,7 +80,7 @@ describe('views', () => {
     expectTypeOf<SeatView<typeof game>['derived']>().toEqualTypeOf<{ leader: number } & { handTotal: number }>();
     expectTypeOf<SpectatorView<typeof game>['derived']>().toEqualTypeOf<{ leader: number }>();
     const nobodys = defineSchema({ vault: perSeat(zone(card, { see: 'secret' }), { see: 'owner' }) });
-    const vaulted = rulesFor(nobodys).game({ name: 'Test', players: { min: 1, max: 4 }, setup: ({ perSeat: eachSeat }) => ({ vault: eachSeat(() => ({})) }), moves: {} });
+    const vaulted = rulesFor(nobodys).game({ name: 'Test', players: { min: 1, max: 4 }, setup: ({ perSeat: eachSeat }) => ({ vault: eachSeat(() => ({})) }), moves: {}, after: (_, { end }) => end({ draw: true }) });
     expectTypeOf<SeatView<typeof vaulted>['data']['vault']>().toEqualTypeOf<{}>();
     expect(view(vaulted, start(vaulted, { seed: 's', seats: 2 }).state, 1).data.vault).toEqual({});
     // Compiled, never called: these lines check types only.

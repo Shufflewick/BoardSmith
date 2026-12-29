@@ -26,7 +26,7 @@ export type Seating =
       readonly colorPalette?: readonly SeatColour[];
     }
   | {
-      /** A persistent world, declared with `rulesFor(schema).world`: it seats up to `world.maxPlayers` and has no options. */
+      /** A persistent world, declared with `worldRulesFor(schema).world`: it seats up to `world.maxPlayers` and has no options. */
       readonly backend: 'world';
       readonly world: { readonly maxPlayers: number };
     };
@@ -161,7 +161,7 @@ function seating(raw: Record<string, unknown>, rulesWire: number): Seating {
     return { backend, world: { maxPlayers } };
   }
   if (backend !== 'table') refuse(`The manifest's "backend" must be "table" or "world", got ${JSON.stringify(backend)}.`);
-  if (world !== undefined) refuse('A table carries no "world": only a world declared with rulesFor(schema).world has one.');
+  if (world !== undefined) refuse('A table carries no "world": only a world declared with worldRulesFor(schema).world has one.');
   const seats = parsePlayerCount(playerCount);
   return { backend, playerCount: seats, ...tableOptions(gameOptions, seatOptions, seats.max, rulesWire), ...palette(raw.colorPalette, seats.max) };
 }

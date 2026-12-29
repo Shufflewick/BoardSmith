@@ -204,23 +204,20 @@ const schema = defineSchema({
   // Which seat marked each square; a square nobody marked is not a key.
   marks: value<Record<string, number>>(),
   turn: value<number>(),
-  winner: value<number | null>(),
-  over: value<boolean>(),
 });
 
 const rules = rulesFor(schema);
 
 const place = rules
-  .move({ label: 'Place a mark', who: (state) => (state.over ? [] : state.turn) })
+  .move({ label: 'Place a mark', who: (state) => state.turn })
   .choose('cell', ({ state }) => CELLS.filter((cell) => !(cell in state.marks)), 'Choose an empty square')
-  .apply(({ draft, picks, seat, log }) => {
+  .apply(({ draft, picks, seat, log, end }) => {
     draft.marks[picks.cell] = seat;
     log(`Seat ${seat} marked ${picks.cell}.`);
     if (LINES.some((line) => line.every((cell) => draft.marks[cell] === seat))) {
-      draft.winner = seat;
-      draft.over = true;
+      end({ winners: [seat] });
     } else if (Object.keys(draft.marks).length === CELLS.length) {
-      draft.over = true;
+      end({ draw: true });
     } else {
       draft.turn = nextSeat(seat, 2);
     }
@@ -229,7 +226,7 @@ const place = rules
 export const game = rules.game({
   name: 'Three in a Row',
   players: { min: 2, max: 2 },
-  setup: () => ({ marks: {}, turn: 1, winner: null, over: false }),
+  setup: () => ({ marks: {}, turn: 1 }),
   moves: { place },
 });
 ```
@@ -523,7 +520,7 @@ It follows the same rules as the stats: nothing is drawn until a view for the cu
 
 ## Game over
 
-The game is over when no seat is offered any move and the game waits on no platform work. Then every seat only watches: the panel lists no moves and shows no Undo, and the page shows "The game is over." over the board. The page names the winners ("Seat 2 won.") the host sends, which `boardsmith dev` and the platform take from the game's `result` (see "How a game ends" in [Writing rules](./rules.md)); a draw, or a game with no `result`, names none. Show more of the outcome on the board yourself, from state the rules keep (such as `winner` above). While the board plays back the last moves (see [Playing a move back](#playing-a-move-back)), the line waits until the playback ends.
+The game is over once its rules call `end` (see "How a game ends" in [Writing rules](./rules.md#how-a-game-ends)). Then every seat only watches: the panel lists no moves and shows no Undo, and the page shows "The game is over." over the board. The page names the winners ("Seat 2 won.") the host sends, which `boardsmith dev` and the platform take from what the rules gave `end`; a draw, or a loss for everyone, names none. Show more of the outcome, such as the scores, on the board yourself, from state the rules keep. While the board plays back the last moves (see [Playing a move back](#playing-a-move-back)), the line waits until the playback ends.
 
 ## Animations
 

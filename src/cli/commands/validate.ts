@@ -327,7 +327,7 @@ function checkPlatformBlockShapes(config: Record<string, unknown>): string[] {
   if (config.backend !== undefined && !(GAME_BACKENDS as readonly unknown[]).includes(config.backend)) {
     issues.push(
       `"backend" must be ${GAME_BACKENDS.map((b) => `"${b}"`).join(', ')}: "table" is a game declared with \`rulesFor(schema).game\`, `
-      + '"world" one declared with `rulesFor(schema).world`, and "realtime" runs '
+      + '"world" one declared with `worldRulesFor(schema).world`, and "realtime" runs '
       + 'in every player\'s browser in step with a relay, with no server rules. '
       + `Got ${JSON.stringify(config.backend)}.`,
     );

@@ -20,7 +20,6 @@ const schema = defineSchema({
   // The seat whose stone is on each cell, by cell name; an empty cell is not a key.
   stones: value<Record<string, number>>(),
   turn: value<number>(),
-  winner: value<number | null>(),
 });
 
 // Seat 1 joins the top row to the bottom row; seat 2 the left column to the right.
@@ -47,19 +46,19 @@ function joined(stones: Readonly<Record<string, number>>, seat: number): boolean
 const rules = rulesFor(schema);
 
 const place = rules
-  .move({ label: 'Place a stone', who: (state) => (state.winner === null ? state.turn : []) })
+  .move({ label: 'Place a stone', who: (state) => state.turn })
   .choose('cell', ({ state }) => board.cells.filter((at) => state.stones[at] === undefined), 'Choose an empty cell')
-  .apply(({ draft, seat, picks, log }) => {
+  .apply(({ draft, seat, picks, log, end }) => {
     draft.stones[picks.cell] = seat;
     log(`Seat ${seat} placed a stone on ${picks.cell}.`);
-    if (joined(draft.stones, seat)) draft.winner = seat;
+    if (joined(draft.stones, seat)) end({ winners: [seat] });
     else draft.turn = nextSeat(seat, 2);
   });
 
 export const game = rules.game({
   name: 'Hex',
   players: { min: 2, max: 2 },
-  setup: () => ({ stones: {}, turn: 1, winner: null }),
+  setup: () => ({ stones: {}, turn: 1 }),
   moves: { place },
 });
 ```

@@ -1,5 +1,5 @@
 import { describe, expect, expectTypeOf, it } from 'vitest';
-import { CARRY_MAX_PART_BYTES, defineSchema, rulesFor, start, value, type Carried, type Json } from './index.js';
+import { CARRY_MAX_PART_BYTES, defineSchema, rulesFor, start, value, worldRulesFor, type Carried, type Json } from './index.js';
 import { rulesWire } from './wire.js';
 import { table } from './testing.js';
 import { caravan } from './examples/caravan.js';
@@ -24,6 +24,7 @@ const noted = rules.game({
   },
   carry: { perSeat: text, of: (state) => ({ seats: { 1: state.note, 2: state.note } }) },
   moves: {},
+  after: (_, { end }) => end({ draw: true }),
 });
 
 const sent = <X>(value: X): X => JSON.parse(JSON.stringify(value)) as X;
@@ -31,7 +32,7 @@ const sent = <X>(value: X): X => JSON.parse(JSON.stringify(value)) as X;
 describe('what a campaign carries from one sitting to the next', () => {
   it('refuses at the game’s end a value its own parser rejects, so the host refuses the ending move', () => {
     expect(() => table(noted, { seats: 1, carried: { shared: null, seats: { 1: '!' } } })).toThrow('Notes\'s carried value for seat 1 does not fit its carry: A note never starts with "!".');
-    const late = rules.game({ name: 'Late', players: { min: 1, max: 1 }, carry: { perSeat: text, of: () => ({ seats: { 1: '!late' } }) }, setup: () => ({ note: '' }), moves: {} });
+    const late = rules.game({ name: 'Late', players: { min: 1, max: 1 }, carry: { perSeat: text, of: () => ({ seats: { 1: '!late' } }) }, setup: () => ({ note: '' }), moves: {}, after: (_, { end }) => end({ draw: true }) });
     expect(() => table(late, { seats: 1 }).carry()).toThrow('Late\'s carried value for seat 1 does not fit its carry: A note never starts with "!".');
   });
 
@@ -43,10 +44,11 @@ describe('what a campaign carries from one sitting to the next', () => {
       setup: () => ({ note: '' }),
       moves: {
         write: rules
-          .move({ label: 'Write', who: (state) => (state.note === '' ? 1 : []) })
+          .move({ label: 'Write', who: () => 1 })
           .text('text', () => ({ minLength: 1, maxLength: 10 }))
-          .apply(({ draft, picks }) => {
+          .apply(({ draft, picks, end }) => {
             draft.note = picks.text;
+            end({ draw: true });
           }),
       },
     });
@@ -58,12 +60,12 @@ describe('what a campaign carries from one sitting to the next', () => {
   });
 
   it('refuses a part of carry the game reads nothing back for, as setup refuses one given', () => {
-    const stray = rules.game({ name: 'Stray', players: { min: 1, max: 1 }, carry: { perSeat: text, of: () => ({ seats: { 1: 'a' }, shared: 'b' }) as never }, setup: () => ({ note: '' }), moves: {} });
+    const stray = rules.game({ name: 'Stray', players: { min: 1, max: 1 }, carry: { perSeat: text, of: () => ({ seats: { 1: 'a' }, shared: 'b' }) as never }, setup: () => ({ note: '' }), moves: {}, after: (_, { end }) => end({ draw: true }) });
     expect(() => table(stray, { seats: 1 }).carry()).toThrow('Stray carries no carried shared value, but its carry.of gave one. Leave it out.');
   });
 
   it('refuses a part over the cap, naming its size and the cap', () => {
-    const big = rules.game({ name: 'Big', players: { min: 1, max: 1 }, carry: { shared: text, of: () => ({ shared: 'x'.repeat(CARRY_MAX_PART_BYTES - 1) }) }, setup: () => ({ note: '' }), moves: {} });
+    const big = rules.game({ name: 'Big', players: { min: 1, max: 1 }, carry: { shared: text, of: () => ({ shared: 'x'.repeat(CARRY_MAX_PART_BYTES - 1) }) }, setup: () => ({ note: '' }), moves: {}, after: (_, { end }) => end({ draw: true }) });
     expect(CARRY_MAX_PART_BYTES).toBe(8192);
     expect(() => table(big, { seats: 1 }).carry()).toThrow(`Big's carried shared value is ${CARRY_MAX_PART_BYTES + 1} bytes as JSON, over the ${CARRY_MAX_PART_BYTES} a host stores for each part. Carry less.`);
   });
@@ -73,7 +75,7 @@ describe('what a campaign carries from one sitting to the next', () => {
     const plain = rules.game({ name: 'Plain', players: { min: 1, max: 1 }, setup: (tools) => {
       expectTypeOf(tools).not.toHaveProperty('carried');
       return { note: '' };
-    }, moves: {} });
+    }, moves: {}, after: (_, { end }) => end({ draw: true }) });
     expect(() => start(plain, { seed: 's', seats: 1, carried: { shared: null, seats: { 1: null } } })).toThrow('Plain carries nothing from one sitting to the next, so it cannot start from a carried value.');
     expect(() => table(plain, { seats: 1 }).carry()).toThrow('Plain carries nothing from one sitting to the next.');
   });
@@ -91,7 +93,7 @@ describe('what a campaign carries from one sitting to the next', () => {
 
   it('has no carry for a world, whose state already lasts', () => {
     expect(() =>
-      rules.world({
+      worldRulesFor(schema).world({
         name: 'Lasting',
         seats: 2,
         // @ts-expect-error a world cannot declare carry: its state already lasts

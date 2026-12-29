@@ -1,4 +1,4 @@
-import { defineSchema, perSeat, rulesFor, value, wakes, type Json } from '../index.js';
+import { defineSchema, perSeat, worldRulesFor, value, wakes, type Json } from '../index.js';
 
 // example-mud's notes as a world: a note waits in its seat's box, a partition only that seat sees, until the seat arrives and reads it.
 
@@ -22,7 +22,7 @@ function reminderArgs(stored: Json): Reminder {
   throw new Error(`A reminder names the seat it is for, from 1 to ${WANDERERS}; this one gives ${JSON.stringify(stored)}.`);
 }
 
-const rules = rulesFor(schema, { wakes: wakes<{ remind: Reminder }>() });
+const rules = worldRulesFor(schema, { wakes: wakes<{ remind: Reminder }>() });
 const wanderers = () => Array.from({ length: WANDERERS }, (_, i) => i + 1);
 const reminderKey = (seat: number) => `remind:${seat}`;
 

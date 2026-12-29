@@ -1,10 +1,11 @@
 import { isDevMode } from '../utils/dev.js';
-import { allowedMove, ENDED, ending, goOn, made, seatMoves, waitingOn, walk, type GameRules, type Timed, type Loads, type PickOffer, type SeatOffers, type Submission } from './moves.js';
+import { ending, type WorldEnd } from './ending.js';
+import { allowedMove, ENDED, goOn, made, seatMoves, waitingIn, walk, type GameRules, type Timed, type Loads, type PickOffer, type SeatOffers, type Submission } from './moves.js';
 import { telling, type Effects, type Told } from './events.js';
 import { audienceOf, layoutOf, parsePartition, type Part } from './partitions.js';
 import { pure } from './pure.js';
 import type { Schema, Views } from './schema.js';
-import { applyChanges, edit, freezeJson, isEnded, seatRefusal, type Change, type Draft, type WorldEnd, type Json, type State, type Tools, type Unloaded, type WorldState } from './state.js';
+import { applyChanges, edit, freezeJson, isEnded, seatRefusal, type Change, type Draft, type Json, type State, type Tools, type Unloaded, type WorldState } from './state.js';
 import { grantToRun, joinToRun, type GrantRun, type JoinRun } from './referral.js';
 import { clocked, joined, presenceToRun, repeated, WakeRefused, wakeToRun, type AnyClock, type PresenceRun, type WakeRun, type Wakes } from './clock.js';
 
@@ -198,7 +199,7 @@ function inWorld<R>(game: GameRules<unknown>, resident: Resident, submission: Om
 // A move or a wake on what is loaded, then `after`, both lent the clock.
 function applied<E>(game: GameRules<unknown>, world: Residency, clock: AnyClock, run: (draft: Draft<unknown>, tools: Tools & Effects<E> & WorldEnd & AnyClock) => void): { readonly state: Kept; readonly changes: readonly Change[] } & Told<E> {
   const { effects, told } = telling<E>(world.state);
-  const close = ending(game);
+  const close = ending(game, Object.keys(world.state.steps).length);
   const moved = edit(
     world.state,
     (draft, tools) => {
@@ -221,7 +222,7 @@ export function worldOffers<T>(rules: GameRules<T>, resident: Resident, seat: nu
     const noSeat = seatRefusal(world.state, seat, 'world');
     if (noSeat !== undefined) throw new Error(noSeat);
     const state = { ...world.state, data: readable(world, seeing(world, seat)) };
-    return { step: world.state.steps[seat]!, moves: seatMoves(game, state, seat, waitingOn(game, state.data, Object.keys(state.steps).length)) };
+    return { step: world.state.steps[seat]!, moves: seatMoves(game, state, seat, waitingIn(game, state)) };
   });
 }
 
