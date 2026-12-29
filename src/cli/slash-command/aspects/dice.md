@@ -1,8 +1,8 @@
 # Dice Aspect
 
-**Documentation:** Read `node_modules/boardsmith/docs/rules.md` ("Randomness", "Undo") and `node_modules/boardsmith/docs/ui.md` before using this recipe. The kit has no dice: a die is a number in the schema, rolled with the `random` the engine hands `apply`.
+**Documentation:** Read `node_modules/@boardsmith/engine/docs/rules.md` ("Randomness", "Undo") and `node_modules/@boardsmith/engine/docs/ui.md` before using this recipe. The kit has no dice: a die is a number in the schema, rolled with the `random` the engine hands `apply`.
 
-This recipe is a whole small game written with `boardsmith/stepped`: the rules below are `src/rules/index.ts` and the board is `src/ui/Board.vue`, which `src/ui/index.ts` gives the page. Take the parts the game needs; the rulebook decides the rules.
+This recipe is a whole small game written with `@boardsmith/engine/stepped`: the rules below are `src/rules/index.ts` and the board is `src/ui/Board.vue`, which `src/ui/index.ts` gives the page. Take the parts the game needs; the rulebook decides the rules.
 
 ## Rules (src/rules/index.ts)
 
@@ -10,7 +10,7 @@ Pig for two to four seats: roll two dice and add them to this turn's points, or 
 
 <!-- typecheck: game src/rules/index.ts -->
 ```ts
-import { defineSchema, nextSeat, perSeat, rulesFor, value, type DeepReadonly, type StateOf } from 'boardsmith/stepped';
+import { defineSchema, nextSeat, perSeat, rulesFor, value, type DeepReadonly, type StateOf } from '@boardsmith/engine/stepped';
 
 export const SIDES = 6;
 const DICE = 2;
@@ -75,7 +75,7 @@ The board draws the dice and scores, and offers Roll and Hold by starting the mo
 ```vue
 <script setup lang="ts">
 import { computed } from 'vue';
-import { useSeat } from 'boardsmith/stepped/ui';
+import { useSeat } from '@boardsmith/engine/stepped/ui';
 import type { game } from '../rules/index.js';
 
 const seat = useSeat<typeof game>();
@@ -196,11 +196,11 @@ const PIPS: Record<number, number[]> = { 1: [4], 2: [0, 8], 3: [0, 4, 8], 4: [0,
 
 ## The page (src/ui/index.ts)
 
-The board makes every move from start to finish, so `handles` lists them all and the page starts with the Action Panel closed (node_modules/boardsmith/docs/ui.md "Moves the board handles").
+The board makes every move from start to finish, so `handles` lists them all and the page starts with the Action Panel closed (node_modules/@boardsmith/engine/docs/ui.md "Moves the board handles").
 
 <!-- typecheck: game src/ui/index.ts -->
 ```ts
-import { defineUi } from 'boardsmith/ui';
+import { defineUi } from '@boardsmith/engine/ui';
 import type { game } from '../rules/index.js';
 import Board from './Board.vue';
 
@@ -213,4 +213,4 @@ export default defineUi<typeof game>({ board: Board, handles: ['roll', 'hold'] }
 2. **Dice are plain data.** Keep the faces showing as `value<number[]>()`, replaced whole on each roll.
 3. **A roll cannot be taken back.** The engine fences a move that drew from `random`; do not promise the designer an undo of a roll.
 4. **A move with no picks is one press.** `seat.start('roll')` sends it; read `seat.moves` for whether it is offered and why not.
-5. **Animate a roll from an event.** `emit` a roll event in `apply` and play it in the board with `seat.onEvent` (node_modules/boardsmith/docs/ui.md "Animations"). A view sent again carries no events, so the dice must also show right from the view alone.
+5. **Animate a roll from an event.** `emit` a roll event in `apply` and play it in the board with `seat.onEvent` (node_modules/@boardsmith/engine/docs/ui.md "Animations"). A view sent again carries no events, so the dice must also show right from the view alone.

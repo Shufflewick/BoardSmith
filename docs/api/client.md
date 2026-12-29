@@ -1,4 +1,4 @@
-# boardsmith/client
+# @boardsmith/engine/client
 
 > The player's sound settings and touch controls.
 
@@ -8,7 +8,7 @@ A game does not connect to a server itself. A host (ShufflewickPub in
 production, `boardsmith dev` locally) mounts the game's page in an iframe and
 feeds it state over postMessage.
 
-Import from `boardsmith/client` when you want to:
+Import from `@boardsmith/engine/client` when you want to:
 
 - read or change the player's sound settings (`audioService`), or
 - put a touch D-pad and action button over the game's view and place them by the player's handedness (`createTouchDpad`, `createTouchActionButton`, `handedness`).
@@ -40,7 +40,7 @@ them when it plays, and can change them or follow a change:
 
 <!-- typecheck: game src/ui/sound.ts -->
 ```typescript
-import { audioService } from 'boardsmith/client';
+import { audioService } from '@boardsmith/engine/client';
 
 audioService.setEnabled(false);   // mute
 audioService.setVolume(0.5);      // 0..1; persisted for the next visit
@@ -104,13 +104,13 @@ Right.
 `handedness` is a BoardSmith setting, so a player chooses it once for every
 game. A right-handed player gets movement under the left thumb. The choice is
 kept across reloads. On a real-time game's page, place the controls by
-`useHandedness()` from `boardsmith/ui`, and the controls menu offers the choice
+`useHandedness()` from `@boardsmith/engine/ui`, and the controls menu offers the choice
 under Preferences (see realtime-games.md, Components beside the board); elsewhere the game shows the
 choice and calls `handedness.set`.
 
 <!-- typecheck: game src/ui/dpad.ts -->
 ```typescript
-import { createTouchDpad, handedness } from 'boardsmith/client';
+import { createTouchDpad, handedness } from '@boardsmith/engine/client';
 
 const dpad = createTouchDpad();
 document.body.append(dpad.element);
@@ -147,7 +147,7 @@ and `--bs-action-text`.
 
 <!-- typecheck: game src/ui/action-button.ts -->
 ```typescript
-import { createTouchActionButton, createTouchDpad, handedness } from 'boardsmith/client';
+import { createTouchActionButton, createTouchDpad, handedness } from '@boardsmith/engine/client';
 
 const dpad = createTouchDpad();
 const push = createTouchActionButton({ label: 'Push' });

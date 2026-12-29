@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// A boardsmith/stepped game's built solo.html plays one player's game against a bot in the browser (#2230), framed from another origin under the platform's policies: a run is played, left, resumed and finished, and its move list, an undo in it, replays to the same ending both in the page and in the rules.js the platform runs.
+// A @boardsmith/engine/stepped game's built solo.html plays one player's game against a bot in the browser (#2230), framed from another origin under the platform's policies: a run is played, left, resumed and finished, and its move list, an undo in it, replays to the same ending both in the page and in the rules.js the platform runs.
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -223,5 +223,5 @@ await runBrowserRegression({ script: 'stepped-solo-browser.mjs', builtStepped: G
   } finally {
     await browser.close();
   }
-  return summarise('for a boardsmith/stepped solo.html');
+  return summarise('for a @boardsmith/engine/stepped solo.html');
 });

@@ -4,7 +4,7 @@ import { mount } from '@vue/test-utils';
 import { PlayerToken } from './index.js';
 import PlayersPanel from './components/PlayersPanel.vue';
 
-describe('PlayerToken from boardsmith/ui', () => {
+describe('PlayerToken from @boardsmith/engine/ui', () => {
   it("draws the shape the players panel draws for that seat, with the board's own glyph and size", () => {
     const panelShape = mount(PlayersPanel, {
       props: { players: [{ seat: 1, name: 'Alice' }, { seat: 2, name: 'Bob' }], playerSeat: 1 },

@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { promises as fs, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
+import { linkBoardsmith } from '../../testing/installed-modules.test-helper.js';
 import { tempTree } from '../../testing/temp-tree.test-helper.js';
 import { spawnCli } from '../spawn-cli.test-helper.js';
 import { readVerifyResult, verifiedProblem } from '../lib/verify-result.js';
@@ -80,11 +81,11 @@ describe('boardsmith verify: a run counts only when what the tests run with stay
   async function linkedBoardsmith(dir: string): Promise<string> {
     const tree = tempTree('bs-verify-linked-');
     const bs = join(tree, 'BoardSmith');
-    await write(bs, { 'package.json': '{ "name": "boardsmith", "version": "0.0.0" }\n', 'index.js': 'export {};\n' });
+    await write(bs, { 'package.json': '{ "name":"@boardsmith/engine", "version": "0.0.0" }\n', 'index.js': 'export {};\n' });
     initRepo(bs);
     commitAll(bs, 'start');
-    await fs.rm(join(dir, 'node_modules', 'boardsmith'));
-    await fs.symlink(bs, join(dir, 'node_modules', 'boardsmith'), 'dir');
+    await fs.rm(join(dir, 'node_modules', '@boardsmith/engine'));
+    linkBoardsmith(join(dir, 'node_modules'), bs);
     return bs;
   }
 

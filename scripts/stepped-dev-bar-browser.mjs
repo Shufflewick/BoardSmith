@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// `boardsmith dev`'s bar over a boardsmith/stepped table (#2171): one tab that follows whose turn it is, an address that stops it on one seat, Follow switched off or a seat chosen by name to play against the bot (#2205, #2206), the move list, a deal from a chosen seed, seat count, options, seat options and scenario (#2184, #2190), each seat's colour from the palette (#2174), and the Debug panel and its edit (#2185).
+// `boardsmith dev`'s bar over a @boardsmith/engine/stepped table (#2171): one tab that follows whose turn it is, an address that stops it on one seat, Follow switched off or a seat chosen by name to play against the bot (#2205, #2206), the move list, a deal from a chosen seed, seat count, options, seat options and scenario (#2184, #2190), each seat's colour from the palette (#2174), and the Debug panel and its edit (#2185).
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { assert, check, runBrowserRegression, summarise, waitUntil } from './browser-harness.mjs';
@@ -8,7 +8,7 @@ const DESKTOP = { width: 1440, height: 900 };
 const PHONE = { width: 390, height: 844 };
 
 // Each seat takes a stone in turn from a pile whose size is an option, at a table of two or three, from the seat the table names; each seat picks a faction no other holds and a handicap.
-const RULES = `import { defineSchema, nextSeat, rulesFor, value } from 'boardsmith/stepped';
+const RULES = `import { defineSchema, nextSeat, rulesFor, value } from '@boardsmith/engine/stepped';
 
 const schema = defineSchema({ stones: value<number>(), turn: value<number>() });
 const rules = rulesFor(schema);
@@ -345,5 +345,5 @@ await runBrowserRegression({ script: 'stepped-dev-bar-browser.mjs', stepped: { f
   } finally {
     await browser.close();
   }
-  return summarise("for boardsmith dev's bar over a boardsmith/stepped table");
+  return summarise("for boardsmith dev's bar over a @boardsmith/engine/stepped table");
 });

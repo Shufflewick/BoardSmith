@@ -5,7 +5,7 @@ import { initCommand } from './init.js';
 import { tempTree } from '../../testing/temp-tree.test-helper.js';
 import { rejectionMessage } from '../../testing/rejection.test-helper.js';
 
-const NPX_ROOT = join('/home', 'designer', '.npm', '_npx', 'a1b2c3', 'node_modules', 'boardsmith');
+const NPX_ROOT = join('/home', 'designer', '.npm', '_npx', 'a1b2c3', 'node_modules', '@boardsmith/engine');
 
 vi.mock('../lib/boardsmith-version.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../lib/boardsmith-version.js')>()),

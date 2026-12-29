@@ -83,7 +83,7 @@ describe('testRunScopeProblem', () => {
   it("accepts a game's own overrides passed to defineGameViteConfig", async () => {
     const dir = await project({
       'vite.config.ts':
-        "import { defineGameViteConfig } from 'boardsmith/vite-config';\n" +
+        "import { defineGameViteConfig } from '@boardsmith/engine/vite-config';\n" +
         "export default defineGameViteConfig({ test: { setupFiles: ['./tests/setup.ts'] } });\n",
     });
     expect(await testRunScopeProblem(dir)).toBeUndefined();
@@ -93,7 +93,7 @@ describe('testRunScopeProblem', () => {
     const dir = await project({ 'vite.config.ts': "export default { test: { exclude: ['.boardsmith/**', '**/tests/browser/**'] } };\n" });
     const problem = await testRunScopeProblem(dir);
     expect(problem).toMatch(/^vite\.config\.ts does not build its config with defineGameViteConfig/);
-    expect(problem).toContain("import { defineGameViteConfig } from 'boardsmith/vite-config';");
+    expect(problem).toContain("import { defineGameViteConfig } from '@boardsmith/engine/vite-config';");
     expect(problem).toMatch(/boardsmith-pipeline doctor --fix/);
   });
 

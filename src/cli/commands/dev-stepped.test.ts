@@ -24,7 +24,7 @@ vi.setConfig({ testTimeout: 90_000 });
 
 const repo = fileURLToPath(new URL('../../..', import.meta.url));
 
-describe('boardsmith dev on a boardsmith/stepped world', () => {
+describe('boardsmith dev on a @boardsmith/engine/stepped world', () => {
   it('opens one tab, not one for each of the 40 seats the world holds', async () => {
     const cwd = tempTree('boardsmith-dev-stepped-');
     mkdirSync(join(cwd, 'src', 'rules'), { recursive: true });
@@ -43,7 +43,7 @@ describe('boardsmith dev on a boardsmith/stepped world', () => {
   });
 });
 
-describe('boardsmith dev --bot on a boardsmith/stepped game', () => {
+describe('boardsmith dev --bot on a @boardsmith/engine/stepped game', () => {
   it('seats the bot in each seat named, once, and refuses every seat, a game with no bot, a world and the tutorial', () => {
     expect(steppedDevBots([], {}, checkers, 2)).toEqual([]);
     expect(steppedDevBots([2, 2], {}, checkers, 2)).toEqual([2]);
@@ -72,7 +72,7 @@ describe('boardsmith dev --bot on a boardsmith/stepped game', () => {
   });
 });
 
-describe('boardsmith dev --reset on a boardsmith/stepped game', () => {
+describe('boardsmith dev --reset on a @boardsmith/engine/stepped game', () => {
   it('forgets what a campaign carried, so the next sitting is its first, and refuses a game that carries nothing', () => {
     const cwd = tempTree('boardsmith-dev-stepped-reset-');
     const store = join(cwd, '.boardsmith-dev-store.json');
@@ -110,7 +110,7 @@ const checkersProject = (): string => {
   return cwd;
 };
 
-describe('boardsmith dev --tutorial on a boardsmith/stepped game', () => {
+describe('boardsmith dev --tutorial on a @boardsmith/engine/stepped game', () => {
   it('takes --tutorial for a game with a tutorial, alone', () => {
     expect(steppedDevTutorial({}, checkers)).toBe(false);
     expect(steppedDevTutorial({ tutorial: true }, checkers)).toBe(true);

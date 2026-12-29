@@ -2,17 +2,19 @@ import { existsSync, promises as fs } from 'node:fs';
 import { join } from 'node:path';
 import ts from 'typescript';
 import { GAME_EXCLUDES } from '../../vite-config/test-files.js';
+import { PACKAGE_NAME } from './project-paths.js';
 
 // Vitest walks dot-directories, so without the game config a run also collects unfinished chunks in .boardsmith/worktrees (#298).
 
 export const GAME_VITE_CONFIG_FILE = 'vite.config.ts';
 
-export const GAME_VITE_CONFIG = `import { defineGameViteConfig } from 'boardsmith/vite-config';
+export const GAME_CONFIG_MODULE = `${PACKAGE_NAME}/vite-config`;
+
+export const GAME_VITE_CONFIG = `import { defineGameViteConfig } from '${GAME_CONFIG_MODULE}';
 
 export default defineGameViteConfig();
 `;
 
-const GAME_CONFIG_MODULE = 'boardsmith/vite-config';
 const GAME_CONFIG_HELPER = 'defineGameViteConfig';
 
 const CONFIG_EXTENSIONS = ['ts', 'mts', 'cts', 'js', 'mjs', 'cjs'];

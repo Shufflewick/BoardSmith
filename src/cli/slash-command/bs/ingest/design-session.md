@@ -7,7 +7,7 @@ the sketch is approved and before the first chunk is built, whenever `DESIGN.md`
 choice. A game starts as the Action Panel alone, the page BoardSmith builds when the game has no
 board; the chunk that adds the board (`src/ui/Board.vue`) builds it in the signed-off design,
 and BoardSmith's shell draws it with the players, the log and the Action Panel
-(`node_modules/boardsmith/docs/ui.md`).
+(`node_modules/@boardsmith/engine/docs/ui.md`).
 
 Real-time game (`boardsmith.json` `backend` is `"realtime"`): its Action Panel lists its controls
 as press-and-hold buttons, so every mock shows the board with those buttons beside it and any touch
@@ -73,7 +73,7 @@ is not Vue and not the engine, which do not exist yet. One page, `design/gallery
 4. **The shell and the Action Panel in every mock**: the players sidebar (the strip across the top
    at 390px) beside the custom board, and the Action Panel open under the board, listing the real
    choices the current player has in plain text, since every move a player can make is in the panel
-   (`node_modules/boardsmith/docs/ui.md` "The rule: every move is in the Action Panel").
+   (`node_modules/@boardsmith/engine/docs/ui.md` "The rule: every move is in the Action Panel").
 5. **Light and dark**, and **1440px and 390px**: a theme toggle and a width toggle that resize the
    mock's frame, so every option can be seen in all four. Treat the 390×844 portrait phone frame
    as the primary design canvas and expand cleanly to 1440px desktop, never the reverse.
@@ -82,14 +82,14 @@ is not Vue and not the engine, which do not exist yet. One page, `design/gallery
    can be named exactly.
 
 Every direction's colors are CSS custom properties: the `--bsg-*` tokens BoardSmith's page and
-Action Panel use (`node_modules/boardsmith/docs/ui.md` "Styling and layout" lists them) and the
+Action Panel use (`node_modules/@boardsmith/engine/docs/ui.md` "Styling and layout" lists them) and the
 game's own `--game-*` tokens. That is what lets the signed-off palette become the theme file unchanged.
 
 **Motion is described, not built.** For each key interaction (a card drawn, a piece moved, a
 score changing) the gallery lists the motion intent in one line, such as "card flies from deck
 to hand". No animation is built here; the animation chunk builds them later, as CSS transitions
 on the board's own elements between one view and the next (`ingest/sketch-derivation.md`
-Section 3; `node_modules/boardsmith/docs/ui.md` "Animations").
+Section 3; `node_modules/@boardsmith/engine/docs/ui.md` "Animations").
 
 Before showing it, the subagent screenshots every direction at 390×844 portrait and 1440px in
 light and dark, looks at each, and fixes what is wrong (including any horizontal overflow,
@@ -163,7 +163,7 @@ if anything is wrong), closes its `design/run-log/design-session.md` entry, comm
 
 The game plays from the Action Panel alone until a chunk adds its board. That chunk writes
 `src/ui/Board.vue` from `DESIGN.md` and the theme file, importing the theme file, and gives it to
-`defineUi` in `src/ui/index.ts`. The Action Panel stays under it in BoardSmith's shell (`node_modules/boardsmith/docs/ui.md` "Adding a board"). Every later
+`defineUi` in `src/ui/index.ts`. The Action Panel stays under it in BoardSmith's shell (`node_modules/@boardsmith/engine/docs/ui.md` "Adding a board"). Every later
 UI chunk reads `DESIGN.md` and the theme file too, and the audit's design review checks it against them and the
 gallery. Changing the design after sign-off is
 itself a chunk (`state-machine.md` "Restyle Rule").

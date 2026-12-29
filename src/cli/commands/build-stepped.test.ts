@@ -18,7 +18,7 @@ const example = (file: string) => JSON.stringify(fileURLToPath(new URL(`../../st
 
 const repo = fileURLToPath(new URL('../../..', import.meta.url));
 
-// No package version: the platform numbers a boardsmith/stepped game's versions (#2071).
+// No package version: the platform numbers a @boardsmith/engine/stepped game's versions (#2071).
 function project(rules: string, config: Record<string, unknown> = {}, files: Record<string, string> = {}): string {
   const dir = tempTree('boardsmith-build-stepped-');
   writeFileSync(join(dir, 'boardsmith.json'), JSON.stringify({ name: 'example', backend: 'table', description: 'An example.', ...config }));
@@ -109,7 +109,7 @@ const pagedHallFailure = await built(pagedHall);
 const checkersAsWorld = project(`export { checkers as game } from ${example('checkers.ts')};\n`, { backend: 'world' });
 const checkersAsWorldFailure = await built(checkersAsWorld);
 
-describe('boardsmith build for a game written with boardsmith/stepped (#2052)', () => {
+describe('boardsmith build for a game written with @boardsmith/engine/stepped (#2052)', () => {
   it('derives the manifest from the game definition, with no version, which the platform assigns, and says whether the game has a bot', () => {
     expect(checkersFailure).toBeUndefined();
     expect(manifestOf(checkers)).toMatchObject({ name: 'example', backend: 'table' });
@@ -231,7 +231,7 @@ describe('boardsmith build for a game written with boardsmith/stepped (#2052)', 
   });
 });
 
-describe('boardsmith build for a world written with boardsmith/stepped', () => {
+describe('boardsmith build for a world written with @boardsmith/engine/stepped', () => {
   it('seats the world by world.maxPlayers, with no seat range or options, as the platform reads a world', () => {
     expect(hallFailure).toBeUndefined();
     expect(manifestOf(hall)).not.toHaveProperty('playerCount');

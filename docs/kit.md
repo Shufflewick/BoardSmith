@@ -1,6 +1,6 @@
 # The standard kit
 
-`boardsmith/stepped` ships a few small helpers for what most games need: playing cards, hands, moving pieces between zones, turn order, and square and hex grids. They are plain functions and plain schema fields; nothing else in the engine depends on them, and a game that needs something different writes its own.
+`@boardsmith/engine/stepped` ships a few small helpers for what most games need: playing cards, hands, moving pieces between zones, turn order, and square and hex grids. They are plain functions and plain schema fields; nothing else in the engine depends on them, and a game that needs something different writes its own.
 
 This page assumes you know [how rules are written](./rules.md).
 
@@ -71,7 +71,7 @@ import {
   type StandardCard,
   type StateOf,
   type Suit,
-} from 'boardsmith/stepped';
+} from '@boardsmith/engine/stepped';
 
 const SUITS: readonly Suit[] = ['H', 'D', 'C', 'S'];
 const HAND = 5;
@@ -211,7 +211,7 @@ Rooks start on the bottom and top rows of a 5 by 5 board. A rook slides any dist
 
 <!-- typecheck: game src/rules/rooks.ts -->
 ```ts
-import { defineSchema, directions, nextSeat, piece, rulesFor, squareGrid, value, zone, type Board, type DeepReadonly, type Offset, type StateOf } from 'boardsmith/stepped';
+import { defineSchema, directions, nextSeat, piece, rulesFor, squareGrid, value, zone, type Board, type DeepReadonly, type Offset, type StateOf } from '@boardsmith/engine/stepped';
 
 export const board: Board = squareGrid(5, 5);
 const LAST_ROW = 4;
@@ -290,7 +290,7 @@ Seats place stones on a 5 by 5 Hex board. Seat 1 wins by joining the top row to 
 
 <!-- typecheck: game src/rules/hex.ts -->
 ```ts
-import { defineSchema, hexGrid, nextSeat, rulesFor, value, type Cell } from 'boardsmith/stepped';
+import { defineSchema, hexGrid, nextSeat, rulesFor, value, type Cell } from '@boardsmith/engine/stepped';
 
 const SIZE = 5;
 const board = hexGrid(SIZE, SIZE);

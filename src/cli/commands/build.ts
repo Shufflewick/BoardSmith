@@ -79,7 +79,7 @@ function checkConfig(config: Record<string, unknown>): void {
   if (paletteProblem !== undefined) throw new Error(paletteProblem);
 }
 
-// What a boardsmith/stepped game states in its rules, and the field that states it: a second copy in boardsmith.json could disagree.
+// What a @boardsmith/engine/stepped game states in its rules, and the field that states it: a second copy in boardsmith.json could disagree.
 const STATED_IN_RULES: Readonly<Record<string, string>> = { displayName: 'name' };
 
 // How the platform seats the game, by the backend boardsmith.json declares, which must be the one the rules declare.
@@ -190,7 +190,7 @@ async function buildPages(outDir: string, page: PageConfig, pages: ReadonlyMap<s
   });
 }
 
-// A boardsmith/stepped game's rules, which the host runs, and its table page, built around its board.
+// A @boardsmith/engine/stepped game's rules, which the host runs, and its table page, built around its board.
 async function buildSteppedRules(
   project: { cwd: string; outDir: string; config: Record<string, unknown>; context: 'monorepo' | 'standalone'; rulesPath: string; game: GameRules<unknown> },
   spinner: Ora,

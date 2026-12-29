@@ -2,6 +2,15 @@
 
 What changed in BoardSmith that a game or a build in progress has to act on, newest first.
 
+## The package is `@boardsmith/engine` (#2231)
+
+- In `package.json`, rename the `boardsmith` dependency to `@boardsmith/engine` and keep its value, such as `"@boardsmith/engine": "file:../BoardSmith"`, then run `npm install`. A pack is now named `boardsmith-engine-<version>.tgz`.
+- Put `@boardsmith/engine/` wherever an import says `boardsmith/`: `boardsmith/stepped/testing` is `@boardsmith/engine/stepped/testing`. Change `vite.config.ts` and the tests too. The installed copy is in `node_modules/@boardsmith/engine`, so change citations of it in `design/`.
+- The lint rules have the same name: `boardsmith/no-network` is `@boardsmith/engine/no-network`, and an ESLint config that lists the plugin itself does so as `plugins: { '@boardsmith/engine': plugin }`.
+- If you linked the commands with `npm run setup`, run `npm uninstall -g boardsmith` and then `npm run setup` again.
+- Run `npx --no-install boardsmith-pipeline doctor --fix` to rewrite the ingest pre-commit hook, which runs BoardSmith from its installed folder, and `boardsmith skills install` to update the bs- skills.
+- The `boardsmith` and `boardsmith-pipeline` commands, `boardsmith.json` and `.boardsmith/` keep their names, and a game that is already built needs no rebuild for this.
+
 ## One player can play a table game alone in the browser again (#2230)
 
 - `boardsmith build` writes `solo.html` for every table game that takes one player or has a bot, and the platform offers such a game solo. Rebuild and republish to get it; there is nothing to write. See [Playing solo](./ui.md#playing-solo).
@@ -10,7 +19,7 @@ What changed in BoardSmith that a game or a build in progress has to act on, new
 ## Every game's page and its host speak one message format (#2229)
 
 - Rebuild and republish every game, real-time ones too: a page built before this and a host built after it cannot hear each other. Rules, boards and `defineUi` need no change.
-- A page of your own that frames a game uses `framePage` from `boardsmith/host`, and every message has a new form: see [The host frame](./ui.md#the-host-frame). `FrameHostMessage` and `FramePageMessage` are now `FromHost` and `FromPage` there. `HostChrome`, `HostAction` and `SeatNames` moved there from `boardsmith/realtime/protocol`, and `Answer`, `Roster`, `RosterPlayer` and `Viewer` from `boardsmith/stepped/ui`, whose `Ending` is now `GameEnding` in `boardsmith/stepped`. A real-time page's address needs no `boardsmith-host` parameter any more.
+- A page of your own that frames a game uses `framePage` from `@boardsmith/engine/host`, and every message has a new form: see [The host frame](./ui.md#the-host-frame). `FrameHostMessage` and `FramePageMessage` are now `FromHost` and `FromPage` there. `HostChrome`, `HostAction` and `SeatNames` moved there from `@boardsmith/engine/realtime/protocol`, and `Answer`, `Roster`, `RosterPlayer` and `Viewer` from `@boardsmith/engine/stepped/ui`, whose `Ending` is now `GameEnding` in `@boardsmith/engine/stepped`. A real-time page's address needs no `boardsmith-host` parameter any more.
 - Code that calls `startRealtime` itself gives it `host`: `joinRealtimeHost(hear)`, or `null` for a page no host frames.
 
 ## The rules interface has one method per operation, and `dist/` is the upload (#2228)
@@ -28,7 +37,7 @@ What changed in BoardSmith that a game or a build in progress has to act on, new
 
 ## Every game's UI goes through `defineUi` in `src/ui/index.ts` (#2227)
 
-- A table game or world with a board adds `src/ui/index.ts`: `export default defineUi<typeof game>({ board: Board, handles: ['play'] });`, with `defineUi` from `boardsmith/ui`. The page no longer looks for `Board.vue`, `coverage.ts`, `labels.ts`, `preferences.ts`, `PlayerStats.vue` or `PlayerDetails.vue`: give each to `defineUi` as `board`, `handles` (the list `coverage.ts` exported), `labels`, `preferences`, `stats` and `details`. Delete `coverage.ts`; the type `BoardCoverage` is gone. See [The game's own UI](./ui.md#the-games-own-ui-srcuiindexts).
+- A table game or world with a board adds `src/ui/index.ts`: `export default defineUi<typeof game>({ board: Board, handles: ['play'] });`, with `defineUi` from `@boardsmith/engine/ui`. The page no longer looks for `Board.vue`, `coverage.ts`, `labels.ts`, `preferences.ts`, `PlayerStats.vue` or `PlayerDetails.vue`: give each to `defineUi` as `board`, `handles` (the list `coverage.ts` exported), `labels`, `preferences`, `stats` and `details`. Delete `coverage.ts`; the type `BoardCoverage` is gone. See [The game's own UI](./ui.md#the-games-own-ui-srcuiindexts).
 - A real-time game deletes its `index.html` and `src/ui/main.ts` and moves the props it gave `RealtimeShell` into `defineUi<typeof realtimeGame>({ board, controls, input, ... })`. `RealtimeShell` is no longer exported. Its slots are components: `#touch-controls` is `touchControls`, `#action-panel` is `actionPanel`, `#sidebar-extra` is `sidebar`, and `#player-strip-extra` and `#player-stats` are one `stats`, told apart by `compact`. `#player-token-extra` is gone. A seat component is given `seat`, not `player` and `playerSeat`. See [The page](./realtime-games.md#the-page).
 - `boardsmith.json` no longer takes `paths.ui`, and a real-time game's own `vite.config` no longer shapes its page.
 - **Actions** is always reachable: while a board hides the chrome with `useHideChrome`, it floats over the board's top-left corner from 640px up, and `--bsg-rail-toggle-overhang` covers it. `useHideChrome`, `useMenuCommands` and `useToast` now work in a table game's board too.
@@ -65,15 +74,15 @@ What changed in BoardSmith that a game or a build in progress has to act on, new
 
 - A table game that let players choose their colour before #2060 can declare its `colorPalette` again; `boardsmith build` checks it and carries it into the manifest. Each seat's choice reaches the board as `--bsg-seat-N` (see [Seat colours](./ui.md#seat-colours)). A world or a real-time game still refuses it.
 
-## `boardsmith/next` is renamed `boardsmith/stepped` (#2117)
+## `boardsmith/next` is renamed `@boardsmith/engine/stepped` (#2117)
 
-- Import `boardsmith/stepped`, `boardsmith/stepped/ui` and `boardsmith/stepped/testing` in place of `boardsmith/next`, `boardsmith/next/ui` and `boardsmith/next/testing`. The old paths no longer resolve.
+- Import `@boardsmith/engine/stepped`, `@boardsmith/engine/stepped/ui` and `@boardsmith/engine/stepped/testing` in place of `boardsmith/next`, `boardsmith/next/ui` and `boardsmith/next/testing`. The old paths no longer resolve.
 - `parseNextManifest` is now `parseSteppedManifest`, and the type `NextManifest` is now `SteppedManifest`.
 - The table page's CSS classes `bs-next-panel`, `bs-next-table` and `bs-next-page` are now `bs-stepped-panel`, `bs-stepped-table` and `bs-stepped-page`.
 
 ## The element-tree engine is deleted (#2060)
 
-- A game is written with `boardsmith/next` (a table game or a world) or `boardsmith/realtime`. The exports `boardsmith`, `boardsmith/session`, `boardsmith/runtime`, `boardsmith/world`, `boardsmith/view-patch`, `boardsmith/testing`, `boardsmith/sim`, `boardsmith/bot`, `boardsmith/ui/auto-ui`, `boardsmith/ui/dice`, `boardsmith/ui/debug` and `boardsmith/asset-scan` are gone, with GameShell, AutoUI, the dice and the drag-and-drop helpers. `boardsmith/testing/browser` now holds only the real-time smoke test.
+- A game is written with `boardsmith/next` (a table game or a world) or `@boardsmith/engine/realtime`. The exports `boardsmith`, `boardsmith/session`, `boardsmith/runtime`, `boardsmith/world`, `boardsmith/view-patch`, `boardsmith/testing`, `boardsmith/sim`, `boardsmith/bot`, `boardsmith/ui/auto-ui`, `boardsmith/ui/dice`, `boardsmith/ui/debug` and `boardsmith/asset-scan` are gone, with GameShell, AutoUI, the dice and the drag-and-drop helpers. `@boardsmith/engine/testing/browser` now holds only the real-time smoke test.
 - `boardsmith init` makes a `boardsmith/next` table game; `--next`, `--world` and `--sim` are gone. Drop `--next` and keep the rulebook arguments (`--rulebook <path>` or `--without-rulebook`); add `--realtime` for a real-time game.
 - The commands `add-ui`, `run-op`, `simulate`, `bot-strength` and `evolve-bot-weights` are gone, and `boardsmith dev` lost `--bot-level`, `--seed`, `--preset`, `--game-option`, `--debug` and `--lock-teaching`. `--bot` seats the game's bots.
 - `boardsmith smoke` runs only a real-time game's `defineRealtimeSmokeTest`.

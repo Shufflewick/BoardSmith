@@ -20,22 +20,22 @@ yourself; for anything broader, dispatch a follow-up subagent of the `judgement`
 
 Every investigate dispatch names, by exact filename, the docs relevant to this chunk:
 
-- `node_modules/boardsmith/docs/getting-started.md`, `node_modules/boardsmith/docs/rules.md`,
-  `node_modules/boardsmith/docs/kit.md`, `node_modules/boardsmith/docs/ui.md` and
-  `node_modules/boardsmith/docs/testing.md` — always. The game is written with `boardsmith/stepped`:
+- `node_modules/@boardsmith/engine/docs/getting-started.md`, `node_modules/@boardsmith/engine/docs/rules.md`,
+  `node_modules/@boardsmith/engine/docs/kit.md`, `node_modules/@boardsmith/engine/docs/ui.md` and
+  `node_modules/@boardsmith/engine/docs/testing.md` — always. The game is written with `@boardsmith/engine/stepped`:
   rules in `src/rules/index.ts`, the board in `src/ui/Board.vue` (given to `defineUi` in `src/ui/index.ts`), tests through `table(...)`.
-- `node_modules/boardsmith/docs/bots.md` — when the chunk gives the game a bot.
-- `node_modules/boardsmith/docs/tutorials.md` — when the chunk writes the game's tutorial.
-- `node_modules/boardsmith/docs/persistent-worlds.md` — when the game is a persistent world
+- `node_modules/@boardsmith/engine/docs/bots.md` — when the chunk gives the game a bot.
+- `node_modules/@boardsmith/engine/docs/tutorials.md` — when the chunk writes the game's tutorial.
+- `node_modules/@boardsmith/engine/docs/persistent-worlds.md` — when the game is a persistent world
   (`boardsmith.json` `backend` is `"world"`).
 - For a real-time game (`boardsmith.json` `backend` is `"realtime"`, chosen as `realtime.md`
-  "Choosing the Backend" says), `node_modules/boardsmith/docs/realtime-games.md` in place of `rules.md`, `kit.md` and `ui.md`.
+  "Choosing the Backend" says), `node_modules/@boardsmith/engine/docs/realtime-games.md` in place of `rules.md`, `kit.md` and `ui.md`.
 - `DESIGN.md` and the theme file it names — for `ui: touches` or `ui: major` chunks.
 
 Also carry `build/build.md`'s "## Boundaries" rule forward into this chunk's interpretation:
-`node_modules/boardsmith` is the client's BoardSmith, an installed copy or a link to their
+`node_modules/@boardsmith/engine` is the client's BoardSmith, an installed copy or a link to their
 checkout — READ-ONLY, never patched. Any interpretation this step writes stays inside the game's own project source; it
-never proposes a fix that lives under `node_modules/boardsmith`.
+never proposes a fix that lives under `node_modules/@boardsmith/engine`.
 
 ## Inputs to Read
 
@@ -68,8 +68,8 @@ the reads together rather than one after another (none depends on another):
   - RULINGS.md (rulings outrank the rulebook — read it as the composite source of truth
     together with the slices above)
   - DECISIONS.md
-  - {resolvedDocList} (node_modules/boardsmith/docs/getting-started.md, rules.md, kit.md, ui.md
-    and testing.md, and any of node_modules/boardsmith/docs/bots.md / tutorials.md /
+  - {resolvedDocList} (node_modules/@boardsmith/engine/docs/getting-started.md, rules.md, kit.md, ui.md
+    and testing.md, and any of node_modules/@boardsmith/engine/docs/bots.md / tutorials.md /
     persistent-worlds.md that apply to this chunk)
   - DESIGN.md (only if this chunk's `## ui:` tag is touches or major)
 
@@ -91,7 +91,7 @@ WRITE directly into this chunk's CHUNK.md — do not return this content, write 
      rulebook slice, RULINGS.md, DECISIONS.md) by its heading, `§"<heading text>"`, or by line
      range. Cite code by file and line: `Source: ../old/lib/combat.pm:101-135`. Cite BoardSmith's
      own source or docs from the installed package, the version this project runs:
-     `Source: ../node_modules/boardsmith/src/stepped/undo.ts:40-52`, never
+     `Source: ../node_modules/@boardsmith/engine/src/stepped/undo.ts:40-52`, never
      `BoardSmith:src/...`, which names no file this project has. A claim about code this chunk
      replaces ("the draw path returns a loss today") stays quoted as it was: once build has
      changed the line, pin the location to a commit of this chunk that still has it, with

@@ -213,7 +213,7 @@ function firstTest(suites: PlaywrightSuite[]): PlaywrightTest | undefined {
 const NO_REALTIME_CHECK: VerifyCheckOutcome = {
   passed: false,
   summary: `${SMOKE_SPEC_PATH} passed without playing the game: it has no \`defineRealtimeSmokeTest\` call, so nothing pressed a control.`,
-  next: `Make it the one call \`defineRealtimeSmokeTest({ game: realtimeGame, controls: [...] })\` from 'boardsmith/testing/browser', then run the check again.`,
+  next: `Make it the one call \`defineRealtimeSmokeTest({ game: realtimeGame, controls: [...] })\` from '@boardsmith/engine/testing/browser', then run the check again.`,
 };
 
 function passedTest(test: PlaywrightTest): VerifyCheckOutcome {
@@ -278,7 +278,7 @@ function specMissing(projectDir: string): VerifyCheckOutcome | undefined {
   return {
     passed: false,
     summary: `This project has no ${SMOKE_SPEC_PATH}, so nothing opens the game in a browser.`,
-    next: `Write it (a new \`boardsmith init --realtime\` project has one): \`import { defineRealtimeSmokeTest } from 'boardsmith/testing/browser'; defineRealtimeSmokeTest({ game: realtimeGame, controls: [/* every control a player has */] });\`, then run \`boardsmith smoke\` again.`,
+    next: `Write it (a new \`boardsmith init --realtime\` project has one): \`import { defineRealtimeSmokeTest } from '@boardsmith/engine/testing/browser'; defineRealtimeSmokeTest({ game: realtimeGame, controls: [/* every control a player has */] });\`, then run \`boardsmith smoke\` again.`,
   };
 }
 

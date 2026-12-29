@@ -391,7 +391,7 @@ describe('installSkillsCommand — link detection never fetches from registry (W
     );
     // A bare npx boardsmith fetches from the registry when nothing is linked locally.
     expect(source).not.toMatch(/execSync\(\s*['"`]npx/);
-    expect(source).toContain('npm ls -g --depth=0 boardsmith');
+    expect(source).toContain('npm ls -g --depth=0 ${PACKAGE_NAME}');
   });
 });
 

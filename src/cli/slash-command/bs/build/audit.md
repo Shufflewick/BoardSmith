@@ -195,7 +195,7 @@ Judgement checks (the only ones you make):
 
 Do not audit the board for leaks: it reads only the seat's view, so it cannot show more than the
 schema lets through. Probe with the project's own tests: `table.view(seat)` from
-`boardsmith/stepped/testing` is exactly what a seat is sent. Report anything visible to a seat that,
+`@boardsmith/engine/stepped/testing` is exactly what a seat is sent. Report anything visible to a seat that,
 per the raw slice(s) + RULINGS.md, should not see it, including cases where the Visibility
 Declaration itself is wrong about what should be hidden.
 
@@ -234,8 +234,8 @@ Judgement checks (the only ones you make):
     `irreversible` function in each position the sources name: it must return a reason exactly
     where the move is final.
   - Does Undo do the right thing with this chunk's moves? Check it with the calls a host makes,
-    `play`, `undo` and `canUndo` from `boardsmith/stepped`
-    (node_modules/boardsmith/docs/testing.md "Testing undo"), the same undo the Undo button in
+    `play`, `undo` and `canUndo` from `@boardsmith/engine/stepped`
+    (node_modules/@boardsmith/engine/docs/testing.md "Testing undo"), the same undo the Undo button in
     `boardsmith dev` and on the platform uses: taking a move back restores the data exactly, and
     where it must refuse, `canUndo` gives a reason a player would understand.
 
@@ -319,7 +319,7 @@ growing structure through: `npx --no-install boardsmith-pipeline chunk-signoff` 
 the chunk off while it fails, so an uncapped structure cannot reach `verified`.
 
 The measurement test is a unit test that builds the structure full at its cap directly, as a
-position (`table(game, { seats, data })` from `boardsmith/stepped/testing`), and checks the budget.
+position (`table(game, { seats, data })` from `@boardsmith/engine/stepped/testing`), and checks the budget.
 
 The measurement test lives in the Spec Manifest and is mutation-tested like the chunk's other
 tests. Write it before the cap and run it red (the structure overruns the budget), then add the
@@ -386,11 +386,11 @@ two shapes, and a conflict must name a chunk that exists.
 The visibility lens must cite the real functions, not describe the check in prose alone. A real-time game has no seat views, so these do not apply
 to it; its check is `realtime.md` "Visibility".
 
-- `table.view(seat)` (`boardsmith/stepped/testing`) — exactly what that seat is sent,
+- `table.view(seat)` (`@boardsmith/engine/stepped/testing`) — exactly what that seat is sent,
   `{ data, derived }`, with each hidden zone shown as its count or left out. A test of who sees what asserts
   on it, never on `table.data`, which holds everything.
-- `view(game, state, 'spectator')` (`boardsmith/stepped`) — what a spectator is sent.
-- `checkHiddenInformation(game, { seats, games })` (`boardsmith/stepped`) — what `boardsmith test`
+- `view(game, state, 'spectator')` (`@boardsmith/engine/stepped`) — what a spectator is sent.
+- `checkHiddenInformation(game, { seats, games })` (`@boardsmith/engine/stepped`) — what `boardsmith test`
   runs on random games at the fewest and most seats: it changes what a seat cannot see, keeps the
   seat's view the same, and fails if anything the seat is offered or told comes out different.
   Call it in a test only to play more games or seats than `boardsmith test` does. It cannot find a

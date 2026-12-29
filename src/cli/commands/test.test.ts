@@ -253,7 +253,7 @@ describe('boardsmith test reports how a run ended when vitest does not finish it
   it('fails a file that passes in one test project and fails in another, whichever finishes first (#2124)', async () => {
     const project = await gameProject({
       'vite.config.ts':
-        "import { defineGameViteConfig } from 'boardsmith/vite-config';\n" +
+        "import { defineGameViteConfig } from '@boardsmith/engine/vite-config';\n" +
         "export default defineGameViteConfig({ test: { projects: [\n" +
         "  { extends: true, test: { name: 'passes', sequence: { groupOrder: 0 } } },\n" +
         "  { extends: true, test: { name: 'fails', env: { FAIL: '1' }, sequence: { groupOrder: 1 } } },\n" +

@@ -1,7 +1,7 @@
 # The Real-Time Route
 
 A real-time game has no turns: every player's browser runs the same step function 20 times a
-second, and a relay keeps the pages in step (`node_modules/boardsmith/docs/realtime-games.md`).
+second, and a relay keeps the pages in step (`node_modules/@boardsmith/engine/docs/realtime-games.md`).
 It keeps its own model: no moves, no picks, no seat views and no undo; its Action Panel holds its
 controls. This file says what each pipeline step does instead. Where a step's own file says "Real-time game", follow
 the section of this file it names; everything that file says and this one does not replace
@@ -46,7 +46,7 @@ Verification Sequence runs unchanged: `boardsmith typecheck`, then `npx boardsmi
 until it prints `Ready! Press Ctrl+C to stop.`, then kill it.
 
 Required reading for every real-time step that touches code, in place of the table docs
-(`rules.md`, `kit.md`, `ui.md`, `testing.md`): `node_modules/boardsmith/docs/realtime-games.md`,
+(`rules.md`, `kit.md`, `ui.md`, `testing.md`): `node_modules/@boardsmith/engine/docs/realtime-games.md`,
 the touch controls included ("Components beside the board"). A real-time game uses none of the table model the table
 game's Action Panel stands on (moves, picks, the seat): it reaches its panel through
 the `controls` of its `defineUi` alone.
@@ -54,7 +54,7 @@ the `controls` of its `defineUi` alone.
 ## The Page and Its Controls
 
 A real-time game's UI is what `src/ui/index.ts` gives `defineUi<typeof realtimeGame>`
-(`node_modules/boardsmith/docs/realtime-games.md` "The page"). BoardSmith draws the shared chrome (seat
+(`node_modules/@boardsmith/engine/docs/realtime-games.md` "The page"). BoardSmith draws the shared chrome (seat
 rows, connection status, toasts, theme) and the Action Panel around the game's `board` component.
 There is no seat (`useSeat`) to share a move with, so the table game's
 board rules do not apply. The Action Panel rule does, in this form:
@@ -91,7 +91,7 @@ board rules do not apply. The Action Panel rule does, in this form:
   new behavior and asserts it happened. Claim tracing and the mutation checks stay as `build/test.md`
   says.
 - **The smoke spec** is one call, `defineRealtimeSmokeTest({ game: realtimeGame, controls })`
-  (`node_modules/boardsmith/docs/realtime-games.md` "The smoke test"). A chunk that adds or changes
+  (`node_modules/@boardsmith/engine/docs/realtime-games.md` "The smoke test"). A chunk that adds or changes
   a control adds each way to press it to `controls`: its key, its Action Panel button
   (`{ touch: '[data-bs-control="<name>"]' }`) and any touch control, in an order where each press
   changes the state. `npx boardsmith smoke` runs it: it serves the game, opens seat 1
@@ -144,7 +144,7 @@ returns no findings for a real-time game and says so.
 
 A real-time game has no bot-opponent chunk: `bs-build-bot` builds table bots only, and
 `boardsmith validate` asks no bot of it, so never insert one. Its bot, if it has one, is the
-optional `botInput` on `realtimeGame` (`node_modules/boardsmith/docs/realtime-games.md`), which
+optional `botInput` on `realtimeGame` (`node_modules/@boardsmith/engine/docs/realtime-games.md`), which
 `boardsmith dev --bot <seat>` plays; `dev` refuses `--bot` for a game without it.
 
 ## Running the Game: Playtest, Design Review, Final Acceptance

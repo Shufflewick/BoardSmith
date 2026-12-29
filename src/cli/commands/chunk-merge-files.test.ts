@@ -465,7 +465,7 @@ describe('chunkMerge: a source file two chunks built together both edited (#403)
 
   describe('a test-runner config the main line edited after a chunk signed it off (#479)', () => {
     const config = (exclude: string[], more = '') =>
-      `import { defineGameViteConfig } from 'boardsmith/vite-config';\n` +
+      `import { defineGameViteConfig } from '@boardsmith/engine/vite-config';\n` +
       `export default defineGameViteConfig({\n  test: {\n    exclude: ${JSON.stringify(exclude)},${more}\n  },\n});\n`;
 
     // Vitest skips an excluded file named on the command line without a word and still exits 0.

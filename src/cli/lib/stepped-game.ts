@@ -37,7 +37,7 @@ function recordings(cwd: string): string[] {
   }
 }
 
-// The checks every boardsmith/stepped game needs ship here and run from `boardsmith test`, so no game copies them.
+// The checks every @boardsmith/engine/stepped game needs ship here and run from `boardsmith test`, so no game copies them.
 export function steppedGameChecks(cwd: string, game: GameRules<unknown>): string[] {
   deriveSteppedManifest(requireGameProjectManifests(cwd).config, game);
   const played = game.world === true ? worldPlayed(game) : gamesPlayed(game);

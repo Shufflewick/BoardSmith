@@ -66,7 +66,7 @@ export interface TypeCheckRun {
 
 type ProjectConfig = Record<string, unknown>;
 
-// A boardsmith/stepped game, table or world, is played and checked the same way; a real-time game has no server rules.
+// A @boardsmith/engine/stepped game, table or world, is played and checked the same way; a real-time game has no server rules.
 type ValidatedBackend = 'stepped' | 'realtime';
 
 interface ValidationRun {
@@ -109,7 +109,7 @@ async function runValidation(
   return { results, guidance: backend };
 }
 
-// A boardsmith/stepped game's manifest comes from its rules, and its rules.js must fit the host; its other checks run in `boardsmith test`.
+// A @boardsmith/engine/stepped game's manifest comes from its rules, and its rules.js must fit the host; its other checks run in `boardsmith test`.
 async function validateSteppedRules(cwd: string, config: ProjectConfig): Promise<ValidationResult[]> {
   const { configuredSteppedGame } = await import('../lib/stepped-game.js');
   const { deriveSteppedManifest } = await import('./build.js');
@@ -240,7 +240,7 @@ export function successGuidance(backend: ValidationRun['guidance'], warnings: nu
 export function checkMetadataIssues(config: Record<string, unknown>, stepped = false): string[] {
   const issues: string[] = [];
 
-  // These seed the platform's game record on first publish; a boardsmith/stepped game's rules state its displayName, as `name`.
+  // These seed the platform's game record on first publish; a @boardsmith/engine/stepped game's rules state its displayName, as `name`.
   const required = ['name', 'backend', ...(stepped ? [] : ['displayName']), 'description', 'audience', 'tags', 'playtime', 'cooperative'];
   for (const field of required) {
     if (config[field] === undefined || config[field] === null || config[field] === '') {

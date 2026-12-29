@@ -8,7 +8,7 @@ import { configDefaults } from 'vitest/config';
 import { defineGameViteConfig } from './index.js';
 import { VITEST_EXCLUDES } from './test-files.js';
 import { tempTree } from '../testing/temp-tree.test-helper.js';
-import { INSTALLED_MODULES, VITEST_SCRIPT } from '../testing/installed-modules.test-helper.js';
+import { INSTALLED_MODULES, VITEST_SCRIPT, linkBoardsmith } from '../testing/installed-modules.test-helper.js';
 import { commitAll, git, initRepo } from '../cli/lib/verify-result.test-helper.js';
 
 const CHECKOUT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -22,10 +22,10 @@ function copyPackage(to: string): void {
 function packedGame(prefix: string, within = ''): string {
   const tree = tempTree(prefix);
   const game = join(tree, within);
-  copyPackage(join(game, 'node_modules', 'boardsmith'));
+  copyPackage(join(game, 'node_modules', '@boardsmith/engine'));
   for (const name of readdirSync(INSTALLED_MODULES)) symlinkSync(join(INSTALLED_MODULES, name), join(game, 'node_modules', name), 'dir');
   writeFileSync(join(game, 'package.json'), '{ "type": "module" }\n');
-  writeFileSync(join(game, 'vite.config.ts'), "import { defineGameViteConfig } from 'boardsmith/vite-config';\nexport default defineGameViteConfig();\n");
+  writeFileSync(join(game, 'vite.config.ts'), "import { defineGameViteConfig } from '@boardsmith/engine/vite-config';\nexport default defineGameViteConfig();\n");
   return game;
 }
 
@@ -88,14 +88,13 @@ describe('defineGameViteConfig', () => {
     const game = join(tree, 'game');
     copyPackage(linked);
     symlinkSync(INSTALLED_MODULES, join(tree, 'node_modules'), 'dir');
-    mkdirSync(join(game, 'node_modules'), { recursive: true });
-    symlinkSync(linked, join(game, 'node_modules', 'boardsmith'), 'dir');
+    linkBoardsmith(join(game, 'node_modules'), linked);
     mkdirSync(join(linked, 'src', 'ui'));
     writeFileSync(join(linked, 'src', 'ui', 'index.ts'), "export { default as Shell } from './Shell.vue';\n");
     writeFileSync(join(linked, 'src', 'ui', 'Shell.vue'), "<script>export default { says: 'before' };</script>\n");
     writeFileSync(join(game, 'package.json'), '{ "type": "module" }\n');
-    writeFileSync(join(game, 'vite.config.ts'), "import { defineGameViteConfig } from 'boardsmith/vite-config';\nexport default defineGameViteConfig();\n");
-    writeFileSync(join(game, 'a.test.ts'), "import { expect, it } from 'vitest';\nimport { Shell } from 'boardsmith/ui';\nit('loads', () => expect(Shell.says).toBe(process.env.SHELL_SAYS));\n");
+    writeFileSync(join(game, 'vite.config.ts'), "import { defineGameViteConfig } from '@boardsmith/engine/vite-config';\nexport default defineGameViteConfig();\n");
+    writeFileSync(join(game, 'a.test.ts'), "import { expect, it } from 'vitest';\nimport { Shell } from '@boardsmith/engine/ui';\nit('loads', () => expect(Shell.says).toBe(process.env.SHELL_SAYS));\n");
     const run = (says: string) => {
       const { stdout, stderr, status } = spawnSync(process.execPath, [VITEST_SCRIPT, 'run'], { cwd: game, encoding: 'utf-8', env: { ...process.env, SHELL_SAYS: says } });
       return { output: `${stdout}${stderr}`, status };
@@ -157,7 +156,7 @@ describe('defineGameViteConfig', () => {
     ["{}, plugins: [{ name: 'late', enforce: 'post', config: () => ({ test: { include: ['tests/**/*.ts'] } }) }]", 'tests/b.sim.test.ts'],
   ])('runs only the sims under --mode sims, whatever include the game passes in: %s (#1494, #2003)', (test, expected) => {
     const game = packedGameWith('bs-vite-config-classes-include-', {
-      'vite.config.ts': `import { defineGameViteConfig } from 'boardsmith/vite-config';\nexport default defineGameViteConfig({ test: ${test} });\n`,
+      'vite.config.ts': `import { defineGameViteConfig } from '@boardsmith/engine/vite-config';\nexport default defineGameViteConfig({ test: ${test} });\n`,
       'tests/a.test.ts': PASSING,
       'tests/b.sim.test.ts': PASSING,
       'tests/rules.check.ts': PASSING,
@@ -176,7 +175,7 @@ describe('defineGameViteConfig', () => {
     // The ui project extends a config without the game's plugin, as a browser project's config may.
     const game = packedGameWith('bs-vite-config-classes-projects-', {
       'vite.config.ts':
-        "import { defineGameViteConfig } from 'boardsmith/vite-config';\nexport default defineGameViteConfig({ test: { projects: [\n" +
+        "import { defineGameViteConfig } from '@boardsmith/engine/vite-config';\nexport default defineGameViteConfig({ test: { projects: [\n" +
         "  async () => ({ extends: true, test: { name: 'node', exclude: ['ui/**'] } }),\n" +
         "  { extends: './vitest.ui.config.ts', test: { name: 'ui' } },\n] } });\n",
       'vitest.ui.config.ts': "import { defineConfig } from 'vitest/config';\nexport default defineConfig({ test: { include: ['ui/**/*.test.ts'] } });\n",
@@ -194,7 +193,7 @@ describe('defineGameViteConfig', () => {
   }, 60_000);
 
   it.each([
-    [{ 'vite.config.ts': "import { defineGameViteConfig } from 'boardsmith/vite-config';\nexport default defineGameViteConfig({ test: { projects: ['tests'] } });\n" }, "The test project 'tests' is named by a path"],
+    [{ 'vite.config.ts': "import { defineGameViteConfig } from '@boardsmith/engine/vite-config';\nexport default defineGameViteConfig({ test: { projects: ['tests'] } });\n" }, "The test project 'tests' is named by a path"],
     [{ 'vitest.workspace.ts': 'export default [{ extends: true }];\n' }, 'A vitest.workspace or vitest.projects file'],
     [{ 'vitest.projects.json': '[]\n' }, 'A vitest.workspace or vitest.projects file'],
   ])('refuses test projects it cannot hold to the test classes, in a plain run and a sims run: %j (#2003, #2124)', (files, refusal) => {
@@ -210,7 +209,7 @@ describe('defineGameViteConfig', () => {
 
   it('refuses a sims run whose include groups a slash in its last part, saying how to split it (#2003)', () => {
     const game = packedGameWith('bs-vite-config-classes-include-grouped-', {
-      'vite.config.ts': "import { defineGameViteConfig } from 'boardsmith/vite-config';\nexport default defineGameViteConfig({ test: { include: ['{tests/**/*.ts,ui/*.ts}'] } });\n",
+      'vite.config.ts': "import { defineGameViteConfig } from '@boardsmith/engine/vite-config';\nexport default defineGameViteConfig({ test: { include: ['{tests/**/*.ts,ui/*.ts}'] } });\n",
       'tests/b.sim.test.ts': PASSING,
     });
 

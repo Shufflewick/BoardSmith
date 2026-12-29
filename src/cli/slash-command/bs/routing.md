@@ -270,7 +270,7 @@ refusing it: its narrower follow-up keeps the role of the work it follows up.
 ## The Run Log
 
 An entry written in the older `Pipeline` shape, before the routing fields below existed, is left
-unchanged (`node_modules/boardsmith/docs/migration-guide.md` "Historical run logs keep their
+unchanged (`node_modules/@boardsmith/engine/docs/migration-guide.md` "Historical run logs keep their
 unrecorded routing facts"). Never invent roles or agent types for it, and never name one as a new
 retry's or review's routing source. Every new dispatch uses the current fields below, even in an
 old file.

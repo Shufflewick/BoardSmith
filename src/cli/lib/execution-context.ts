@@ -5,6 +5,7 @@ import { promises as fs } from 'node:fs';
 import { dirname, isAbsolute, join, relative, sep } from 'node:path';
 import { isSameOrInside } from './path-inside.js';
 import { boardsmithPackageRoot } from './boardsmith-version.js';
+import { INSTALLED_BOARDSMITH_DIR } from './project-paths.js';
 import { gitNames, gitOutput as git } from './git-output.js';
 import { readIfExists } from './read-if-exists.js';
 
@@ -16,7 +17,7 @@ function ancestors(dir: string): string[] {
 
 async function gameBoardsmithRoot(projectDir: string): Promise<string | undefined> {
   for (const dir of ancestors(await fs.realpath(projectDir))) {
-    const candidate = join(dir, 'node_modules', 'boardsmith');
+    const candidate = join(dir, INSTALLED_BOARDSMITH_DIR);
     if ((await readIfExists(join(candidate, 'package.json'), fs.readFile)) !== undefined) return fs.realpath(candidate);
   }
   return undefined;
@@ -123,7 +124,7 @@ async function toolRevisions(projectDir: string): Promise<string> {
   const cli = await fs.realpath(boardsmithPackageRoot());
   const game = await gameBoardsmithRoot(projectDir);
   const revisions = await Promise.all([...new Set([cli, ...(game === undefined ? [] : [game])])].map(toolRevision));
-  return `${revisions.join(' + ')}; game loads ${game === undefined ? 'no boardsmith' : game}`;
+  return `${revisions.join(' + ')}; game loads ${game === undefined ? 'no BoardSmith' : game}`;
 }
 
 async function installedPackagesHash(projectDir: string): Promise<string> {
@@ -218,25 +219,25 @@ async function linkedPackagesHash(projectDir: string): Promise<string> {
 }
 
 export interface ExecutionContext {
-  readonly parts: Readonly<Record<'boardsmith' | 'installed' | 'linked', string>>;
+  readonly parts: Readonly<Record<'engine' | 'installed' | 'linked', string>>;
 }
 
 const PART_NAMES: Readonly<Record<keyof ExecutionContext['parts'], string>> = {
-  boardsmith: 'the BoardSmith this command runs and the game loads',
+  engine: 'the BoardSmith this command runs and the game loads',
   installed: "the installed packages (npm's install records)",
   linked: 'the packages linked from outside the repository',
 };
 
 export async function captureExecutionContext(projectDir: string): Promise<ExecutionContext> {
   const linked = await linkedPackagesHash(projectDir).catch((error: unknown) => `unreadable: ${error instanceof Error ? error.message : String(error)}`);
-  const [installed, boardsmith] = await Promise.all([installedPackagesHash(projectDir), toolRevisions(projectDir)]);
-  return { parts: { boardsmith, installed, linked } };
+  const [installed, engine] = await Promise.all([installedPackagesHash(projectDir), toolRevisions(projectDir)]);
+  return { parts: { engine, installed, linked } };
 }
 
 export async function executionContextChange(projectDir: string, before: ExecutionContext): Promise<string | undefined> {
   const now = await captureExecutionContext(projectDir);
   const changed = (Object.keys(PART_NAMES) as (keyof ExecutionContext['parts'])[])
     .filter((part) => now.parts[part] !== before.parts[part])
-    .map((part) => (part === 'boardsmith' ? `${PART_NAMES[part]} (was ${before.parts[part]}, now ${now.parts[part]})` : PART_NAMES[part]));
+    .map((part) => (part === 'engine' ? `${PART_NAMES[part]} (was ${before.parts[part]}, now ${now.parts[part]})` : PART_NAMES[part]));
   return changed.length === 0 ? undefined : changed.join('; ');
 }

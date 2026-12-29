@@ -34,7 +34,7 @@ interface PackResult {
 function readPackage(root: string): PackageInfo {
   const pkgJson = JSON.parse(readFileSync(join(root, 'package.json'), 'utf-8'));
   return {
-    name: pkgJson.name || 'boardsmith',
+    name: pkgJson.name,
     path: root,
     version: pkgJson.version || '0.0.1',
     revision: readContractRevision(root),
@@ -193,7 +193,7 @@ export async function packCommand(options: PackOptions): Promise<void> {
   if (getProjectContext(cwd) === 'standalone') {
     console.error(styleText('red', 'Error: boardsmith pack is for packaging the BoardSmith library itself'));
     console.error(styleText('dim', 'You are in a standalone game project.'));
-    console.error(styleText('dim', 'Games depend on boardsmith from npm or a local file: link.'));
+    console.error(styleText('dim', 'Games install BoardSmith from a tarball or a local file: link.'));
     process.exit(1);
   }
 

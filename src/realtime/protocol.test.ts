@@ -145,7 +145,7 @@ describe('the real-time message format', () => {
   });
 });
 
-describe('boardsmith/realtime/protocol', () => {
+describe('@boardsmith/engine/realtime/protocol', () => {
   it('compiles for a platform relay on a runtime with no DOM, and under a consumer\'s noUncheckedIndexedAccess, with the checksum and step types it needs (#1918)', () => {
     const step: StepRecord<InputValue> = { inputs: { 1: 'left' }, reveal: 3 };
     expect(Number.isInteger(stateChecksum(step))).toBe(true);

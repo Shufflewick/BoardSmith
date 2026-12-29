@@ -228,7 +228,7 @@ it.
 
 For `Milestone: final-acceptance`, the designer's own playthrough is paired with the **5-person
 silent phone usability gate** (`build/final-acceptance.md`,
-`node_modules/boardsmith/docs/ui.md` "Check it on a real phone"): hand a real phone
+`node_modules/@boardsmith/engine/docs/ui.md` "Check it on a real phone"): hand a real phone
 running the game to 5 unfamiliar players, say nothing, and watch them play from Turn 1. Any point
 where 2 or more players hesitate or quit routes to `build/revise.md` and is fixed before closing
 final acceptance.

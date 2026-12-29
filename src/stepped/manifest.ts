@@ -1,7 +1,7 @@
 import { pageFormatProblem, type PageFormat } from '../ui/host/format.js';
 import { checkOptions, checkSeatOptions, type GameOption, type GameOptions, type SeatOption, type SeatOptions } from './options.js';
 
-/** What a boardsmith/stepped manifest carries that BoardSmith writes from the rules and the building engine; a host checks the rest itself. */
+/** What a @boardsmith/engine/stepped manifest carries that BoardSmith writes from the rules and the building engine; a host checks the rest itself. */
 export type SteppedManifest = {
   readonly displayName: string;
   readonly firstTurnTip?: string;

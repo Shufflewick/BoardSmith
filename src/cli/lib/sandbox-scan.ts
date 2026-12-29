@@ -80,7 +80,7 @@ export function scanSourceForSandboxViolations(
       continue;
     }
     // `eslint-disable` comments (e.g. `@typescript-eslint/no-unused-vars`);
-    if (!m.ruleId?.startsWith('boardsmith/')) continue;
+    if (!m.ruleId?.startsWith('@boardsmith/engine/')) continue;
     if (ruleIds && !ruleIds.includes(m.ruleId)) continue;
     violations.push({
       file: relPath,

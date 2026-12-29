@@ -66,7 +66,7 @@ describe('the platform-reachable engine type-checks under Workers globals (#488)
           },
           files: [
             'workers-globals.d.ts',
-            ...PLATFORM_ENTRY_POINTS.map((entry) => `node_modules/boardsmith/${entry}`),
+            ...PLATFORM_ENTRY_POINTS.map((entry) => `node_modules/@boardsmith/engine/${entry}`),
           ],
         },
         null,

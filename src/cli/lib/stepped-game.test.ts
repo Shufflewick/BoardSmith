@@ -36,7 +36,7 @@ const changedGame = await projectSteppedGame(changed, 'test');
 const hall = project(`export { hall as game } from ${JSON.stringify(fileURLToPath(new URL('../../stepped/examples/hall.ts', import.meta.url)))};\n`, {}, 'world');
 const hallGame = await projectSteppedGame(hall, 'test');
 
-describe("the engine's checks of a boardsmith/stepped game", () => {
+describe("the engine's checks of a @boardsmith/engine/stepped game", () => {
   it('passes a game whose recorded games still replay, and says what it checked', () => {
     expect(steppedGameChecks(kept, keptGame!)).toEqual([
       'The manifest derives from the rules.',
@@ -50,9 +50,9 @@ describe("the engine's checks of a boardsmith/stepped game", () => {
     expect(() => steppedGameChecks(changed, changedGame!)).toThrow(`${join(RECORDINGS_DIR, 'opening.json')}: The recording ended in another position`);
   });
 
-  it('refuses, saying what to export, a project whose rules declare no boardsmith/stepped game', async () => {
+  it('refuses, saying what to export, a project whose rules declare no @boardsmith/engine/stepped game', async () => {
     const other = project(`export const game = 'not this';\n`);
-    await expect(projectSteppedGame(other, 'test')).rejects.toThrow(/must export the game as game, declared with boardsmith\/stepped/);
+    await expect(projectSteppedGame(other, 'test')).rejects.toThrow(/must export the game as game, declared with @boardsmith\/engine\/stepped/);
   });
 
   it('plays a world declared "backend": "world" through a hosted world', () => {

@@ -330,7 +330,7 @@ shape). It belongs late — after game-end/scoring is verified, since an opponen
 states to evaluate against. If the sketch has **no** bot-opponent chunk and the game is a table
 (not a persistent world) of more than one seat, insert one before final acceptance without asking:
 a player must be able to play it against the computer, and the game's `bot` in `rules.game` is what
-plays those seats (`node_modules/boardsmith/docs/bots.md`). A solo game (`players: { max: 1 }` in
+plays those seats (`node_modules/@boardsmith/engine/docs/bots.md`). A solo game (`players: { max: 1 }` in
 `rules.game`) needs no bot-opponent chunk: its one seat is the player's. Dispatch the
 `judgement` role's agent (`npx --no-install boardsmith-pipeline agent judgement`) against
 `${CLAUDE_SKILL_DIR}/../bs-insert-chunk/SKILL.md`, on the `insert-chunk-<slug>` branch made from

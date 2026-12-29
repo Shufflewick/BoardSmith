@@ -62,7 +62,7 @@ const take = (table: ReturnType<typeof createDevTable>, seat: number, count: num
   if (!answer.ok) throw new Error(answer.reason);
 };
 
-describe("the dev host's table for a boardsmith/stepped game", () => {
+describe("the dev host's table for a @boardsmith/engine/stepped game", () => {
   it('shows each seat its frame and the move list as moves are made', () => {
     const table = createDevTable(stones(3), { seats: 2, seed: 'dev', options: {}, carried: null, bots: [] });
     take(table, 1, 3);

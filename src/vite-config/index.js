@@ -8,7 +8,7 @@ import { GAME_EXCLUDES, SIM_FILES, SIM_MODE, SIM_NAME } from './test-files.js';
 /**
  * A game's whole vite and vitest config. A game's `vite.config.ts` is
  *
- *   import { defineGameViteConfig } from 'boardsmith/vite-config';
+ *   import { defineGameViteConfig } from '@boardsmith/engine/vite-config';
  *   export default defineGameViteConfig();
  *
  * and it has no `vitest.config.*` (vitest reads `vite.config.ts` when there is none). Settings of the
@@ -19,7 +19,7 @@ import { GAME_EXCLUDES, SIM_FILES, SIM_MODE, SIM_NAME } from './test-files.js';
  * - The Vue plugin, keeping no template comments. A component whose template starts with one
  *   compiles to a fragment, which drops a parent's attributes in production, and the CLI may have
  *   loaded Vue's development compiler, which keeps them by default, before vite sets NODE_ENV (#1817).
- * - `resolve.dedupe: ['vue']`. `boardsmith` installs as a symlink to a checkout carrying its own
+ * - `resolve.dedupe: ['vue']`. BoardSmith installs as a symlink to a checkout carrying its own
  *   copy of vue, so without it the bundle can hold two Vue runtimes, two reactivity systems and two
  *   provide/inject registries, which silently breaks state shared across the game/library boundary.
  *   A single-copy guarantee, not a version pin: the game installs whichever vue it likes.
@@ -29,7 +29,7 @@ import { GAME_EXCLUDES, SIM_FILES, SIM_MODE, SIM_NAME } from './test-files.js';
  *   in-browser smoke test under `tests/browser/` at any depth, which runs under Playwright
  *   (`boardsmith verify`, `boardsmith smoke`), not vitest. `configDefaults.exclude` is spread in
  *   because setting `exclude` at all replaces vitest's defaults.
- * - Leave to load files from the `boardsmith` package's folder, by `packageAccess` below.
+ * - Leave to load files from the `@boardsmith/engine` package's folder, by `packageAccess` below.
  * - The rerun triggers of `rerunTriggers` below.
  * - The test classes of `testClasses` below: sims (`*.sim.test.ts`) run only under `--mode sims`.
  *
@@ -38,7 +38,7 @@ import { GAME_EXCLUDES, SIM_FILES, SIM_MODE, SIM_NAME } from './test-files.js';
  *
  * Plain JavaScript, with its types in `index.d.ts`, because Node loads a vite config's imports
  * itself: it strips no TypeScript from a file under `node_modules`, where a packed or vendored
- * boardsmith lives.
+ * BoardSmith lives.
  *
  * @param {import('vitest/config').UserConfig} [overrides]
  * @returns {import('vitest/config').UserConfig}

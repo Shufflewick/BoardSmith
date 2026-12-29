@@ -121,7 +121,7 @@ report and log line the dispatch produces can be traced to its chunk. Then inclu
    (`build/ask.md`).
 6. **The filing rule** — a BoardSmith bug or a genuine library gap is recorded in `FILINGS.md` and
    returned in the report (`orchestrate/filings.md`); it is never patched into
-   `node_modules/boardsmith` (`build/build.md` "Boundaries" rule 2), and it never silently becomes
+   `node_modules/@boardsmith/engine` (`build/build.md` "Boundaries" rule 2), and it never silently becomes
    a workaround nobody wrote down.
 7. **The return shape** below, verbatim, with the instruction that its final message must be
    exactly that report and nothing else.

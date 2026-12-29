@@ -265,7 +265,7 @@ export async function contractCommand(options: ContractOptions): Promise<void> {
     console.error('It reads and writes src/contract/engine-contract.json, which is a');
     console.error('development-time file — an installed copy of BoardSmith has nothing to record.');
     console.error(styleText('dim', '\nTo see which engine a project is running, check its own installed copy:'));
-    console.error(styleText('dim', '  node_modules/boardsmith/src/contract/engine-contract.json\n'));
+    console.error(styleText('dim', '  node_modules/@boardsmith/engine/src/contract/engine-contract.json\n'));
     process.exitCode = 1;
     return;
   }

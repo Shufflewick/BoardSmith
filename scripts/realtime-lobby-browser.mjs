@@ -1,7 +1,7 @@
 import { assert, check, recordRealtimeFrames, runBrowserRegression, summarise, waitUntil } from './browser-harness.mjs';
 
 const ui = `import { h } from 'vue';
-import { defineUi } from 'boardsmith/ui';
+import { defineUi } from '@boardsmith/engine/ui';
 
 export default defineUi({
   controls: [],

@@ -112,7 +112,7 @@ describe('shove, the real-time test game', () => {
   });
 
   it('is written in whole-number math, so it lints clean under configs.realtime', async () => {
-    expect(await enabledRules(plugin.configs.realtime, 'src/rules/shove.ts')).toContain('boardsmith/whole-number-math');
+    expect(await enabledRules(plugin.configs.realtime, 'src/rules/shove.ts')).toContain('@boardsmith/engine/whole-number-math');
     const messages = new Linter().verify(
       fixtureSource,
       [

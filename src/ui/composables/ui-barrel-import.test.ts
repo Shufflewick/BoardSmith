@@ -7,7 +7,7 @@ const barrel: { module?: typeof import('../index.js'); error?: unknown } = await
   (error: unknown) => ({ error }),
 );
 
-describe('boardsmith/ui barrel import — TOOL-03 (D19): side-effect-free under jsdom', () => {
+describe('@boardsmith/engine/ui barrel import — TOOL-03 (D19): side-effect-free under jsdom', () => {
   it('imports the ui barrel under jsdom without throwing', () => {
     expect(barrel.error).toBeUndefined();
     expect(barrel.module).toBeDefined();

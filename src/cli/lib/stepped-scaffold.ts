@@ -9,7 +9,7 @@ export function steppedScaffoldFiles(displayName: string): GeneratedFile[] {
   ];
 }
 
-const rulesIndex = (displayName: string) => `import { defineSchema, nextSeat, rulesFor, value } from 'boardsmith/stepped';
+const rulesIndex = (displayName: string) => `import { defineSchema, nextSeat, rulesFor, value } from '@boardsmith/engine/stepped';
 
 // Everything the game remembers is plain data declared here; every field is saved, and each seat sees all of it.
 const schema = defineSchema({
@@ -39,8 +39,8 @@ export const game = rules.game({
 `;
 
 const GAME_TEST = `import { describe, expect, it } from 'vitest';
-import { play, start } from 'boardsmith/stepped';
-import { table } from 'boardsmith/stepped/testing';
+import { play, start } from '@boardsmith/engine/stepped';
+import { table } from '@boardsmith/engine/stepped/testing';
 import { game } from '../src/rules/index.js';
 
 describe('the game', () => {

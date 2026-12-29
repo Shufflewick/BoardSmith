@@ -7,7 +7,7 @@ const DESKTOP = { width: 1440, height: 900 };
 
 // The board docs/ui.md describes for a full-screen map.
 const BOARD = `<script setup lang="ts">
-import { useSeat } from 'boardsmith/stepped/ui';
+import { useSeat } from '@boardsmith/engine/stepped/ui';
 import type { game } from '../rules/index.js';
 
 const seat = useSeat<typeof game>();
@@ -29,7 +29,7 @@ const seat = useSeat<typeof game>();
 .map__controls > * { pointer-events: auto; }
 </style>
 `;
-const UI = `import { defineUi } from 'boardsmith/ui';
+const UI = `import { defineUi } from '@boardsmith/engine/ui';
 import type { game } from '../rules/index.js';
 import Board from './Board.vue';
 

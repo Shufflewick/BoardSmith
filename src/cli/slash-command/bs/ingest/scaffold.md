@@ -215,12 +215,12 @@ says when it is made), make these small edits directly on that branch and commit
 ## Required Reading Pointer
 
 A fresh session about to touch the scaffolded project's output should still read the base
-BoardSmith docs before generating any code: `node_modules/boardsmith/docs/getting-started.md`,
-`node_modules/boardsmith/docs/rules.md`, `node_modules/boardsmith/docs/kit.md`,
-`node_modules/boardsmith/docs/ui.md` and `node_modules/boardsmith/docs/testing.md`. The game is
-written with `boardsmith/stepped`: its rules are `src/rules/index.ts` (and any modules it imports),
+BoardSmith docs before generating any code: `node_modules/@boardsmith/engine/docs/getting-started.md`,
+`node_modules/@boardsmith/engine/docs/rules.md`, `node_modules/@boardsmith/engine/docs/kit.md`,
+`node_modules/@boardsmith/engine/docs/ui.md` and `node_modules/@boardsmith/engine/docs/testing.md`. The game is
+written with `@boardsmith/engine/stepped`: its rules are `src/rules/index.ts` (and any modules it imports),
 exporting `game`; its board, when it has one, is `src/ui/Board.vue`, given to `defineUi` in `src/ui/index.ts`; its tests use `table` from
-`boardsmith/stepped/testing`. This file does not restate the docs' content;
+`@boardsmith/engine/stepped/testing`. This file does not restate the docs' content;
 `bs-build-chunk`'s own `investigate` step owns the full required-reading discipline for chunk
 work. This scaffold step's concern is limited to: names derived correctly, `init` run from the
 right place, and the empty skeleton proven to compile and serve before any rules are written.

@@ -2,7 +2,7 @@ import type { GeneratedFile } from './project-scaffold.js';
 import { SMOKE_SPEC_PATH, UI_FILE } from './game-project.js';
 
 function generateRulesIndexTs(): string {
-  return `import type { RealtimeGame } from 'boardsmith/realtime';
+  return `import type { RealtimeGame } from '@boardsmith/engine/realtime';
 
 export const BOARD_SIZE = 8;
 
@@ -83,7 +83,7 @@ export const realtimeGame: RealtimeGame<PaintState, PaintInput> = {
 }
 
 function generateUiIndexTs(): string {
-  return `import { defineUi } from 'boardsmith/ui';
+  return `import { defineUi } from '@boardsmith/engine/ui';
 import type { realtimeGame } from '../rules/index.js';
 import { CONTROLS, paintInput } from './controls.js';
 import PaintBoard from './PaintBoard.vue';
@@ -96,7 +96,7 @@ export default defineUi<typeof realtimeGame>({ board: PaintBoard, controls: CONT
 }
 
 function generateControlsTs(): string {
-  return `import type { RealtimeControl } from 'boardsmith/ui';
+  return `import type { RealtimeControl } from '@boardsmith/engine/ui';
 import type { Direction, PaintInput } from '../rules/index.js';
 
 // Keys are KeyboardEvent.code names, the physical key, so Shift and Caps Lock never change which key is which.
@@ -127,7 +127,7 @@ export function paintInput(active: readonly string[]): PaintInput | null {
 function generatePaintBoardVue(): string {
   return `<script setup lang="ts">
 import { computed } from 'vue';
-import type { RealtimeView } from 'boardsmith/realtime';
+import type { RealtimeView } from '@boardsmith/engine/realtime';
 import { BOARD_SIZE, cellIndex, scores, type PaintState } from '../rules/index.js';
 
 const props = defineProps<{
@@ -204,8 +204,8 @@ p {
 function generateTouchControlsVue(): string {
   return `<script setup lang="ts">
 import { onMounted, onUnmounted, ref, watchEffect } from 'vue';
-import { createTouchActionButton, createTouchDpad } from 'boardsmith/client';
-import { useHandedness } from 'boardsmith/ui';
+import { createTouchActionButton, createTouchDpad } from '@boardsmith/engine/client';
+import { useHandedness } from '@boardsmith/engine/ui';
 import { heldDirection } from './controls.js';
 
 const props = defineProps<{
@@ -262,8 +262,8 @@ onUnmounted(() => {
 
 function generateTestTs(): string {
   return `import { describe, expect, it } from 'vitest';
-import { playRealtime } from 'boardsmith/realtime';
-import type { StepRecord } from 'boardsmith/realtime/protocol';
+import { playRealtime } from '@boardsmith/engine/realtime';
+import type { StepRecord } from '@boardsmith/engine/realtime/protocol';
 import { BOARD_SIZE, realtimeGame, scores, type PaintInput } from '../src/rules/index.js';
 
 const seed = 'test';
@@ -368,8 +368,8 @@ function generateBoardTestTs(): string {
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { nextTick } from 'vue';
 import { mount } from '@vue/test-utils';
-import { handedness } from 'boardsmith/client';
-import type { RealtimeView } from 'boardsmith/realtime';
+import { handedness } from '@boardsmith/engine/client';
+import type { RealtimeView } from '@boardsmith/engine/realtime';
 import { BOARD_SIZE, type PaintState } from '../src/rules/index.js';
 import PaintBoard from '../src/ui/PaintBoard.vue';
 import TouchControls from '../src/ui/TouchControls.vue';
@@ -481,7 +481,7 @@ describe('TouchControls', () => {
 }
 
 function generateSmokeSpecTs(): string {
-  return `import { defineRealtimeSmokeTest } from 'boardsmith/testing/browser';
+  return `import { defineRealtimeSmokeTest } from '@boardsmith/engine/testing/browser';
 import { realtimeGame } from '../../src/rules/index.js';
 
 // The in-browser smoke test, which runs on request. \`boardsmith smoke\` serves this game with

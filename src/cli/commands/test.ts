@@ -57,7 +57,7 @@ export async function testCommand(patterns: string[], options: TestOptions): Pro
   await reportPassed(cwd, run.progress.files, options);
 }
 
-// A whole run of a boardsmith/stepped game's tests also runs the checks every such game needs, which ship here rather than in each game.
+// A whole run of a @boardsmith/engine/stepped game's tests also runs the checks every such game needs, which ship here rather than in each game.
 async function runEngineChecks(cwd: string, patterns: readonly string[], options: TestOptions): Promise<void> {
   if (patterns.length > 0 || options.sims || options.changed !== undefined) return;
   let passed: string[] | undefined;

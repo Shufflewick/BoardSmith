@@ -1,5 +1,5 @@
 {
-  "name": "boardsmith",
+  "name": "@boardsmith/engine",
   "version": "0.0.1",
   "type": "module",
   "description": "Library for designing digital board games",

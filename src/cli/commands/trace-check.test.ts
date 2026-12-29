@@ -63,7 +63,7 @@ describe('scanTestCitations', () => {
 
   it('importsRules is false for a file importing only engine/testing packages', () => {
     const result = scanTestCitations(
-      `import { TestGame } from 'boardsmith/testing';\nimport { describe, it } from 'vitest';\n`,
+      `import { TestGame } from '@boardsmith/engine/testing';\nimport { describe, it } from 'vitest';\n`,
     );
     expect(result.importsRules).toBe(false);
   });
@@ -391,7 +391,7 @@ describe('traceCheckCommand', () => {
       'tests/jab.test.ts',
       `import { resolveJab } from '../src/rules/jab.js';\n// no citation here\n`,
     );
-    await writeTestFile(project, 'tests/a11y.test.ts', `import { render } from 'boardsmith/testing';\n`);
+    await writeTestFile(project, 'tests/a11y.test.ts', `import { render } from '@boardsmith/engine/testing';\n`);
 
     const result = await traceCheckCommand({ project });
 

@@ -5,7 +5,7 @@
      the library does not have.
 
      WHY IT EXISTS: `build/build.md` "Boundaries" rule 3 says a library shortfall is FILED, never
-     patched — `node_modules/boardsmith` is the designer's real library checkout and is read-only.
+     patched — `node_modules/@boardsmith/engine` is the designer's real library checkout and is read-only.
      This is where a filing lands, and `orchestrate/filings.md` is how it gets from here to the
      BoardSmith issue tracker (github.com/Shufflewick/BoardSmith) so it can actually be fixed.
 
@@ -54,7 +54,7 @@
      - Blocked: the chunk slug this came out of, and whether it blocked that chunk or was worked
        around
      - Workaround in the game: what the game does instead, or "none — the chunk is blocked"
-     - BoardSmith version: from the game's own `boardsmith` dependency (never guessed)
+     - BoardSmith version: from the game's own `@boardsmith/engine` dependency (never guessed)
      - Reported: recorded | posted | posted-by-designer | declined — `recorded` means it lives
        only here; `declined` means the designer chose not to report it (and stands, never re-asked)
      - Issue: the issue URL, or "n/a — not posted"

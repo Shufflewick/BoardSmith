@@ -99,7 +99,7 @@ platform shows a player. Screenshot that iframe, never the bar. The table page i
 shell: from 640px wide the players, the log and the menu sit in a sidebar left of the board; below
 it a strip of seat tokens and one menu button runs across the top. The Action Panel opens under the
 board from Actions, and the shell holds it open while the board cannot make a move the seat has
-(`node_modules/boardsmith/docs/ui.md` "What BoardSmith builds" and "Styling and layout"). Capture it
+(`node_modules/@boardsmith/engine/docs/ui.md` "What BoardSmith builds" and "Styling and layout"). Capture it
 at three widths, named by the screen they stand for, with the Action Panel open:
 
 | Tier (name) | Capture size | What it shows |

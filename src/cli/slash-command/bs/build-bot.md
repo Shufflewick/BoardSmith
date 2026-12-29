@@ -16,9 +16,9 @@ needs no bot change. Your job is two functions and the tests that prove them:
   what it cannot see.
 - **`score(state, seat)`** rates a position for a seat, from 0 (lost) to 1 (won).
 
-Read `node_modules/boardsmith/docs/bots.md` in full before writing anything, and
-`node_modules/boardsmith/docs/rules.md` and `node_modules/boardsmith/docs/testing.md` for the rules
-and the test kit. `node_modules/boardsmith/docs/getting-started.md` says how a project is laid out.
+Read `node_modules/@boardsmith/engine/docs/bots.md` in full before writing anything, and
+`node_modules/@boardsmith/engine/docs/rules.md` and `node_modules/@boardsmith/engine/docs/testing.md` for the rules
+and the test kit. `node_modules/@boardsmith/engine/docs/getting-started.md` says how a project is laid out.
 
 ## How to Talk to the Designer
 
@@ -210,12 +210,12 @@ answers `{ ok: false, reason }` naming the missing bot: that is each test's firs
 reason to see before writing Phase 5.
 
 Use these helpers, filling in the game's own state type and seat count. They play through the
-host calls from `boardsmith/stepped`, so any seat order, including seats moving at once, works.
+host calls from `@boardsmith/engine/stepped`, so any seat order, including seats moving at once, works.
 
 ```ts
 import { describe, expect, it } from 'vitest';
-import { awaited, nextPick, offers, play, searchMove, start, viewOf, type BotLevel, type Json, type State } from 'boardsmith/stepped';
-import { table } from 'boardsmith/stepped/testing';
+import { awaited, nextPick, offers, play, searchMove, start, viewOf, type BotLevel, type Json, type State } from '@boardsmith/engine/stepped';
+import { table } from '@boardsmith/engine/stepped/testing';
 import { game, type GameData } from '../src/rules/index.js';
 
 const SEATS = 2;
@@ -294,7 +294,7 @@ expectation to make a test pass; fix `fill` or `score`.
 ## Phase 5: Write `fill` and `score`
 
 Add `bot: { fill, score }` to `rules.game`, following "The Bot: `fill` and `score`" above and the
-example game in `node_modules/boardsmith/docs/bots.md`.
+example game in `node_modules/@boardsmith/engine/docs/bots.md`.
 
 **Gradients, not verdicts.** Before the end, `score` returns a gradient, never only 0 or 1. Here
 `points`, `outcome`, `others` and `MAX_LEAD` stand for the game's own fields and helpers:

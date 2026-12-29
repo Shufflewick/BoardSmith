@@ -6,7 +6,7 @@ import { steppedProject } from './stepped-project.test-helper.js';
 import { tempTree } from '../../testing/temp-tree.test-helper.js';
 
 function rulesSource(maxPlayers: number): string {
-  return `import { defineSchema, rulesFor, value } from 'boardsmith/stepped';
+  return `import { defineSchema, rulesFor, value } from '@boardsmith/engine/stepped';
 const rules = rulesFor(defineSchema({ turn: value<number>() }));
 export const game = rules.game({ name: 'Fixture', players: { min: 3, max: ${maxPlayers} }, setup: () => ({ turn: 1 }), moves: {}, after: (_, { end }) => end({ draw: true }) });
 `;

@@ -129,7 +129,7 @@ describe('initCommand — a scaffolded project is portable and has no dangling a
 
   it('writes a relative boardsmith dependency path, never an absolute one', async () => {
     const projectPath = await scaffold();
-    const link: string = JSON.parse(read('package.json')).dependencies.boardsmith;
+    const link: string = JSON.parse(read('package.json')).dependencies['@boardsmith/engine'];
 
     expect(link.startsWith('file:')).toBe(true);
     expect(link.startsWith('file:/')).toBe(false);

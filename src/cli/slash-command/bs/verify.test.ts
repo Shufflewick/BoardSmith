@@ -733,7 +733,7 @@ describe('translate-example.md — CHECK-06/TEST-01\'s second judgment contract 
         const doc = read('verify/translate-example.md');
     expect(GENERATED_TEST_SANDBOX_RULES.length).toBeGreaterThan(0);
     for (const rule of GENERATED_TEST_SANDBOX_RULES) {
-      expect(doc).toContain(rule.replace('boardsmith/', ''));
+      expect(doc).toContain(rule.replace('@boardsmith/engine/', ''));
     }
   });
 

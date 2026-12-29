@@ -1,8 +1,8 @@
 # Square Grid Aspect
 
-**Documentation:** Read `node_modules/boardsmith/docs/kit.md` ("Grids", "A square grid") and `node_modules/boardsmith/docs/ui.md` ("Paths and picks of several") before using this recipe.
+**Documentation:** Read `node_modules/@boardsmith/engine/docs/kit.md` ("Grids", "A square grid") and `node_modules/@boardsmith/engine/docs/ui.md` ("Paths and picks of several") before using this recipe.
 
-This recipe is a whole small game written with `boardsmith/stepped`: the rules below are `src/rules/index.ts` and the board is `src/ui/Board.vue`, which `src/ui/index.ts` gives the page. Take the parts the game needs; the rulebook decides the rules.
+This recipe is a whole small game written with `@boardsmith/engine/stepped`: the rules below are `src/rules/index.ts` and the board is `src/ui/Board.vue`, which `src/ui/index.ts` gives the page. Take the parts the game needs; the rulebook decides the rules.
 
 ## Rules (src/rules/index.ts)
 
@@ -10,7 +10,7 @@ Breakthrough on a 6 by 6 board: each seat starts with two rows of pawns. A pawn 
 
 <!-- typecheck: game src/rules/index.ts -->
 ```ts
-import { defineSchema, nextSeat, piece, rulesFor, squareGrid, value, zone, type DeepReadonly, type Offset, type StateOf } from 'boardsmith/stepped';
+import { defineSchema, nextSeat, piece, rulesFor, squareGrid, value, zone, type DeepReadonly, type Offset, type StateOf } from '@boardsmith/engine/stepped';
 
 // A fixed shape, not state: made once, and imported by the board too.
 export const board = squareGrid(6, 6);
@@ -87,7 +87,7 @@ The board draws the squares in a CSS grid, highlights what the seat may pick now
 ```vue
 <script setup lang="ts">
 import { computed } from 'vue';
-import { useSeat } from 'boardsmith/stepped/ui';
+import { useSeat } from '@boardsmith/engine/stepped/ui';
 import { board, type game } from '../rules/index.js';
 
 const seat = useSeat<typeof game>();
@@ -168,11 +168,11 @@ const dark = (square: string): boolean => {
 
 ## The page (src/ui/index.ts)
 
-The board makes every move from start to finish, so `handles` lists them all and the page starts with the Action Panel closed (node_modules/boardsmith/docs/ui.md "Moves the board handles").
+The board makes every move from start to finish, so `handles` lists them all and the page starts with the Action Panel closed (node_modules/@boardsmith/engine/docs/ui.md "Moves the board handles").
 
 <!-- typecheck: game src/ui/index.ts -->
 ```ts
-import { defineUi } from 'boardsmith/ui';
+import { defineUi } from '@boardsmith/engine/ui';
 import type { game } from '../rules/index.js';
 import Board from './Board.vue';
 

@@ -22,7 +22,7 @@ const recommended = () => configs.recommended[0];
 
 describe('plugin metadata', () => {
   it('identifies itself so ESLint can report which plugin flagged a problem', () => {
-    expect(plugin.meta.name).toBe('eslint-plugin-boardsmith');
+    expect(plugin.meta.name).toBe('@boardsmith/engine/eslint-plugin');
     expect(plugin.meta.version).toBeTruthy();
   });
 });
@@ -47,17 +47,17 @@ describe('rules export', () => {
 
 describe('recommended config', () => {
   it('is a flat config with a name ESLint can report', () => {
-    expect(recommended().name).toBe('boardsmith/recommended');
+    expect(recommended().name).toBe('@boardsmith/engine/recommended');
   });
 
-  it('registers the plugin under the boardsmith namespace', () => {
-    // Flat config takes an object here, not ESLint 8's string array; otherwise no boardsmith/* rule resolves.
-    expect(recommended().plugins?.boardsmith).toBe(plugin);
+  it('registers the plugin under the name of the package', () => {
+    // Flat config takes an object here, not ESLint 8's string array; otherwise no @boardsmith/engine/* rule resolves.
+    expect(recommended().plugins?.['@boardsmith/engine']).toBe(plugin);
   });
 
   it('turns on every rule the plugin ships except the real-time ones', () => {
     expect(Object.keys(recommended().rules).sort())
-      .toEqual(TABLE_RULES.map((name) => `boardsmith/${name}`).sort());
+      .toEqual(TABLE_RULES.map((name) => `@boardsmith/engine/${name}`).sort());
   });
 
   it('sets every rule to error, not warn', () => {
@@ -75,9 +75,9 @@ describe('rule groups (#534)', () => {
   });
 
   it('recommended enables every rule but the real-time ones for rules code, and all but determinism for src/ui', async () => {
-    const all = TABLE_RULES.map((name) => `boardsmith/${name}`).sort();
+    const all = TABLE_RULES.map((name) => `@boardsmith/engine/${name}`).sort();
     expect(await enabledRules(configs.recommended, 'src/rules/game.ts')).toEqual(all);
-    const determinism = ruleGroups.determinism.map((name) => `boardsmith/${name}`);
+    const determinism = ruleGroups.determinism.map((name) => `@boardsmith/engine/${name}`);
     expect(await enabledRules(configs.recommended, 'src/ui/App.vue')).toEqual(all.filter((r) => !determinism.includes(r)));
   });
 
@@ -96,13 +96,13 @@ describe('rule groups (#534)', () => {
 
 describe('realtime config', () => {
   it('enables every rule for real-time rules code, whole-number math included', async () => {
-    const all = RULE_NAMES.map((name) => `boardsmith/${name}`).sort();
+    const all = RULE_NAMES.map((name) => `@boardsmith/engine/${name}`).sort();
     expect(await enabledRules(configs.realtime, 'src/rules/game.ts')).toEqual(all);
   });
 
   it('leaves determinism and whole-number math off in src/ui, where drawing between steps needs fractions', async () => {
-    const off = [...ruleGroups.determinism, ...ruleGroups.wholeNumber].map((name) => `boardsmith/${name}`);
-    const all = RULE_NAMES.map((name) => `boardsmith/${name}`).sort();
+    const off = [...ruleGroups.determinism, ...ruleGroups.wholeNumber].map((name) => `@boardsmith/engine/${name}`);
+    const all = RULE_NAMES.map((name) => `@boardsmith/engine/${name}`).sort();
     expect(await enabledRules(configs.realtime, 'src/ui/Canvas.vue')).toEqual(all.filter((r) => !off.includes(r)));
   });
 
@@ -115,7 +115,7 @@ describe('realtime config', () => {
       ],
       'src/rules/game.ts',
     );
-    expect(messages.map((m) => m.ruleId).sort()).toEqual(['boardsmith/no-nondeterministic', 'boardsmith/whole-number-math']);
+    expect(messages.map((m) => m.ruleId).sort()).toEqual(['@boardsmith/engine/no-nondeterministic', '@boardsmith/engine/whole-number-math']);
   });
 });
 
@@ -147,7 +147,7 @@ describe('end-to-end through ESLint', () => {
     ];
     for (const [ruleName, code] of cases) {
       const messages = lint(code);
-      expect(messages.map((m) => m.ruleId), code).toContain(`boardsmith/${ruleName}`);
+      expect(messages.map((m) => m.ruleId), code).toContain(`@boardsmith/engine/${ruleName}`);
       expect(messages[0].severity, `${ruleName} did not error`).toBe(2);
     }
   });
@@ -164,9 +164,9 @@ describe('end-to-end through ESLint', () => {
       setTimeout(() => {}, 1);
     `);
     expect(new Set(messages.map((m) => m.ruleId))).toEqual(new Set([
-      'boardsmith/no-filesystem',
-      'boardsmith/no-nondeterministic',
-      'boardsmith/no-timers',
+      '@boardsmith/engine/no-filesystem',
+      '@boardsmith/engine/no-nondeterministic',
+      '@boardsmith/engine/no-timers',
     ]));
   });
 

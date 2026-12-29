@@ -47,7 +47,7 @@ export type RealtimeOutcome = { readonly winners: readonly number[] } | { readon
  * only from the current state and that step's inputs, so every browser running the same
  * steps holds the same state. `Input` is the game's own per-seat, per-step value; the
  * runtime carries it and never reads it. Write the game with whole-number math only
- * (`configs.realtime` in `boardsmith/eslint-plugin` enforces it).
+ * (`configs.realtime` in `@boardsmith/engine/eslint-plugin` enforces it).
  */
 export interface RealtimeGame<State, Input extends InputValue> {
   /** The seat counts this game plays at. A host seats it within this range, and `boardsmith build` publishes it as the game's player count. */

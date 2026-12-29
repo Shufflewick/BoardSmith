@@ -1,5 +1,5 @@
 import { existsSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
-import { join, resolve, dirname, extname, sep } from 'node:path';
+import { join, posix, resolve, dirname, extname, sep } from 'node:path';
 import { toPosix } from '../lib/posix-path.js';
 import { build, type Plugin as EsbuildPlugin } from 'esbuild';
 import { pathToFileURL, fileURLToPath } from 'node:url';
@@ -8,6 +8,8 @@ import type { GameRules } from '../../stepped/index.js';
 import type { RealtimeGame } from '../../realtime/index.js';
 import type { InputValue } from '../../realtime/protocol.js';
 import { requireRulesIndex, resolveRulesDir } from '../lib/game-project.js';
+import { PACKAGE_NAME } from '../lib/project-paths.js';
+import { readIfExistsSync } from '../lib/read-if-exists.js';
 import { withCommandBuildDir } from '../lib/command-build-dir.js';
 import { getProjectContext } from '../lib/project-context.js';
 import { moduleStateViolations } from '../lib/module-state.js';
@@ -30,7 +32,7 @@ export function boardsmithSourceEntries(): ReadonlyMap<string, string> {
     manifest = JSON.parse(readFileSync(manifestPath, 'utf-8')) as { exports?: Record<string, unknown> };
   } catch (error) {
     throw new Error(
-      `Could not read ${manifestPath}, so 'boardsmith/...' imports cannot be resolved from ` +
+      `Could not read ${manifestPath}, so '${PACKAGE_NAME}/...' imports cannot be resolved from ` +
         `source. This is the BoardSmith checkout's own manifest and it is where every ` +
         `entrypoint is declared: ${error instanceof Error ? error.message : String(error)}`,
     );
@@ -39,7 +41,7 @@ export function boardsmithSourceEntries(): ReadonlyMap<string, string> {
   const declared = Object.entries(manifest.exports ?? {});
   if (declared.length === 0) {
     throw new Error(
-      `${manifestPath} declares no "exports", so nothing says what 'boardsmith/...' means. ` +
+      `${manifestPath} declares no "exports", so nothing says what '${PACKAGE_NAME}/...' means. ` +
         'Every entrypoint a game may import is declared there.',
     );
   }
@@ -53,7 +55,7 @@ export function boardsmithSourceEntries(): ReadonlyMap<string, string> {
           (target as { types?: string } | null)?.types);
     if (typeof file !== 'string') continue;
     entries.set(
-      subpath === '.' ? 'boardsmith' : `boardsmith/${subpath.replace(/^\.\//, '')}`,
+      posix.join(PACKAGE_NAME, subpath),
       resolve(cliMonorepoRoot, file),
     );
   }
@@ -67,7 +69,7 @@ function boardsmithResolvePlugin(context: 'monorepo' | 'standalone'): EsbuildPlu
     return {
       name: 'boardsmith-resolve-noop',
       setup() {
-        // No-op: let normal resolution handle boardsmith imports
+        // No-op: let normal resolution handle BoardSmith imports
       },
     };
   }
@@ -75,7 +77,7 @@ function boardsmithResolvePlugin(context: 'monorepo' | 'standalone'): EsbuildPlu
   return {
     name: 'boardsmith-resolve',
     setup(esbuildBuild) {
-      esbuildBuild.onResolve({ filter: /^boardsmith(\/.*)?$/ }, (args) => {
+      esbuildBuild.onResolve({ filter: new RegExp(`^${PACKAGE_NAME}(/.*)?$`) }, (args) => {
         // An unexported specifier is left to esbuild, which refuses it by name; inventing a path would turn a typo into a missing file.
         const file = boardsmithSourceEntries().get(args.path);
         return file === undefined ? undefined : { path: file };
@@ -138,7 +140,7 @@ export function packageSourceFile(pathUnderSrc: string): string {
   if (!existsSync(file)) {
     throw new Error(
       `this BoardSmith install is missing its own source file src/${pathUnderSrc}. ` +
-        'Reinstall boardsmith so the package is whole',
+        'Reinstall BoardSmith so the package is whole',
     );
   }
   return file;
@@ -148,26 +150,41 @@ export function cliSourceFile(pathUnderCli: string): string {
   return packageSourceFile(join('cli', pathUnderCli));
 }
 
-function installedBoardsmith(rulesPath: string): string | undefined {
-  for (let dir = rulesPath; ; dir = dirname(dir)) {
-    const candidate = join(dir, 'node_modules', 'boardsmith');
-    if (existsSync(candidate)) return realpathSync.native(candidate);
+interface EngineCopy {
+  name: string;
+  dir: string;
+}
+
+// Known by the command it provides, since a copy made before the rename has another package name (#2231).
+function engineCopyHolding(file: string): EngineCopy | undefined {
+  for (let dir = dirname(file); ; dir = dirname(dir)) {
+    const raw = readIfExistsSync(join(dir, 'package.json'), (path) => readFileSync(path, 'utf-8'));
+    if (raw !== undefined) {
+      const { name, bin } = JSON.parse(raw) as { name: string; bin?: { boardsmith?: string } };
+      // The case on disk, so a link or a command typed in other case on macOS is still the same install.
+      return bin?.boardsmith === undefined ? undefined : { name, dir: realpathSync.native(dir) };
+    }
     if (dirname(dir) === dir) return undefined;
   }
 }
 
 // Each install brings its own engine, and a bundle must hold exactly one (#696).
-function requireOneBoardsmith(rulesPath: string, inputs: readonly string[]): void {
-  const game = installedBoardsmith(rulesPath);
+function requireOneBoardsmith(inputs: readonly string[]): void {
   const cliAsBundled = realpathSync(resolve(dirname(cliSourceFile('cli.ts')), '..', '..'));
-  // The case on disk, so a link or a command typed in other case on macOS is still the same install.
+  const fromCli = (input: string): boolean => input.startsWith(cliAsBundled + sep);
+  if (!inputs.some(fromCli)) return;
   const cli = realpathSync.native(cliAsBundled);
-  if (game === undefined || game === cli || !inputs.some((input) => input.startsWith(cliAsBundled + sep))) return;
+  const other = inputs.filter((input) => !fromCli(input)).map(engineCopyHolding).find((copy) => copy !== undefined && copy.dir !== cli);
+  if (other === undefined) return;
+  const why =
+    `This game's rules import ${other.name} from ${other.dir}, but this boardsmith command runs from ${cli}. ` +
+    'The command builds its own code into the rules bundle, so the bundle would hold two copies of the engine. ';
   throw new Error(
-    `This game's rules import boardsmith from ${game}, but this boardsmith command runs from ${cli}. ` +
-      'The command builds its own code into the rules bundle, so the bundle would hold two copies of the engine. ' +
-      "Run the game's own boardsmith from the game's directory " +
-      `(npx boardsmith ...), or install this boardsmith into the game (npm install ${cli}).`,
+    other.name === PACKAGE_NAME
+      ? `${why}Run the game's own boardsmith from the game's directory ` +
+          `(npx boardsmith ...), or install this boardsmith into the game (npm install ${cli}).`
+      : `${why}The package is now called ${PACKAGE_NAME}: install it in the game (npm install ${cli}) ` +
+          `and change the game's imports as ${join(cli, 'docs', 'migration-guide.md')} says.`,
   );
 }
 
@@ -201,7 +218,7 @@ async function bundleForRelease(args: {
     plugins: [boardsmithResolvePlugin(args.context), rawImportPlugin],
   });
   const inputs = Object.keys(metafile.inputs).map((input) => resolve(workingDir, input));
-  if (args.context === 'standalone' && args.rulesPath !== undefined) requireOneBoardsmith(args.rulesPath, inputs);
+  if (args.context === 'standalone' && args.rulesPath !== undefined) requireOneBoardsmith(inputs);
   return { code: outputFiles[0]!.text, inputs };
 }
 
@@ -215,7 +232,7 @@ function requireNoModuleState(inputs: readonly string[]): void {
   );
 }
 
-// A rules bundle for a game written with boardsmith/stepped: the wire's members over JSON, from the game's `game` export, requiring nothing (#2052).
+// A rules bundle for a game written with @boardsmith/engine/stepped: the wire's members over JSON, from the game's `game` export, requiring nothing (#2052).
 export async function buildSteppedBundle(args: { rulesPath: string; tempDir: string; context: 'monorepo' | 'standalone'; members: readonly string[] }): Promise<string> {
   const glue = JSON.stringify(toPosix(packageSourceFile('stepped/wire.ts')));
   const { code, inputs } = await bundleForRelease({
@@ -233,13 +250,13 @@ export async function buildSteppedBundle(args: { rulesPath: string; tempDir: str
   return code;
 }
 
-// The rules' `game` export: a table game or a world written with boardsmith/stepped.
+// The rules' `game` export: a table game or a world written with @boardsmith/engine/stepped.
 export async function loadSteppedGame(rulesPath: string, tempDir: string, context: 'monorepo' | 'standalone'): Promise<GameRules<unknown>> {
   const bundlePath = await buildRuntimeBundle({ rulesPath, tempDir, name: 'stepped-game', context, exports: ['export const game = rules.game;'] });
   const { game } = await importRules(bundlePath);
   if (!declaredWithStepped(game)) {
     throw new Error(
-      `${join(rulesPath, 'index.ts')} must export the game as game, declared with boardsmith/stepped: ` +
+      `${join(rulesPath, 'index.ts')} must export the game as game, declared with @boardsmith/engine/stepped: ` +
         '`export const game = rulesFor(schema).game({ ... })`, or `worldRulesFor(schema).world({ ... })` for a world.',
     );
   }
@@ -297,7 +314,7 @@ export async function buildRuntimeBundle(args: RuntimeBundleArgs): Promise<strin
     plugins: [boardsmithResolvePlugin(args.context), rawImportPlugin],
   });
   if (args.context === 'standalone') {
-    requireOneBoardsmith(args.rulesPath, Object.keys(metafile.inputs).map((input) => resolve(workingDir, input)));
+    requireOneBoardsmith(Object.keys(metafile.inputs).map((input) => resolve(workingDir, input)));
   }
   return bundlePath;
 }

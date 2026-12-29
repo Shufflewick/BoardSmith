@@ -6,15 +6,15 @@ import { tempTree } from '../../testing/temp-tree.test-helper.js';
 import shoveSource from '../../realtime/shove.test-helper.ts?raw';
 
 export const SHOVE_RULES = shoveSource
-  .replace("from './index.js'", "from 'boardsmith/realtime'")
+  .replace("from './index.js'", "from '@boardsmith/engine/realtime'")
   .replace('export const shove:', 'export const realtimeGame:');
 
-if (!SHOVE_RULES.includes('export const realtimeGame:') || !SHOVE_RULES.includes("from 'boardsmith/realtime'")) {
+if (!SHOVE_RULES.includes('export const realtimeGame:') || !SHOVE_RULES.includes("from '@boardsmith/engine/realtime'")) {
   throw new Error('realtime-project.test-helper could not turn shove.test-helper.ts into a rules entry: its import or export line changed.');
 }
 
 const UI = `import { h } from 'vue';
-import { defineUi, type RealtimeBoardProps } from 'boardsmith/ui';
+import { defineUi, type RealtimeBoardProps } from '@boardsmith/engine/ui';
 import type { realtimeGame, ShoveState } from '../rules/index';
 
 export default defineUi<typeof realtimeGame>({

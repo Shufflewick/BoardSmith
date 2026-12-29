@@ -1,5 +1,5 @@
 {
-  "revision": 700,
+  "revision": 701,
   "history": [
     {
       "revision": 1,
@@ -3500,6 +3500,11 @@
       "revision": 700,
       "date": "2026-12-29",
       "summary": "boardsmith build writes solo.html for a table game that takes one player or has a bot: the player in seat 1 against bots in the browser, started, kept and resumed by its host with the solo messages (#2230)"
+    },
+    {
+      "revision": 701,
+      "date": "2026-12-29",
+      "summary": "The package is @boardsmith/engine: every import path (@boardsmith/engine/stepped, /ui, /host, /realtime/protocol and the rest), the installed folder node_modules/@boardsmith/engine and the lint rules (@boardsmith/engine/no-network) carry the new name, and a pack is boardsmith-engine-<version>.tgz. No bundle, wire or message changed (#2231)"
     }
   ]
 }

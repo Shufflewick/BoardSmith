@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { promises as fs } from 'node:fs';
 import { dirname, join } from 'node:path';
+import { linkBoardsmith } from '../../testing/installed-modules.test-helper.js';
 import { tempTree } from '../../testing/temp-tree.test-helper.js';
 import { captureExecutionContext, executionContextChange } from './execution-context.js';
 import { commitAll, git, initRepo, writeFiles as write } from './verify-result.test-helper.js';
@@ -12,7 +13,7 @@ const INSTALLED = "the installed packages (npm's install records)";
 const LINKED = 'the packages linked from outside the repository';
 
 const installedBoardsmith = (version: string) => ({
-  'node_modules/boardsmith/package.json': JSON.stringify({ name: 'boardsmith', version }),
+  'node_modules/@boardsmith/engine/package.json': JSON.stringify({ name: '@boardsmith/engine', version }),
 });
 
 const installRecord = (...packages: string[]) => JSON.stringify({ packages: Object.fromEntries(packages.map((p) => [`node_modules/${p}`, {}])) });
@@ -25,7 +26,7 @@ async function project(name = 'game'): Promise<string> {
     'package-lock.json': '{ "lockfileVersion": 3 }\n',
     'src/rules.ts': 'export const fee = (price: number) => price * 2;\n',
     'tests/rules.test.ts': "it('fee', () => {});\n",
-    'node_modules/.package-lock.json': installRecord('boardsmith', 'vitest'),
+    'node_modules/.package-lock.json': installRecord('@boardsmith/engine', 'vitest'),
     ...installedBoardsmith('1.0.0'),
   });
   initRepo(dir);
@@ -48,21 +49,21 @@ describe('the execution context: what the tests run with besides the repository 
 
   it('names the install when what is installed changed, which no commit shows', async () => {
     const dir = await project();
-    expect(await afterChange(dir, dir, { 'node_modules/.package-lock.json': installRecord('boardsmith', 'vitest', 'left-pad') })).toBe(INSTALLED);
+    expect(await afterChange(dir, dir, { 'node_modules/.package-lock.json': installRecord('@boardsmith/engine', 'vitest', 'left-pad') })).toBe(INSTALLED);
   });
 
   it('names the BoardSmith the game loads, before and after, when it changed', async () => {
     const dir = await project();
     expect(await afterChange(dir, dir, installedBoardsmith('1.0.1'))).toMatch(
-      /^the BoardSmith this command runs and the game loads \(was .*boardsmith@1\.0\.0.*, now .*boardsmith@1\.0\.1.*\)$/,
+      /^the BoardSmith this command runs and the game loads \(was .*@boardsmith\/engine@1\.0\.0.*, now .*@boardsmith\/engine@1\.0\.1.*\)$/,
     );
   });
 
   describe('a worktree (#477)', () => {
-    async function worktree(dir: string, packages = ['boardsmith']): Promise<string> {
+    async function worktree(dir: string, packages = ['@boardsmith/engine']): Promise<string> {
       const path = join(dir, '.worktrees', 'demo');
       git(dir, 'worktree', 'add', '-q', '-b', 'codex/demo', path);
-      await fs.mkdir(join(path, 'node_modules'));
+      await fs.mkdir(join(path, 'node_modules', '@boardsmith'), { recursive: true });
       await fs.copyFile(join(dir, 'node_modules', '.package-lock.json'), join(path, 'node_modules', '.package-lock.json'));
       for (const pkg of packages) await fs.symlink(join(dir, 'node_modules', pkg), join(path, 'node_modules', pkg), 'dir');
       return path;
@@ -72,7 +73,7 @@ describe('the execution context: what the tests run with besides the repository 
       const dir = await project();
       const tree = await worktree(dir);
       expect((await captureExecutionContext(tree)).parts).toEqual((await captureExecutionContext(dir)).parts);
-      expect(await afterChange(tree, tree, { 'node_modules/.package-lock.json': installRecord('boardsmith', 'vitest', 'left-pad') })).toBe(INSTALLED);
+      expect(await afterChange(tree, tree, { 'node_modules/.package-lock.json': installRecord('@boardsmith/engine', 'vitest', 'left-pad') })).toBe(INSTALLED);
     });
   });
 
@@ -82,7 +83,7 @@ describe('the execution context: what the tests run with besides the repository 
       await write(root, {
         '.gitignore': '.boardsmith/\nnode_modules/\n',
         'games/bid/src/rules.ts': 'export const o = 1;\n',
-        'node_modules/.package-lock.json': installRecord('boardsmith'),
+        'node_modules/.package-lock.json': installRecord('@boardsmith/engine'),
         ...installedBoardsmith('1.0.0'),
       });
       initRepo(root);
@@ -92,7 +93,7 @@ describe('the execution context: what the tests run with besides the repository 
 
     it('names the install above the game, or the BoardSmith it resolves to, when it changed', async () => {
       const install = await repository();
-      expect(await afterChange(install.dir, install.root, { 'node_modules/.package-lock.json': installRecord('boardsmith', 'left-pad') })).toBe(INSTALLED);
+      expect(await afterChange(install.dir, install.root, { 'node_modules/.package-lock.json': installRecord('@boardsmith/engine', 'left-pad') })).toBe(INSTALLED);
       const boardsmith = await repository();
       expect(await afterChange(boardsmith.dir, boardsmith.root, installedBoardsmith('2.0.0'))).toMatch(/^the BoardSmith this command runs and the game loads/);
     });
@@ -108,7 +109,7 @@ describe('the execution context: what the tests run with besides the repository 
         commitAll(dep, 'dep');
       }
       await fs.symlink(dep, join(dir, 'node_modules', 'dep'), 'dir');
-      await write(dir, { 'node_modules/.package-lock.json': installRecord('boardsmith', 'vitest', 'dep') });
+      await write(dir, { 'node_modules/.package-lock.json': installRecord('@boardsmith/engine', 'vitest', 'dep') });
       return { dir, dep };
     }
 
@@ -178,9 +179,9 @@ describe('the execution context: what the tests run with besides the repository 
       const { dir } = await withSibling({ git: true });
       const tree = join(dir, '.worktrees', 'demo');
       git(dir, 'worktree', 'add', '-q', '-b', 'codex/demo', tree);
-      await fs.mkdir(join(tree, 'node_modules'));
+      await fs.mkdir(join(tree, 'node_modules', '@boardsmith'), { recursive: true });
       await fs.copyFile(join(dir, 'node_modules', '.package-lock.json'), join(tree, 'node_modules', '.package-lock.json'));
-      for (const pkg of ['boardsmith', 'dep']) await fs.symlink(join(dir, 'node_modules', pkg), join(tree, 'node_modules', pkg), 'dir');
+      for (const pkg of ['@boardsmith/engine', 'dep']) await fs.symlink(join(dir, 'node_modules', pkg), join(tree, 'node_modules', pkg), 'dir');
       expect((await captureExecutionContext(tree)).parts).toEqual((await captureExecutionContext(dir)).parts);
     });
 
@@ -285,20 +286,19 @@ describe('the execution context: what the tests run with besides the repository 
   });
 });
 
-const boardsmithPart = async (dir: string): Promise<string> => (await captureExecutionContext(dir)).parts.boardsmith;
+const boardsmithPart = async (dir: string): Promise<string> => (await captureExecutionContext(dir)).parts.engine;
 
 describe('the BoardSmith a game loads', () => {
   it('is resolved from the game folder upwards, the way Node resolves an import, following a link to a checkout', async () => {
     const tree = tempTree('bs-context-game-');
     const checkout = join(tree, 'boardsmith');
-    await write(checkout, { 'package.json': JSON.stringify({ name: 'boardsmith', version: '0.0.0-dev' }) });
+    await write(checkout, { 'package.json': JSON.stringify({ name: '@boardsmith/engine', version: '0.0.0-dev' }) });
     const root = join(tree, 'repo');
     await write(root, { ...installedBoardsmith('1.0.0'), 'games/bid/package.json': '{}\n' });
     const dir = join(root, 'games', 'bid');
-    expect((await boardsmithPart(dir)).endsWith(`; game loads ${await fs.realpath(join(root, 'node_modules', 'boardsmith'))}`)).toBe(true);
+    expect((await boardsmithPart(dir)).endsWith(`; game loads ${await fs.realpath(join(root, 'node_modules', '@boardsmith/engine'))}`)).toBe(true);
 
-    await fs.mkdir(join(dir, 'node_modules'), { recursive: true });
-    await fs.symlink(checkout, join(dir, 'node_modules', 'boardsmith'), 'dir');
+    linkBoardsmith(join(dir, 'node_modules'), checkout);
     expect((await boardsmithPart(dir)).endsWith(`; game loads ${await fs.realpath(checkout)}`)).toBe(true);
   });
 
@@ -306,34 +306,33 @@ describe('the BoardSmith a game loads', () => {
     const tree = tempTree('bs-context-game-');
     const dir = join(tree, 'game');
     await write(dir, { 'package.json': '{}\n' });
-    expect(await boardsmithPart(dir)).toMatch(/; game loads no boardsmith$/);
+    expect(await boardsmithPart(dir)).toMatch(/; game loads no BoardSmith$/);
   });
 
   it('refuses a BoardSmith install whose package.json it cannot read, rather than looking past it', async () => {
     const tree = tempTree('bs-context-game-');
     const dir = join(tree, 'game');
-    await fs.mkdir(join(dir, 'node_modules', 'boardsmith', 'package.json'), { recursive: true });
-    await expect(boardsmithPart(dir)).rejects.toThrow(/Could not read .*node_modules[\\/]boardsmith[\\/]package\.json \(EISDIR\)/);
+    await fs.mkdir(join(dir, 'node_modules', '@boardsmith/engine', 'package.json'), { recursive: true });
+    await expect(boardsmithPart(dir)).rejects.toThrow(/Could not read .*node_modules[\\/]@boardsmith[\\/]engine[\\/]package\.json \(EISDIR\)/);
   });
 });
 
 describe('which BoardSmith runs or is loaded', () => {
   async function gameLoading(tree: string, root: string): Promise<string> {
     const dir = join(tree, 'game');
-    await fs.mkdir(join(dir, 'node_modules'), { recursive: true });
-    await fs.symlink(root, join(dir, 'node_modules', 'boardsmith'), 'dir');
+    linkBoardsmith(join(dir, 'node_modules'), root);
     return dir;
   }
 
   it('names a checkout by its commit and its uncommitted changes, so an edit to BoardSmith is a new revision', async () => {
     const tree = tempTree('bs-context-tool-');
     const root = join(tree, 'boardsmith');
-    await write(root, { 'package.json': JSON.stringify({ name: 'boardsmith', version: '0.0.0-dev' }), 'src/engine.ts': 'export const e = 1;\n' });
+    await write(root, { 'package.json': JSON.stringify({ name: '@boardsmith/engine', version: '0.0.0-dev' }), 'src/engine.ts': 'export const e = 1;\n' });
     initRepo(root);
     commitAll(root, 'engine');
     const dir = await gameLoading(tree, root);
     const clean = await boardsmithPart(dir);
-    expect(clean).toMatch(/ \+ boardsmith@0\.0\.0-dev [0-9a-f]{40} [0-9a-f]{64}; game loads /);
+    expect(clean).toMatch(/ \+ @boardsmith\/engine@0\.0\.0-dev [0-9a-f]{40} [0-9a-f]{64}; game loads /);
     expect(await boardsmithPart(dir)).toBe(clean);
 
     await write(root, { 'src/engine.ts': 'export const e = 2;\n' });
@@ -354,7 +353,7 @@ describe('which BoardSmith runs or is loaded', () => {
   it('names an installed copy, which has no git of its own, by its version', async () => {
     const tree = tempTree('bs-context-tool-');
     const root = join(tree, 'installed');
-    await write(root, { 'package.json': JSON.stringify({ name: 'boardsmith', version: '3.1.4' }) });
-    expect(await boardsmithPart(await gameLoading(tree, root))).toMatch(/ \+ boardsmith@3\.1\.4; game loads /);
+    await write(root, { 'package.json': JSON.stringify({ name: '@boardsmith/engine', version: '3.1.4' }) });
+    expect(await boardsmithPart(await gameLoading(tree, root))).toMatch(/ \+ @boardsmith\/engine@3\.1\.4; game loads /);
   });
 });

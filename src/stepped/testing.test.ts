@@ -16,7 +16,7 @@ const jumps = {
   positions: {},
 } as const;
 
-describe('the boardsmith/stepped test kit', () => {
+describe('the @boardsmith/engine/stepped test kit', () => {
   it('sets up a position from one literal and plays moves by name with typed picks', () => {
     const game = table(checkers, { seats: 2, data: jumps });
     game.play(1, 'move', { piece: 'a', path: ['e5', 'g3'] });

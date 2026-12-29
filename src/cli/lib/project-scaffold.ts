@@ -1,4 +1,4 @@
-import { DESIGN_DIR, SCRATCH_DIR } from './project-paths.js';
+import { DESIGN_DIR, PACKAGE_NAME, SCRATCH_DIR } from './project-paths.js';
 import { GAME_VITE_CONFIG, GAME_VITE_CONFIG_FILE } from './test-run-scope.js';
 import { boardsmithPackageRoot } from './boardsmith-version.js';
 import { relative, resolve } from 'node:path';
@@ -20,7 +20,7 @@ export interface GeneratedFile {
   content: string;
 }
 
-// A relative file: link, never a registry spec (npm's boardsmith is not ours, #849); an absolute path breaks npm install on other machines.
+// A relative file: link, never a registry spec (no registry has it, #849); an absolute path breaks npm install on other machines.
 export function boardsmithDependencySpec(projectPath: string): string {
   const link = relative(resolve(projectPath), boardsmithPackageRoot());
   return `file:${toPosix(link)}`;
@@ -56,7 +56,7 @@ export function generatePackageJson(config: ProjectConfig, projectPath: string):
     version: '0.0.1',
     type: 'module',
     dependencies: {
-      boardsmith: boardsmithDependencySpec(projectPath),
+      [PACKAGE_NAME]: boardsmithDependencySpec(projectPath),
       vue: '^3.5.48',
     },
     devDependencies: {

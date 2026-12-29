@@ -25,7 +25,7 @@ const bundleText = bundle.outputFiles[0].text;
 function installedLayout(prefix: string, options: { shipsSource: boolean; checkout?: boolean; link?: boolean }) {
   const sandbox = fixtureSandbox(prefix);
   const game = join(sandbox.root, 'my-game');
-  const pkg = options.checkout ? join(sandbox.root, 'BoardSmith') : join(game, 'node_modules', 'boardsmith');
+  const pkg = options.checkout ? join(sandbox.root, 'BoardSmith') : join(game, 'node_modules', '@boardsmith/engine');
   mkdirSync(join(pkg, 'dist'), { recursive: true });
   if (options.checkout) mkdirSync(join(pkg, '.git'));
   mkdirSync(game, { recursive: true });
@@ -37,7 +37,7 @@ function installedLayout(prefix: string, options: { shipsSource: boolean; checko
     join(sandbox.root, 'bin', 'npm.cmd'),
     `@node -e "require('fs').appendFileSync(process.argv[1], process.argv.slice(2).join(' ') + '\\n')" "${npmCalls}" %*\r\n`,
   );
-  writeFileSync(join(pkg, 'package.json'), JSON.stringify({ name: 'boardsmith', version: '0.0.0' }));
+  writeFileSync(join(pkg, 'package.json'), JSON.stringify({ name: '@boardsmith/engine', version: '0.0.0' }));
   writeFileSync(join(pkg, 'dist', 'cli.js'), bundleText);
   if (options.shipsSource) symlinkSync(join(REPO_ROOT, 'src'), join(pkg, 'src'));
 

@@ -25,7 +25,7 @@ describe('scanSandboxViolations', () => {
     write('src/rules/game.ts', 'export const x: number = Math.random();\n');
     const violations = scanSandboxViolations(dir, false);
     expect(violations).toHaveLength(1);
-    expect(violations[0].ruleId).toBe('boardsmith/no-nondeterministic');
+    expect(violations[0].ruleId).toBe('@boardsmith/engine/no-nondeterministic');
     expect(violations[0].file).toBe('src/rules/game.ts');
     expect(violations[0].line).toBe(1);
   });
@@ -66,7 +66,7 @@ describe('scanSandboxViolations', () => {
         ruleId: 'parse-error',
         message: "Could not be checked for forbidden APIs: Parsing error: ')' expected. Fix the file so it parses.",
       },
-      expect.objectContaining({ file: 'src/rules/game.ts', ruleId: 'boardsmith/no-nondeterministic' }),
+      expect.objectContaining({ file: 'src/rules/game.ts', ruleId: '@boardsmith/engine/no-nondeterministic' }),
     ]);
   });
 
@@ -82,20 +82,20 @@ describe('scanSandboxViolations', () => {
   });
 
   it('reports a file it cannot parse whichever rules the caller asked for (#2019)', () => {
-    expect(scanSourceForSandboxViolations('export const x = (;\n', 'tests/x.test.ts', false, ['boardsmith/no-network']).map((v) => v.ruleId)).toEqual(['parse-error']);
+    expect(scanSourceForSandboxViolations('export const x = (;\n', 'tests/x.test.ts', false, ['@boardsmith/engine/no-network']).map((v) => v.ruleId)).toEqual(['parse-error']);
   });
 
   it('scans a linked file under src as the file it points to, under the link\'s path', () => {
     write('outside/sneaky.ts', 'export const t = fetch("/x");\n');
     symlinkSync(join(dir, 'outside', 'sneaky.ts'), join(dir, 'src', 'rules', 'linked.ts'));
-    expect(scanSandboxViolations(dir, false).map((v) => [v.file, v.ruleId])).toEqual([['src/rules/linked.ts', 'boardsmith/no-network']]);
+    expect(scanSandboxViolations(dir, false).map((v) => [v.file, v.ruleId])).toEqual([['src/rules/linked.ts', '@boardsmith/engine/no-network']]);
   });
 
   it('flags security violations in UI helpers outside src/rules', () => {
     write('src/ui/helper.ts', 'export function load(): Promise<Response> {\n  return fetch("/data");\n}\n');
     const violations = scanSandboxViolations(dir, false);
-    expect(violations.map((v) => v.ruleId)).toContain('boardsmith/no-network');
-    expect(violations.find((v) => v.ruleId === 'boardsmith/no-network')?.file).toBe('src/ui/helper.ts');
+    expect(violations.map((v) => v.ruleId)).toContain('@boardsmith/engine/no-network');
+    expect(violations.find((v) => v.ruleId === '@boardsmith/engine/no-network')?.file).toBe('src/ui/helper.ts');
   });
 
   it('flags violations inside .vue <script> blocks with correct line numbers', () => {
@@ -104,7 +104,7 @@ describe('scanSandboxViolations', () => {
       '<template>\n  <div />\n</template>\n\n<script setup lang="ts">\nconst data = fetch("/data");\n</script>\n',
     );
     const violations = scanSandboxViolations(dir, false);
-    const net = violations.find((v) => v.ruleId === 'boardsmith/no-network');
+    const net = violations.find((v) => v.ruleId === '@boardsmith/engine/no-network');
     expect(net).toBeDefined();
     expect(net?.file).toBe('src/ui/components/Board.vue');
     expect(net?.line).toBe(6);
@@ -120,7 +120,7 @@ describe('scanSandboxViolations', () => {
     expect(violations.some((v) => v.file === 'src/ui/anim.ts')).toBe(false);
     expect(
       violations.some(
-        (v) => v.file === 'src/rules/logic.ts' && v.ruleId === 'boardsmith/no-nondeterministic',
+        (v) => v.file === 'src/rules/logic.ts' && v.ruleId === '@boardsmith/engine/no-nondeterministic',
       ),
     ).toBe(true);
   });
@@ -129,7 +129,7 @@ describe('scanSandboxViolations', () => {
     write('src/ui/net.ts', 'export function go() { return fetch("/x"); }\n');
     const violations = scanSandboxViolations(dir, false);
     expect(
-      violations.some((v) => v.file === 'src/ui/net.ts' && v.ruleId === 'boardsmith/no-network'),
+      violations.some((v) => v.file === 'src/ui/net.ts' && v.ruleId === '@boardsmith/engine/no-network'),
     ).toBe(true);
   });
 
@@ -158,11 +158,11 @@ describe('scanSandboxViolations', () => {
     write('src/rules/d.ts', 'export function go() { setTimeout(() => {}, 1); }\n');
     write('src/ui/e.ts', 'export const v = eval("1");\n');
     const rules = new Set(scanSandboxViolations(dir, false).map((v) => v.ruleId));
-    expect(rules).toContain('boardsmith/no-nondeterministic');
-    expect(rules).toContain('boardsmith/no-filesystem');
-    expect(rules).toContain('boardsmith/no-network');
-    expect(rules).toContain('boardsmith/no-timers');
-    expect(rules).toContain('boardsmith/no-eval');
+    expect(rules).toContain('@boardsmith/engine/no-nondeterministic');
+    expect(rules).toContain('@boardsmith/engine/no-filesystem');
+    expect(rules).toContain('@boardsmith/engine/no-network');
+    expect(rules).toContain('@boardsmith/engine/no-timers');
+    expect(rules).toContain('@boardsmith/engine/no-eval');
   });
 
   it('flags networking module imports and member-expression fetch', () => {
@@ -171,7 +171,7 @@ describe('scanSandboxViolations', () => {
     write('src/ui/c.ts', 'export function go() { return window.fetch("/x"); }\n');
     write('src/rules/d.ts', "export const p = import('dgram');\n");
     const network = scanSandboxViolations(dir, false).filter(
-      (v) => v.ruleId === 'boardsmith/no-network',
+      (v) => v.ruleId === '@boardsmith/engine/no-network',
     );
     const files = new Set(network.map((v) => v.file));
     expect(files).toContain('src/rules/a.ts');
@@ -192,7 +192,7 @@ describe('scanSandboxViolations', () => {
     );
     const violations = scanSandboxViolations(dir, false);
     expect(violations.map((v) => v.ruleId)).toContain(
-      'boardsmith/no-silent-dispatch-fallthrough'
+      '@boardsmith/engine/no-silent-dispatch-fallthrough'
     );
   });
 

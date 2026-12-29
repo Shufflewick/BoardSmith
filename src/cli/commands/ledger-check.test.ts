@@ -21,6 +21,7 @@ import {
   VERIFIED_AGAINST_HEADING,
   renderVerifiedAgainst,
 } from './chunk-provenance.js';
+import { linkBoardsmith } from '../../testing/installed-modules.test-helper.js';
 import { tempTree } from '../../testing/temp-tree.test-helper.js';
 import { buildVerifyResult, writeVerifyResult } from '../lib/verify-result.js';
 
@@ -945,8 +946,7 @@ describe('ledgerCheck — cited evidence must be in git (#292)', () => {
       await fs.mkdir(dirname(join(checkout, rel)), { recursive: true });
       await fs.writeFile(join(checkout, rel), text);
     }
-    await fs.mkdir(join(dir, 'node_modules'), { recursive: true });
-    await fs.symlink(checkout, join(dir, 'node_modules', 'boardsmith'));
+    linkBoardsmith(join(dir, 'node_modules'), checkout);
     commitAt(dir, '2026-09-23T12:00:00Z');
     return dir;
   }
@@ -963,10 +963,10 @@ describe('ledgerCheck — cited evidence must be in git (#292)', () => {
         'design/chunks/game-end/CHUNK.md': verifiedClaims(
           '1. **The engine finishes a complete game.**',
           '   > if (this.complete) { return this.finish();',
-          '   Source: ../node_modules/boardsmith/src/engine/flow/engine.ts:2-3',
+          '   Source: ../node_modules/@boardsmith/engine/src/engine/flow/engine.ts:2-3',
           '2. **The same, cited from the project root.**',
           '   > return this.finish(); }',
-          '   Source: node_modules/boardsmith/src/engine/flow/engine.ts:3-4',
+          '   Source: node_modules/@boardsmith/engine/src/engine/flow/engine.ts:3-4',
         ),
       },
       { 'src/engine/flow/engine.ts': engineTs },
@@ -979,8 +979,8 @@ describe('ledgerCheck — cited evidence must be in git (#292)', () => {
     const dir = await withInstalledBoardSmith(
       {
         'design/DECISIONS.md': [
-          decision('../node_modules/boardsmith/src/engine/flow/gone.ts'),
-          decision('../node_modules/boardsmith/src/engine/flow/engine.ts:3-9'),
+          decision('../node_modules/@boardsmith/engine/src/engine/flow/gone.ts'),
+          decision('../node_modules/@boardsmith/engine/src/engine/flow/engine.ts:3-9'),
         ].join(''),
       },
       { 'src/engine/flow/engine.ts': engineTs },
@@ -989,7 +989,7 @@ describe('ledgerCheck — cited evidence must be in git (#292)', () => {
     const [missing] = evidence(findings);
     expect(evidence(findings)).toHaveLength(1);
     expect(missing.entry).toBe('line 2');
-    expect(missing.detail).toMatch(/installed BoardSmith \(node_modules\/boardsmith\) has no src\/engine\/flow\/gone\.ts/);
+    expect(missing.detail).toMatch(/installed BoardSmith \(node_modules\/@boardsmith\/engine\) has no src\/engine\/flow\/gone\.ts/);
     expect(missing.detail).not.toMatch(/git add/);
     const [pastEnd] = citedLines(findings);
     expect(citedLines(findings)).toHaveLength(1);

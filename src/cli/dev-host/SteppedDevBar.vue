@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// The dev host's bar over a boardsmith/stepped table: the seat menu, the game's controls and the panels for its moves, its deal and its debugging.
+// The dev host's bar over a @boardsmith/engine/stepped table: the seat menu, the game's controls and the panels for its moves, its deal and its debugging.
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { handleEscape } from '../../ui/utils/escape.js';
 import type { ToPage } from '../commands/stepped-dev-host.js';
