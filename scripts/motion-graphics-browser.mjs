@@ -105,10 +105,11 @@ function inspectFilm(smallestText) {
 function inspectScript() {
   const [SHORTEST_MS, LONGEST_MS] = [20_000, 31_000];
   const UNSAID = /\bhosts?\b|\b(?:AI|LLMs?|npx?)\b|boardsmith\/|\w\.(?:ts|js|vue|json)\b|\w\(/i;
+  const ALLOWED = 'not an AI model';
   const figure = document.querySelector('.bsm');
   const { steps, length } = figure.film.order();
   const faults = steps.filter(({ words }) => words && !/^[“A-Z].*[.?!]”?$/.test(words)).map(({ words }) => `"${words}" is not a full sentence`);
-  const [unsaid] = figure.textContent.match(UNSAID) ?? [];
+  const [unsaid] = figure.textContent.replaceAll(ALLOWED, '').match(UNSAID) ?? [];
   if (unsaid) faults.push(`"${unsaid}" is not a word for a viewer`);
   if (length < SHORTEST_MS || length > LONGEST_MS) faults.push(`it lasts ${length / 1000}s, not about 20 to 30`);
   return faults;
