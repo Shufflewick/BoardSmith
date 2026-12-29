@@ -8,7 +8,36 @@ const bsm = (() => {
   }
   const g = (...children) => el('g', {}, ...children);
   const put = (x, y, ...children) => el('g', { transform: `translate(${x} ${y})` }, ...children);
-  const text = (x, y, size, words, look = '', anchor = 'start') => el('text', { x, y, class: look, 'font-size': size, 'text-anchor': anchor }, words);
+
+  // How wide each character is in the Mac's own font at 15 units, in hundredths of its size. Pictures are laid out by these, and words drawn to fit them, so that a picture is the same in whatever font a system has.
+  const byCharacter = (widths) => new Map(Object.entries(widths).flatMap(([width, characters]) => [...characters].map((one) => [one, Number(width)])));
+  const WIDTHS = {
+    400: byCharacter({
+      24: 'ijl', 26: ' \u00a0I', 28: '.,:;/’', 30: '!', 34: 'ft', 36: '()r', 44: '1“”', 46: '-', 50: '?sx', 52: 'Jkvyz', 54: 'ac', 56: '7FLenu', 58: '2Eho',
+      60: '5bdgpq', 62: '+034689PST', 64: 'BKRYZ', 66: 'AVX', 70: '&C', 72: 'DHNU', 74: 'G', 76: 'OQw', 86: 'Mm', 90: '%', 96: 'W',
+    }),
+    600: byCharacter({
+      26: ' \u00a0ijl', 28: 'I', 30: '/', 32: '!.,:;’', 38: 'ft', 40: '()r', 46: '-', 48: '1', 50: '“”', 52: '?', 54: 'sxz', 56: 'Jackvy', 58: '7FLe', 60: 'Ehnou',
+      62: '2bdgpq', 64: '+35PST', 66: '04689BRZ', 68: 'KVY', 70: 'AX', 72: '&CD', 74: 'GNU', 76: 'HOQ', 80: 'w', 88: 'M', 90: 'm', 98: '%W',
+    }),
+  };
+  // The font spaces small words out a little and draws large ones together, and leans letters into each other as it goes.
+  const spacing = (size) => (14.2 - size) * 0.45;
+  function widthOf(words, size, weight) {
+    const hundredths = [...words].map((character) => {
+      const width = WIDTHS[weight].get(character);
+      if (width === undefined) throw new Error(`The films have no width for "${character}". Add it to WIDTHS in docs/motion/stage.js, as wide as the Mac's own font draws it.`);
+      return width + spacing(size);
+    });
+    return (hundredths.reduce((sum, width) => sum + width, 0) / 100) * size;
+  }
+  function text(x, y, size, words, look = '', anchor = 'start') {
+    const node = el('text', { x, y, class: look, 'font-size': size, 'text-anchor': anchor }, words);
+    if (/serif|mono/.test(look)) return node;
+    node.setAttribute('textLength', widthOf(words, size, look.includes('strong') ? 600 : 400));
+    node.setAttribute('lengthAdjust', 'spacingAndGlyphs');
+    return node;
+  }
   const lines = (x, y, size, rows, look, anchor, leading = size * 1.35) => g(...rows.map((row, i) => text(x, y + i * leading, size, row, look, anchor)));
   const box = (x, y, width, height, rx, attributes) => el('rect', { x, y, width, height, rx, ...attributes });
 
@@ -188,8 +217,8 @@ const bsm = (() => {
       showing = next;
     }
 
-    // Words about one subject, with `target` on that subject, up from before `action` starts until it has settled. `cue` is a small motion that brings them on, such as a button press.
-    function beat(target, words, action, { cue, mark, side = 'above', shift = 0, gap = narrow ? 9 : 10, wrap = narrow ? 210 : 230 } = {}) {
+    // Words about one subject, with `target` on that subject, up from before `action` starts until it has settled. `cue` is a small motion that brings them on, such as a button press, and `clear` is what else the callout must leave in sight.
+    function beat(target, words, action, { cue, mark, clear, side = 'above', shift = 0, gap = narrow ? 9 : 10, wrap = narrow ? 210 : 230 } = {}) {
       ready('beat');
       const count = wordCount(words);
       const most = MOST_WORDS[/“.*”/.test(words) ? 'quoted' : 'written'];
@@ -208,7 +237,7 @@ const bsm = (() => {
       const start = from + PACE.lead;
       const end = motion(start, action);
       clock = Math.max(end + PACE.settle, from + PACE.base + PACE.perWord * count);
-      steps.push({ words, target, tip, side, from, start, end, to: clock });
+      steps.push({ words, target, clear, tip, side, from, start, end, to: clock });
     }
     // The last step: hold the finished picture and its words, then put everything back where it began.
     function reset(action) {
@@ -231,19 +260,18 @@ const bsm = (() => {
   }
 
   // Shortest box that holds the words in as few lines as the width allows.
-  const ruler = document.createElement('canvas').getContext('2d');
   function wrapped(words, size, most) {
-    ruler.font = `600 ${size}px system-ui, sans-serif`;
+    const wideness = (row) => widthOf(row, size, 600);
     const fill = (limit) => words.split(' ').reduce((rows, word) => {
       const longer = rows.length > 0 ? `${rows[rows.length - 1]} ${word}` : word;
-      if (rows.length > 0 && ruler.measureText(longer).width <= limit) return [...rows.slice(0, -1), longer];
+      if (rows.length > 0 && wideness(longer) <= limit) return [...rows.slice(0, -1), longer];
       return [...rows, word];
     }, []);
     const count = fill(most).length;
     let limit = most;
     while (limit > 40 && fill(limit - 4).length === count) limit -= 4;
     const rows = fill(limit);
-    return { rows, wide: Math.max(...rows.map((row) => ruler.measureText(row).width)) };
+    return { rows, wide: Math.max(...rows.map(wideness)) };
   }
 
   const keep = (value, least, most) => Math.min(Math.max(value, least), most);
@@ -294,26 +322,22 @@ const bsm = (() => {
   // How fast every film on the page runs, where 1 is the pace it was made at.
   let speed = 1;
 
-  // Only one film plays at a time: the one most in view, or the topmost when tied. Using a film's button or timeline gives it the turn instead.
+  // Only one film plays at a time: the one most in view, or the topmost when tied. Using a film's button or timeline gives it the turn instead, until less than half of it is on screen, or less than there was then.
   const IN_VIEW = 0.5;
   const turns = (() => {
     const players = new Map();
-    let front;
     let chosen;
+    let least;
 
     const mostInView = () => [...players.values()].filter(({ share }) => share >= IN_VIEW).sort((a, b) => b.share - a.share || a.top() - b.top())[0];
     function give() {
-      const turn = chosen ?? (calm.matches ? undefined : front);
+      if (chosen?.share < least) chosen = undefined;
+      const turn = chosen ?? (calm.matches ? undefined : mostInView());
       players.forEach((player) => player.run(player === turn));
     }
     // Shares are in tenths, so that films a few pixels apart count as tied, and rounded up, so that only a film that is quite gone has none.
     const watcher = new IntersectionObserver((entries) => {
-      const [wasFront, wasShare] = [front, chosen?.share];
       for (const { target, intersectionRatio } of entries) players.get(target).share = Math.ceil(intersectionRatio * 10) / 10;
-      front = mostInView();
-      const overtaken = chosen === wasFront && chosen !== front;
-      const leaving = chosen?.share < wasShare && chosen.share < IN_VIEW;
-      if (overtaken || leaving) chosen = undefined;
       give();
     }, { threshold: Array.from({ length: 21 }, (_, i) => i / 20) });
     calm.addEventListener('change', () => {
@@ -322,21 +346,30 @@ const bsm = (() => {
       give();
     });
 
+    // Keys still reach the controls of a film that has left the screen, but it may not take the turn from there.
+    function choose(player) {
+      if (player.share === 0) return false;
+      chosen = player;
+      least = Math.min(IN_VIEW, player.share);
+      return true;
+    }
+
     return {
       join(figure, player) {
         players.set(figure, player);
         watcher.observe(figure);
       },
       press(player) {
+        if (!choose(player)) return;
         player.held = player.on;
-        chosen = player;
         give();
       },
       scrub(player, dragged) {
+        if (!choose(player)) return false;
         player.held = !player.on;
         player.dragged = dragged;
-        chosen = player;
         give();
+        return true;
       },
       release(player) {
         player.dragged = false;
@@ -450,8 +483,8 @@ const bsm = (() => {
     for (const choice of speeds) choice.addEventListener('change', () => turns.pace(Number(choice.value)));
 
     function scrubTo(at, dragged) {
-      turns.scrub(player, dragged);
-      seek(at);
+      if (turns.scrub(player, dragged)) seek(at);
+      else showTime();
     }
     scrub.addEventListener('input', () => {
       const at = Number(scrub.value);

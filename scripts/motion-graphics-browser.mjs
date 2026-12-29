@@ -1,9 +1,20 @@
 #!/usr/bin/env node
-// Every film docs/motion/pages.mjs builds: its words are up for the whole of the motion they are about, cover neither it nor what they point at, and are left pointing at something, nothing is cut off or too small to read, its button, timeline and speeds say what it is really doing, and only one film plays at a time.
+// Every film docs/motion/pages.mjs builds: its words are up for the whole of the motion they are about, cover neither it nor what they point at, and are left pointing at something, nothing is cut off or too small to read, its button, timeline and speeds say what it is really doing, and only one film plays at a time, whatever font and control styles a system brings.
+import { readFileSync } from 'node:fs';
 import { assert, check, runBrowserRegression, summarise, waitUntil } from './browser-harness.mjs';
 
 const WIDTHS = [728, 390];
 const SMALLEST_TEXT = 12;
+// What the pages ask for, and fonts that other systems may give them instead: about as wide, wider and narrower.
+const OWN_FACE = 'system-ui, sans-serif';
+const FACES = ['Arial', 'Verdana', 'Arial Narrow'];
+// Controls as a phone's browser draws them before the page's own styles, in a layer so that any of those wins.
+const BROWSER_STYLES = `@layer browser {
+  input[type="radio"] { box-sizing: border-box; width: 16px; height: 16px; margin: 3px; border: 1px solid #4C4C4C; border-radius: 50%; background: #FFFFFF; }
+  input[type="range"] { margin: 2px; border: 1px solid #4C4C4C; border-radius: 4px; }
+  input[type="range"]::-webkit-slider-thumb { border: 1px solid #4C4C4C; border-radius: 50%; box-shadow: 0 0 4px #4C4C4C; }
+  button { margin: 2px; border-radius: 12px; }
+}`;
 
 // Runs in the page: steps through its film and returns what is wrong, each fault once, at the time it is first seen.
 function inspectFilm(smallestText) {
@@ -38,7 +49,10 @@ function inspectFilm(smallestText) {
     if (now < 0) return;
     if (up.length !== 1 || up[0].i !== now || up[0].opacity < 0.99) return fault(`callout ${now + 1} is not the one that is up`, at);
     if (!within(up[0].box, 0)) fault(`callout ${now + 1} runs off the picture`, at);
-    if (overlap(up[0].box, onPage(beats[now].target), 0)) fault(`callout ${now + 1} covers what it points at`, at);
+    const { target, clear = target } = beats[now];
+    if ([target, clear].some((area) => overlap(up[0].box, onPage(area), 0))) fault(`callout ${now + 1} covers what it is about`, at);
+    const seen = [...callouts[now].querySelectorAll('text, .blue')].every((part) => part.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true }));
+    if (!seen) fault(`callout ${now + 1} has words or a pointer that do not show`, at);
   }
   const reading = (at) => beats.findIndex((beat) => at - STEP_MS >= beat.from && at < beat.start);
   function inspectMotion(moving, up, at) {
@@ -295,6 +309,18 @@ async function checkFilm(page, name) {
   });
 }
 
+async function checkFaces(open, name, width) {
+  await check(`${name}: starts, and shows all it should, in ${FACES.join(', ')} too`, async () => {
+    const found = await Promise.all(FACES.map(async (face) => {
+      const page = await open(name, { viewport: { width, height: 900 }, face });
+      const faults = await page.evaluate(inspectFilm, SMALLEST_TEXT);
+      await page.close();
+      return faults.map((fault) => `${face}: ${fault}`);
+    }));
+    assert(found.flat().length === 0, found.flat().join('\n        '));
+  });
+}
+
 async function checkTurns(page, names, width) {
   await check('all films: as the page scrolls each one plays when it is the one in view, and never two', async () => {
     const depth = await page.evaluate(() => document.documentElement.scrollHeight - innerHeight);
@@ -319,6 +345,18 @@ async function checkTurns(page, names, width) {
     const films = await waitUntil(() => read(page), (seen) => playing(seen) === 1);
     assert(playing(films) === 1, `${names[1]} is the one in view, and ${names[playing(films)] ?? 'none'} plays`);
     assertHonest(films);
+  });
+  await check('all films: keys that still reach a film out of view leave it where it is, and the one in view plays on', async () => {
+    const show = (i) => page.locator('.bsm').nth(i).evaluate((figure) => figure.scrollIntoView({ block: 'start' }));
+    for (const [control, key] of [['.bsm-play', 'Space'], ['.bsm-scrub', 'ArrowRight'], ['.bsm-scrub', 'End']]) {
+      await page.locator(control).first().focus();
+      await show(1);
+      const [before] = await waitUntil(() => read(page), (films) => playing(films) === 1);
+      await page.keyboard.press(key);
+      const films = await read(page);
+      assertHonest(films);
+      assert(playing(films) === 1 && films[0].now === before.now, `${key} takes ${names[0]} from ${before.now} to ${films[0].now}, and ${names[playing(films)] ?? 'none'} plays`);
+    }
   });
   await check('all films: Play or the timeline of another film stops the first where it is', async () => {
     await page.setViewportSize({ width, height: 1300 });
@@ -348,9 +386,13 @@ function inspectControls(oneRow) {
   return [...document.querySelectorAll('.bsm')].flatMap((figure) => {
     const controls = [...figure.querySelectorAll('.bsm-foot :is(input, button)')].map((control) => control.getBoundingClientRect());
     const [timeline, ...buttons] = controls;
+    const ink = getComputedStyle(figure).color;
+    const edges = (node) => Object.values(node.getBoundingClientRect().toJSON()).join();
+    const filled = ({ parentNode: label, nextElementSibling: face }) => edges(face) === edges(label) && getComputedStyle(face).backgroundColor === ink;
     const wanted = {
       'it lacks a button and three speeds after its timeline': buttons.length === 4,
       'a control is too small to touch': controls.every(({ width, height }) => Math.min(width, height) >= TOUCH),
+      'the chosen speed, and no other, is not filled from edge to edge': [...figure.querySelectorAll('.bsm-speeds input')].every((radio) => filled(radio) === radio.checked),
       'a control runs off the page': controls.every(({ left, right }) => left >= 0 && right <= innerWidth),
       [`its timeline and buttons are not ${oneRow ? 'on one row' : 'on a row each'}`]: oneRow ? inRow(controls) : stacked(timeline, buttons, figure),
     };
@@ -364,7 +406,6 @@ async function checkSpeeds(page, width) {
     assert(faults.length === 0, faults.join('\n        '));
   });
   await check('all films: a film that has only just started is at its start, not a hair before it', async () => {
-    await waitUntil(() => read(page), (films) => playing(films) === 0);
     const at = await page.evaluate(() => {
       const figure = document.querySelector('.bsm');
       for (const animation of figure.querySelector('.bsm-art').getAnimations({ subtree: true })) animation.startTime = document.timeline.currentTime + 1e-9;
@@ -373,7 +414,7 @@ async function checkSpeeds(page, width) {
     assert(at === 0, `it is at ${at}`);
   });
   await check('all films: a speed chosen on one film runs every film at that rate, from the very place it has reached', async () => {
-    const start = await waitUntil(() => read(page), (films) => playing(films) === 0);
+    const start = await read(page);
     assert(start.every(({ speed }) => speed === 1), 'the films do not start at 1×');
     for (const speed of [0.5, 1.5, 1]) {
       const jump = await choose(page, speed, 1);
@@ -399,6 +440,13 @@ async function checkSpeeds(page, width) {
     await press(page);
     assertRunsAt(1.5, await readOne(page), await readOne(page));
   });
+  await check('all films: the controls look the same whatever a browser draws its own like', async () => {
+    await press(page);
+    const controls = page.locator('.bsm-foot').first();
+    const before = await controls.screenshot();
+    await page.addStyleTag({ content: BROWSER_STYLES });
+    assert(before.equals(await controls.screenshot()), 'styles of the browser’s own show through');
+  });
 }
 
 async function checkReducedMotion(page) {
@@ -420,6 +468,21 @@ async function checkReducedMotion(page) {
     const played = await read(page);
     assertHonest(played);
     assert(playing(played) === 1 && isStill(played[0]), `pressing Play on the second plays ${played[playing(played)]?.name ?? 'none'}, and the first is in ${played[0].mode}`);
+  });
+}
+
+async function checkBrokenFilm(page, url, names) {
+  await check('all films: one that cannot start leaves the others to play', async () => {
+    await page.addInitScript((name) => {
+      const { animate } = Element.prototype;
+      Element.prototype.animate = function (...given) {
+        if (this.closest(`[data-film="${name}"]`)) throw new Error('This film is broken on purpose.');
+        return animate.apply(this, given);
+      };
+    }, names[0]);
+    await page.goto(url);
+    const started = await page.evaluate(() => [...document.querySelectorAll('.bsm')].filter(({ film }) => film).map(({ dataset }) => dataset.film));
+    assert(started.join() === names.slice(1).join(), `only ${started.join(', ') || 'none'} started`);
   });
 }
 
@@ -452,15 +515,27 @@ async function checkFinger(page) {
 
 await runBrowserRegression({ script: 'motion-graphics-browser.mjs', motionGraphics: true, engines: ['chromium', 'webkit'] }, async ({ launch, engine, hostUrl }) => {
   const browser = await launch();
-  const open = async (file, options) => {
+  const address = (file) => new URL(`${file}.html`, hostUrl);
+  // Opens a page, in another font if one is given, and waits for the first film to play by itself, unless motion is reduced.
+  const open = async (file, { face, ...options } = {}) => {
     const page = await browser.newPage(options);
-    page.on('pageerror', (error) => check(`${file} runs without an error`, () => Promise.reject(error)));
-    await page.goto(new URL(`${file}.html`, hostUrl).href);
+    page.on('pageerror', (error) => check(`${file} runs without an error in ${face ?? 'its own font'}`, () => Promise.reject(error)));
+    if (face) await page.setContent(readFileSync(address(file), 'utf8').replaceAll(OWN_FACE, face));
+    else await page.goto(address(file).href);
+    if (options.reducedMotion !== 'reduce') await waitUntil(() => readOne(page), ({ playing: plays }) => plays);
     return page;
   };
   try {
     const cover = await open('review');
     const names = (await read(cover)).map(({ name }) => name);
+    await check(`${FACES.join(', ')} are on this machine to try the films in, and the pages ask for ${OWN_FACE}`, async () => {
+      const [asked, ...missing] = await cover.evaluate(([own, ...faces]) => {
+        const ruler = document.createElement('canvas').getContext('2d');
+        const wide = (face) => (ruler.font = `72px ${face}`) && ruler.measureText('Seat 1').width;
+        return [getComputedStyle(document.querySelector('.bsm-art text.strong')).fontFamily === own, ...faces.filter((face) => wide(`${face}, monospace`) === wide('monospace'))];
+      }, [OWN_FACE, ...FACES]);
+      assert(asked && missing.length === 0, asked ? `install ${missing.join(' and ')}` : 'they ask for another font');
+    });
     await cover.close();
     for (const width of WIDTHS) {
       console.log(` ${width}px wide:`);
@@ -468,6 +543,7 @@ await runBrowserRegression({ script: 'motion-graphics-browser.mjs', motionGraphi
         const page = await open(name, { viewport: { width, height: 900 } });
         await checkFilm(page, name);
         await page.close();
+        await checkFaces(open, name, width);
       }
       const all = await open('review', { viewport: { width, height: 700 } });
       await checkTurns(all, names, width);
@@ -483,6 +559,9 @@ await runBrowserRegression({ script: 'motion-graphics-browser.mjs', motionGraphi
       await checkReducedMotion(reduced);
       await reduced.close();
     }
+    const broken = await browser.newPage();
+    await checkBrokenFilm(broken, address('review').href, names);
+    await broken.close();
     if (engine === 'chromium') {
       const phone = await open('review', { viewport: { width: 390, height: 900 }, hasTouch: true, isMobile: true });
       await checkFinger(phone);
