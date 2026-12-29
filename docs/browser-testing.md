@@ -15,10 +15,12 @@ share `scripts/browser-harness.mjs`. A script names its fixture in its
 - `steppedTutorials: { <name>: <rules> }` builds each `boardsmith/stepped` game and
   serves its built pages, with a host page that frames its tutorial as the
   platform does.
+- `motionGraphics: true` builds the pages of `docs/motion` with
+  `node docs/motion/pages.mjs <folder>` and opens them from disk.
 
 The harness stops the host before it removes the project, and only then lets
-the process exit (#231). The lifetime is `withFixtureRealtime` and
-`withBuiltSteppedTutorials` in `src/cli/commands/fixture-table.test-helper.ts`,
+the process exit (#231). The lifetime is `withFixtureRealtime`,
+`withBuiltSteppedTutorials` and `withMotionGraphics` in `src/cli/commands/fixture-table.test-helper.ts`,
 which `src/cli/commands/fixture-table.test.ts` starts and stops in the ordinary
 suite with no browser. The scripts run from any checkout, a worktree included:
 the fixture links its packages from wherever Node resolves this checkout's

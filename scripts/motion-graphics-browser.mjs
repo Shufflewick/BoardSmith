@@ -1,0 +1,318 @@
+#!/usr/bin/env node
+// Every film docs/motion/pages.mjs builds: its words are up for the whole of the motion they are about and cover neither it nor what they point at, nothing is cut off or too small to read, its button and timeline say what it is really doing, and only one film plays at a time.
+import { assert, check, runBrowserRegression, summarise, waitUntil } from './browser-harness.mjs';
+
+const WIDTHS = [728, 390];
+const SMALLEST_TEXT = 12;
+
+// Runs in the page: steps through its film and returns what is wrong, each fault once, at the time it is first seen.
+function inspectFilm(smallestText) {
+  const STEP_MS = 25;
+  // A new callout comes up over the old one in this long.
+  const SWAP_MS = 150;
+  const { film } = document.querySelector('.bsm');
+  const art = document.querySelector('.bsm-art');
+  const { steps, length } = film.order();
+  const beats = steps.filter((step) => step.words);
+  const reset = steps.at(-1);
+  const faults = new Map();
+  const fault = (what, at) => faults.has(what) || faults.set(what, `${what} at ${at}ms`);
+
+  const frame = art.getBoundingClientRect();
+  const view = art.viewBox.baseVal;
+  const scale = frame.width / view.width;
+  const onPage = ({ x, y, w = 0, h = 0 }) => new DOMRect(frame.left + (x - view.x) * scale, frame.top + (y - view.y) * scale, w * scale, h * scale);
+  const overlap = (a, b, slack) => a.left < b.right - slack && b.left < a.right - slack && a.top < b.bottom - slack && b.top < a.bottom - slack;
+  const within = (inner, margin) => inner.left - margin >= frame.left && inner.top - margin >= frame.top && inner.right + margin <= frame.right && inner.bottom + margin <= frame.bottom;
+
+  const shown = (node) => ({ rect: node.getBoundingClientRect(), opacity: Number(getComputedStyle(node).opacity) });
+  const callouts = [...art.querySelectorAll('.bsm-callouts > g')];
+  const calloutsUp = () => callouts.map((node, i) => ({ i, box: node.querySelector('rect.blue').getBoundingClientRect(), opacity: shown(node).opacity })).filter(({ opacity }) => opacity > 0.02);
+  const actors = [...new Set(art.getAnimations({ subtree: true }).map((animation) => animation.effect.target))].filter((node) => !node.closest('.bsm-callouts'));
+  const moved = (a, b) => ['left', 'top', 'right', 'bottom'].some((side) => Math.abs(a.rect[side] - b.rect[side]) > 0.05) || Math.abs(a.opacity - b.opacity) > 0.005;
+
+  function inspectWords(up, at) {
+    const now = beats.findIndex((beat) => at > beat.from + SWAP_MS && at < beat.to);
+    if (now < 0) return;
+    if (up.length !== 1 || up[0].i !== now || up[0].opacity < 0.99) return fault(`callout ${now + 1} is not the one that is up`, at);
+    if (!within(up[0].box, 0)) fault(`callout ${now + 1} runs off the picture`, at);
+    if (overlap(up[0].box, onPage(beats[now].target), 0)) fault(`callout ${now + 1} covers what it points at`, at);
+  }
+  function inspectMotion(moving, up, at) {
+    if (moving.length > 0 && !up.some(({ opacity }) => opacity > 0.99)) fault('something moves with no words up', at);
+    for (const { i, box } of up) if (moving.some(({ rect, opacity }) => opacity > 0.02 && overlap(box, rect, 1))) fault(`callout ${i + 1} covers something that is moving`, at);
+  }
+  function inspectBorders(at) {
+    for (const shape of art.querySelectorAll('.sheet, .ink-line')) {
+      const border = shown(shape);
+      if (overlap(border.rect, frame, 0) && !within(border.rect, (parseFloat(getComputedStyle(shape).strokeWidth) / 2) * scale)) fault(`a border is cut off by the edge of the picture`, at);
+    }
+  }
+
+  // At the very start no callout is up yet, so whatever covers a label here covers it for good.
+  film.seek(0);
+  const visible = (node) => node === art || (shown(node).opacity > 0.02 && visible(node.parentNode));
+  const paints = [...art.querySelectorAll('rect, path')].filter((shape) => visible(shape) && getComputedStyle(shape).fill !== 'none');
+  function inspectLabel(words) {
+    const box = words.getBoundingClientRect();
+    if (paints.some((shape) => words.compareDocumentPosition(shape) & Node.DOCUMENT_POSITION_FOLLOWING && overlap(box, shape.getBoundingClientRect(), 1))) fault(`"${words.textContent}" is partly covered`, 0);
+  }
+  // A card's rank sits against its own suit, so what is printed on a piece is not a label.
+  const isLabel = (words) => !words.parentNode.querySelector(':scope > .piece');
+  [...art.querySelectorAll('text')].filter((words) => visible(words) && isLabel(words)).forEach(inspectLabel);
+  for (const words of art.querySelectorAll('text')) {
+    const size = parseFloat(getComputedStyle(words).fontSize) * scale;
+    if (size < smallestText) fault(`"${words.textContent}" is ${size.toFixed(1)}px, under ${smallestText}px,`, 0);
+  }
+  if (callouts.length !== beats.length) fault(`${callouts.length} callouts for ${beats.length} beats`, 0);
+  let before;
+  for (let at = 0; at < length; at += STEP_MS) {
+    film.seek(at);
+    const [now, up] = [actors.map(shown), calloutsUp()];
+    if (before && at <= reset.from) inspectMotion(now.filter((actor, i) => moved(actor, before[i])), up, at);
+    inspectWords(up, at);
+    if (at % 500 === 0) inspectBorders(at);
+    before = now;
+  }
+  return [...faults.values()];
+}
+
+// Runs in the page: what each film shows and whether it really moves from one frame to the next.
+async function readFilms() {
+  const frames = async (count) => {
+    for (let i = 0; i < count; i++) await new Promise(requestAnimationFrame);
+  };
+  const figures = [...document.querySelectorAll('.bsm')];
+  await frames(2);
+  const before = figures.map((figure) => figure.film.now());
+  await frames(3);
+  const clock = document.timeline.currentTime;
+  return figures.map((figure, i) => {
+    const [now, { steps, still }] = [figure.film.now(), figure.film.order()];
+    const [button, line] = [figure.querySelector('.bsm-play'), figure.querySelector('.bsm-scrub')];
+    const up = [...figure.querySelectorAll('.bsm-callouts > g')].filter((callout) => Number(getComputedStyle(callout).opacity) > 0.5);
+    return {
+      name: figure.dataset.film, title: figure.querySelector('.bsm-title').textContent, clock, now, still, playing: now !== before[i],
+      button: button.textContent, buttonLabel: button.getAttribute('aria-label'),
+      line: Number(line.value), end: Number(line.max), lineLabel: line.getAttribute('aria-label'), lineSays: line.getAttribute('aria-valuetext'),
+      words: steps.findLast((step) => step.words && step.from <= now).words, wordsUp: up.map((callout) => callout.textContent),
+      mode: figure.dataset.mode, numbers: figure.querySelectorAll('.bsm-marks > g').length, list: figure.querySelectorAll('.bsm-captions > li').length,
+    };
+  });
+}
+
+const read = (page) => page.evaluate(readFilms);
+const readOne = async (page) => (await read(page))[0];
+const playing = (films) => films.findIndex((film) => film.playing);
+const press = (page, i = 0) => page.locator('.bsm-play').nth(i).evaluate((button) => button.click());
+const line = (page, i = 0) => page.locator('.bsm-scrub').nth(i);
+
+// The button, its label and the timeline agree with the film. A frame may pass between reading the film and reading its thumb.
+function assertHonest(films) {
+  assert(films.filter((film) => film.playing).length <= 1, `${films.filter((film) => film.playing).map(({ name }) => name).join(' and ')} play at once`);
+  for (const film of films) {
+    const word = film.playing ? 'Pause' : 'Play';
+    assert(film.button === word && film.buttonLabel === `${word} ${film.title}`, `${film.name}: its button says "${film.button}" (${film.buttonLabel}) while the film ${film.playing ? 'plays' : 'is stopped'}`);
+    assert(film.end === film.still && Math.abs(film.line - Math.min(film.now, film.still)) < 100, `${film.name}: its thumb is at ${film.line} of ${film.end}, and the film at ${film.now} of ${film.still}`);
+    assert(film.lineSays === film.words && film.lineLabel.includes(film.title), `${film.name}: its timeline, "${film.lineLabel}", says "${film.lineSays}" during "${film.words}"`);
+  }
+}
+
+// Where the thumb's centre is when the film is this far along.
+const spot = (page, share, i) =>
+  line(page, i).evaluate((input, at) => {
+    const { left, top, width, height } = input.getBoundingClientRect();
+    const grip = parseFloat(getComputedStyle(input).getPropertyValue('--grip'));
+    return [left + grip / 2 + (width - grip) * (at ?? input.value / input.max), top + height / 2];
+  }, share);
+const grab = async (page, i) => {
+  await page.mouse.move(...(await spot(page, undefined, i)));
+  await page.mouse.down();
+};
+const dragTo = async (page, share, i) => page.mouse.move(...(await spot(page, share, i)), { steps: 5 });
+
+const squeezed = (text) => text.replace(/\s/g, '');
+function assertStandsAt(film, share) {
+  const wanted = share * film.still;
+  assert(!film.playing, `the film runs on from ${wanted}`);
+  assert(Math.abs(film.now - wanted) <= film.still * 0.012, `the film is at ${film.now}, not ${wanted}`);
+  assert(film.line === film.now && film.lineSays === film.words, `the thumb is at ${film.line} and says "${film.lineSays}", with the film at ${film.now} on "${film.words}"`);
+  assert(film.wordsUp.length === 1 && squeezed(film.wordsUp[0]) === squeezed(film.words), `the callouts up are ${JSON.stringify(film.wordsUp)}, not "${film.words}"`);
+}
+// Between two reads a film that plays moves on by no more than the page's own clock did.
+function assertCarriedOn(before, after, from = before.now) {
+  const [ran, passed] = [after.now - from, after.clock - before.clock];
+  assert(after.playing && ran > 0 && ran <= passed + 50, `the film went from ${from} to ${after.now} while ${passed}ms passed, and ${after.playing ? 'plays' : 'is stopped'}`);
+}
+
+async function checkFilm(page, name) {
+  await check(`${name}: plays by itself, and every callout is up for its motion, clear of it and of its target, and whole`, async () => {
+    const film = await waitUntil(() => readOne(page), ({ playing: plays }) => plays);
+    assert(film.playing, 'it does not start when it is in view');
+    assertHonest([film]);
+    const faults = await page.evaluate(inspectFilm, SMALLEST_TEXT);
+    assert(faults.length === 0, faults.join('\n        '));
+    const wide = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+    assert(wide <= 0, `the page scrolls sideways by ${wide}px`);
+  });
+  await check(`${name}: dragging the timeline holds the film under the thumb, and letting go carries on only if it was playing`, async () => {
+    await press(page);
+    await grab(page);
+    for (const share of [0.25, 0.6, 0.4]) {
+      await dragTo(page, share);
+      assertStandsAt(await readOne(page), share);
+    }
+    const held = await readOne(page);
+    await page.mouse.up();
+    assertCarriedOn(held, await readOne(page));
+    await press(page);
+    await grab(page);
+    await dragTo(page, 0.3);
+    await page.mouse.up();
+    const released = await readOne(page);
+    assertStandsAt(released, 0.3);
+    assertHonest([released]);
+  });
+  await check(`${name}: the far end of the timeline is the finished picture with its last words, not the start of the next round`, async () => {
+    await grab(page);
+    await dragTo(page, 1.5);
+    const end = await readOne(page);
+    await page.mouse.up();
+    assertStandsAt(end, 1);
+  });
+  await check(`${name}: the arrow keys move a second, and pause and play keep the place`, async () => {
+    await line(page).focus();
+    for (const [key, by] of [['ArrowLeft', -1000], ['ArrowDown', -1000], ['ArrowRight', 1000]]) {
+      const from = await readOne(page);
+      await page.keyboard.press(key);
+      const to = await readOne(page);
+      assert(Math.abs(to.now - from.now - by) <= 1, `${key} goes from ${from.now} to ${to.now}`);
+    }
+    await page.keyboard.press('Home');
+    const start = await readOne(page);
+    assert(start.now === 0, `Home goes to ${start.now}`);
+    // WebKit once jumped ahead by as long as a film had been stopped, so it is stopped for a good part of a second first.
+    const stopped = await waitUntil(() => readOne(page), ({ clock }) => clock > start.clock + 500);
+    await press(page);
+    const plays = await readOne(page);
+    assertCarriedOn(stopped, plays);
+    await press(page);
+    const paused = await readOne(page);
+    assert(paused.now >= plays.now && !paused.playing, `pausing takes the film from ${plays.now} to ${paused.now}`);
+    assertHonest([paused]);
+  });
+}
+
+async function checkTurns(page, names, width) {
+  await check('all films: as the page scrolls each one plays when it is the one in view, and never two', async () => {
+    const depth = await page.evaluate(() => document.documentElement.scrollHeight - innerHeight);
+    for (let y = 0; y < depth; y += 200) {
+      await page.evaluate((to) => scrollTo(0, to), y);
+      assertHonest(await read(page));
+    }
+    for (const [i, name] of names.entries()) {
+      await page.locator('.bsm-art').nth(i).evaluate((art) => art.scrollIntoView({ block: 'start' }));
+      const films = await waitUntil(() => read(page), (seen) => playing(seen) === i);
+      assert(playing(films) === i, `${name} is the one in view, and ${names[playing(films)] ?? 'none'} plays`);
+      assertHonest(films);
+    }
+  });
+  await check('all films: Play or the timeline of another film stops the first where it is', async () => {
+    await page.setViewportSize({ width, height: 1300 });
+    await page.evaluate(() => scrollTo(0, 0));
+    await waitUntil(() => read(page), (films) => playing(films) === 0);
+    await press(page, 1);
+    const second = await read(page);
+    assertHonest(second);
+    assert(playing(second) === 1, `pressing Play on ${names[1]} leaves ${names[playing(second)] ?? 'none'} playing`);
+    await grab(page, 0);
+    await dragTo(page, 0.5, 0);
+    await page.mouse.up();
+    const first = await read(page);
+    assertHonest(first);
+    assertStandsAt(first[0], 0.5);
+    assert(playing(first) === -1, `dragging the timeline of ${names[0]} leaves ${names[playing(first)]} playing`);
+  });
+}
+
+async function checkReducedMotion(page) {
+  await check('all films: with reduced motion each shows its numbered still until its button or timeline is used, one at a time', async () => {
+    const isStill = (film) => film.mode === 'still' && film.now === film.still && film.numbers === film.list && film.list > 1;
+    const films = await read(page);
+    assertHonest(films);
+    assert(films.every((film) => isStill(film) && !film.playing), `not every film shows its still: ${JSON.stringify(films.map(({ name, mode, now }) => [name, mode, now]))}`);
+    await grab(page, 0);
+    await dragTo(page, 0.5, 0);
+    await page.mouse.up();
+    const scrubbed = await read(page);
+    assertStandsAt(scrubbed[0], 0.5);
+    assert(scrubbed[0].mode === 'motion' && scrubbed.slice(1).every(isStill), 'dragging one timeline does not swap only its still for the frame');
+    await press(page, 1);
+    const played = await read(page);
+    assertHonest(played);
+    assert(playing(played) === 1 && isStill(played[0]), `pressing Play on the second plays ${played[playing(played)]?.name ?? 'none'}, and the first is in ${played[0].mode}`);
+  });
+}
+
+// Only Chromium takes a finger's path, over its own protocol; Playwright can only tap in WebKit.
+async function checkFinger(page) {
+  const protocol = await page.context().newCDPSession(page);
+  const swipe = async ([x, y], [across, down]) => {
+    const touch = (type, ...touchPoints) => protocol.send('Input.dispatchTouchEvent', { type, touchPoints });
+    await touch('touchStart', { x, y });
+    for (let i = 1; i <= 10; i++) {
+      await touch('touchMove', { x: x + (across * i) / 10, y: y + (down * i) / 10 });
+      await page.evaluate(() => new Promise(requestAnimationFrame));
+    }
+    await touch('touchEnd');
+  };
+  await check('a finger drags the timeline along, and a swipe up that begins on it only scrolls the page', async () => {
+    await press(page);
+    const [[from, y], [to]] = [await spot(page), await spot(page, 0.7)];
+    await swipe([from, y], [to - from, 3]);
+    const dragged = await readOne(page);
+    assertStandsAt(dragged, 0.7);
+    await swipe(await spot(page, 0.2), [4, -200]);
+    const scrolled = await waitUntil(() => page.evaluate(() => scrollY), (top) => top > 0);
+    assert(scrolled > 0, 'the swipe did not scroll the page');
+    const after = await readOne(page);
+    assert(after.now === dragged.now, `the swipe moved the film from ${dragged.now} to ${after.now}`);
+  });
+}
+
+await runBrowserRegression({ script: 'motion-graphics-browser.mjs', motionGraphics: true, engines: ['chromium', 'webkit'] }, async ({ launch, engine, hostUrl }) => {
+  const browser = await launch();
+  const open = async (file, options) => {
+    const page = await browser.newPage(options);
+    page.on('pageerror', (error) => check(`${file} runs without an error`, () => Promise.reject(error)));
+    await page.goto(new URL(`${file}.html`, hostUrl).href);
+    return page;
+  };
+  try {
+    const cover = await open('review');
+    const names = (await read(cover)).map(({ name }) => name);
+    await cover.close();
+    for (const width of WIDTHS) {
+      console.log(` ${width}px wide:`);
+      for (const name of names) {
+        const page = await open(name, { viewport: { width, height: 900 } });
+        await checkFilm(page, name);
+        await page.close();
+      }
+      const all = await open('review', { viewport: { width, height: 700 } });
+      await checkTurns(all, names, width);
+      await all.close();
+      const reduced = await open('review', { viewport: { width, height: 2600 }, reducedMotion: 'reduce' });
+      await checkReducedMotion(reduced);
+      await reduced.close();
+    }
+    if (engine === 'chromium') {
+      const phone = await open('review', { viewport: { width: 390, height: 900 }, hasTouch: true, isMobile: true });
+      await checkFinger(phone);
+      await phone.close();
+    }
+  } finally {
+    await browser.close();
+  }
+  return summarise('for the motion graphics');
+});

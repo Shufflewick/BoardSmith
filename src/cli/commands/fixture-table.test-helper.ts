@@ -3,7 +3,8 @@ import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSy
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
-import { dirname, extname, join, normalize } from 'node:path';
+import { dirname, extname, join, normalize, sep } from 'node:path';
+import { pathToFileURL } from 'node:url';
 
 import { linkGameModules } from '../../testing/installed-modules.test-helper.js';
 import { Started, startDev } from '../lib/started-processes.js';
@@ -70,6 +71,18 @@ async function withFixtureProject<T>(
   } finally {
     // Every process the fixture started has exited, yet on Windows a system process outside the run can hold the fresh tree for seconds, as with the smoke copy.
     await started.finish(async () => rmSync(parent, { recursive: true, force: true, maxRetries: 15, retryDelay: 200 }));
+  }
+}
+
+// The pages docs/motion/pages.mjs builds, opened from disk as an author opens them.
+export async function withMotionGraphics<T>(body: (served: ServedTable) => Promise<T>): Promise<T> {
+  const folder = mkdtempSync(join(tmpdir(), 'bs-motion-graphics-'));
+  try {
+    const built = spawnSync(process.execPath, [join(REPO_ROOT, 'docs', 'motion', 'pages.mjs'), folder], { encoding: 'utf8' });
+    if (built.status !== 0) throw new Error(`docs/motion/pages.mjs could not build the motion graphics:\n${built.stdout}${built.stderr}`);
+    return await body({ hostUrl: pathToFileURL(folder + sep).href, fixture: folder });
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
   }
 }
 

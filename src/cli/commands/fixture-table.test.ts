@@ -1,18 +1,20 @@
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 import { describe, expect, it } from 'vitest';
 
-import { withFixtureRealtime } from './fixture-table.test-helper.js';
+import { withFixtureRealtime, withMotionGraphics } from './fixture-table.test-helper.js';
 import { REPO_ROOT } from '../spawn-cli.test-helper.js';
 import { requestStop } from '../lib/process-tree.js';
 import { descendants } from '../../testing/processes.test-helper.js';
 
 // The dev server serves its host page by path; this links these tests to it, loading nothing (#1416).
 import.meta.glob('../dev-host/host.html');
+// The motion graphics are built by a script this test runs by path, from the files beside it.
+import.meta.glob('/docs/motion/*');
 
 const CASE_GUARD_MS = 240_000;
 
@@ -82,5 +84,20 @@ describe('withFixtureRealtime (#703)', () => {
 
     expect(await stillAlive(started), 'a process the fixture started outlived it').toEqual([]);
     expect(existsSync(fixture), 'the fixture outlived its process').toBe(false);
+  }, CASE_GUARD_MS);
+});
+
+describe('withMotionGraphics', () => {
+  it('builds a page for each film script in docs/motion and one with them all, then removes them', async () => {
+    const scripts = readdirSync(join(REPO_ROOT, 'docs', 'motion')).filter((file) => file.endsWith('.js') && file !== 'stage.js');
+    const { fixture, pages, films } = await withMotionGraphics(async (served) => ({
+      fixture: served.fixture,
+      pages: readdirSync(served.fixture),
+      films: [...readFileSync(new URL('review.html', served.hostUrl), 'utf8').matchAll(/ data-film="([^"]+)"/g)].map(([, film]) => film),
+    }));
+    expect(scripts.length).toBeGreaterThan(0);
+    expect(films.sort()).toEqual(scripts.map((file) => file.replace(/\.js$/, '')).sort());
+    expect(pages).toEqual(expect.arrayContaining([...films, 'thread'].map((name) => `${name}.html`)));
+    expect(existsSync(fixture), 'the pages outlived the fixture').toBe(false);
   }, CASE_GUARD_MS);
 });

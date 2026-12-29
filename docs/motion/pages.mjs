@@ -1,0 +1,71 @@
+// Writes a self-contained page for each film, and two with all of them: review.html, and thread.html for showing inside another page. Run: node docs/motion/pages.mjs <folder>
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+const [folder] = process.argv.slice(2);
+if (folder === undefined) {
+  console.error('Say which folder to write the pages to: node docs/motion/pages.mjs <folder>');
+  process.exit(1);
+}
+const here = (name) => new URL(name, import.meta.url);
+const read = (name) => readFileSync(here(name), 'utf8').trimEnd();
+
+const films = [
+  ['write-a-move-once', 'Write a move once', 'A move called “Play a card” is written once. Who: the seat in turn. Pick: a card of the same suit or rank as the pile. Then: it goes onto the pile. Four things come from it. The Action Panel lists the two cards that may be played. The board highlights the same two cards. A bot tries each one, playing it out many times, and picks the one that wins most. Tests play them in random games. Then one rule changes, so that any eight may be picked too. The eight of clubs turns up in the panel, on the board, in the bot’s tries and in the test games, with nothing else rewritten.'],
+  ['hidden-information', 'Hidden information', 'The server holds every card, face up, and sees every hand. Each seat is sent its own three cards. Of other hands it is sent only a number, and its page draws that many card backs. A spectator is sent only numbers. Seat 1 draws the king of hearts, and the king is sent to seat 1. Seat 2 and the spectator are sent the number 4 instead, and one more card back appears on their pages. Lifting that back on seat 2’s page shows nothing under it, because the king was never sent.'],
+  ['undo-and-its-limits', 'Undo and its limits', 'Two seats plan at the same time. Seat 1 places a house and a tower, and seat 2 places a tree. Seat 1 takes back both of its moves, and seat 2’s tree stays put. Then seat 1 rolls a die, and the roll puts up a fence. Seat 1 presses Undo and is told “Your last move led to a random draw, so it cannot be taken back.” The die gets only as far as the fence. Seat 2 presses Undo and is told “A move since then cannot be taken back, so neither can your earlier ones.” Its tree stops at the fence too.'],
+];
+
+const unlisted = readdirSync(here('.')).filter((file) => file.endsWith('.js') && file !== 'stage.js' && !films.some(([name]) => file === `${name}.js`));
+if (unlisted.length > 0) throw new Error(`Add ${unlisted.join(', ')} to the films in docs/motion/pages.mjs, each with its title and description, so that it gets a page.`);
+
+const figure = ([name, title, words]) => `<figure class="bsm" data-film="${name}" aria-labelledby="${name}-title">
+  <h2 class="bsm-title" id="${name}-title">${title}</h2>
+  <figcaption class="bsm-words">${words}</figcaption>
+  <svg class="bsm-art" aria-hidden="true"></svg>
+  <div class="bsm-foot">
+    <input class="bsm-scrub" type="range" aria-label="${title} timeline" autocomplete="off">
+    <button class="bsm-play" type="button"></button>
+  </div>
+  <ol class="bsm-captions" aria-hidden="true"></ol>
+</figure>`;
+
+const page = (title, shown, { heading = '', frame }) => `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>${title}</title>
+<style>
+${read('stage.css')}
+${frame}
+</style>
+</head>
+<body>
+<main>
+${heading}${shown.map(figure).join('\n')}
+</main>
+<script>
+${read('stage.js')}
+${shown.map(([name]) => read(`${name}.js`)).join('\n')}
+</script>
+</body>
+</html>
+`;
+
+const standing = `body { margin: 0; padding: 2rem 1rem; background: #FFFFFF; color: #181818; }
+@media (prefers-color-scheme: dark) { body { background: #181818; color: #FFFFFF; } }
+main { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6rem; }
+.page-title { max-width: 65rem; width: 100%; margin: 0 auto -3rem; font: bold 2rem/1.15 Georgia, serif; letter-spacing: -0.035em; }`;
+// Shown inside another page, which brings its own background, width and padding.
+const embedded = `body { margin: 0; }
+main { display: grid; grid-template-columns: minmax(0, 1fr); gap: 3.5rem; }
+.bsm { max-width: none; background: none; }`;
+
+const name = 'BoardSmith motion graphics';
+mkdirSync(folder, { recursive: true });
+const write = (file, html) => writeFileSync(join(folder, `${file}.html`), html);
+for (const film of films) write(film[0], page(film[1], [film], { frame: standing }));
+write('review', page(name, films, { frame: standing, heading: `<h1 class="page-title">${name}</h1>\n` }));
+write('thread', page(name, films, { frame: embedded }));
