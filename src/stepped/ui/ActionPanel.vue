@@ -7,7 +7,7 @@ import { useSeat, type PanelLabels } from './seat.js';
 import './controls.css';
 
 const props = defineProps<{
-  /** The game's Labels, from `src/ui/labels.ts`. */
+  /** The game's Labels, from its defineUi. */
   labels?: PanelLabels;
 }>();
 

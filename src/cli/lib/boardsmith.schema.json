@@ -144,13 +144,10 @@
     "paths": {
       "x-convex-sink": false,
       "type": "object",
-      "description": "Optional overrides for the rules/ui source directories (paths.rules, paths.ui). Read by build.ts, dev.ts and validate.ts.",
+      "description": "Optional override for the rules source directory (paths.rules). Read by build.ts, dev.ts and validate.ts.",
       "additionalProperties": false,
       "properties": {
         "rules": {
-          "type": "string"
-        },
-        "ui": {
           "type": "string"
         }
       }

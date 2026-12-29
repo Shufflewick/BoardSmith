@@ -36,8 +36,8 @@ npx boardsmith init <name> --realtime --rulebook <absolute-rulebookPath>
 ```
 
 `init --realtime` writes `"backend": "realtime"`, a rules
-entry (`src/rules/index.ts`) exporting `realtimeGame` typed with `RealtimeGame`, the page
-(`index.html` and `src/ui/main.ts`, which mounts `RealtimeShell` with the controls in
+entry (`src/rules/index.ts`) exporting `realtimeGame` typed with `RealtimeGame`, the page's
+UI (`src/ui/index.ts`, whose `defineUi` takes the controls in
 `src/ui/controls.ts`, the board `src/ui/PaintBoard.vue`, and `src/ui/TouchControls.vue` with the
 touch D-pad and touch action button), starter tests (`tests/game.test.ts` plays input logs with
 `playRealtime`, `tests/controls.test.ts` checks the input the controls send, and
@@ -47,31 +47,31 @@ until it prints `Ready! Press Ctrl+C to stop.`, then kill it.
 
 Required reading for every real-time step that touches code, in place of the table docs
 (`rules.md`, `kit.md`, `ui.md`, `testing.md`): `node_modules/boardsmith/docs/realtime-games.md`,
-the touch controls included ("Slots"). A real-time game uses none of the table model the table
+the touch controls included ("Components beside the board"). A real-time game uses none of the table model the table
 game's Action Panel stands on (moves, picks, the seat): it reaches its panel through
-`RealtimeShell` alone.
+the `controls` of its `defineUi` alone.
 
 ## The Page and Its Controls
 
-A real-time game's UI is its page: `index.html` mounts `RealtimeShell`
-(`node_modules/boardsmith/docs/realtime-games.md` "The page"), which draws the shared chrome (seat
-rows, connection status, toasts, theme) and the Action Panel around the game's board component.
-There is no `src/ui/Board.vue` and no seat (`useSeat`) to share a move with, so the table game's
+A real-time game's UI is what `src/ui/index.ts` gives `defineUi<typeof realtimeGame>`
+(`node_modules/boardsmith/docs/realtime-games.md` "The page"). BoardSmith draws the shared chrome (seat
+rows, connection status, toasts, theme) and the Action Panel around the game's `board` component.
+There is no seat (`useSeat`) to share a move with, so the table game's
 board rules do not apply. The Action Panel rule does, in this form:
 
 - **Every control is in the Action Panel.** Each control a player has is one entry in
-  `RealtimeShell`'s `controls` (`{ name, label, keys }`). The panel shows it as a press-and-hold
+  `defineUi`'s `controls` (`{ name, label, keys }`). The panel shows it as a press-and-hold
   button that works by mouse, touch, and Space or Enter on the focused button, and its keys hold
   it anywhere on the page. A control the panel does not list is unfinished.
 - **One input state, so the panel and board never disagree.** Keys, panel buttons and the game's
   own touch controls all hold controls through it: the board gets `held` and `hold(holder,
-  control)` (`RealtimeBoardProps`), so does `RealtimeShell`'s `#touch-controls` slot, and a touch
-  control reports through `hold` and draws what `held` says with its `show()`. `RealtimeShell`'s `input(active)` turns the held controls into the
+  control)` (`RealtimeBoardProps`), so does the `touchControls` component, and a touch
+  control reports through `hold` and draws what `held` says with its `show()`. `defineUi`'s `input(active)` turns the held controls into the
   step's input. The board never keeps a held state or a key handler of its own.
 - **Touch.** On a touch screen the game may add the touch D-pad and touch action button
   (`createTouchDpad`, `createTouchActionButton`, placed by `useHandedness`), wired as above, in
-  `RealtimeShell`'s `#touch-controls` slot, never inside the board: there they stay usable while
-  the phone player list is open. The slot shows only while the viewer may act (seated, playing, not
+  the component `defineUi` takes as `touchControls`, never inside the board: there they stay usable while
+  the phone player list is open. It shows only while the viewer may act (seated, playing, not
   stopped or ended), so put no display of game state in it. Place controls that swap sides by `useHandedness()`,
   not by `handedness` directly, so the controls menu offers the player the choice
   of hand. The panel buttons work by touch too.
@@ -102,7 +102,7 @@ board rules do not apply. The Action Panel rule does, in this form:
 - **The accessibility floor**: every control is in the Action Panel and has a key, and the smoke
   spec presses it both ways; a component test of the touch controls, if the game has any, shows each
   one holds through `hold` and draws `held`; text the player needs (the score, anything the board
-  shows) is in the board as text, and `RealtimeShell` already says the seat, the connection and why
+  shows) is in the board as text, and the page already says the seat, the connection and why
   the game stopped; text that names a player (a result, the board's description, an announcement)
   takes the name from the view's `names`, never `Seat N`; colour never carries information alone; motion respects
   `prefers-reduced-motion`. The touch D-pad and action button are left out of the accessibility
@@ -116,7 +116,7 @@ once the rules end it (several seats for a tie, none when nobody wins), or `{ dr
 the rules call a draw. The chunk that builds the
 game's end and scoring replaces the scaffold's paint-board end with the rulebook's, and its rules
 tests call `outcome` on the states that end the match, a tie and any draw included, and on one just before.
-`RealtimeShell` says who won, and a host that frames the page hears it to offer another match. A
+The page says who won, and a host that frames the page hears it to offer another match. A
 game whose rules never end it returns null.
 
 ## Visibility

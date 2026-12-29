@@ -10,7 +10,7 @@ vi.setConfig({ testTimeout: 300_000 });
 import.meta.glob(['../../testing/browser-realtime-smoke.ts', '../../testing/realtime-smoke-log.ts']);
 
 function scaffoldWith(path: string, ...edits: readonly (readonly [from: string, to: string])[]): Promise<string> {
-  let content = realtimeScaffoldFiles('Dev Game').find((file) => file.path === path)!.content;
+  let content = realtimeScaffoldFiles().find((file) => file.path === path)!.content;
   for (const [from, to] of edits) {
     if (!content.includes(from)) throw new Error(`smoke-realtime.test could not edit ${path}: the scaffold no longer has ${from}.`);
     content = content.replace(from, to);

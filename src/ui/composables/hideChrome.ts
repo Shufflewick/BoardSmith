@@ -29,8 +29,8 @@ export function useHideChrome(hidden: () => boolean): void {
   const chrome = inject(HIDE_CHROME_KEY, null);
   if (!chrome) {
     throw new Error(
-      'useHideChrome() was called outside a board. Call it in the setup of the board ' +
-        'RealtimeShell renders: the chrome it hides is its own.',
+      'useHideChrome() was called outside a board. Call it in the setup of the ' +
+        'board defineUi names, or of a component inside it.',
     );
   }
   onScopeDispose(chrome.register(hidden));

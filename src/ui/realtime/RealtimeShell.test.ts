@@ -1,14 +1,15 @@
 // @vitest-environment jsdom
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mount, type VueWrapper } from '@vue/test-utils';
-import { defineComponent, h, markRaw, nextTick, onUnmounted, ref, watchEffect, type PropType, type Slot } from 'vue';
+import { defineComponent, h, markRaw, nextTick, onUnmounted, ref, watchEffect, type PropType } from 'vue';
 import RealtimeShell from './RealtimeShell.vue';
 import PlayShell from '../components/PlayShell.vue';
 import type { RealtimeControl } from './controls.js';
 import { FakeSocket } from '../../realtime/fake-browser.test-helper.js';
 import { shove, type ShoveInput, type ShoveState } from '../../realtime/shove.test-helper.js';
 import { INPUT_DELAY_STEPS, REALTIME_BRIDGE_SOURCE, REALTIME_HOST_PARAM, REALTIME_PROTOCOL_VERSION } from '../../realtime/protocol.js';
-import type { RealtimeView } from '../../realtime/index.js';
+import type { RealtimeGame, RealtimeView } from '../../realtime/index.js';
+import type { RealtimeUi } from '../define-ui.js';
 import { DEFAULT_COLOR_PALETTE } from '../seat-defaults.js';
 import { useHideChrome } from '../composables/hideChrome.js';
 import { useMenuCommands } from '../composables/menuCommands.js';
@@ -105,14 +106,13 @@ async function frame(): Promise<void> {
 
 interface Options {
   status?: { paused: boolean; stepsPerSecond: number };
-  props?: Record<string, unknown>;
-  slots?: Record<string, Slot>;
+  game?: RealtimeGame<ShoveState, ShoveInput>;
+  ui?: Partial<RealtimeUi<ShoveState, ShoveInput>>;
 }
 
-async function joined(seat: number | null, { status = { paused: false, stepsPerSecond: 20 }, props = {}, slots = {} }: Options = {}) {
+async function joined(seat: number | null, { status = { paused: false, stepsPerSecond: 20 }, game = shove, ui = {} }: Options = {}) {
   const shell = mount(RealtimeShell, {
-    props: { game: shove, displayName: 'Shove', controls: CONTROLS, input, board: Board, ...props },
-    slots,
+    props: { game, displayName: 'Shove', ui: { controls: CONTROLS, input, board: Board, ...ui } },
     attachTo: document.body,
   });
   shells.push(shell);
@@ -260,7 +260,7 @@ describe('RealtimeShell, a real-time game on the shared chrome (#1928)', () => {
   });
 
   it('leaves a Ctrl or Alt shortcut to the browser even when its key is bound, and holds no control with it (#2182)', async () => {
-    const shell = await joined(1, { props: { controls: [...CONTROLS, { name: 'jump', label: 'Jump', keys: ['KeyR'] }] } });
+    const shell = await joined(1, { ui: { controls: [...CONTROLS, { name: 'jump', label: 'Jump', keys: ['KeyR'] }] } });
     const reload = new KeyboardEvent('keydown', { bubbles: true, cancelable: true, code: 'KeyR', ctrlKey: true });
     document.body.dispatchEvent(reload);
     const back = new KeyboardEvent('keydown', { bubbles: true, cancelable: true, code: 'ArrowLeft', altKey: true });
@@ -361,15 +361,6 @@ describe('RealtimeShell, a real-time game on the shared chrome (#1928)', () => {
     expect(arrow.defaultPrevented).toBe(false);
   });
 
-  it('takes new controls the game passes, and offers them in the panel', async () => {
-    const shell = await joined(1);
-    await shell.setProps({ controls: [...CONTROLS, { name: 'jump', label: 'Jump', keys: ['KeyJ'] }] });
-    pointer('pointerdown', button(shell, 'jump').element);
-    await nextTick();
-    expect(button(shell, 'jump').attributes('aria-pressed')).toBe('true');
-    expect(board(shell).attributes('data-held')).toBe('jump');
-  });
-
   it('lets go of a panel button whose touch ends or is cancelled with no pointer event, as iOS Safari can (#2159)', async () => {
     const shell = await joined(1);
     pointer('pointerdown', button(shell, 'down').element, 1);
@@ -418,7 +409,7 @@ describe('RealtimeShell, a real-time game on the shared chrome (#1928)', () => {
     [{ draw: true as const }, 'Game over. It is a draw.'],
   ])('says in text who won once the game ends as %j, and offers no more controls', async (end, said) => {
     const ends = { ...shove, outcome: (state: ShoveState) => (state.pawns[0].x > 0 ? end : null) };
-    const shell = await joined(1, { props: { game: ends } });
+    const shell = await joined(1, { game: ends });
     pointer('pointerdown', button(shell, 'right').element);
     await step({ 1: { move: 'right' } });
     expect(shell.get('[data-testid="bs-realtime-status"]').text()).toBe(said);
@@ -437,11 +428,11 @@ describe('RealtimeShell, a real-time game on the shared chrome (#1928)', () => {
 });
 
 describe('RealtimeShell draws the game\'s touch controls only while the viewer may act (#1992)', () => {
-  const touch = { 'touch-controls': () => [h('div', { class: 'touch-pad' })] };
+  const touch = { touchControls: () => h('div', { class: 'touch-pad' }) };
   const drawn = (shell: VueWrapper) => shell.get('.touch-pad').isVisible();
 
   it('takes them away while paused or reconnecting, and brings them back when play resumes', async () => {
-    const shell = await joined(1, { slots: touch });
+    const shell = await joined(1, { ui: touch });
     expect(drawn(shell)).toBe(true);
     socket().receive({ type: 'status', status: { paused: true, stepsPerSecond: 20 } });
     await frame();
@@ -456,18 +447,18 @@ describe('RealtimeShell draws the game\'s touch controls only while the viewer m
   });
 
   it('draws none for a watcher', async () => {
-    expect(drawn(await joined(null, { slots: touch }))).toBe(false);
+    expect(drawn(await joined(null, { ui: touch }))).toBe(false);
   });
 
   it('takes them away once the game is over', async () => {
     const ends = { ...shove, outcome: (state: ShoveState) => (state.pawns[0].x > 0 ? { winners: [1] } : null) };
-    const shell = await joined(1, { props: { game: ends }, slots: touch });
+    const shell = await joined(1, { game: ends, ui: touch });
     await step({ 1: { move: 'right' } });
     expect(drawn(shell)).toBe(false);
   });
 
   it('takes them away once the game stops', async () => {
-    const shell = await joined(1, { slots: touch });
+    const shell = await joined(1, { ui: touch });
     socket().receive({ type: 'refused', reason: 'This match is full.' });
     await frame();
     expect(drawn(shell)).toBe(false);
@@ -485,7 +476,7 @@ describe('RealtimeShell draws the game\'s touch controls only while the viewer m
   };
 
   it('still offers the hand a player steers with while paused, when that is when they would change it', async () => {
-    const shell = await joined(1, { slots: { 'touch-controls': () => [h(Mirrored)] } });
+    const shell = await joined(1, { ui: { touchControls: Mirrored } });
     socket().receive({ type: 'status', status: { paused: true, stepsPerSecond: 20 } });
     await frame();
     expect(drawn(shell)).toBe(false);
@@ -493,36 +484,34 @@ describe('RealtimeShell draws the game\'s touch controls only while the viewer m
   });
 
   it('offers the hand to a player who joins a match that is already paused', async () => {
-    const shell = await joined(1, { status: { paused: true, stepsPerSecond: 20 }, slots: { 'touch-controls': () => [h(Mirrored)] } });
+    const shell = await joined(1, { status: { paused: true, stepsPerSecond: 20 }, ui: { touchControls: Mirrored } });
     expect(drawn(shell)).toBe(false);
     expect(await offersHand(shell)).toBe(true);
   });
 });
 
 describe('RealtimeShell takes the shared shell options (#1933)', () => {
-  type SeatSlot = { player: { seat: number }; playerSeat: number | null; current: ShoveState };
-  const at = ({ player, current }: SeatSlot) => `${player.seat}@${current.pawns[player.seat - 1].x}`;
-  const seatSlots = {
-    'player-strip-extra': (props: SeatSlot) => h('span', { class: 'strip-score' }, at(props)),
-    'player-stats': (props: SeatSlot) => h('span', { class: 'card-score' }, at(props)),
-    'player-token-extra': (props: SeatSlot) => h('span', { class: 'token-extra' }, `viewer ${props.playerSeat}`),
-  } as unknown as Record<string, Slot>;
+  const seatParts = {
+    stats: ({ seat, compact, current }: { seat: number; compact: boolean; current: ShoveState }) =>
+      h('span', { class: compact ? 'strip-score' : 'card-score' }, `${seat}@${current.pawns[seat - 1].x}`),
+    details: ({ seat, current }: { seat: number; current: ShoveState }) => h('span', { class: 'row' }, `${seat} on row ${current.pawns[seat - 1].y}`),
+  };
   const texts = (shell: VueWrapper, selector: string) => shell.findAll(selector).map((found) => found.text());
   const tokenColors = (shell: VueWrapper, selector: string) =>
     shell.findAll(selector).map((token) => (token.element as HTMLElement).style.getPropertyValue('--tc'));
 
   it('shows a game\'s per-seat content in the open cards and the phone strip, and redraws it after a relay step', async () => {
-    const shell = await joined(1, { slots: seatSlots });
+    const shell = await joined(1, { ui: seatParts });
     expect(texts(shell, '.side-scroll .card-score')).toEqual(['1@0', '2@2']);
     expect(texts(shell, '.mobile-strip .strip-score')).toEqual(['1@0', '2@2']);
-    expect(texts(shell, '.side-scroll .token-extra')).toEqual(['viewer 1', 'viewer 1']);
+    expect(texts(shell, '.side-scroll .row')).toEqual(['1 on row 0', '2 on row 0']);
     await step({ 1: { move: 'right' } });
     expect(texts(shell, '.side-scroll .card-score')).toEqual(['1@1', '2@2']);
     expect(texts(shell, '.mobile-strip .strip-score')).toEqual(['1@1', '2@2']);
   });
 
   it('starts the sidebar collapsed to its rail when asked, shows the strip content there, and lets the player open it', async () => {
-    const shell = await joined(1, { props: { sidebarStartsCollapsed: true }, slots: seatSlots });
+    const shell = await joined(1, { ui: { sidebarStartsCollapsed: true, ...seatParts } });
     const toggle = shell.get('.side-edge');
     expect(toggle.attributes('aria-expanded')).toBe('false');
     expect(texts(shell, '.side-scroll .strip-score')).toEqual(['1@0', '2@2']);
@@ -534,12 +523,12 @@ describe('RealtimeShell takes the shared shell options (#1933)', () => {
   });
 
   it('hands the phone strip layout a game asks for to the shell, so six scored seats can fit (#1965)', async () => {
-    const shell = await joined(1, { props: { phoneStripExtra: 'below' }, slots: seatSlots });
+    const shell = await joined(1, { ui: { phoneStripExtra: 'below', ...seatParts } });
     expect(shell.findComponent(PlayShell).props('phoneStripExtra')).toBe('below');
   });
 
   it('leaves the strip as it is when the game gives it nothing', async () => {
-    const shell = await joined(1, { props: { sidebarStartsCollapsed: true } });
+    const shell = await joined(1, { ui: { sidebarStartsCollapsed: true } });
     expect(shell.find('.side-scroll .strip-score').exists()).toBe(false);
     expect(shell.find('[data-testid="bs-seats"]').exists()).toBe(true);
   });
@@ -551,7 +540,7 @@ describe('RealtimeShell takes the shared shell options (#1933)', () => {
   });
 
   it('colours each seat with the colours the game draws its board in', async () => {
-    const shell = await joined(1, { props: { seatColors: ['#111111', '#222222', '#333333', '#444444'] } });
+    const shell = await joined(1, { ui: { seatColors: ['#111111', '#222222', '#333333', '#444444'] } });
     expect(tokenColors(shell, '.side-scroll .tok')).toEqual(['#111111', '#222222']);
     expect(tokenColors(shell, '[data-testid="bs-actionbar"] .turn-token')).toEqual(['#111111']);
   });
@@ -559,19 +548,19 @@ describe('RealtimeShell takes the shared shell options (#1933)', () => {
   it('stops before joining, saying why, when the seat colours leave a seat the game allows without one', async () => {
     const opened = FakeSocket.opened.length;
     const shell = mount(RealtimeShell, {
-      props: { game: shove, displayName: 'Shove', controls: CONTROLS, input, board: Board, seatColors: ['#111111', '#222222'] },
+      props: { game: shove, displayName: 'Shove', ui: { controls: CONTROLS, input, board: Board, seatColors: ['#111111', '#222222'] } },
       attachTo: document.body,
     });
     shells.push(shell);
     expect(FakeSocket.opened.length).toBe(opened);
     await nextTick();
     expect(shell.get('[role="alert"]').text()).toBe(
-      'The game stopped: seatColors has 2 colours, but this game seats up to 4 players. Give RealtimeShell one colour for every seat.',
+      'The game stopped: seatColors has 2 colours, but this game seats up to 4 players. Give defineUi one colour for every seat.',
     );
   });
 
   it('marks seat cards with their colour and orders seats by an explicit list', async () => {
-    const shell = await joined(1, { props: { playerColorMarks: ['stripe'], playerOrder: [2, 1] } });
+    const shell = await joined(1, { ui: { playerColorMarks: ['stripe'], playerOrder: [2, 1] } });
     expect(shell.findAll('.side-scroll .player-card').map((card) => card.attributes('data-seat'))).toEqual(['2', '1']);
     expect(shell.findAll('.side-scroll .player-card.color-stripe')).toHaveLength(2);
   });
@@ -594,7 +583,7 @@ describe('RealtimeShell takes the shared shell options (#1933)', () => {
         return () => h('div', { class: 'board' });
       },
     }));
-    const shell = await joined(1, { props: { board: Hiding } });
+    const shell = await joined(1, { ui: { board: Hiding } });
     const chrome = () => shell.get('.game-shell__game').classes();
     expect(chrome()).not.toContain('chrome-hidden');
     hidden.value = true;
@@ -611,7 +600,7 @@ describe('RealtimeShell takes the shared shell options (#1933)', () => {
       },
     }));
     const preferences = definePlayerPreferences('shove-1933', { trails: { label: 'Show trails', default: true } });
-    const shell = await joined(1, { props: { board: Commanding, preferences } });
+    const shell = await joined(1, { ui: { board: Commanding, preferences } });
     await shell.get('.menubtn').trigger('click');
     const menu = document.body.querySelector('[role="menu"]')!;
     expect(menu.textContent).toContain('Show trails');
@@ -636,7 +625,7 @@ describe('RealtimeShell takes the shared shell options (#1933)', () => {
         return () => h('div', { class: 'mirrored', 'data-hand': hand.value });
       },
     }));
-    const shell = await joined(1, { slots: { 'touch-controls': () => [h(Mirrored)] } });
+    const shell = await joined(1, { ui: { touchControls: Mirrored } });
     try {
       await shell.get('.menubtn').trigger('click');
       const choice = (label: string) => [...document.body.querySelectorAll<HTMLElement>('[role="menuitemradio"]')].find((item) => item.textContent?.trim() === label)!;
@@ -655,20 +644,20 @@ describe('RealtimeShell takes the shared shell options (#1933)', () => {
   });
 
   it('offers no handedness when no touch control follows it (#1951)', async () => {
-    const shell = await joined(1, { slots: { 'touch-controls': () => [h('div', { class: 'fixed-controls' })] } });
+    const shell = await joined(1, { ui: { touchControls: () => h('div', { class: 'fixed-controls' }) } });
     await shell.get('.menubtn').trigger('click');
     expect(document.body.querySelector('[role="menu"]')!.textContent).not.toContain('Left-handed');
   });
 
   it('gives a game\'s own action panel the controls and the one input state', async () => {
     const shell = await joined(1, {
-      slots: {
-        'action-panel': ((props: { controls: readonly RealtimeControl[]; held: readonly string[]; hold: (holder: string, control: string | null) => void }) =>
+      ui: {
+        actionPanel: (props: { controls: readonly RealtimeControl[]; held: readonly string[]; hold: (holder: string, control: string | null) => void }) =>
           h('button', {
             class: 'own-panel',
             'data-held': props.held.join(','),
             onPointerdown: () => props.hold('own', 'up'),
-          }, props.controls.map((control) => control.label).join(' '))) as unknown as Slot,
+          }, props.controls.map((control) => control.label).join(' ')),
       },
     });
     expect(shell.find('[data-bs-control]').exists()).toBe(false);
@@ -682,13 +671,13 @@ describe('RealtimeShell takes the shared shell options (#1933)', () => {
 
   it('puts the game\'s touch controls outside the board, holding through the one input state the panel shows (#1936)', async () => {
     const shell = await joined(1, {
-      slots: {
-        'touch-controls': ((props: { held: readonly string[]; hold: (holder: string, control: string | null) => void }) =>
+      ui: {
+        touchControls: (props: { held: readonly string[]; hold: (holder: string, control: string | null) => void }) =>
           h('div', {
             class: 'own-touch',
             'data-held': props.held.join(','),
             onPointerdown: () => props.hold('touch', 'push'),
-          })) as unknown as Slot,
+          }),
       },
     });
     expect(shell.get('[data-testid="bs-board"]').find('.own-touch').exists()).toBe(false);
@@ -702,8 +691,7 @@ describe('RealtimeShell takes the shared shell options (#1933)', () => {
   it('sends both directions of a quick diagonal tap on a touch D-pad, and lights both arms of a diagonal held by keys (#1944)', async () => {
     const sampled: (readonly string[])[] = [];
     const shell = await joined(1, {
-      props: { input: (active: readonly string[]) => (sampled.push(active), input(active)) },
-      slots: { 'touch-controls': ((props: TouchSlot) => h(DiagonalPad, props)) as unknown as Slot },
+      ui: { input: (active) => (sampled.push(active), input(active)), touchControls: DiagonalPad },
     });
     const pad = shell.get('.bs-touch-dpad').element as HTMLElement;
     pad.getBoundingClientRect = () => new DOMRect(0, 0, 100, 100);
@@ -722,11 +710,11 @@ describe('RealtimeShell takes the shared shell options (#1933)', () => {
     expect(lit).toEqual(['down', 'left']);
   });
 
-  it('gives #sidebar-extra the current state and the seats', async () => {
+  it('gives the sidebar the current state and the seats', async () => {
     const shell = await joined(1, {
-      slots: {
-        'sidebar-extra': ((props: { current: ShoveState; players: Array<{ name: string }> }) =>
-          h('p', { class: 'sidebar-extra' }, `${props.players.map((player) => player.name).join('/')} ${props.current.pawns.length}`)) as unknown as Slot,
+      ui: {
+        sidebar: (props: { current: ShoveState; players: Array<{ name: string }> }) =>
+          h('p', { class: 'sidebar-extra' }, `${props.players.map((player) => player.name).join('/')} ${props.current.pawns.length}`),
       },
     });
     expect(shell.get('.sidebar-extra').text()).toBe('Seat 1/Seat 2 2');
@@ -738,7 +726,7 @@ describe('RealtimeShell names the seats bots play (#1995)', () => {
   const names = (shell: VueWrapper) => shell.findAll('.side-scroll .player-card .player-name').map((name) => name.text());
 
   it('names a bot\'s seat as a bot in the player list, and drops the name once the seat is handed back', async () => {
-    const shell = await joined(1, { props: withBots });
+    const shell = await joined(1, withBots);
     await step({}, [2]);
     expect(names(shell)).toEqual(['Seat 1', 'Seat 2 (bot)']);
     await step();
@@ -746,7 +734,7 @@ describe('RealtimeShell names the seats bots play (#1995)', () => {
   });
 
   it('offers the viewer no controls and sends no input while a bot plays their seat, and says so', async () => {
-    const shell = await joined(1, { props: withBots });
+    const shell = await joined(1, withBots);
     pointer('pointerdown', button(shell, 'down').element);
     expect(await step({}, [1])).toBeNull();
     expect(shell.find('[data-bs-control]').exists()).toBe(false);
@@ -776,8 +764,8 @@ describe('RealtimeShell under a host: its names (#2012) and its bar (#2085)', ()
     Object.defineProperty(window, 'parent', { value: window, configurable: true });
   });
 
-  async function hosted(names: readonly (string | null)[], props: Record<string, unknown> = {}) {
-    const shell = mount(RealtimeShell, { props: { game: shove, displayName: 'Shove', controls: CONTROLS, input, board: Board, ...props }, attachTo: document.body });
+  async function hosted(names: readonly (string | null)[], game: RealtimeGame<ShoveState, ShoveInput> = shove) {
+    const shell = mount(RealtimeShell, { props: { game, displayName: 'Shove', ui: { controls: CONTROLS, input, board: Board } }, attachTo: document.body });
     shells.push(shell);
     const answer = { source: REALTIME_BRIDGE_SOURCE, type: 'relay-address', requestId: requests.at(-1), url: 'wss://relay.example/t-1', names };
     window.dispatchEvent(Object.assign(new Event('message'), { data: answer, source: host }));
@@ -791,7 +779,7 @@ describe('RealtimeShell under a host: its names (#2012) and its bar (#2085)', ()
   const names = (shell: VueWrapper) => shell.findAll('.side-scroll .player-card .player-name').map((name) => name.text());
 
   it('lists the players by name, marking a bot\'s seat, and "Seat N" for a seat the host leaves unnamed', async () => {
-    const shell = await hosted(['Ada', null], { game: { ...shove, botInput: () => ({ move: 'down' as const }) } });
+    const shell = await hosted(['Ada', null], { ...shove, botInput: () => ({ move: 'down' as const }) });
     expect(names(shell)).toEqual(['Ada', 'Seat 2']);
     await step({}, [1]);
     expect(names(shell)).toEqual(['Ada (bot)', 'Seat 2']);
@@ -801,7 +789,7 @@ describe('RealtimeShell under a host: its names (#2012) and its bar (#2085)', ()
     [[1], 'Game over. Ada wins.'],
     [[1, 2], 'Game over. Ada and Grace win.'],
   ])('names the winners %j once the game ends', async (winners, said) => {
-    const shell = await hosted(['Ada', 'Grace'], { game: { ...shove, outcome: () => ({ winners }) } });
+    const shell = await hosted(['Ada', 'Grace'], { ...shove, outcome: () => ({ winners }) });
     expect(shell.get('[data-testid="bs-realtime-status"]').text()).toBe(said);
   });
 
@@ -849,7 +837,7 @@ describe('RealtimeShell marks a seat the game says is out (#1960)', () => {
     shell.findAll(seats).map((seat) => seat.find('.out-cross').exists());
 
   it('crosses the seat in the open cards, the rail and the phone strip, and clears it when the seat is back', async () => {
-    const shell = await joined(1, { props: { seatOut } });
+    const shell = await joined(1, { ui: { seatOut } });
     expect(crossed(shell, '.side-scroll .player-card')).toEqual([false, false]);
 
     await step({ 1: { move: 'down' } });
@@ -865,7 +853,7 @@ describe('RealtimeShell marks a seat the game says is out (#1960)', () => {
   });
 
   it('crosses the viewer\'s own token in the action bar while their seat is out', async () => {
-    const shell = await joined(1, { props: { seatOut } });
+    const shell = await joined(1, { ui: { seatOut } });
     expect(shell.find('[data-testid="bs-actionbar"] .turn-token .out-cross').exists()).toBe(false);
     await step({ 1: { move: 'down' } });
     expect(shell.find('[data-testid="bs-actionbar"] .turn-token .out-cross').exists()).toBe(true);
@@ -876,8 +864,7 @@ describe('RealtimeShell marks a seat the game says is out (#1960)', () => {
     async (_, out) => {
       const seen: unknown[] = [];
       const shell = await joined(1, {
-        props: out === undefined ? {} : { seatOut: out },
-        slots: { 'sidebar-extra': ((props: { players: unknown }) => { seen.push(props.players); return null; }) as unknown as Slot },
+        ui: { ...(out && { seatOut: out }), sidebar: (props: { players: unknown }) => { seen.push(props.players); return null; } },
       });
       await step({ 1: { move: 'right' } });
       expect(shell.find('.out-cross').exists()).toBe(false);

@@ -17,7 +17,6 @@ export interface GameProjectConfig {
   backend?: unknown;
   paths?: {
     rules?: string;
-    ui?: string;
   };
   [key: string]: unknown;
 }
@@ -77,25 +76,22 @@ export function requireRulesIndex(rulesPath: string): string {
   return rulesIndexPath;
 }
 
+// The page a build ships and dev serves, which BoardSmith generates.
 export const UI_ENTRY = 'index.html';
+
+// Where a game of any kind default-exports its defineUi, which only a real-time game must have.
+export const UI_FILE = 'src/ui/index.ts';
 
 // The browser smoke test `boardsmith smoke` runs for a real-time game.
 export const SMOKE_SPEC_PATH = 'tests/browser/smoke.spec.ts';
 
-// dev, build and validate all read a real-time game's page from here, and its imports reach the rules entry's realtimeGame.
-export function realtimePagePath(cwd: string, config: { paths?: { ui?: string } }): string {
-  return join(config.paths?.ui ? resolveUserPath(cwd, config.paths.ui) : cwd, UI_ENTRY);
+// A table or world game's page works with no UI of the game's own; a real-time game's needs its board, controls and input.
+export function projectUiProblem(cwd: string, config: { backend?: unknown }): string | undefined {
+  if (!resolveRealtimeMode(config) || existsSync(join(cwd, UI_FILE))) return undefined;
+  return `A real-time game defines its board, controls and input in ${join(cwd, UI_FILE)}, which does not exist. Create it with \`export default defineUi<typeof realtimeGame>({ board, controls, input });\`.`;
 }
 
-// A real-time game's page is the project's own; a table or world game's page is built around its board.
-export function projectUiProblem(cwd: string, config: { backend?: unknown; paths?: { ui?: string } }): string | undefined {
-  if (!resolveRealtimeMode(config)) return undefined;
-  const page = realtimePagePath(cwd, config);
-  if (existsSync(page)) return undefined;
-  return `A real-time game's page is ${page}, which does not exist. Create it, or point "paths.ui" in boardsmith.json at the directory that holds its index.html.`;
-}
-
-export function requireProjectUi(cwd: string, config: { backend?: unknown; paths?: { ui?: string } }): void {
+export function requireProjectUi(cwd: string, config: { backend?: unknown }): void {
   const problem = projectUiProblem(cwd, config);
   if (problem !== undefined) throw new Error(problem);
 }

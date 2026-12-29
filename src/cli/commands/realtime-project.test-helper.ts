@@ -13,19 +13,14 @@ if (!SHOVE_RULES.includes('export const realtimeGame:') || !SHOVE_RULES.includes
   throw new Error('realtime-project.test-helper could not turn shove.test-helper.ts into a rules entry: its import or export line changed.');
 }
 
-const PAGE = `import { startRealtime } from 'boardsmith/realtime';
-import { realtimeGame } from '../rules/index';
+const UI = `import { h } from 'vue';
+import { defineUi, type RealtimeBoardProps } from 'boardsmith/ui';
+import type { realtimeGame, ShoveState } from '../rules/index';
 
-const board = document.querySelector('canvas')!;
-startRealtime({
-  game: realtimeGame,
-  readInput: () => null,
-  draw: ({ current }) => {
-    board.dataset.pawns = String(current.pawns.length);
-  },
-  stopped: (error) => {
-    board.title = error.message;
-  },
+export default defineUi<typeof realtimeGame>({
+  board: ({ view }: RealtimeBoardProps<ShoveState>) => h('canvas', { 'data-pawns': view.current.pawns.length }),
+  controls: [{ name: 'push', label: 'Push', keys: ['Space'] }],
+  input: (active) => (active.includes('push') ? { push: true } : null),
 });
 `;
 
@@ -58,8 +53,7 @@ export function realtimeProject(rules = SHOVE_RULES): string {
     }),
     'package.json': JSON.stringify({ name: 'shove', version: '1.0.0', type: 'module', private: true }),
     'tsconfig.json': JSON.stringify(TSCONFIG),
-    'index.html': '<!DOCTYPE html>\n<html><body><canvas></canvas><script type="module" src="/src/ui/main.ts"></script></body></html>\n',
-    'src/ui/main.ts': PAGE,
+    'src/ui/index.ts': UI,
     'src/rules/index.ts': rules,
   };
   for (const [path, content] of Object.entries(files)) {

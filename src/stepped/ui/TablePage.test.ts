@@ -7,7 +7,8 @@ import { checkers } from '../examples/checkers.js';
 import { createState, defineSchema, nextPick, offers, perSeat, play, rulesFor, value, view, type State } from '../index.js';
 import type { FrameHostMessage, FramePageMessage } from '../frame-messages.js';
 import { connectFrame } from './frame.js';
-import { useSeat, type BoardCoverage } from './seat.js';
+import { useSeat } from './seat.js';
+import { type AnyTableUi, type TableUi } from '../../ui/define-ui.js';
 import TablePage from './TablePage.vue';
 import { jumpPosition, sent } from './table.test-helper.js';
 import { fakeViewport } from '../../ui/composables/fake-viewport.test-helper.js';
@@ -59,8 +60,8 @@ function hostPage(first: State<unknown> = jumpPosition()) {
   return { frame, posted, receive, showState, roster };
 }
 
-function table(host: ReturnType<typeof hostPage>, props: Record<string, unknown> = {}): VueWrapper {
-  const wrapper = mount(TablePage, { props: { frame: host.frame, ...props }, attachTo: document.body });
+function table(host: ReturnType<typeof hostPage>, ui: AnyTableUi = {}): VueWrapper {
+  const wrapper = mount(TablePage, { props: { frame: host.frame, ui }, attachTo: document.body });
   mounted.push(wrapper);
   return wrapper;
 }
@@ -72,7 +73,7 @@ const cards = (wrapper: VueWrapper) =>
   wrapper.findAll('.side-scroll [role="listitem"]').map((card) => card.get('.player-name').text() + (card.find('.you-badge').exists() ? '(You)' : ''));
 const button = (wrapper: VueWrapper, text: string) => wrapper.findAll('#bs-actionbar button').find((one) => one.text() === text);
 
-const covering = (moves: BoardCoverage<typeof checkers>) => ({ board: CheckersBoard, coverage: moves });
+const handling = (handles: TableUi<typeof checkers>['handles']) => ({ board: CheckersBoard, handles });
 
 describe("the table page's players, as the host names them", () => {
   it('lists each seat the roster names and marks the one the page shows', async () => {
@@ -159,7 +160,7 @@ describe("the table page's players, as the host names them", () => {
   ])("keeps the theme it had and says why when the host's init has %s", async (_case, init, problem) => {
     const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
     const host = hostPage();
-    const wrapper = table(host, covering(['move', 'endTurn']));
+    const wrapper = table(host, handling(['move', 'endTurn']));
     host.receive({ type: 'init', theme: { '--bsg-seat-2': '#123456' }, scheme: 'dark' });
     host.roster(1);
     host.receive({ type: 'init', ...init });
@@ -175,7 +176,7 @@ describe("the table page's players, as the host names them", () => {
   it('ignores the whole init when its theme is not a plain list of values, such as a posted Map', async () => {
     const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
     const host = hostPage();
-    const wrapper = table(host, covering(['move', 'endTurn']));
+    const wrapper = table(host, handling(['move', 'endTurn']));
     host.receive({ type: 'init', scheme: 'dark' });
     host.frame.receive({ source: 'shufflewick', type: 'init', theme: new Map([['--bsg-seat-2', '#abcdef']]), scheme: 'light', actionPanel: 'open' });
     host.showState();
@@ -199,7 +200,7 @@ describe("the table page's players, as the host names them", () => {
 describe('the Action Panel on a table page', () => {
   it('starts OFF on a board that can make every move, opens from Actions and closes with X', async () => {
     const host = hostPage();
-    const wrapper = table(host, covering(['move', 'endTurn']));
+    const wrapper = table(host, handling(['move', 'endTurn']));
     host.showState();
     await flushPromises();
     expect(panel(wrapper).exists()).toBe(false);
@@ -221,7 +222,7 @@ describe('the Action Panel on a table page', () => {
 
   it('is held open while a move the board does not declare is offered, and closes again when none is', async () => {
     const host = hostPage();
-    const wrapper = table(host, covering(['move']));
+    const wrapper = table(host, handling(['move']));
     host.showState();
     await flushPromises();
     expect(panel(wrapper).exists(), 'only Move is available, which the board makes').toBe(false);
@@ -246,7 +247,7 @@ describe('the Action Panel on a table page', () => {
       throw new Error('no squares');
     });
     vi.spyOn(console, 'warn').mockImplementation(() => {});
-    const wrapper = table(host, { board: broken, coverage: ['move', 'endTurn'] });
+    const wrapper = table(host, { board: broken, handles: ['move', 'endTurn'] });
     host.showState();
     await flushPromises();
     expect(wrapper.get('[data-testid="bs-board"] [role="alert"]').text()).toBe('The board could not be drawn, so every move is in the Action Panel. no squares');
@@ -262,7 +263,7 @@ describe('the Action Panel on a table page', () => {
       return h('p', { class: 'drawn' }, 'Board');
     });
     vi.spyOn(console, 'warn').mockImplementation(() => {});
-    const wrapper = table(host, { board: flaky, coverage: ['move', 'endTurn'] });
+    const wrapper = table(host, { board: flaky, handles: ['move', 'endTurn'] });
     host.showState();
     await flushPromises();
     expect(panel(wrapper).exists()).toBe(true);
@@ -280,10 +281,10 @@ describe('the Action Panel on a table page', () => {
       throw new Error('no squares');
     });
     vi.spyOn(console, 'warn').mockImplementation(() => {});
-    const wrapper = table(host, { board: broken, coverage: ['move', 'endTurn'] });
+    const wrapper = table(host, { board: broken, handles: ['move', 'endTurn'] });
     host.showState();
     await flushPromises();
-    await wrapper.setProps({ board: defineComponent(() => () => h('p', { class: 'drawn' }, 'Board')) });
+    await wrapper.setProps({ ui: { board: defineComponent(() => () => h('p', { class: 'drawn' }, 'Board')) } });
     await flushPromises();
     expect(wrapper.find('.drawn').exists()).toBe(true);
   });
@@ -292,7 +293,7 @@ describe('the Action Panel on a table page', () => {
     const host = hostPage();
     const clumsy = defineComponent(() => () => h('button', { class: 'clumsy', onClick: () => Promise.reject(new Error('missed')) }, 'Press'));
     const app = { errorHandler: vi.fn() };
-    const wrapper = mount(TablePage, { props: { frame: host.frame, board: clumsy, coverage: ['move', 'endTurn'] }, attachTo: document.body, global: { config: app } });
+    const wrapper = mount(TablePage, { props: { frame: host.frame, ui: { board: clumsy, handles: ['move', 'endTurn'] } }, attachTo: document.body, global: { config: app } });
     mounted.push(wrapper);
     host.showState();
     await flushPromises();
@@ -305,7 +306,7 @@ describe('the Action Panel on a table page', () => {
 
   it("opens for a player who has never chosen when the host's init says so", async () => {
     const host = hostPage();
-    const wrapper = table(host, covering(['move', 'endTurn']));
+    const wrapper = table(host, handling(['move', 'endTurn']));
     host.receive({ type: 'init', actionPanel: 'open' });
     host.showState();
     await flushPromises();
@@ -338,7 +339,7 @@ describe('the Action Panel on a table page', () => {
 
   it('shows a refusal over the board while the panel is closed', async () => {
     const host = hostPage();
-    const wrapper = table(host, covering(['move', 'endTurn']));
+    const wrapper = table(host, handling(['move', 'endTurn']));
     host.showState();
     await flushPromises();
     await actions(wrapper).trigger('click');
@@ -352,7 +353,7 @@ describe('the Action Panel on a table page', () => {
 
   it('offers a seat the game is not waiting on its Undo, without marking Actions', async () => {
     const host = hostPage();
-    const wrapper = table(host, covering(['move', 'endTurn']));
+    const wrapper = table(host, handling(['move', 'endTurn']));
     host.roster(2);
     host.showState(2);
     await flushPromises();
@@ -395,7 +396,7 @@ describe("a game's player stats on the table page", () => {
   it('fills the phone strip with compact stats and the drawer cards with full ones, following the view', async () => {
     viewport.resize({ width: 390, height: 844 });
     const host = hostPage();
-    const wrapper = table(host, { playerStats: PlayerStats });
+    const wrapper = table(host, { stats: PlayerStats });
     host.roster(1);
     showTally(host, 1, { 1: 3, 2: 5 });
     await flushPromises();
@@ -408,7 +409,7 @@ describe("a game's player stats on the table page", () => {
 
   it('fills the desktop cards with full stats', async () => {
     const host = hostPage();
-    const wrapper = table(host, { playerStats: PlayerStats });
+    const wrapper = table(host, { stats: PlayerStats });
     host.roster(2);
     showTally(host, 2, { 1: 3, 2: 5 });
     await flushPromises();
@@ -417,7 +418,7 @@ describe("a game's player stats on the table page", () => {
 
   it("keeps another seat's private data out of its card, and every seat's out of a spectator's", async () => {
     const host = hostPage();
-    const wrapper = table(host, { playerStats: PlayerStats });
+    const wrapper = table(host, { stats: PlayerStats });
     host.roster(1);
     showTally(host, 1, { 1: 3, 2: 5 });
     await flushPromises();
@@ -432,7 +433,7 @@ describe("a game's player stats on the table page", () => {
 
   it("shows no stats from the last viewer's view once the host names another, until that viewer's view comes", async () => {
     const host = hostPage();
-    const wrapper = table(host, { playerStats: PlayerStats });
+    const wrapper = table(host, { stats: PlayerStats });
     host.roster(1);
     showTally(host, 1, { 1: 3, 2: 5 });
     await flushPromises();
@@ -448,7 +449,7 @@ describe("a game's player stats on the table page", () => {
 
   it('keeps its stats when a world sends a new roster for the same viewer, as seats join and leave', async () => {
     const host = hostPage();
-    const wrapper = table(host, { playerStats: PlayerStats });
+    const wrapper = table(host, { stats: PlayerStats });
     host.roster(1);
     showTally(host, 1, { 1: 3, 2: 5 });
     host.roster(1, [{ seat: 1, name: 'Ivy' }]);
@@ -458,7 +459,7 @@ describe("a game's player stats on the table page", () => {
 
   it('holds the stats of a seat that joins until a view that holds it comes', async () => {
     const host = hostPage();
-    const wrapper = table(host, { playerStats: PlayerStats });
+    const wrapper = table(host, { stats: PlayerStats });
     host.roster(1);
     showTally(host, 1, { 1: 3, 2: 5 });
     host.roster(1, [{ seat: 1, name: 'Ivy' }, { seat: 2, name: 'Rook' }, { seat: 3, name: 'Wren' }]);
@@ -479,14 +480,14 @@ describe("a game's player stats on the table page", () => {
       },
     });
     const host = hostPage();
-    const wrapper = table(host, { playerStats: Fragile });
+    const wrapper = table(host, { stats: Fragile });
     host.roster(1);
     showTally(host, 1, { 1: 3 });
     await flushPromises();
     expect(cardStats(wrapper)[0]).toBe('3');
     expect(wrapper.findAll('.side-scroll [role="listitem"]')[1]!.text()).toContain('could not be drawn');
     expect(wrapper.find('[aria-controls="bs-actionbar"]').exists()).toBe(true);
-    expect(errors).toHaveBeenCalledWith(expect.stringContaining('src/ui/PlayerStats.vue'));
+    expect(errors).toHaveBeenCalledWith(expect.stringContaining('The stats src/ui/index.ts gives defineUi threw'));
     showTally(host, 1, { 1: 3, 2: 5 });
     await flushPromises();
     expect(cardStats(wrapper)).toEqual(['3', '5']);
@@ -499,7 +500,7 @@ describe("a game's player stats on the table page", () => {
       setup: (props) => () => h('span', { class: 'stat' }, props.compact === true ? 'compact' : 'full'),
     });
     const host = hostPage();
-    const wrapper = table(host, { playerStats: Untyped });
+    const wrapper = table(host, { stats: Untyped });
     host.roster(1);
     showTally(host, 1, { 1: 3, 2: 5 });
     await flushPromises();
@@ -531,7 +532,7 @@ const cardDetails = (wrapper: VueWrapper) => wrapper.findAll('.side-scroll [role
 describe("a game's player details on the table page", () => {
   it("are drawn in each card of the sidebar and of the phone's drawer, never in the strip", async () => {
     const host = hostPage();
-    const wrapper = table(host, { playerDetails: PlayerDetails });
+    const wrapper = table(host, { details: PlayerDetails });
     host.roster(1);
     showTally(host, 1, { 1: 3, 2: 5 });
     await flushPromises();
@@ -545,7 +546,7 @@ describe("a game's player details on the table page", () => {
 
   it("wait for the viewer's own view after the viewer changes, and for a view that holds a seat that joins", async () => {
     const host = hostPage();
-    const wrapper = table(host, { playerDetails: PlayerDetails });
+    const wrapper = table(host, { details: PlayerDetails });
     host.roster(1);
     await flushPromises();
     expect(cardDetails(wrapper)).toEqual(['', '']);
@@ -567,7 +568,7 @@ describe("a game's player details on the table page", () => {
     const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
     const host = hostPage();
     const Board = defineComponent({ render: () => h('p', { class: 'board' }, 'The board') });
-    const wrapper = table(host, { board: Board, playerStats: PlayerStats, playerDetails: PlayerDetails });
+    const wrapper = table(host, { board: Board, stats: PlayerStats, details: PlayerDetails });
     host.roster(1);
     showTally(host, 1, { 1: 3 });
     await flushPromises();
@@ -575,7 +576,7 @@ describe("a game's player details on the table page", () => {
     expect(wrapper.findAll('.side-scroll [role="listitem"]')[1]!.text()).toContain('The details could not be drawn.');
     expect(cardStats(wrapper)[1]).toMatch(/^score /);
     expect(wrapper.find('.board').exists()).toBe(true);
-    expect(errors).toHaveBeenCalledWith(expect.stringContaining('src/ui/PlayerDetails.vue'));
+    expect(errors).toHaveBeenCalledWith(expect.stringContaining('The details src/ui/index.ts gives defineUi threw'));
     showTally(host, 1, { 1: 3, 2: 5 });
     await flushPromises();
     expect(cardDetails(wrapper)).toEqual(['details 3', 'details 5']);
@@ -764,7 +765,7 @@ describe('a board playing back the last move', () => {
   it('announces the result only once the playback has ended, and tells the host while it plays', async () => {
     const host = hostPage();
     const { board, ends } = playingBoard();
-    const wrapper = table(host, { board, coverage: ['move', 'endTurn'] });
+    const wrapper = table(host, { board, handles: ['move', 'endTurn'] });
     finished(host);
     await flushPromises();
     expect(wrapper.find('.bs-stepped-page__notice--ending').exists()).toBe(false);
@@ -779,7 +780,7 @@ describe('a board playing back the last move', () => {
 
   it("tells the host a view's events started no playback, so it need not wait", async () => {
     const host = hostPage();
-    table(host, { board: defineComponent(() => () => h('p', 'Board')), coverage: ['move', 'endTurn'] });
+    table(host, { board: defineComponent(() => () => h('p', 'Board')), handles: ['move', 'endTurn'] });
     finished(host);
     await flushPromises();
     expect(host.posted.filter((message) => message.type === 'playback')).toEqual([{ source: 'shufflewick-game', type: 'playback', holding: false, playing: false, eventsId: 7 }]);
@@ -788,7 +789,7 @@ describe('a board playing back the last move', () => {
   it('tells the host a playback that leaves moves open does not hold its bots, but plays until it ends', async () => {
     const host = hostPage();
     const { board, ends } = playingBoard(['move']);
-    table(host, { board, coverage: ['move', 'endTurn'] });
+    table(host, { board, handles: ['move', 'endTurn'] });
     finished(host);
     await flushPromises();
     expect(host.posted.filter((message) => message.type === 'playback')).toEqual([{ source: 'shufflewick-game', type: 'playback', holding: false, playing: true, eventsId: 7 }]);
@@ -801,7 +802,7 @@ describe('a board playing back the last move', () => {
     viewport.resize({ width: 390, height: 844 });
     const host = hostPage();
     const { board, ends } = playingBoard(['move']);
-    const wrapper = table(host, { board, coverage: ['move', 'endTurn'] });
+    const wrapper = table(host, { board, handles: ['move', 'endTurn'] });
     host.showState();
     await flushPromises();
     const unread = () => wrapper.get('[data-testid="bs-menu-toggle"]').find('[data-bs-unread]');
@@ -818,7 +819,7 @@ describe('a board playing back the last move', () => {
   it('shows a new viewer the log sent for them, not the one held for the viewer before', async () => {
     const host = hostPage();
     const { board } = playingBoard();
-    table(host, { board, coverage: ['move', 'endTurn'] });
+    table(host, { board, handles: ['move', 'endTurn'] });
     host.roster(1);
     host.receive({ type: 'game_state', view: { data: {}, derived: {} }, log: ['Seat 1 drew the Ace.'], events: [{ type: 'battle' }], isComplete: false, winners: [] });
     host.roster(2);
@@ -830,7 +831,7 @@ describe('a board playing back the last move', () => {
   it('leaves the panel shut for a move the board does not make that the playback leaves open', async () => {
     const host = hostPage();
     const { board } = playingBoard(['move', 'endTurn']);
-    const wrapper = table(host, { board, coverage: ['move'] });
+    const wrapper = table(host, { board, handles: ['move'] });
     host.receive({ type: 'game_state', view: { ...view(checkers as never, jumpPosition(), 1), offers: offers(checkers as never, jumpPosition())[1] }, events: [{ type: 'battle' }], isComplete: false, winners: [] });
     await flushPromises();
     expect(panel(wrapper).exists(), 'End turn is not available by the rules, and Move the board makes').toBe(false);
@@ -839,7 +840,7 @@ describe('a board playing back the last move', () => {
   it('keeps the panel open on the moves the board does not make while their reason says the playback holds them', async () => {
     const host = hostPage();
     const { board } = playingBoard();
-    const wrapper = table(host, { board, coverage: ['move'] });
+    const wrapper = table(host, { board, handles: ['move'] });
     host.receive({ type: 'game_state', view: { ...view(checkers as never, jumpPosition(), 1), offers: offers(checkers as never, jumpPosition())[1] }, events: [{ type: 'battle' }], isComplete: false, winners: [] });
     await flushPromises();
     expect(panel(wrapper).text()).toContain('The battle is playing.');
@@ -848,10 +849,10 @@ describe('a board playing back the last move', () => {
   it('ends the playback when the board is replaced, as saving it in dev does', async () => {
     const host = hostPage();
     const { board } = playingBoard();
-    const wrapper = table(host, { board, coverage: ['move'] });
+    const wrapper = table(host, { board, handles: ['move'] });
     finished(host);
     await flushPromises();
-    await wrapper.setProps({ board: defineComponent(() => () => h('p', 'Board')) });
+    await wrapper.setProps({ ui: { board: defineComponent(() => () => h('p', 'Board')) } });
     await flushPromises();
     expect(wrapper.get('.bs-stepped-page__notice--ending').text()).toBe('The game is over. Seat 2 won.');
   });
@@ -860,7 +861,7 @@ describe('a board playing back the last move', () => {
     const host = hostPage();
     const { board, state } = playingBoard();
     vi.spyOn(console, 'warn').mockImplementation(() => {});
-    const wrapper = table(host, { board, coverage: ['move', 'endTurn'] });
+    const wrapper = table(host, { board, handles: ['move', 'endTurn'] });
     host.receive({ type: 'game_state', view: { ...view(checkers as never, jumpPosition(), 1), offers: offers(checkers as never, jumpPosition())[1] }, events: [{ type: 'battle' }], isComplete: false, winners: [] });
     await flushPromises();
     await actions(wrapper).trigger('click');

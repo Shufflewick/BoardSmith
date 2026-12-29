@@ -634,7 +634,7 @@ recordings in `tests/recordings/`.
 
 A world is published like a game: `boardsmith verify`, then `boardsmith publish`
 ([Getting started](./getting-started.md)). `boardsmith build` writes the page as `dist/ui/world.html`
-(the same page a game gets, with your `src/ui/Board.vue` if you have one, see [UI](./ui.md)) and
+(the same page a game gets, with your board if you have one, see [UI](./ui.md)) and
 writes `"world": { "maxPlayers": <seats> }` into the manifest.
 
 On the platform, the world's `setup` runs once on its first visit, and from then on it keeps

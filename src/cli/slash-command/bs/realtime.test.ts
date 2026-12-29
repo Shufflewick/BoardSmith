@@ -36,11 +36,11 @@ describe('the real-time route through the bs- skills (#1922)', () => {
     expect(text).toContain(words);
   });
 
-  it('gives a real-time game the Action Panel, through RealtimeShell, in every step that branches (#1928)', () => {
+  it('gives a real-time game the Action Panel, through defineUi, in every step that branches (#1928)', () => {
     for (const path of ['realtime.md', ...new Set(BRANCHES.map(([file]) => file))]) {
       expect(flat(read(path)), path).not.toMatch(/no Action ?Panel/i);
     }
-    expect(flat(ROUTE)).toContain('`RealtimeShell`');
+    expect(flat(ROUTE)).toContain('`defineUi<typeof realtimeGame>`');
   });
 
   it('cites only sections realtime.md has', () => {
@@ -61,7 +61,7 @@ describe('the real-time route through the bs- skills (#1922)', () => {
   });
 
   it('names the smoke call the scaffold writes', () => {
-    const spec = realtimeScaffoldFiles('Demo').find((file) => file.path === 'tests/browser/smoke.spec.ts')!.content;
+    const spec = realtimeScaffoldFiles().find((file) => file.path === 'tests/browser/smoke.spec.ts')!.content;
     expect(spec).toContain('defineRealtimeSmokeTest({');
     expect(ROUTE).toContain('`defineRealtimeSmokeTest({ game: realtimeGame, controls })`');
   });

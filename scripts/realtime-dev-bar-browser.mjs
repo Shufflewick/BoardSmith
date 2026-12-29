@@ -11,16 +11,13 @@ export const realtimeGame = {
 };
 `;
 
-const browserEntry = `
-import { startRealtime } from 'boardsmith/realtime';
-import { realtimeGame } from '../rules/index.js';
+const ui = `import { h } from 'vue';
+import { defineUi } from 'boardsmith/ui';
 
-const app = document.querySelector('#app');
-startRealtime({
-  game: realtimeGame,
-  readInput: () => null,
-  draw: ({ current, seat }) => { app.textContent = current.start + ' start, seat ' + seat; },
-  stopped: (error) => { app.textContent = error.message; },
+export default defineUi({
+  controls: [],
+  input: () => null,
+  board: ({ view }) => h('p', \`\${view.current.start} start, seat \${view.seat}\`),
 });
 `;
 
@@ -34,7 +31,7 @@ async function playerAt(context, hostUrl) {
 
 await runBrowserRegression({
   script: 'realtime-dev-bar-browser.mjs',
-  realtime: { devFlags: [], files: { 'vite.config.ts': 'export default {}', 'src/rules/index.ts': rules, 'src/ui/main.ts': browserEntry } },
+  realtime: { devFlags: [], files: { 'src/rules/index.ts': rules, 'src/ui/index.ts': ui } },
 }, async ({ launch, hostUrl }) => {
   const browser = await launch();
   try {

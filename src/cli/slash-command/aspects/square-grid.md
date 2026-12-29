@@ -2,7 +2,7 @@
 
 **Documentation:** Read `node_modules/boardsmith/docs/kit.md` ("Grids", "A square grid") and `node_modules/boardsmith/docs/ui.md` ("Paths and picks of several") before using this recipe.
 
-This recipe is a whole small game written with `boardsmith/stepped`: the rules below are `src/rules/index.ts` and the board is `src/ui/Board.vue`. Take the parts the game needs; the rulebook decides the rules.
+This recipe is a whole small game written with `boardsmith/stepped`: the rules below are `src/rules/index.ts` and the board is `src/ui/Board.vue`, which `src/ui/index.ts` gives the page. Take the parts the game needs; the rulebook decides the rules.
 
 ## Rules (src/rules/index.ts)
 
@@ -166,18 +166,17 @@ const dark = (square: string): boolean => {
 </style>
 ```
 
-## Coverage (src/ui/coverage.ts)
+## The page (src/ui/index.ts)
 
-The board makes every move from start to finish, so the page starts with the Action Panel closed (node_modules/boardsmith/docs/ui.md "Declaring what the board makes").
+The board makes every move from start to finish, so `handles` lists them all and the page starts with the Action Panel closed (node_modules/boardsmith/docs/ui.md "Moves the board handles").
 
-<!-- typecheck: game src/ui/coverage.ts -->
+<!-- typecheck: game src/ui/index.ts -->
 ```ts
-import type { BoardCoverage } from 'boardsmith/stepped/ui';
+import { defineUi } from 'boardsmith/ui';
 import type { game } from '../rules/index.js';
+import Board from './Board.vue';
 
-const coverage: BoardCoverage<typeof game> = ['advance'];
-
-export default coverage;
+export default defineUi<typeof game>({ board: Board, handles: ['advance'] });
 ```
 
 ## Key Rules

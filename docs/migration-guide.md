@@ -2,6 +2,13 @@
 
 What changed in BoardSmith that a game or a build in progress has to act on, newest first.
 
+## Every game's UI goes through `defineUi` in `src/ui/index.ts` (#2227)
+
+- A table game or world with a board adds `src/ui/index.ts`: `export default defineUi<typeof game>({ board: Board, handles: ['play'] });`, with `defineUi` from `boardsmith/ui`. The page no longer looks for `Board.vue`, `coverage.ts`, `labels.ts`, `preferences.ts`, `PlayerStats.vue` or `PlayerDetails.vue`: give each to `defineUi` as `board`, `handles` (the list `coverage.ts` exported), `labels`, `preferences`, `stats` and `details`. Delete `coverage.ts`; the type `BoardCoverage` is gone. See [The game's own UI](./ui.md#the-games-own-ui-srcuiindexts).
+- A real-time game deletes its `index.html` and `src/ui/main.ts` and moves the props it gave `RealtimeShell` into `defineUi<typeof realtimeGame>({ board, controls, input, ... })`. `RealtimeShell` is no longer exported. Its slots are components: `#touch-controls` is `touchControls`, `#action-panel` is `actionPanel`, `#sidebar-extra` is `sidebar`, and `#player-strip-extra` and `#player-stats` are one `stats`, told apart by `compact`. `#player-token-extra` is gone. A seat component is given `seat`, not `player` and `playerSeat`. See [The page](./realtime-games.md#the-page).
+- `boardsmith.json` no longer takes `paths.ui`, and a real-time game's own `vite.config` no longer shapes its page.
+- **Actions** is always reachable: while a board hides the chrome with `useHideChrome`, it floats over the board's top-left corner from 640px up, and `--bsg-rail-toggle-overhang` covers it. `useHideChrome`, `useMenuCommands` and `useToast` now work in a table game's board too.
+
 ## A table game ends only when its rules call `end` (#2226)
 
 - `rules.game` no longer takes `result`, and a game no longer ends because no seat is offered a move. Call `end({ winners: [seat] })`, `end({ winners: [] })` when everyone lost, or `end({ draw: true })` where the game is over: in `apply`, `after` or work's `apply`. Each may give `scores`, one number per seat. See [How a game ends](./rules.md#how-a-game-ends).

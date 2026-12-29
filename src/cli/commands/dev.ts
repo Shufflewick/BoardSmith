@@ -1,5 +1,4 @@
 import { readFileSync, rmSync } from 'node:fs';
-import { dirname } from 'node:path';
 import { styleText } from 'node:util';
 
 import { hostHoldings, onShutdown, type HostHoldings } from '../dev-host/shutdown.js';
@@ -8,13 +7,13 @@ import { realtimeGameIn } from './game-runtime.js';
 import { RulesError } from '../dev-host/rules-worker.js';
 import { paletteBackendProblem, unknownKeyMessages } from '../lib/config-schema.js';
 import { realtimeCapabilities, realtimeCapabilityProblems } from '../lib/realtime-capabilities.js';
-import { realtimePagePath, requireGameProject, resolveRulesDir, requireProjectUi } from '../lib/game-project.js';
+import { requireGameProject, resolveRulesDir, requireProjectUi } from '../lib/game-project.js';
 import { resolveRealtimeMode } from '../lib/realtime-mode.js';
 import { parsePositiveWholeNumber } from '../../utils/positive-whole-number.js';
 import { steppedDevBots, steppedDevReset, steppedDevTutorial, startSteppedDevServer } from './dev-stepped.js';
 import { steppedGameIn } from '../lib/stepped-game.js';
 import { makeCommandBuildDir } from '../lib/command-build-dir.js';
-import { strayPageProblem } from '../lib/stepped-page.js';
+import { refuseStrayPage } from '../lib/stepped-page.js';
 import { firstTurnTipProblem, parseColorPalette, type SeatColour } from '../../stepped/manifest.js';
 import { startRealtimeDevServer } from './dev-realtime.js';
 
@@ -94,7 +93,6 @@ interface BoardSmithConfig {
   displayName?: string;
   paths?: {
     rules?: string;
-    ui?: string;
   };
   backend?: string;
   firstTurnTip?: unknown;
@@ -186,6 +184,7 @@ function devPalette(colorPalette: unknown, backend: 'table' | 'world' | 'realtim
 async function startRealtimeDev(options: DevOptions, botPlayers: number[], cwd: string, config: BoardSmithConfig, tempDir: string, serving: Serving): Promise<void> {
   devPalette(config.colorPalette, 'realtime', 0);
   requireProjectUi(cwd, config);
+  refuseStrayPage(cwd);
   const game = await realtimeGameIn(cwd, config, tempDir);
   const problems = realtimeCapabilityProblems(game);
   if (problems.length > 0) throw new Error(problems.join('\n\n'));
@@ -198,7 +197,7 @@ async function startRealtimeDev(options: DevOptions, botPlayers: number[], cwd: 
   validateBotSeats(botPlayers, lobbyMaxSeats ?? seats);
   await startRealtimeDevServer({
     cwd,
-    uiPath: dirname(realtimePagePath(cwd, config)),
+    rulesPath: resolveRulesDir(cwd, config),
     displayName: config.displayName || config.name,
     game,
     seats,
@@ -220,8 +219,7 @@ async function startSteppedDev(options: DevOptions, botPlayers: number[], cwd: s
         (error instanceof RulesError ? `\n${error.stack}` : ''),
     );
   }
-  const strayPage = strayPageProblem(cwd, game);
-  if (strayPage !== undefined) throw new Error(strayPage);
+  refuseStrayPage(cwd, game);
   const tipProblem = firstTurnTipProblem(config.firstTurnTip, 'boardsmith.json');
   if (tipProblem !== undefined) throw new Error(tipProblem);
   const firstTurnTip = typeof config.firstTurnTip === 'string' ? config.firstTurnTip.trim() : undefined;

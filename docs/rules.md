@@ -362,7 +362,7 @@ A submission is refused, with the reason sent back to the seat, when: the seat i
 From one move declaration, with no other code:
 
 - **The Action Panel** lists the move by `label` for each seat in `who`, sorted by `order`, greyed out with the `when` reason when it may not be made. Once started, it asks for each pick in turn with the pick's prompt (or its name, when it has no prompt): a button per `choose` option (greyed, with its reason, when `when` refuses it), checkboxes for `chooseMany`, an input for `number` and `text`. Refusal reasons show in the panel. See [UI](./ui.md).
-- **A board** (`src/ui/Board.vue`) can highlight every option the seat may pick and start the right move from a click, because the page asks the rules for each available move's first pick. See [UI](./ui.md).
+- **A board** can highlight every option the seat may pick and start the right move from a click, because the page asks the rules for each available move's first pick. See [UI](./ui.md).
 - **A bot** searches the same moves and picks. See [Bots](./bots.md).
 - **`boardsmith test`** plays random games through the same moves to check hidden information and state size. See [Testing](./testing.md).
 

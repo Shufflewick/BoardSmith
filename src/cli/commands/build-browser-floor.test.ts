@@ -1,33 +1,43 @@
 import { readdirSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
+import { build as viteBuild } from 'vite';
 import { describe, expect, it, vi } from 'vitest';
 import { buildProject } from './build.js';
-import { BROWSER_FLOOR_NAMES } from '../lib/browser-floor.js';
+import { BROWSER_FLOOR_NAMES, browserFloorCheck, floorBuildOptions } from '../lib/browser-floor.js';
 import { realtimeProject } from './realtime-project.test-helper.js';
+import { tempTree } from '../../testing/temp-tree.test-helper.js';
 import guide from '../../../docs/ui.md?raw';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repo = resolve(here, '../../..');
 // These builds read the shipped UI and the folders it imports by path; this links them, loading nothing (#1415).
-import.meta.glob(['/src/{ui,stepped,realtime,client,types,utils}/**/*.{ts,vue}', '!/src/**/*.test.ts', '!/src/**/*.test-helper.ts', '/src/vite-config/index.js']);
+import.meta.glob(['/src/{ui,stepped,realtime,client,types,utils}/**/*.{ts,vue}', '!/src/**/*.test.ts', '!/src/**/*.test-helper.ts']);
 
-// A real-time game's page is its own, so each case is a page that runs only its own main.ts.
+// A page of one script, whose own vite config a case may bring to see its files as written.
 function project(main: string, files: Record<string, string> = {}): string {
-  const dir = realtimeProject();
-  writeFileSync(join(dir, 'index.html'), '<!doctype html><html><body><script type="module" src="/src/main.ts"></script></body></html>\n');
-  writeFileSync(join(dir, 'src', 'main.ts'), main);
-  for (const [path, text] of Object.entries(files)) {
+  const dir = tempTree('bs-browser-floor-');
+  const page = '<!doctype html><html><body><script type="module" src="/src/main.ts"></script></body></html>\n';
+  for (const [path, text] of Object.entries({ 'index.html': page, 'src/main.ts': main, ...files })) {
     mkdirSync(dirname(join(dir, path)), { recursive: true });
     writeFileSync(join(dir, path), text);
   }
   return dir;
 }
 
-async function build(dir: string): Promise<unknown> {
+// A real-time game whose src/ui/index.ts is `ui`.
+function game(ui: string): string {
+  const dir = realtimeProject();
+  writeFileSync(join(dir, 'src', 'ui', 'index.ts'), ui);
+  return dir;
+}
+
+const held = (dir: string) => viteBuild({ root: dir, build: { ...floorBuildOptions, outDir: 'dist/ui' }, plugins: [browserFloorCheck()], logLevel: 'silent' });
+
+async function build(dir: string, run: (dir: string) => Promise<unknown> = held): Promise<unknown> {
   const log = vi.spyOn(console, 'log').mockImplementation(() => {});
   try {
-    await buildProject(dir, {});
+    await run(dir);
     return undefined;
   } catch (thrown) {
     return thrown;
@@ -41,17 +51,16 @@ const built = (dir: string, extension: string) => {
   return readdirSync(assets).filter((file) => file.endsWith(extension)).map((file) => readFileSync(join(assets, file), 'utf-8')).join('\n');
 };
 
-const shipped = project(
+const shipped = game(
   ['ui/index', 'stepped/ui/index', 'realtime/index']
     .map((path, i) => `import * as ui${i} from ${JSON.stringify(join(repo, 'src', `${path}.ts`))};`)
-    .join('\n') + '\nconsole.log(ui0, ui1, ui2);\n',
-  { 'vite.config.mjs': `import { defineGameViteConfig } from ${JSON.stringify(pathToFileURL(join(repo, 'src', 'vite-config', 'index.js')).href)};\nexport default defineGameViteConfig();\n` },
+    .join('\n') + '\nexport default [ui0, ui1, ui2];\n',
 );
-const shippedError = await build(shipped);
+const shippedError = await build(shipped, (dir) => buildProject(dir, {}));
 
 // The long string puts the regex past the start of the minified line, where the error must still quote it.
-const regexSets = project(`console.log('${'a'.repeat(300)}', /[\\p{L}--[a-z]]/v.test('é'));\n`);
-const regexSetsError = await build(regexSets);
+const regexSets = game(`console.log('${'a'.repeat(300)}', /[\\p{L}--[a-z]]/v.test('é'));\nexport default {};\n`);
+const regexSetsError = await build(regexSets, (dir) => buildProject(dir, {}));
 
 const propertyEscape = project("console.log(/\\p{L}/u.test('é'));\n");
 const propertyEscapeError = await build(propertyEscape);

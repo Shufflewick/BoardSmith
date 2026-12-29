@@ -29,12 +29,11 @@ const seat = useSeat<typeof game>();
 .map__controls > * { pointer-events: auto; }
 </style>
 `;
-const COVERAGE = `import type { BoardCoverage } from 'boardsmith/stepped/ui';
+const UI = `import { defineUi } from 'boardsmith/ui';
 import type { game } from '../rules/index.js';
+import Board from './Board.vue';
 
-const coverage: BoardCoverage<typeof game> = ['take'];
-
-export default coverage;
+export default defineUi<typeof game>({ board: Board, handles: ['take'] });
 `;
 
 const tableOf = (page) => page.frameLocator('iframe');
@@ -73,7 +72,7 @@ async function checkFull(page, label, open) {
   });
 }
 
-await runBrowserRegression({ script: 'stepped-full-board-browser.mjs', stepped: { files: { 'src/ui/Board.vue': BOARD, 'src/ui/coverage.ts': COVERAGE } }, engines: ['chromium', 'webkit'] }, async ({ launch, hostUrl }) => {
+await runBrowserRegression({ script: 'stepped-full-board-browser.mjs', stepped: { files: { 'src/ui/Board.vue': BOARD, 'src/ui/index.ts': UI } }, engines: ['chromium', 'webkit'] }, async ({ launch, hostUrl }) => {
   const browser = await launch();
   try {
     for (const [viewport, size, touch] of [[PHONE, '390x844 touch', true], [DESKTOP, '1440x900 mouse', false]]) {

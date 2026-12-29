@@ -1,10 +1,10 @@
 <script setup lang="ts">
 // The stepped engine's adapter onto BoardSmith's one game shell: the board, the moves, the players and the log go where every engine's do.
-import { computed, defineComponent, h, onErrorCaptured, ref, shallowRef, useTemplateRef, watch, type Component, type PropType } from 'vue';
+import { computed, defineComponent, h, onErrorCaptured, ref, shallowRef, useTemplateRef, watch, type PropType } from 'vue';
 import PlayShell from '../../ui/components/PlayShell.vue';
 import ControlsMenu from '../../ui/components/ControlsMenu.vue';
 import ShellIcon from '../../ui/components/ShellIcon.vue';
-import type { PlayerPreferences } from '../../ui/player-preferences.js';
+import type { AnyTableUi } from '../../ui/define-ui.js';
 import type { Player } from '../../ui/components/PlayersPanel.vue';
 import { hostConnectionNote } from '../../ui/components/shellBar.js';
 import { useLayoutSize } from '../../ui/composables/useLayoutSize.js';
@@ -12,26 +12,17 @@ import { useSeatColors } from '../../ui/composables/seatColors.js';
 import ActionPanel from './ActionPanel.vue';
 import MessageLog from './MessageLog.vue';
 import ViewFields from './ViewFields.vue';
-import { provideSeat, type PanelLabels } from './seat.js';
+import { provideSeat } from './seat.js';
 import type { Frame } from './frame.js';
 import '../../ui/components/sr-only.css';
 
 const props = withDefaults(defineProps<{
   frame: Frame;
-  board?: Component;
-  // From src/ui/labels.ts.
-  labels?: PanelLabels;
-  // From src/ui/coverage.ts; a game that declares none has a board that makes no move.
-  coverage?: readonly string[];
-  // From src/ui/preferences.ts: listed in the game controls menu.
-  preferences?: PlayerPreferences;
-  // From src/ui/PlayerStats.vue: drawn for each seat with { seat, compact } in the strip and the cards.
-  playerStats?: Component;
-  // From src/ui/PlayerDetails.vue: drawn for each seat with { seat } across its open card, under the stats.
-  playerDetails?: Component;
+  // What the game's src/ui/index.ts defines, if it has one.
+  ui?: AnyTableUi;
   // False from the rules' waitingMarker, in a game where every seat can always act.
   marksWaiting?: boolean;
-}>(), { marksWaiting: true });
+}>(), { ui: () => ({}), marksWaiting: true });
 
 const seat = props.frame.seat;
 provideSeat(seat);
@@ -82,8 +73,7 @@ const SeatPart = defineComponent({
     onErrorCaptured((error, _instance, info) => {
       if (!DRAWING.has(info)) return;
       broke.value = error instanceof Error ? error.message : String(error);
-      const file = drawn.part === 'stats' ? 'src/ui/PlayerStats.vue' : 'src/ui/PlayerDetails.vue';
-      console.error(`[boardsmith] ${file} threw while drawing a seat's ${drawn.part}: ${broke.value}`);
+      console.error(`[boardsmith] The ${drawn.part} src/ui/index.ts gives defineUi threw while drawing seat ${drawn.seat}: ${broke.value}`);
       return false;
     });
     return () => {
@@ -98,17 +88,17 @@ const SeatPart = defineComponent({
 });
 const mayAct = computed(() => seat.moves.some((offer) => offer.available));
 
-const covered = computed(() => new Set(props.coverage ?? []));
+const handled = computed(() => new Set(props.ui.handles ?? []));
 // A move a playback closes keeps the panel open on its reason while the board does not make it.
 const closedByHold = (move: string) => seat.holding !== null && !seat.holding.open.includes(move);
-const uncovered = computed(
-  () => seat.moves.some((offer) => (offer.available || closedByHold(offer.move)) && !covered.value.has(offer.move)) || (seat.making !== null && !covered.value.has(seat.making.move)),
+const unhandled = computed(
+  () => seat.moves.some((offer) => (offer.available || closedByHold(offer.move)) && !handled.value.has(offer.move)) || (seat.making !== null && !handled.value.has(seat.making.move)),
 );
-const drawnBoard = computed(() => (failed.value === null ? props.board : undefined));
-const forced = computed(() => drawnBoard.value === undefined || uncovered.value);
+const drawnBoard = computed(() => (failed.value === null ? props.ui.board : undefined));
+const forced = computed(() => drawnBoard.value === undefined || unhandled.value);
 // A failed board gets another try, drawn afresh, with each view or a new board.
 const tries = ref(0);
-watch([() => seat.view, () => props.board], () => {
+watch([() => seat.view, () => props.ui], () => {
   if (failed.value === null) return;
   failed.value = null;
   tries.value += 1;
@@ -181,17 +171,17 @@ const logUnread = computed(() => (seenLog.value === null ? 0 : props.frame.log.l
         <BoardBoundary v-if="drawnBoard" :key="tries"><component :is="drawnBoard" @vue:before-unmount="seat.release()" /></BoardBoundary>
         <ViewFields v-else :data="seat.view?.data" :failed="failed" />
       </template>
-      <template v-if="playerStats" #player-strip-extra="{ player }">
-        <SeatPart :seat="player.seat" part="stats" compact><component :is="playerStats" :seat="player.seat" :compact="true" /></SeatPart>
+      <template v-if="ui.stats" #player-strip-extra="{ player }">
+        <SeatPart :seat="player.seat" part="stats" compact><component :is="ui.stats" :seat="player.seat" :compact="true" /></SeatPart>
       </template>
-      <template v-if="playerStats" #player-stats="{ player }">
-        <SeatPart :seat="player.seat" part="stats"><component :is="playerStats" :seat="player.seat" :compact="false" /></SeatPart>
+      <template v-if="ui.stats" #player-stats="{ player }">
+        <SeatPart :seat="player.seat" part="stats"><component :is="ui.stats" :seat="player.seat" :compact="false" /></SeatPart>
       </template>
-      <template v-if="playerDetails" #player-details="{ player }">
-        <SeatPart :seat="player.seat" part="details"><component :is="playerDetails" :seat="player.seat" /></SeatPart>
+      <template v-if="ui.details" #player-details="{ player }">
+        <SeatPart :seat="player.seat" part="details"><component :is="ui.details" :seat="player.seat" /></SeatPart>
       </template>
-      <template #controls><ControlsMenu :preferences="preferences" /></template>
-      <template #action-panel><ActionPanel :labels="labels" /></template>
+      <template #controls><ControlsMenu :preferences="ui.preferences" /></template>
+      <template #action-panel><ActionPanel :labels="ui.labels" /></template>
       <template #sidebar-extra="{ rail }">
         <MessageLog v-if="frame.log.length > 0" :lines="frame.log" :rail="rail" :unread="logUnread" @shown="sidebarShowsLog = $event" />
       </template>

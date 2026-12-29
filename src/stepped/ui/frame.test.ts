@@ -7,6 +7,7 @@ import { checkers } from '../examples/checkers.js';
 import { addressedTo, defineSchema, events, nextPick, offers, play, rulesFor, start, value, view, type GameEvent, type State } from '../index.js';
 import type { FrameHostMessage, FramePageMessage } from '../frame-messages.js';
 import { connectFrame, mountTable, type FirstTurnTip, type Frame } from './frame.js';
+import { defineUi } from '../../ui/define-ui.js';
 import { definePlayerPreferences } from '../../ui/player-preferences.js';
 import { useSeat, type Labels } from './seat.js';
 import TablePage from './TablePage.vue';
@@ -57,7 +58,7 @@ function hostPage(first: State<unknown>, unreachable: (request: Extract<FramePag
 describe('a table page in the host frame', () => {
   it('shows the board the host sends, and plays a move made on it through server_request', async () => {
     const host = hostPage(jumpPosition());
-    const wrapper = mount(TablePage, { props: { frame: host.frame, board: CheckersBoard } });
+    const wrapper = mount(TablePage, { props: { frame: host.frame, ui: { board: CheckersBoard } } });
     host.showState();
     await flushPromises();
     expect(wrapper.find('[data-square="c7"] .checkers__piece').exists()).toBe(true);
@@ -93,7 +94,7 @@ describe('a table page in the host frame', () => {
   it("words a pick's options in the Action Panel as the game's labels say, from the seat's view", async () => {
     const host = hostPage(jumpPosition());
     const labels: Labels<typeof checkers> = { option: ({ pick, option, view }) => (pick === 'piece' ? `The man on ${view.data.pieces[option]!.square}` : undefined) };
-    const wrapper = mount(TablePage, { props: { frame: host.frame, labels } });
+    const wrapper = mount(TablePage, { props: { frame: host.frame, ui: { labels } } });
     host.showState();
     await flushPromises();
     await wrapper.findAll('.bs-stepped-panel button').find((button) => button.text() === 'Move')!.trigger('click');
@@ -117,90 +118,42 @@ describe('a table page in the host frame', () => {
     expect(posted).toHaveBeenCalledWith({ source: 'shufflewick-game', type: 'game_ready', hostBar: true, playback: true, revealsGameOver: true }, '*');
   });
 
-  it('refuses a labels file that exports no labels, saying what to export', () => {
+  it('refuses a UI file whose default export did not come from defineUi, whose types catch a wrong name, saying what to export', () => {
     document.body.innerHTML = '<div id="app"></div>';
-    for (const labels of [{}, { default: () => 'x' }]) {
-      expect(() => mountTable('#app', { labels })).toThrow(
-        'src/ui/labels.ts must default-export how the Action Panel words the game, such as `const labels: Labels<typeof game> = { move, prompt, option }; export default labels;`.',
+    for (const ui of [{}, { default: CheckersBoard }, { default: { board: CheckersBoard } }, { default: () => 'x' }]) {
+      expect(() => mountTable('#app', { ui })).toThrow(
+        'src/ui/index.ts must default-export what defineUi returns, such as `export default defineUi<typeof game>({ board: Board });`.',
       );
     }
   });
 
-  it('takes a labels file that leaves one of its words out as undefined', () => {
+  it("shows the state in the board's place for dev's state view, keeping the rest of the game's UI (#2227)", async () => {
     document.body.innerHTML = '<div id="app"></div>';
     vi.spyOn(window.parent, 'postMessage').mockImplementation(() => {});
-    expect(() => mountTable('#app', { labels: { default: { move: undefined, option: () => 'x' } } })).not.toThrow();
-  });
-
-  it('refuses a labels file that words something the Action Panel does not, naming it', () => {
+    const preferences = definePlayerPreferences('windup', { flicker: { label: 'Slowed units flicker', default: true } });
+    const Board = defineComponent({ render: () => h('p', { 'data-testid': 'own-board' }) });
+    const ui = { default: defineUi<typeof checkers>({ board: Board, handles: ['move'], preferences }) };
+    mountTable('#app', { ui });
+    expect(document.querySelector('[data-testid="own-board"]')).not.toBeNull();
     document.body.innerHTML = '<div id="app"></div>';
-    const refused: [Record<string, unknown>, string][] = [
-      [{ options: () => 'x' }, 'options as a function'],
-      [{ option: 'x' }, 'option as a string'],
-      [{ option: ['x'] }, 'option as a list of names'],
-      [{ move: {} }, 'move as an object'],
-      [{ destructive: 'bid' }, 'destructive as a string'],
-      [{ destructive: ['bid', () => 'bid'] }, 'destructive as a list holding a function'],
-      [{ destructive: [1n] }, 'destructive as a list holding a bigint'],
-    ];
-    for (const [words, held] of refused) {
-      expect(() => mountTable('#app', { labels: { default: words } })).toThrow(
-        `src/ui/labels.ts has ${held}, but the Action Panel takes only move, prompt and option, each a function, and destructive, a list of move names.`,
-      );
-    }
-  });
-
-  it('takes a labels file that names the destructive moves', () => {
-    document.body.innerHTML = '<div id="app"></div>';
-    vi.spyOn(window.parent, 'postMessage').mockImplementation(() => {});
-    expect(() => mountTable('#app', { labels: { default: { destructive: ['jump'] } } })).not.toThrow();
+    mountTable('#app', { ui, stateView: true });
+    expect(document.querySelector('[data-testid="own-board"]')).toBeNull();
+    document.querySelector<HTMLElement>('[aria-label="Game controls"]')!.click();
+    await flushPromises();
+    expect(document.querySelector('[role="menu"]')!.textContent).toContain('Slowed units flicker');
   });
 
   it("lists the game's preferences in the gear beside Reduce motion and Sound, changing the ones the board reads", async () => {
     document.body.innerHTML = '<div id="app"></div>';
     vi.spyOn(window.parent, 'postMessage').mockImplementation(() => {});
     const preferences = definePlayerPreferences('windup', { flicker: { label: 'Slowed units flicker', default: true } });
-    mountTable('#app', { preferences: { default: preferences } });
+    mountTable('#app', { ui: { default: defineUi<typeof checkers>({ preferences }) } });
     document.querySelector<HTMLElement>('[aria-label="Game controls"]')!.click();
     await flushPromises();
     const items = [...document.querySelectorAll<HTMLElement>('[role="menu"] [role="menuitemcheckbox"]')];
     expect(items.map((item) => item.textContent!.trim())).toEqual(['Reduce motion', 'Sound', 'Slowed units flicker']);
     items[2]!.click();
     expect(preferences.use('flicker').value).toBe(false);
-  });
-
-  it('draws the page of a game whose preferences file has no default export, saying how to list them in the gear', () => {
-    document.body.innerHTML = '<div id="app"></div>';
-    vi.spyOn(window.parent, 'postMessage').mockImplementation(() => {});
-    const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
-    mountTable('#app', { preferences: {} });
-    expect(document.querySelector('[data-testid="bs-board"]')).not.toBeNull();
-    expect(errors.mock.calls).toEqual([
-      ["src/ui/preferences.ts has no default export, so the game controls menu does not list the game's preferences. Default-export what definePlayerPreferences returns, such as `export default preferences;`."],
-    ]);
-  });
-
-  it('refuses a preferences file whose default export did not come from definePlayerPreferences', () => {
-    document.body.innerHTML = '<div id="app"></div>';
-    for (const wrong of [null, { flicker: { label: 'Slowed units flicker', default: true } }]) {
-      expect(() => mountTable('#app', { preferences: { default: wrong } })).toThrow(
-        'src/ui/preferences.ts must default-export what definePlayerPreferences returns, such as `export default preferences;`.',
-      );
-    }
-  });
-
-  it('refuses a coverage file that exports no list of move names, saying what to export', () => {
-    document.body.innerHTML = '<div id="app"></div>';
-    expect(() => mountTable('#app', { board: CheckersBoard, coverage: { default: 'move' } })).toThrow(
-      "src/ui/coverage.ts must default-export the names of the moves the board makes from start to finish, such as `const coverage: BoardCoverage<typeof game> = ['play']; export default coverage;`.",
-    );
-  });
-
-  it('refuses a coverage file for a game with no board', () => {
-    document.body.innerHTML = '<div id="app"></div>';
-    expect(() => mountTable('#app', { coverage: { default: ['move'] } })).toThrow(
-      'src/ui/coverage.ts names the moves src/ui/Board.vue makes, but the game has no src/ui/Board.vue. Add the board, or delete src/ui/coverage.ts.',
-    );
   });
 
   it("closes the move the last viewer was making when the host names another viewer, so the next one never sees their picks", async () => {
@@ -236,7 +189,7 @@ describe('a table page in the host frame', () => {
 
   it('keeps the move, or the undo, and says the table could not be reached when the host answers server_unreachable, even after the same view again (#2163)', async () => {
     const host = hostPage(jumpPosition(), (message) => message.op !== 'nextPick' && (host.showState(), true));
-    const wrapper = mount(TablePage, { props: { frame: host.frame, board: CheckersBoard } });
+    const wrapper = mount(TablePage, { props: { frame: host.frame, ui: { board: CheckersBoard } } });
     host.showState();
     await flushPromises();
     for (const square of ['c7', 'e5', 'g3']) {
@@ -290,7 +243,7 @@ describe("the game's first-turn tip on a table page", () => {
   const players = [{ seat: 1, name: 'Ivy' }, { seat: 2, name: 'Rook' }];
   const seated = (viewer: 1 | 'spectator' = 1, table: { readonly lost?: boolean; readonly movesEnd?: boolean } = {}) => {
     const host = hostPage(jumpPosition(), (request) => table.lost === true && request.op === 'play', { tip, movesEnd: table.movesEnd });
-    const wrapper = mount(TablePage, { props: { frame: host.frame, board: CheckersBoard }, attachTo: document.body });
+    const wrapper = mount(TablePage, { props: { frame: host.frame, ui: { board: CheckersBoard } }, attachTo: document.body });
     host.frame.receive({ source: 'shufflewick', type: 'roster', viewer, players });
     host.showState();
     return { host, wrapper };
@@ -519,7 +472,7 @@ describe("the rules' events on a table page", () => {
     const gameState = (extra: object = {}) =>
       frame.receive(sent({ source: 'shufflewick', type: 'game_state', view: { ...view(counting, state, 1), offers: offers(counting, state)[1] }, isComplete: false, winners: [], ...extra }));
     const heard: Added[] = [];
-    mount(TablePage, { props: { frame, board: listening(heard) } });
+    mount(TablePage, { props: { frame, ui: { board: listening(heard) } } });
     gameState();
 
     const played = play(counting, state, { seat: 1, move: 'add', picks: { amount: 2 }, step: 0 });
@@ -535,7 +488,7 @@ describe("the rules' events on a table page", () => {
   it('stops handing a board events once it is unmounted', () => {
     const frame = connectFrame(() => {});
     const heard: Added[] = [];
-    const wrapper = mount(TablePage, { props: { frame, board: listening(heard) } });
+    const wrapper = mount(TablePage, { props: { frame, ui: { board: listening(heard) } } });
     wrapper.unmount();
     frame.receive({ source: 'shufflewick', type: 'game_state', view: { data: { total: 1 }, derived: {} }, events: [{ type: 'added', amount: 1, by: 1 }], isComplete: false, winners: [] });
     expect(heard).toEqual([]);

@@ -2,28 +2,18 @@
 // A real-time game that ends names its winners on every page, hides a phone's touch controls, and tells the host (#1991, #1992).
 import { assert, check, runBrowserRegression, setPhoneMenu, summarise, waitUntil } from './browser-harness.mjs';
 
-// The scaffold's page and touch controls, with a game that ends as soon as a cell is painted, won by the seat that painted it.
-const browserEntry = `
-import { createApp, h } from 'vue';
-import { RealtimeShell } from 'boardsmith/ui';
-import { realtimeGame } from '../rules/index.js';
-import { CONTROLS, paintInput } from './controls.js';
-import PaintBoard from './PaintBoard.vue';
-import TouchControls from './TouchControls.vue';
+// The scaffold's game and page, but the game ends as soon as a cell is painted, won by the seat that painted it.
+const rules = `import { realtimeGame as scaffolded, type PaintState } from '../rules/index.js';
 
-const game = {
-  ...realtimeGame,
-  outcome: (state) => {
+export const realtimeGame = {
+  ...scaffolded,
+  outcome: (state: PaintState) => {
     const painter = state.cells.find((seat) => seat !== 0);
     return painter === undefined ? null : { winners: [painter] };
   },
 };
-createApp(() => h(
-  RealtimeShell,
-  { game, displayName: 'Paint', controls: CONTROLS, input: paintInput, board: PaintBoard },
-  { 'touch-controls': ({ held, hold }) => h(TouchControls, { held, hold }) },
-)).mount('#app');
 `;
+const config = JSON.stringify({ name: 'paint', displayName: 'Paint', backend: 'realtime', paths: { rules: 'src/short-rules' } });
 
 // What the dev host's own window hears from the game page it frames.
 const hearGameOver = () => {
@@ -37,7 +27,7 @@ const hearGameOver = () => {
 await runBrowserRegression({
   script: 'realtime-game-over-browser.mjs',
   engines: ['chromium', 'webkit'],
-  realtime: { devFlags: ['--lobby'], files: { 'src/ui/main.ts': browserEntry } },
+  realtime: { devFlags: ['--lobby'], files: { 'src/short-rules/index.ts': rules, 'boardsmith.json': config } },
 }, async ({ launch, hostUrl }) => {
   const browser = await launch();
   try {
