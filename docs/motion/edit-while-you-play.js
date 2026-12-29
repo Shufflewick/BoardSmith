@@ -16,7 +16,7 @@
       score: { tip: { x: 652, y: 48 }, side: 'below', wrap: 190, mark: { x: 684, y: 20 } },
       goes: { tip: { x: 212, y: 60 }, side: 'left', wrap: 180, mark: { x: 348, y: 20 } },
       towers: { tip: { x: 140, y: 155 }, side: 'right', shift: -14, wrap: 200, mark: { x: 172, y: 127 } },
-      gone: { tip: { x: 379, y: 134 }, side: 'left', wrap: 190, mark: { x: 416, y: 88 } },
+      gone: { tip: { x: 416, y: 88 }, side: 'above', shift: -71, wrap: 270, mark: { x: 416, y: 88 } },
     },
   };
   const narrow = {
