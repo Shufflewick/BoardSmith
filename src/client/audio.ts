@@ -23,6 +23,23 @@ function reportRefusedChime(err: unknown): void {
   console.warn('The turn chime could not play:', err);
 }
 
+function readSaved(key: string): string | null {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    // Storage can be blocked (private browsing, sandboxed frame), and then even `typeof localStorage` throws.
+    return null;
+  }
+}
+
+function save(key: string, value: string): void {
+  try {
+    localStorage.setItem(key, value);
+  } catch {
+    // Blocked storage: the change still applies for this visit.
+  }
+}
+
 /**
  * Audio service singleton for playing game notification sounds
  */
@@ -86,9 +103,7 @@ class AudioService {
    */
   setEnabled(enabled: boolean): void {
     this.enabled = enabled;
-    if (typeof localStorage !== 'undefined') {
-      localStorage.setItem('boardsmith-audio-enabled', String(enabled));
-    }
+    save('boardsmith-audio-enabled', String(enabled));
     this.notify();
   }
 
@@ -104,9 +119,7 @@ class AudioService {
    */
   setVolume(volume: number): void {
     if (!this.applyVolume(volume)) return;
-    if (typeof localStorage !== 'undefined') {
-      localStorage.setItem('boardsmith-audio-volume', String(this.volume));
-    }
+    save('boardsmith-audio-volume', String(this.volume));
     this.notify();
   }
 
@@ -131,14 +144,12 @@ class AudioService {
    * Load preferences from localStorage
    */
   loadPreferences(): void {
-    if (typeof localStorage === 'undefined') return;
-
-    const enabled = localStorage.getItem('boardsmith-audio-enabled');
+    const enabled = readSaved('boardsmith-audio-enabled');
     if (enabled !== null) {
       this.enabled = enabled === 'true';
     }
 
-    const volume = localStorage.getItem('boardsmith-audio-volume');
+    const volume = readSaved('boardsmith-audio-volume');
     if (volume !== null) {
       this.applyVolume(parseFloat(volume));
     }

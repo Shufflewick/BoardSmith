@@ -303,3 +303,37 @@ describe('onChange', () => {
     expect(listener).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('when the browser blocks storage (#2248)', () => {
+  const storage = Object.getOwnPropertyDescriptor(globalThis, 'localStorage')!;
+
+  beforeEach(() => {
+    Object.defineProperty(globalThis, 'localStorage', {
+      configurable: true,
+      get() {
+        throw new DOMException('Access is denied for this document.', 'SecurityError');
+      },
+    });
+    vi.resetModules();
+  });
+
+  afterEach(() => {
+    Object.defineProperty(globalThis, 'localStorage', storage);
+  });
+
+  it('loads with the defaults, and each change applies for this visit and reaches listeners', async () => {
+    // Dynamic import: loads the module afresh, as a page load does, after vi.resetModules().
+    const { audioService: blocked } = await import('./audio.js');
+    expect(blocked.isEnabled()).toBe(true);
+    expect(blocked.getVolume()).toBe(0.5);
+
+    const heard: Array<[boolean, number]> = [];
+    blocked.onChange(() => heard.push([blocked.isEnabled(), blocked.getVolume()]));
+    blocked.setEnabled(false);
+    blocked.setVolume(0.3);
+    expect(heard).toEqual([
+      [false, 0.5],
+      [false, 0.3],
+    ]);
+  });
+});
