@@ -4,12 +4,13 @@ Redteam checks `build/investigate.md`'s numbered claims list with
 3 fresh-context adversarial agents (2 refuters + 1 coverage adversary) before `build/ask.md`
 records the interpretation.
 
-## The Orchestrator Never Re-Opens the Sources
+## The Orchestrator Never Re-Opens Whole Sources
 
-The orchestrator never reads the chunk's cited slices or any other rules source to double-check
-the agents. The claims text it embeds comes from CHUNK.md's `## Interpretation` and `## Visibility
-Declaration` (`build-chunk.md` "Context-Economics Hard Rule"), and the round's outcome comes from
-the verdicts the agents return. If a returned verdict looks wrong, dispatch a narrower follow-up
+The orchestrator never re-reads the chunk's whole cited slices or other rules sources to
+double-check the agents. The claims text it embeds comes from CHUNK.md's `## Interpretation` and
+`## Visibility Declaration` (`build-chunk.md` "Context-Economics Hard Rule"), and the round's
+outcome comes from the verdicts the agents return. If a specific cited line in a returned verdict
+looks wrong, read the cited lines directly to check it; for anything broader, dispatch a follow-up
 subagent of the `judgement` role (`routing.md`), or escalate to the designer.
 
 ## Independence: Fresh-Context, No-Framing Dispatch

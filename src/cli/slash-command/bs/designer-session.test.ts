@@ -1,60 +1,119 @@
 import { describe, expect, it } from 'vitest';
 import { SKILL_NAMES } from '../../commands/skills-command.js';
-import { flat, says, section, skillMarkdown } from '../skill-markdown.test-helper.js';
+import { SKILL_FILES, flat, says, section, skillMarkdown } from '../skill-markdown.test-helper.js';
 
 const read = (file: string) => skillMarkdown(`bs/${file}`);
 const ENTRY_POINTS = SKILL_NAMES.map((name) => `${name.replace(/^bs-/, '')}.md`);
 
 const POINTER =
-  "In the designer's session nothing is written by hand: " +
-  '`${CLAUDE_SKILL_DIR}/../bs-shared/routing.md` "The Designer\'s Session Writes No File".';
+  "When the designer's session writes directly and when it delegates: " +
+  '`${CLAUDE_SKILL_DIR}/../bs-shared/routing.md` "When to Delegate and When to Write Directly".';
 
-describe("the designer's session writes no file (#1674)", () => {
-  it('routing.md owns the rule: coordinate only, and every write is a record dispatch at the role its content needs', () => {
-    const rule = section(read('routing.md'), "The Designer's Session Writes No File");
+describe("when the designer's session writes directly vs. delegates (#2241)", () => {
+  it('routing.md replaces the blanket no-writes ban with direct small writes and delegated large work', () => {
+    const routing = read('routing.md');
+    expect(section(routing, "The Designer's Session Writes No File")).toBe('');
+    const rule = section(routing, 'When to Delegate and When to Write Directly');
     expect(rule).not.toBe('');
-    expect(rule).toMatch(/never writes, creates, copies or edits a file with its own tools/);
-    expect(rule).toMatch(/`judgement` role's agent, `Work: record <what>`/);
-    expect(rule).toMatch(/`mechanical` role's agent, `Work: record <what>`/);
-    expect(rule).toMatch(/records its own dispatch in the run log/);
-    expect(rule).toMatch(/the session never patches it/);
+    says(
+      rule,
+      'run log entries',
+      '`RUN.md`',
+      '`QUESTIONS.md`',
+      '`FILINGS.md`',
+      'session lock',
+      '`RULINGS.md`',
+      '`DECISIONS.md`',
+      '`chunk-<slug>/record-<what>`',
+      '`bs-build-chunk`',
+      '`bs-build-bot`',
+      '1-3 page rulebook',
+      '`Work: record interview slices`',
+      '`Work: record synthesis`',
+      '`Work: record sketch`',
+      '`Work: record design sign-off`',
+    );
+  });
+
+  it('no bs skill carries the retired blanket ban on the designer session writing files', () => {
+    const banned = /The Designer's Session Writes No File|never writes, creates, copies or edits a file|not even a ledger line|Every Write Is a Record/;
+    const offenders = SKILL_FILES.filter((file) => file.startsWith('bs/') && banned.test(flat(skillMarkdown(file))));
+    expect(offenders).toEqual([]);
   });
 
   it('every entry point points at the rule in its Model Routing section', () => {
     for (const file of ENTRY_POINTS) {
-      expect(section(read(file), 'Model Routing'), file).toContain(POINTER);
+      expect(flat(section(read(file), 'Model Routing')), file).toContain(POINTER);
     }
   });
 
-  it('ingest: the interview slices, the synthesis and the approved sketch are each written by a record dispatch', () => {
+  it('small writes in build-game, orchestrate, and verify-game happen directly with no subagent', () => {
+    const game = read('build-game.md');
+    says(
+      section(game, 'What This Session Writes Directly'),
+      'no subagent',
+      '`RUN.md`',
+      '`QUESTIONS.md`',
+      '`FILINGS.md`',
+      'session lock',
+      '`RULINGS.md`',
+      '`DECISIONS.md`',
+      '`chunk-<slug>/record-<what>`',
+    );
+    const loop = section(game, 'Step 3: The Chunk Loop');
+    expect(flat(loop)).not.toMatch(/`Work: record dispatch`/);
+    says(loop, '`chunk-<slug>/record-dispatch`');
+    const routingReturn = section(game, 'Step 4: Routing a Return');
+    expect(flat(routingReturn)).not.toMatch(/`record gate` dispatch/);
+    says(routingReturn, '`chunk-<slug>/record-close`', '`chunk-<slug>/record-gate`');
+    says(section(read('orchestrate/run-state.md'), 'Writing It'), 'makes these writes directly', 'no subagent');
+    says(section(read('orchestrate/questions.md'), 'Who Writes What, Under an Orchestrated Run'), 'writes the ledger records directly', 'no subagent');
+    says(section(read('orchestrate/chunk-dispatch.md'), 'After the Return'), 'directly fills', '`chunk-<slug>/record-<what>`');
+    says(section(read('verify-game.md'), 'Model Routing'), 'small writes directly');
+  });
+
+  it('insert-chunk makes the agreed sketch edit directly when typed by the designer', () => {
+    const reshape = section(read('insert-chunk.md'), 'Typed by the Designer');
+    says(reshape, 'makes the agreed edit itself', 'no subagent', '`insert-chunk-<slug>`');
+    expect(flat(reshape)).not.toMatch(/dispatches the `judgement` role/);
+  });
+
+  it('one-line lookups and fixes read or fix cited lines directly while keeping the ban on re-reading whole sources', () => {
+    says(
+      section(read('ingest-rules.md'), 'Context-Economics Hard Rule'),
+      'cited lines yourself',
+      'Never re-read whole sources',
+    );
+    says(
+      section(read('ingest/transcription.md'), 'Per-Rulebook-Section User Confirmation'),
+      'read and fix the cited lines',
+      'Never re-read the whole slice',
+    );
+    says(
+      section(read('build/investigate.md'), 'The Orchestrator Never Re-Opens Whole Sources'),
+      'never re-reads this chunk\'s whole sources',
+      'read or fix the cited lines directly',
+    );
+    says(
+      section(read('build/redteam.md'), 'The Orchestrator Never Re-Opens Whole Sources'),
+      'never re-reads the chunk\'s whole cited slices',
+      'read the cited lines directly',
+    );
+  });
+
+  it('large writing jobs stay dispatched to the judgement role', () => {
     const ingest = read('ingest-rules.md');
     expect(flat(ingest)).not.toMatch(/by this session from the designer's short answers/);
     says(section(ingest, 'Step 2: Route'), '`record interview slices`', '`judgement` role');
     says(section(ingest, 'Step 3: Synthesis'), '`Work: record synthesis`', '`judgement` role');
     says(section(ingest, 'Step 7: Write Files'), '`Work: record sketch`', '`judgement` role');
     says(section(read('ingest/interview-fallback.md'), 'Output Re-Target'), '`Work: record interview slices`', '`judgement` role');
+    says(section(read('ingest/design-session.md'), 'Sign-Off (Gate-Before-Write)'), '`Work: record design sign-off`', '`judgement` role');
   });
 
-  it('the design session dispatches its sign-off writes', () => {
-    const signOff = section(read('ingest/design-session.md'), 'Sign-Off (Gate-Before-Write)');
-    says(signOff, '`Work: record design sign-off`', '`judgement` role');
-  });
-
-  it('build-game hands every journal, ledger and lock write to a record dispatch', () => {
-    const game = read('build-game.md');
-    says(section(game, 'Every Write Is a Record'), '`mechanical` role', '`judgement` role', 'the lock');
-    says(section(game, 'Step 3: The Chunk Loop'), '`Work: record dispatch`', '`mechanical` role');
-    says(section(game, 'Step 4: Routing a Return'), '`record gate`', '`judgement` role');
-    says(section(read('orchestrate/run-state.md'), 'Writing It'), 'The orchestrator makes none of these writes itself');
-    says(section(read('orchestrate/questions.md'), 'Who Writes What, Under an Orchestrated Run'), 'It writes nothing itself', '`record gate`');
-  });
-
-  it('a skill the designer types that would write in their session hands the work to an agent instead', () => {
+  it('chunks, bot builds, and rulebook transcriptions are still dispatched', () => {
     says(section(read('build-chunk.md'), 'Typed by the Designer'), 'builds nothing itself', 'bs-build-game/SKILL.md', '`judgement` role', 'bs-check-status/SKILL.md', 'bs-insert-chunk/SKILL.md');
     says(section(read('build-bot.md'), 'Typed by the Designer'), 'dispatches the writing', '`judgement` role');
-    const reshape = read('insert-chunk.md');
-    expect(flat(reshape)).not.toMatch(/it never dispatches subagents to do this work/);
-    says(section(reshape, 'Typed by the Designer'), 'makes the writes', '`judgement` role');
     says(section(read('build-game.md'), 'Step 2: Confirm the Run'), 'the run is that one chunk', 'never built here');
     expect(flat(read('ingest/transcription.md'))).not.toMatch(/may transcribe inline/);
   });

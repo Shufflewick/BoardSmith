@@ -5,7 +5,7 @@ here when the designer has a rulebook (PDF/images/text) to transcribe. The proje
 (`ingest-rules.md` Step 1) has already run — every `rulebook/NN-topic.md` write below targets
 the scaffolded project directory the session is now inside, never its parent.
 
-The orchestrator never reads the rulebook or a slice, here more than anywhere:
+The orchestrator never reads the rulebook or re-reads whole slices, here more than anywhere:
 `ingest-rules.md` "Context-Economics Hard Rule".
 
 ## Who transcribes — read this before choosing
@@ -14,8 +14,8 @@ The orchestrator never reads the rulebook or a slice, here more than anywhere:
 `${CLAUDE_SKILL_DIR}/../bs-shared/ingest/transcription-subagent.md`.** That subagent reads the
 contract first, in full, as an actual file read. There is no path where slices get written from a
 recollection of what a transcription prompt looks like, and no path where this session writes one:
-it is the designer's session, and writes no file (`routing.md` "The Designer's Session Writes No
-File").
+rulebook transcription is always dispatched (`routing.md` "When to Delegate and When to Write
+Directly").
 
 - **Rulebook of 4+ pages → fan-out.** Dispatch one subagent of the `judgement` role per page
   range, as below. Context economics require it: the orchestrator cannot hold a long rulebook and
@@ -108,9 +108,10 @@ for the whole rulebook. As each section's `sectionSummary` lands, present it to 
 > the rule?"
 
 Wait for confirmation before moving to the next section's summary, and never accumulate several
-sections' worth of confirmations into a single end-of-rulebook checkpoint. If the user corrects
-something, dispatch a **narrow follow-up subagent** of the `judgement` role to amend the
-already-written slice with the correction; never "fix it yourself" by opening the slice, and never
+sections' worth of confirmations into a single end-of-rulebook checkpoint. If the user corrects a
+specific line or detail, read and fix the cited lines in the already-written slice yourself;
+dispatch a follow-up subagent of the `judgement` role only if the correction requires re-reading
+the source pages or rewriting a whole section. Never re-read the whole slice or source, and never
 hold unconfirmed transcription text in your own context awaiting confirmation.
 
 **Every subagent return carries a `nextStep` field. Act on it.** When the last section is

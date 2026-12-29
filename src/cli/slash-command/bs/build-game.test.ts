@@ -275,7 +275,7 @@ describe('WF-05 — BoardSmith bugs and gaps are filed and reported upstream', (
     expect(read('check-status.md')).toContain('BOARDSMITH-BUGS.md');
   });
 
-  it('a filing is posted with its body on standard input, so the designer\'s session writes no file (#1674)', () => {
+  it('a filing is posted with its body on standard input, writing no scratch file', () => {
     const filings = read('orchestrate/filings.md');
     expect(filings).toContain('--body-file - <<\'BODY\'');
     expect(filings).not.toContain('.boardsmith/scratch/filing-');

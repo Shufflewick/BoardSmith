@@ -1,6 +1,6 @@
 This app is BoardSmith, a library for designing digital board games.
 
-Have a subagent read the relevant docs in the docs folder to get started (docs/README.md lists them).
+Read the relevant docs in the docs folder to get started (docs/README.md lists them).
 
 ## Motto: The Pit of Success
 

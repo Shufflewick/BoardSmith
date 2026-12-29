@@ -347,7 +347,7 @@ Write every citation so `chunk-merge` can map it, since it stops on one it canno
   file fails it, unless its Spec Manifest marks it exempt (`build/spec.md` "Exemptions"): an exempt
   chunk passes on typecheck alone. Before `spec`, no test of its own is asked for: while every
   `chunk-<slug>/` commit is `step-investigate`, `step-redteam` or `step-ask`, or a record
-  (`chunk-<slug>/record-<what>`, `routing.md` "The Designer's Session Writes No File"), the chunk passes on typecheck alone
+  (`chunk-<slug>/record-<what>`, `routing.md` "When to Delegate and When to Write Directly"), the chunk passes on typecheck alone
   too. Those steps and every record write only files under `design/`, and verify refuses one not
   yet pushed that changed anything else. The
   full checks (the whole suite, build, validate and the verbs check) run once, before the game is
@@ -372,17 +372,17 @@ first commit. The designer's session makes it, as soon as it knows the piece is 
 piece's first record or dispatch: `git switch -c <branch> main`. Everything the piece commits,
 every record about it included, goes on that branch.
 
-| Piece of work | Branch | The record that lands it |
-|---------------|--------|--------------------------|
+| Piece of work | Branch | What lands it |
+|---------------|--------|---------------|
 | Kickoff: the rulebook through the approved sketch (`ingest-rules.md`) | `ingest-rules` | `record sketch` (Step 7) |
 | The design session (`ingest/design-session.md`) | `design-session` | `record design sign-off` |
 | A chunk built in the main checkout, bot and final acceptance included | `chunk-<slug>` | the record of its `closed` return (`build-game.md` Step 4) |
-| A parallel batch, named after its first chunk: `chunk-merge` merges each chunk's worktree branch into it | `batch-<slug>` | the record after its last chunk merged and any cross-chunk audit ruled |
-| A sketch reshape (`insert-chunk.md`), named after the reshaped chunk | `insert-chunk-<slug>` | the reshape agent's own commit |
+| A parallel batch, named after its first chunk: `chunk-merge` merges each chunk's worktree branch into it | `batch-<slug>` | the lock commit after its last chunk merged and any cross-chunk audit ruled |
+| A sketch reshape (`insert-chunk.md`), named after the reshaped chunk | `insert-chunk-<slug>` | the reshape commit at Close |
 | A re-verification (`verify-game.md`), the repairs it dispatches included | `verify-game` | the lock release (Step 9) |
 
 **Landing.** The piece's last record writes everything that falls at that point (its outcomes,
-`RUN.md`, the lock), so the agent that writes its last record lands it, from the main checkout:
+`RUN.md`, the lock), so whoever writes its last record lands it, from the main checkout:
 
 1. Commit; `git status --porcelain` prints nothing.
 2. `agent-policy verify`.
@@ -403,11 +403,11 @@ hand and never patches a refusal; it routes it:
   stop and give the designer the refusal's own remedy.
 
 **A piece that waits on the designer.** A serial chunk parked at a question while the run builds
-other chunks (`build-game.md` Step 4) lands as it stands, by the record that parks it, so the next
-branch carries its question and `RUN.md`'s `Open Gate:`. Its commits so far are its `investigate`,
-`redteam` and `ask`, which change only `design/`, since only those steps park a chunk. When its
-answer comes, it resumes on a new `chunk-<slug>` branch from `main`, made once the piece checked out
-then has landed, and the record of the answer is that branch's first record. A chunk of a parallel
+other chunks (`build-game.md` Step 4) lands as it stands, once the session commits the open gate,
+so the next branch carries its question and `RUN.md`'s `Open Gate:`. Its commits so far are its
+`investigate`, `redteam` and `ask`, which change only `design/`, since only those steps park a
+chunk. When its answer comes, it resumes on a new `chunk-<slug>` branch from `main`, made once the
+piece checked out then has landed, and recording the answer is that branch's first commit. A chunk of a parallel
 batch parked the same way leaves the batch: the batch lands once its other chunks have merged, and
 the parked chunk stays in its worktree until its answer comes, then lands through `chunk-merge` as
 a batch of one, on a new `batch-<slug>` branch named after it. A run that stops (`orchestrate/run-state.md` "Stop Conditions")

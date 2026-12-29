@@ -22,10 +22,10 @@ audit's design review (`build/design-review.md`) checks every UI chunk against t
 ## Who Does What
 
 The designer talks to the main thread, never to a subagent. The main thread (the `bs-build-game`
-orchestrator) conducts the session: it shows the designer the gallery, takes their requests, and
-has the sign-off recorded. It never draws a mock itself, and writes no file
-(`routing.md` "The Designer's Session Writes No File"): each question it records below is a
-`record` dispatch, and so is the sign-off.
+orchestrator) conducts the session: it shows the designer the gallery, takes their requests,
+records its questions in `QUESTIONS.md` and run log entries directly, and dispatches the mocks,
+checks and sign-off (`routing.md` "When to Delegate and When to Write Directly"). It never draws
+a mock itself.
 
 The mocks are made by a fresh subagent of the `judgement` role (`npx --no-install boardsmith-pipeline agent judgement`;
 `routing.md`), dispatched with the `frontend-design` skill: its brief says to invoke that skill
@@ -101,8 +101,8 @@ Give the designer the one thing to open, a `file://` link to the gallery, and as
 They may ask for more variants of any screen or component, a change to one direction, or a blend;
 each request is a new dispatch that adds to the gallery (new variants are added beside the old,
 never in place of them, so a choice the designer liked is not lost). Keep going until they are
-satisfied. Every request and answer is the designer's: have a record write each question you put
-to them in `QUESTIONS.md` as you ask it (`orchestrate/questions.md`).
+satisfied. Every request and answer is the designer's: record each question you put to them in
+`QUESTIONS.md` directly as you ask it (`orchestrate/questions.md`).
 
 ## Checks Before Sign-Off
 

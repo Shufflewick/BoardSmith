@@ -174,11 +174,7 @@ describe('roles, never models (#454)', () => {
       expect(ban, `bs-${role}.md must list the files it never writes as "never write to ..."`).not.toBeNull();
       return backticked(ban![1]);
     };
-    const bookkeeping = /\*\*Bookkeeping\*\* \(([^)]*)\) is recorded by the `mechanical` role's agent/.exec(flat(read('routing.md')));
-    expect(bookkeeping, 'routing.md must say which bookkeeping files the mechanical role records').not.toBeNull();
-    const mechanicalWrites = backticked(bookkeeping![1]);
-    expect(mechanicalWrites).toContain('QUESTIONS.md');
-    expect(forbidden('mechanical').filter((file) => mechanicalWrites.includes(file))).toEqual([]);
+    expect(forbidden('mechanical')).toEqual(['RULINGS.md', 'DECISIONS.md']);
     expect(flat(section(read('build/build.md'), 'Decisions — Append to DECISIONS.md'))).toMatch(/is appended to `DECISIONS.md` as it is made/);
     expect(forbidden('bounded')).not.toContain('DECISIONS.md');
   });

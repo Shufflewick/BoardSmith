@@ -6,14 +6,14 @@ numbered, citation-backed claims list and an explicit hidden-information visibil
 stopping for the designer only on a rules question the rulebook, the other sources archived with
 it, and `RULINGS.md` cannot answer.
 
-## The Orchestrator Never Re-Opens the Sources
+## The Orchestrator Never Re-Opens Whole Sources
 
-The orchestrator never reads this chunk's sources (the cited and INDEX-discovered slices,
-`RULINGS.md`, `DECISIONS.md`, the docs, `DESIGN.md`) to double-check the subagent. Its one read is
-CHUNK.md's `## Interpretation` and `## Visibility Declaration` (`build-chunk.md`
-"Context-Economics Hard Rule"). If something looks wrong in a returned summary or in the written
-claims, dispatch a narrower follow-up subagent of the `judgement` role (`routing.md`), or ask the
-designer.
+The orchestrator never re-reads this chunk's whole sources (the cited and INDEX-discovered slices,
+`RULINGS.md`, `DECISIONS.md`, the docs, `DESIGN.md`) to double-check the subagent. Its routine read
+is CHUNK.md's `## Interpretation` and `## Visibility Declaration` (`build-chunk.md`
+"Context-Economics Hard Rule"). If a specific line in a returned summary or written claim looks
+wrong, read or fix the cited lines directly; for anything broader, dispatch a follow-up subagent of
+the `judgement` role (`routing.md`), or ask the designer.
 
 ## Required Reading
 

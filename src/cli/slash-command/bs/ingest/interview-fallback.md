@@ -145,9 +145,10 @@ Wait for confirmation before proceeding to output writing.
 
 ## Output Re-Target
 
-The session conducting the interview writes none of the output (`routing.md` "The Designer's
-Session Writes No File"). Once the answers are confirmed, dispatch the `judgement`
-role's agent once, `Work: record interview slices`, handed the resolved absolute path of this file
+Writing the interview slices is a large writing job (`routing.md` "When to Delegate and When to
+Write Directly"). Once the answers are confirmed, record the dispatch in the run log and dispatch
+the `judgement` role's agent once, `Work: record interview slices`, handed the resolved absolute
+path of this file
 and this section and every confirmed answer in the designer's own words, with its question number
 and the interview date; it writes everything this section and the next describe, commits, and
 returns each slice's `slicePath`, `citedTerms[]` and `componentMentions[]`. Each answer becomes a

@@ -48,8 +48,8 @@ of work you did not do (`reporting.md` "Don't Defend the Work").
 
 Which role does each piece of work, when review may start, and what happens when a step fails:
 `${CLAUDE_SKILL_DIR}/../bs-shared/routing.md`, the one authority.
-In the designer's session nothing is written by hand: `${CLAUDE_SKILL_DIR}/../bs-shared/routing.md`
-"The Designer's Session Writes No File".
+When the designer's session writes directly and when it delegates: `${CLAUDE_SKILL_DIR}/../bs-shared/routing.md`
+"When to Delegate and When to Write Directly".
 On entry, run `npx --no-install boardsmith-pipeline agents-check` before this skill dispatches anything,
 and stop if it refuses (`${CLAUDE_SKILL_DIR}/../bs-shared/routing.md` "Before the First Dispatch").
 
@@ -69,21 +69,23 @@ hands back. Everything else comes from a structured return
 "Context-Economics Hard Rule" one level up: if the work needs checking, the pipeline's own audit
 steps do it; dispatch, don't re-read.
 
-## Every Write Is a Record
+## What This Session Writes Directly
 
-This session is the designer's, and writes no file (`routing.md` "The Designer's Session Writes No
-File"). Wherever this file, or a reference it follows here, says the run writes, creates, fills,
-sets, appends, records or clears something (`orchestrate/`, `ingest/design-session.md`, the
-playtest gate's records in `build/playtest.md`, the cross-chunk lens's records in
-`build/audit.md`, and `state-machine.md`'s conversions, repairs and lock), a `record` dispatch
-makes that write, as `routing.md` says: bookkeeping (a run log, `RUN.md`, `QUESTIONS.md`,
-`FILINGS.md`, the lock) as the `mechanical` role's agent, and a record carrying the rules or a
-decision (`RULINGS.md`, `DECISIONS.md`, `DESIGN.md`, the sketch beyond its lock) as the
-`judgement` role's agent. Writes that fall at one point go in one record, which runs in the
-checkout they belong in: a chunk's own worktree for its run log and its gate answers. In the main
-checkout it commits on the branch of the piece of work it belongs to, or of the piece the run does
-next, which this session makes first (`state-machine.md` "Branches and Landing"); `RUN.md`'s
-creation at Step 1 is the first record of the design session or of the first chunk.
+This session makes its own small writes directly — no subagent (`routing.md` "When to Delegate and
+When to Write Directly"): run log entries, `RUN.md`, `QUESTIONS.md`, `FILINGS.md`, the session
+lock in `SKETCH.md`, and the designer's answers in `RULINGS.md` and `DECISIONS.md` (along with the
+playtest gate's records in `build/playtest.md`, the cross-chunk lens's records in `build/audit.md`,
+and `state-machine.md`'s conversions, repairs and lock). Every chunk (`bs-build-chunk`,
+`bs-build-bot`), the design session's mocks, checks and sign-off (`ingest/design-session.md`), and
+the cross-chunk lens (`build/audit.md`) stay dispatched to fresh subagents.
+
+Batch writes that fall at one point into one commit in the checkout they belong in (a chunk's own
+worktree for its run log and gate answers in a parallel batch), reading the clock
+(`date -u +%Y-%m-%dT%H:%M:%SZ`) for every timestamp written. Chunk record commits write only files
+under `design/` and use `chunk-<slug>/record-<what>` (`state-machine.md` "Git Protocol"). In the
+main checkout, commit on the branch of the piece of work the write belongs to, or of the piece the
+run does next, which this session makes first (`state-machine.md` "Branches and Landing");
+`RUN.md`'s creation at Step 1 is the first commit on the design session's or first chunk's branch.
 
 ## Who Answers a Gate
 
@@ -189,7 +191,8 @@ If the designer wants a single chunk instead of a run, the run is that one chunk
 confirmation, and build the chunk they named (or, if they named none, the one Step 3 derives)
 alone, never in a parallel batch. Stop when it closes, or when it parks on a question, rather
 than going on to another chunk (`Stop Reason: designer-stopped`, since they asked for one). It is
-still dispatched, never built here: this session writes no file.
+still dispatched, never built here: every chunk runs in its own fresh subagent (`routing.md` "When
+to Delegate and When to Write Directly").
 
 ## Step 3: The Chunk Loop
 
@@ -218,21 +221,21 @@ Loop until there is nothing left to build or a stop condition fires
 4. **Branch, record, then dispatch.** A chunk built in the main checkout is one piece of work, on
    its own `chunk-<slug>` branch, and a parallel batch is one on its `batch-<slug>` branch: unless
    that branch is already checked out, make it from `main` first (`state-machine.md` "Branches and
-   Landing"). One `record dispatch` (`Work: record dispatch`), as the
-   `mechanical` role's agent, refreshes the lock and appends the `### Dispatch N` entry to each
-   chunk's own `design/run-log/<slug>.md` with its role, agent type and `Outcome: pending`
+   Landing"). Directly refresh the lock, append the `### Dispatch N` entry to each chunk's own
+   `design/run-log/<slug>.md` with its role, agent type and `Outcome: pending`
    (`orchestrate/run-state.md` "Writing It"), together with anything the last return left to
-   record. A parallel batch needs a record per checkout instead, in the order
-   `orchestrate/chunk-dispatch.md` "How a Parallel Batch Runs" gives: the lock in the main
-   checkout before the worktrees exist, then each chunk's entry in its own worktree. Once they
-   return, dispatch one fresh subagent per chunk, as the agent
+   record, and commit as `chunk-<slug>/record-dispatch`. In a parallel batch, commit the lock in
+   the main checkout before creating the worktrees, then write and commit each chunk's run log
+   entry in its own worktree (`orchestrate/chunk-dispatch.md` "How a Parallel Batch Runs"). Then
+   dispatch one fresh subagent per chunk, as the agent
    `npx --no-install boardsmith-pipeline agent judgement` names, per
    `${CLAUDE_SKILL_DIR}/../bs-shared/orchestrate/chunk-dispatch.md` — its seven-field brief, its
    no-designer rule, and its return shape.
 5. **Consume each return by field name.** For a `closed` return, Step 4's
    `npx boardsmith verify --check --chunk <slug>` runs first, before anything is written. Route on
-   `outcome` per Step 4; the next record (the gate's, or the next `record dispatch`) fills that
-   entry's `Outcome`/`Detail`. A chunk built in
+   `outcome` per Step 4, filling that entry's `Outcome`/`Detail` directly and committing as
+   `chunk-<slug>/record-<what>` (together with any gate or next-dispatch writes that fall at the
+   same point). A chunk built in
    its own worktree reaches the main checkout only through `npx --no-install boardsmith-pipeline chunk-merge <slug>`, one
    merge at a time, once it has closed (`orchestrate/chunk-dispatch.md` "How a Parallel Batch
    Runs" step 5); when that merge records cross-chunk references, the audit's cross-chunk lens runs
@@ -262,34 +265,33 @@ nothing, if there is nothing visible yet. Do not announce each dispatch.
   checks the landing's merge runs, so a check that would refuse the landing fails here, while the
   dispatch can still be recorded `failed` and retried at `judgement` as above, with the check's
   output in the brief. A chunk recorded `closed` is never retried. Otherwise relay the
-  subagent's `designerSummary`, and dispatch the record that fills its run log entry and records
-  any `assetsRequested` and `filings`. For a chunk built in the main checkout, that record lands
-  the chunk on `main` (`state-machine.md` "Branches and Landing"); a chunk of a batch lands with
-  its batch. Then continue the loop.
+  subagent's `designerSummary`, fill its run log entry directly, record any `assetsRequested` and
+  `filings`, and commit as `chunk-<slug>/record-close`. For a chunk built in the main checkout,
+  land the chunk on `main` (`state-machine.md` "Branches and Landing"); a chunk of a batch lands
+  with its batch. Then continue the loop.
   No re-invocation prompt, no handoff: continuing is the default.
-- **`gate` with `kind: rules-adjudication`** — park the chunk: a `record gate` dispatch, as the
-  `mechanical` role's agent, writes its pending question to `QUESTIONS.md` if the subagent has
-  not and adds `<slug> — <the question, in the designer's terms>` to `RUN.md`'s `Open Gate:`, and
-  for a chunk built in the main checkout lands it as it stands (`state-machine.md` "Branches and
-  Landing", "A piece that waits on the designer"); then continue the loop with the next chunk
-  `next-chunk` names. If the designer is here, put the
-  question to them now, in the same message as whatever else the run is doing, and when they
-  answer, a `record gate` dispatch as the `judgement` role's agent writes their answer and the
-  ruling and clears the chunk from `Open Gate:`; then re-dispatch it with the answer in its
-  digest. The run stops on it only when `next-chunk` finds nothing else
+- **`gate` with `kind: rules-adjudication`** — park the chunk: write its pending question directly
+  to `QUESTIONS.md` if the subagent has not, add `<slug> — <the question, in the designer's terms>`
+  to `RUN.md`'s `Open Gate:`, commit as `chunk-<slug>/record-gate`, and for a chunk built in the
+  main checkout land it as it stands (`state-machine.md` "Branches and Landing", "A piece that
+  waits on the designer"); then continue the loop with the next chunk `next-chunk` names. If the
+  designer is here, put the question to them now, in the same message as whatever else the run is
+  doing, and when they answer, write their answer to `QUESTIONS.md` and the ruling to `RULINGS.md`,
+  clear the chunk from `Open Gate:`, commit as `chunk-<slug>/record-gate`, and re-dispatch it with
+  the answer in its digest. The run stops on it only when `next-chunk` finds nothing else
   to build.
 - **`gate`, any other kind** — conduct the gate yourself, here, in the main thread. Relay the
   `payload` **verbatim** — a `playtest` gate's decision review and numbered script, a triage's
   options — because that text was composed by the step that owns its format
   (`build/playtest.md`). Put any parked chunks' questions in the same message, so the designer
-  answers everything at once. A `record gate` dispatch, as the `mechanical` role's agent, writes
-  each question to `QUESTIONS.md` before the designer sees it; once they answer, a `record gate`
-  dispatch as the `judgement` role's agent writes their answer, then the `RULINGS.md` or
-  `DECISIONS.md` entry it earns, then clears `RUN.md`'s `Open Gate:`
-  (`orchestrate/questions.md` "The Two Non-Negotiables"). The answer is the designer's, given in this
+  answers everything at once. Write each question directly to `QUESTIONS.md` before the designer
+  sees it; once they answer, write their answer to `QUESTIONS.md`, write the `RULINGS.md` or
+  `DECISIONS.md` entry it earns, clear `RUN.md`'s `Open Gate:`, and commit as
+  `chunk-<slug>/record-gate` (`orchestrate/questions.md` "The Two Non-Negotiables"). The answer is
+  the designer's, given in this
   conversation; if the designer is not here to give it, the gate stays open (see "Who Answers a
   Gate"). A `playtest` gate's sign-off is recorded with `npx --no-install boardsmith-pipeline chunk-signoff`, and a waiver
-  with `npx --no-install boardsmith-pipeline chunk-waiver`, only from what the designer said. First, with the record
+  with `npx --no-install boardsmith-pipeline chunk-waiver`, only from what the designer said. First, with the gate record
   committed, run `npx boardsmith verify --chunk <slug>` (`state-machine.md` "Git Protocol") in the
   chunk's checkout: `chunk-signoff` refuses a commit with no passing `verify --chunk <slug>`
   result. Then **re-dispatch the same chunk** with
@@ -307,9 +309,9 @@ nothing, if there is nothing visible yet. Do not announce each dispatch.
 
 Stop for exactly the three reasons `orchestrate/run-state.md` "Stop Conditions" lists — the designer
 said stop, a gate is unanswered, or a dispatch is stuck — and never because the run is long or
-context "feels" full (`orchestrate/run-state.md` "No Context Stop"). The stopping record fills any
-run log entry the last return left `pending`, and writes `RUN.md`'s `Run Status:`/`Stop Reason:` last,
-after everything else has landed, and print the one command that resumes it: `bs-build-game`.
+context "feels" full (`orchestrate/run-state.md` "No Context Stop"). Before stopping, fill any
+run log entry the last return left `pending`, write `RUN.md`'s `Run Status:`/`Stop Reason:` last,
+after everything else has landed, commit, and print the one command that resumes it: `bs-build-game`.
 
 ## Step 6: The bot Opponent, Then Final Acceptance
 

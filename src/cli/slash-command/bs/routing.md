@@ -24,43 +24,55 @@ The mechanical checks need no agent at all. The session that needs one runs it i
 `boardsmith verify`, `test-step-check`, `chunk-check`, `ledger-check`, `claim-quote-check`,
 `constraint-check`, `parallel-check`, `chunk-merge` and `review-gate`.
 
-## The Designer's Session Writes No File
+## When to Delegate and When to Write Directly
 
-The designer's session is the one the designer typed a `/bs-` command into, together with every
+The designer's session is the one the designer typed a `bs-` command into, together with every
 skill file it reads and follows in that same turn (`bs-create-game` into `bs-ingest-rules` into
-`bs-build-game`). It coordinates: it talks with the designer, runs commands (`boardsmith`, `git`,
-`gh`), dispatches agents, relays questions and approvals, and reads returns and the state files its
-skill lets it read. It never writes, creates, copies or edits a file with its own tools, not even
-a ledger line. A subagent works in its own context, so a dispatched skill (`bs-build-chunk` sent
-by `bs-build-game`, say) writes as its instructions say.
+`bs-build-game`). It talks with the designer, runs commands (`boardsmith`, `git`, `gh`), relays
+questions and approvals, and reads returns and the state files its skill lets it read.
 
-Wherever a step this session follows says to write, fill, seed, append, record or set something in
-a file, the session dispatches a **record** instead, as soon as what it needs is in hand:
+**Write directly (start no subagent)** for small writes and targeted fixes:
 
-- **What carries the rules or the designer's decisions** (interview slices, the rulebook index
-  tables, `ASSETS.md`, the visual survey, `SKETCH.md`, a `CHUNK.md`, `CONSTRAINTS.md`,
-  `RULINGS.md` and `DECISIONS.md` entries, `DESIGN.md` and the theme file) is recorded by the
-  `judgement` role's agent, `Work: record <what>`.
-- **Bookkeeping** (run log entries, `RUN.md`, `QUESTIONS.md`, `FILINGS.md`, the session lock) is
-  recorded by the `mechanical` role's agent, `Work: record <what>`. A record carrying both is the
-  `judgement` role's.
+- **Bookkeeping:** run log entries (`design/run-log/<id>.md`), `RUN.md`, `QUESTIONS.md`,
+  `FILINGS.md`, and the session lock in `SKETCH.md`.
+- **The designer's answers:** entries in `RULINGS.md` and `DECISIONS.md`.
+- **Small direct edits and one-line lookups or fixes:** agreed sketch reshapes
+  (`bs-insert-chunk`), post-scaffold display name and listing edits (`ingest/scaffold.md`), and
+  reading or fixing specific cited lines (a designer's correction to a slice, or checking a cited
+  line when a returned summary looks wrong — never re-reading whole sources).
 
-Its brief carries, verbatim, everything the files need: the designer's words, the returned
-summaries, and the step that says what to write and in what order (the skill file and step name,
-resolved to an absolute path, for the agent to read). The agent writes, reads the clock itself for
-every time it writes, records its own dispatch in the run log as its first entry (no one can
-record it before launch), in the log of the work package it writes for (a chunk's slug,
-`ingest-rules` or `verify-game`), commits, and returns the paths and the commit. A record for a
-chunk writes only files under `design/` and commits as `chunk-<slug>/record-<what>` (such as
-`chunk-combat/record-dispatch`), which `boardsmith verify --chunk` counts as neither a step nor a
-reason to ask for tests (`state-machine.md` "Git Protocol"). The theme file is game code, so in a
-chunk the step that changes it (build or repair) commits it, never a record. It commits on the
-checked-out branch, the one for the piece of work it records, and a piece's last record lands that
-branch on `main` (`state-machine.md` "Branches and Landing"). Writes that fall at one
-point go in one record: a return's outcomes, the answers a gate earned and the next dispatch's
-entry with the lock refresh are one dispatch, not three, except that what belongs to the next
-piece of work goes in that piece's first record, on its own branch, once the last one has landed. A record that comes back wrong is a
-failed dispatch, sent back with what is wrong (below); the session never patches it.
+Direct writes read the clock (`date -u +%Y-%m-%dT%H:%M:%SZ`) for every timestamp written and
+commit on the checked-out branch of the current piece of work (`state-machine.md` "Branches and
+Landing"). Writes that fall at one point go in one commit in the checkout they belong in (a
+chunk's own worktree for its run log and gate answers in a parallel batch), and when a direct
+write is the piece's last record, this session lands the branch on `main`. For a chunk, a record
+commit writes only files under `design/` and commits as `chunk-<slug>/record-<what>` (such as
+`chunk-combat/record-dispatch` or `chunk-combat/record-gate`), which `boardsmith verify --chunk`
+counts as neither a step nor a reason to ask for tests (`state-machine.md` "Git Protocol"). The
+theme file is game code, so in a chunk the step that changes it (build or repair) commits it,
+never a record commit.
+
+**Delegate to a fresh subagent** when the work is large, independent, or needs a fresh context:
+
+- **Every chunk and the bot build:** one fresh subagent per chunk (`bs-build-chunk`), chunks built
+  side by side, and the bot build (`bs-build-bot`).
+- **Fresh-context checks:** the red team, audit reviewers, design review, and `second-opinion`.
+- **Rulebook transcription:** every rulebook transcription, including the single dispatch for a
+  1-3 page rulebook.
+- **Large writing jobs (`judgement` role):** interview slices (`Work: record interview slices`),
+  ingest synthesis (`Work: record synthesis`), the full approved `SKETCH.md` and initial chunk and
+  ledger files (`Work: record sketch`), and the design session's mocks (`design-session`), checks
+  (`design-check`), and sign-off (`Work: record design sign-off`).
+
+A subagent works in its own context, so a dispatched skill (`bs-build-chunk` sent by
+`bs-build-game`, say) writes as its instructions say. For a large writing job
+(`Work: record <what>`), record the dispatch in the run log before launch, carry verbatim
+everything the files need in its brief (the designer's words, the returned summaries, and the
+resolved absolute path of the skill file and step), and let the agent write, read the clock itself
+for any time it writes, commit on the piece's branch (landing it on `main` when it is the piece's
+last record, per `state-machine.md` "Branches and Landing"), and return the paths and the commit.
+A large writing dispatch that comes back wrong is a failed dispatch, sent back with what is wrong
+(below).
 
 ## Which Agent a Role Is Dispatched As
 
@@ -127,12 +139,11 @@ token such as `BS-DISPATCH-V3` still comes first after it).
 | `audit`: the visibility, undo and constraints lenses, and the design review | `review` | yes |
 | `repair`, and `build` again after `test`'s verify failed | the role whose work failed, once; one role above it after a second failure there (below) | no |
 | `re-investigate`: a red-team re-investigation | `judgement`, the claims' one retry (below) | no |
-| A narrower follow-up on a returned summary that looks incomplete or wrong, where no check refused it (investigate, red team, transcription), and a follow-up amending a slice with the designer's correction | the role of the work it follows up | no |
+| A broader follow-up on a returned summary that looks incomplete or wrong, where checking or fixing the cited lines directly is not enough and no check refused it (investigate, red team, transcription) | the role of the work it follows up | no |
 | `final-acceptance`'s automated design-QA dispatch | `review` | yes |
 | The cross-chunk lens after `chunk-merge` | `judgement` | yes |
 | A bulk edit, search or summary any step hands off | `mechanical` | no |
-| A record of bookkeeping the designer's session would otherwise write ("The Designer's Session Writes No File") | `mechanical` | no |
-| A record of the rules or the designer's decisions the designer's session would otherwise write | `judgement` | no |
+| A large writing job (`record interview slices`, `record synthesis`, `record sketch`, `record design sign-off`) | `judgement` | no |
 | Rulebook transcription (`transcribe`, `BS-DISPATCH-V3`): `bs-ingest-rules`' fan-out and `bs-verify-game` Step 2's staging | `judgement` | no |
 | `bs-verify-game` Step 3: classification (`classify`, `BS-CLASSIFY-V1`) | `judgement` | no |
 | `bs-verify-game` Step 5: the ruling re-check (`ruling-recheck`, `BS-RULING-RECHECK-V1`) | `judgement` | no |
@@ -264,8 +275,7 @@ retry's or review's routing source. Every new dispatch uses the current fields b
 old file.
 
 Each work package's run log (`design/run-log/<id>.md`, from `templates/RUN-LOG.template.md`)
-records every dispatch made for it, by whoever makes it (in the designer's session, through a
-`record`): `bs-build-game` for the chunk,
+records every dispatch made for it, by whoever makes it: `bs-build-game` for the chunk,
 `bs-build-chunk` for its steps and reviewers, and `bs-ingest-rules` and `bs-verify-game` for
 their own dispatches, in `design/run-log/ingest-rules.md` and `design/run-log/verify-game.md`
 (so no chunk may be named `ingest-rules` or `verify-game`; `ledger-check` refuses one).
