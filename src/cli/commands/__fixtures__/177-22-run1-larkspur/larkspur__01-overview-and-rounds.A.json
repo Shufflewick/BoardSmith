@@ -1,0 +1,184 @@
+{
+  "facts": [
+    {
+      "statement": "Larkspur is a card game about collecting sets and runs.",
+      "sourceSentence": "Larkspur is a card game of sets and runs for 1 to 5 players."
+    },
+    {
+      "statement": "One person is enough to play.",
+      "sourceSentence": "Larkspur is a card game of sets and runs for 1 to 5 players.",
+      "numericValue": {
+        "magnitude": 1,
+        "unit": "players (minimum)",
+        "approximate": false
+      }
+    },
+    {
+      "statement": "At most 5 people can play.",
+      "sourceSentence": "Larkspur is a card game of sets and runs for 1 to 5 players.",
+      "numericValue": {
+        "magnitude": 5,
+        "unit": "players (maximum)",
+        "approximate": false
+      }
+    },
+    {
+      "statement": "A game should take roughly 15 minutes.",
+      "sourceSentence": "A game lasts about 15 minutes, and anyone of 8 or older can join in.",
+      "numericValue": {
+        "magnitude": 15,
+        "unit": "minutes",
+        "approximate": true
+      }
+    },
+    {
+      "statement": "Players should be at least 8 years old.",
+      "sourceSentence": "A game lasts about 15 minutes, and anyone of 8 or older can join in.",
+      "numericValue": {
+        "magnitude": 8,
+        "unit": "years (minimum age)",
+        "approximate": true
+      }
+    },
+    {
+      "statement": "Before the deal every player is handed one \"Petal Chart\".",
+      "sourceSentence": "Give everyone a \"Petal Chart\" to keep beside them.",
+      "numericValue": {
+        "magnitude": 1,
+        "unit": "\"Petal Chart\" per player",
+        "approximate": false
+      }
+    },
+    {
+      "statement": "The shuffled deck stands face down within reach of all the players.",
+      "sourceSentence": "Shuffle the deck and stand it face down where all of you can reach."
+    },
+    {
+      "statement": "Each player is dealt a starting hand of 4 cards.",
+      "sourceSentence": "Deal 4 cards to each player.",
+      "numericValue": {
+        "magnitude": 4,
+        "unit": "cards dealt per player",
+        "approximate": false
+      }
+    },
+    {
+      "statement": "All players carry out a round at the same time instead of taking turns.",
+      "sourceSentence": "p.1, A round (all together):"
+    },
+    {
+      "statement": "Every player takes 3 cards from the deck in each round.",
+      "sourceSentence": "Everyone takes 3 cards from the deck.",
+      "numericValue": {
+        "magnitude": 3,
+        "unit": "cards taken per round",
+        "approximate": false
+      }
+    },
+    {
+      "statement": "Every player lays down 1 card from their hand in each round.",
+      "sourceSentence": "Everyone then lays 1 card from their hand face up in a row of their own.",
+      "numericValue": {
+        "magnitude": 1,
+        "unit": "card laid down per round",
+        "approximate": false
+      }
+    },
+    {
+      "statement": "Cards that are laid down lie face up in a separate row for each player.",
+      "sourceSentence": "Everyone then lays 1 card from their hand face up in a row of their own."
+    },
+    {
+      "statement": "The length of your own row tells you how many rounds have been played.",
+      "sourceSentence": "Not sure how far along you are? Look at your row: it is 4 cards long when the last round is done."
+    },
+    {
+      "statement": "A finished row is 4 cards long.",
+      "sourceSentence": "Not sure how far along you are? Look at your row: it is 4 cards long when the last round is done.",
+      "numericValue": {
+        "magnitude": 4,
+        "unit": "cards in a row at game end",
+        "approximate": false
+      }
+    },
+    {
+      "statement": "Every row is open for all the players to see.",
+      "sourceSentence": "Your row is there for all to see."
+    },
+    {
+      "statement": "Another round starts unless every hand has reached 12 cards.",
+      "sourceSentence": "Play goes on until every hand holds 12 cards. If yours are still short of that, start another round.",
+      "numericValue": {
+        "magnitude": 12,
+        "unit": "cards in hand to stop",
+        "approximate": false
+      }
+    },
+    {
+      "statement": "The game is over when every hand holds 12 cards.",
+      "sourceSentence": "With 12 cards in every hand, the game is over.",
+      "numericValue": {
+        "magnitude": 12,
+        "unit": "cards in hand at game end",
+        "approximate": false
+      }
+    },
+    {
+      "statement": "A player scores the best bouquet of 8 cards from their hand.",
+      "sourceSentence": "Choose the 8 cards from your hand that make your best bouquet and score them on the Petal Chart.",
+      "numericValue": {
+        "magnitude": 8,
+        "unit": "cards in a bouquet",
+        "approximate": false
+      }
+    },
+    {
+      "statement": "Bonus cards score even if they are left out of the bouquet.",
+      "sourceSentence": "Bonus cards in your hand score as well, whether they are in the bouquet or not."
+    },
+    {
+      "statement": "Five games make up a season.",
+      "sourceSentence": "A season is 5 games.",
+      "numericValue": {
+        "magnitude": 5,
+        "unit": "games per season",
+        "approximate": false
+      }
+    },
+    {
+      "statement": "The score of each player is written down after every game of the season.",
+      "sourceSentence": "Write down what each player scored after every game."
+    },
+    {
+      "statement": "The season is won by the player with the most points written down after the fifth game.",
+      "sourceSentence": "Whoever has the most points on paper after the fifth game wins the season."
+    },
+    {
+      "statement": "A season of the usual length fills an evening.",
+      "sourceSentence": "Five games fill an evening.",
+      "numericValue": {
+        "magnitude": 5,
+        "unit": "games in a usual season",
+        "approximate": false
+      }
+    },
+    {
+      "statement": "A short season of 2 games is allowed.",
+      "sourceSentence": "On a short evening play a season of 2 games, and on a wet Sunday play 9.",
+      "numericValue": {
+        "magnitude": 2,
+        "unit": "games in a short season",
+        "approximate": false
+      }
+    },
+    {
+      "statement": "A long season of 9 games is allowed.",
+      "sourceSentence": "On a short evening play a season of 2 games, and on a wet Sunday play 9.",
+      "numericValue": {
+        "magnitude": 9,
+        "unit": "games in a long season",
+        "approximate": false
+      }
+    }
+  ]
+}

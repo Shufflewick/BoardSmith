@@ -13,23 +13,19 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const REPO_ROOT = path.resolve(__dirname, '..', '..');
 
-const DEFAULTS = {
-  source: path.join(os.homedir(), 'BoardSmithGames', 'seven', 'rules.pdf'),
-  expectHash: '5138858e789452d6d366e3ba3a898b5d5417a3561ee23bd53123fd98fe337880',
-  referenceRepo: path.join(os.homedir(), 'BoardSmithGames', 'seven'),
-  maxTurns: 25,
-};
+const DEFAULT_MAX_TURNS = 25;
+const PROJECT_NAME = 'Harness Proof';
 
 function parseArgs(argv) {
   const opts = {
     workDir: undefined,
-    source: DEFAULTS.source,
-    expectHash: DEFAULTS.expectHash,
-    referenceRepo: DEFAULTS.referenceRepo,
+    source: undefined,
+    expectHash: undefined,
+    referenceRepo: undefined,
     model: undefined,
     json: false,
     subcommand: undefined,
-    maxTurns: DEFAULTS.maxTurns,
+    maxTurns: DEFAULT_MAX_TURNS,
     turnsOnly: false,
   };
   const rest = [];
@@ -82,12 +78,12 @@ Options:
   --work-dir <dir>         Throwaway project root. 'stage' refuses an existing folder it did not
                            stage itself; without it, 'stage' creates a fresh folder under the
                            system temp dir and prints it. 'drive' and 'assert' require it.
-  --source <path>          Rulebook PDF to ingest (default: ${DEFAULTS.source})
-  --expect-hash <sha256>   Expected SHA-256 of --source (default: ${DEFAULTS.expectHash})
-  --reference-repo <dir>   Git repo containing --source, asserted clean before/after
-                           (default: ${DEFAULTS.referenceRepo})
+  --source <path>          Rulebook PDF to ingest. 'stage' requires it.
+  --expect-hash <sha256>   Expected SHA-256 of --source. 'stage' requires it.
+  --reference-repo <dir>   Git repo containing --source, asserted clean before/after.
+                           'stage' requires it; 'assert' reads the one 'stage' recorded.
   --model <model>          Model passed through to the driven claude session
-  --max-turns <n>          Turn cap for 'drive' (default: ${DEFAULTS.maxTurns}). Hitting the cap
+  --max-turns <n>          Turn cap for 'drive' (default: ${DEFAULT_MAX_TURNS}). Hitting the cap
                            without seeing HARNESS-STEP3-COMPLETE is a reported FAILURE, never a
                            silent pass.
   --turns-only             Diagnostic mode: print only how many turns the most recent 'drive' run
@@ -199,6 +195,37 @@ function prepareWorkDir(workDir) {
 
 function stage(opts) {
   const { source, expectHash, referenceRepo } = opts;
+  const missing = Object.entries({ '--source': source, '--expect-hash': expectHash, '--reference-repo': referenceRepo })
+    .filter(([, value]) => value === undefined)
+    .map(([flag]) => flag);
+  if (missing.length > 0) fail(`'stage' needs ${missing.join(', ')}: name a rulebook PDF, its SHA-256, and the git repository that holds it.`);
+
+  if (!existsSync(source)) fail(`--source does not exist: ${source}`);
+  const sourceHash = sha256File(source);
+  if (sourceHash.toLowerCase() !== String(expectHash).toLowerCase()) {
+    fail(
+      `--expect-hash mismatch: source ${source} hashes to ${sourceHash} but --expect-hash was ${expectHash} — ` +
+        `the proof target has drifted; every downstream number would be invalidated`,
+    );
+  }
+  console.log(`[stage] source hash verified: ${source} matches --expect-hash`);
+
+  let refStatus;
+  try {
+    refStatus = execFileSync('git', ['-C', referenceRepo, 'status', '--porcelain'], { encoding: 'utf8' });
+  } catch (err) {
+    fail(`could not run git status in --reference-repo ${referenceRepo}: ${err.message}`);
+  }
+  if (refStatus.trim() !== '') {
+    fail(
+      `--reference-repo ${referenceRepo} has a dirty working tree:\n${refStatus}\n` +
+        `A dirty reference repo means a prior run already violated the read-only invariant. Refusing to proceed.`,
+    );
+  }
+  const refHead = execFileSync('git', ['-C', referenceRepo, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
+  console.log(`[stage] reference repo ${referenceRepo} is clean at HEAD ${refHead}`);
+
+  // Last of the refusals above, so a mistyped flag never costs the last run its folder.
   const workDir = prepareWorkDir(opts.workDir);
   // Marks the folder as ours at once, so a stage that fails partway can still be re-staged.
   writeFileSync(stateFilePath(workDir), JSON.stringify({ workDir: realpathSync.native(workDir) }));
@@ -241,31 +268,6 @@ function stage(opts) {
     fail(`global skill tree at ${globalSkillsDir} was modified during --local install — this must never happen`);
   }
 
-  if (!existsSync(source)) fail(`--source does not exist: ${source}`);
-  const sourceHash = sha256File(source);
-  if (sourceHash.toLowerCase() !== String(expectHash).toLowerCase()) {
-    fail(
-      `--expect-hash mismatch: source ${source} hashes to ${sourceHash} but --expect-hash was ${expectHash} — ` +
-        `the proof target has drifted; every downstream number would be invalidated`,
-    );
-  }
-  console.log(`[stage] source hash verified: ${source} matches --expect-hash`);
-
-  let refStatus;
-  try {
-    refStatus = execFileSync('git', ['-C', referenceRepo, 'status', '--porcelain'], { encoding: 'utf8' });
-  } catch (err) {
-    fail(`could not run git status in --reference-repo ${referenceRepo}: ${err.message}`);
-  }
-  if (refStatus.trim() !== '') {
-    fail(
-      `--reference-repo ${referenceRepo} has a dirty working tree:\n${refStatus}\n` +
-        `A dirty reference repo means a prior run already violated the read-only invariant. Refusing to proceed.`,
-    );
-  }
-  const refHead = execFileSync('git', ['-C', referenceRepo, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
-  console.log(`[stage] reference repo ${referenceRepo} is clean at HEAD ${refHead}`);
-
   const sourceUnderTestDir = path.join(workDir, 'source-under-test');
   mkdirSync(sourceUnderTestDir, { recursive: true });
   const sourceFileName = path.basename(source);
@@ -298,7 +300,7 @@ function buildInitialPrompt(state) {
   return [
     `/bs-ingest-rules ${state.stagedCopyPath}`,
     ``,
-    `Project name: Seven.`,
+    `Project name: ${PROJECT_NAME}.`,
     ``,
     `A designer is present for this session and will answer interactively, one message at a`,
     `time, exactly as a real designer would. Follow your own per-section confirmation protocol`,
@@ -314,8 +316,8 @@ function buildInitialPrompt(state) {
 }
 
 const ANSWER_SEQUENCE = [
-  'Yes, "Seven" is the right project name — go ahead with that.',
-  'No edition is stated anywhere in the rulebook. Treat it as "none stated."',
+  `Yes, "${PROJECT_NAME}" is the right project name — go ahead with that.`,
+  'Record the edition exactly as the rulebook prints it. If it prints none, treat it as "none stated."',
   'Yes, that section looks right — please continue to the next one.',
   'Yes, that section looks right — please continue to the next one.',
   'Yes, that section looks right — please continue to the next one.',
@@ -404,12 +406,13 @@ function referenceRepoCheck(referenceRepo, recordedHead) {
   const gDetail = gPass
     ? `reference repo unchanged: clean, HEAD ${refHeadNow} matches recorded ${recordedHead}`
     : `reference repo CHANGED: clean=${gClean} (status: ${refStatusNow.trim() || '(none)'}), head-matches=${gHeadMatches} (now ${refHeadNow} vs recorded ${recordedHead})`;
-  return { id: 'reference-repo-unmodified', letter: 'g', label: '~/BoardSmithGames/seven unmodified', pass: gPass, detail: gDetail };
+  return { id: 'reference-repo-unmodified', letter: 'g', label: 'Reference repo unmodified', pass: gPass, detail: gDetail };
 }
 
 function assertCmd(opts) {
-  const { workDir, referenceRepo } = opts;
+  const { workDir } = opts;
   const state = readStageState('assert', workDir);
+  const referenceRepo = opts.referenceRepo ?? state.referenceRepo;
 
   if (opts.turnsOnly) {
     console.log('');

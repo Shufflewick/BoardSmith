@@ -253,20 +253,20 @@ describe('quoted ids are never citations (#437)', () => {
 describe('provisional ids in list citations (#439)', () => {
   const DECISIONS = NUMBERED_LEDGER_SPECS.find((s) => s.kind === 'Decision')!;
   const QUESTIONS = NUMBERED_LEDGER_SPECS.find((s) => s.kind === 'Question')!;
-  const WINDUP_DECISION_Q =
-    '- Rationale: pending designer review (Questions @ranged-units.14 and @ranged-units.15, issue #93).\n';
-  const WINDUP_DECISION_R = '- Rationale: Audit round 1 F1 (rulebook p.20; Rulings 8 and @ranged-units.1) and F12.\n';
-  const WINDUP_RESULTS =
-    '{ "observed": "it plays at once under reduced motion too, Decisions 71 and @ranged-units.15); 6044 frames" }\n';
+  const LISTED_DECISION_Q =
+    '- Rationale: pending designer review (Questions @ferry-times.14 and @ferry-times.15, issue #93).\n';
+  const LISTED_DECISION_R = '- Rationale: Audit round 1 F1 (rulebook p.20; Rulings 8 and @ferry-times.1) and F12.\n';
+  const LISTED_RESULTS =
+    '{ "observed": "it plays at once under reduced motion too, Decisions 71 and @ferry-times.15); 6044 frames" }\n';
 
   it('reads every id in a list as the kind the list opens with', () => {
-    expect(provisionalReferences('design/DECISIONS.md', WINDUP_DECISION_Q)).toEqual([
-      'Question @ranged-units.14',
-      'Question @ranged-units.15',
+    expect(provisionalReferences('design/DECISIONS.md', LISTED_DECISION_Q)).toEqual([
+      'Question @ferry-times.14',
+      'Question @ferry-times.15',
     ]);
-    expect(provisionalReferences('design/DECISIONS.md', WINDUP_DECISION_R)).toEqual(['Ruling @ranged-units.1']);
-    expect(provisionalReferences('design/playtests/ranged-units/results.json', WINDUP_RESULTS)).toEqual([
-      'Decision @ranged-units.15',
+    expect(provisionalReferences('design/DECISIONS.md', LISTED_DECISION_R)).toEqual(['Ruling @ferry-times.1']);
+    expect(provisionalReferences('design/playtests/ferry-times/results.json', LISTED_RESULTS)).toEqual([
+      'Decision @ferry-times.15',
     ]);
     expect(provisionalReferences('design/a.md', 'Rulings 3, @a.1, and\n@a.2; Decision @a.1 or @a.3')).toEqual([
       'Ruling @a.1',
@@ -277,13 +277,13 @@ describe('provisional ids in list citations (#439)', () => {
     expect(provisionalReferences('design/a.md', 'G4 and @w.1, C@w.2')).toEqual(['G@w.1', 'C@w.2']);
   });
 
-  it('follows a citation wrapped onto the next line of a source comment, as Windup Warfare wraps them', () => {
-    const movement = ' * 0 with the target inside the firing cone; outside the cone it is held at 0 (Ruling\n * @ranged-units.3), and the next blow waits.\n';
-    const table = '  // then the check-in row (Decision\n  // @ranged-units.9), and Rulings 31 and\n  // @ranged-units.4.\n';
-    expect(provisionalReferences('src/rules/sim/movement.ts', movement)).toEqual(['Ruling @ranged-units.3']);
+  it('follows a citation wrapped onto the next line of a source comment', () => {
+    const movement = ' * 0 while the ferry is at the quay; away from it the clock is held at 0 (Ruling\n * @ferry-times.3), and the next bell waits.\n';
+    const table = '  // then the check-in row (Decision\n  // @ferry-times.9), and Rulings 31 and\n  // @ferry-times.4.\n';
+    expect(provisionalReferences('src/rules/sim/movement.ts', movement)).toEqual(['Ruling @ferry-times.3']);
     expect(provisionalReferences('src/ui/components/GameTable.vue', table)).toEqual([
-      'Decision @ranged-units.9',
-      'Ruling @ranged-units.4',
+      'Decision @ferry-times.9',
+      'Ruling @ferry-times.4',
     ]);
     expect(provisionalReferences('design/a.md', '> per Ruling\n> @a.1 here')).toEqual(['Ruling @a.1']);
   });
@@ -296,12 +296,12 @@ describe('provisional ids in list citations (#439)', () => {
     expect(provisionalReferences('design/a.md', 'mail jt@example.com, pkg@1.2.3, or `see @a.1`')).toEqual([]);
   });
 
-  it('rewrites the list citations Windup Warfare left behind, and only the provisional ids in them', () => {
+  it('rewrites list citations, and only the provisional ids in them', () => {
     const files = {
-      'design/RULINGS.md': '### Ruling 8\n- a\n### Ruling @ranged-units.1\n- b\n',
-      'design/DECISIONS.md': `### Decision 71\n- a\n### Decision @ranged-units.15\n- b\n${WINDUP_DECISION_Q}${WINDUP_DECISION_R}`,
-      'design/QUESTIONS.md': '### Question 30\n- a\n### Question @ranged-units.14\n- b\n### Question @ranged-units.15\n- c\n',
-      'design/playtests/ranged-units/results.json': WINDUP_RESULTS,
+      'design/RULINGS.md': '### Ruling 8\n- a\n### Ruling @ferry-times.1\n- b\n',
+      'design/DECISIONS.md': `### Decision 71\n- a\n### Decision @ferry-times.15\n- b\n${LISTED_DECISION_Q}${LISTED_DECISION_R}`,
+      'design/QUESTIONS.md': '### Question 30\n- a\n### Question @ferry-times.14\n- b\n### Question @ferry-times.15\n- c\n',
+      'design/playtests/ferry-times/results.json': LISTED_RESULTS,
     };
     const result = allocateProvisional(files, [
       { spec: RULINGS, path: 'design/RULINGS.md' },
@@ -309,15 +309,15 @@ describe('provisional ids in list citations (#439)', () => {
       { spec: QUESTIONS, path: 'design/QUESTIONS.md' },
     ]);
     expect(result.mapping).toEqual({
-      'Ruling @ranged-units.1': 'Ruling 9',
-      'Decision @ranged-units.15': 'Decision 72',
-      'Question @ranged-units.14': 'Question 31',
-      'Question @ranged-units.15': 'Question 32',
+      'Ruling @ferry-times.1': 'Ruling 9',
+      'Decision @ferry-times.15': 'Decision 72',
+      'Question @ferry-times.14': 'Question 31',
+      'Question @ferry-times.15': 'Question 32',
     });
     expect(result.files['design/DECISIONS.md']).toContain('(Questions 31 and 32, issue #93)');
     expect(result.files['design/DECISIONS.md']).toContain('(rulebook p.20; Rulings 8 and 9)');
-    expect(result.files['design/playtests/ranged-units/results.json']).toContain('Decisions 71 and 72);');
-    for (const text of Object.values(result.files)) expect(text).not.toContain('@ranged-units');
+    expect(result.files['design/playtests/ferry-times/results.json']).toContain('Decisions 71 and 72);');
+    for (const text of Object.values(result.files)) expect(text).not.toContain('@ferry-times');
   });
 });
 

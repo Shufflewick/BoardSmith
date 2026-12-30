@@ -77,39 +77,39 @@ describe('buildEnumeratorPayload', () => {
     expect(payload).not.toMatch(/Visual \(p\./);
   });
 
-  it('the real seven/02-solo-variant.md fixture produces a payload with zero annotation-family leaks', async () => {
-    const text = await readFixture('seven/live/02-solo-variant.md');
-    const payload = buildEnumeratorPayload({ path: 'rulebook/02-solo-variant.md', text });
+  it('the larkspur/02-playing-alone.md fixture produces a payload with zero annotation-family leaks', async () => {
+    const text = await readFixture('larkspur/live/02-playing-alone.md');
+    const payload = buildEnumeratorPayload({ path: 'rulebook/02-playing-alone.md', text });
     expect(payload).not.toMatch(/Derived \(p\./);
     expect(payload).not.toMatch(/Visual \(p\./);
     expect(payload).not.toMatch(/Named-but-undefined \(p\./);
-    expect(payload).toContain('in no particular order');
+    expect(payload).toContain('once in a season, in whatever order they come');
   });
 
   it('strips a PARENTHESISED annotation — the leading-decoration form the enumerated character class missed', () => {
     const payload = buildEnumeratorPayload({
       path: 'rulebook/CARDS.md',
       text: [
-        'QUOTE (p.1): "The die advances one slot each machine phase."',
-        '  (Derived: effectively a 2-space loop — die goes slot -> Damage -> dead -> back to slot.)',
+        'QUOTE (p.1): "The white die slides one notch each time the queue is served."',
+        '  (Derived: effectively a 2-notch loop — die goes notch -> broken cup -> burned down -> back to notch.)',
       ].join('\n'),
     });
-    expect(payload).not.toContain('2-space loop');
-    expect(payload).toContain('advances one slot');
+    expect(payload).not.toContain('2-notch loop');
+    expect(payload).toContain('slides one notch');
   });
 
-  it('strips the BARE `Derived:` marker form (no page citation) found live in doom-machine CARDS.md', () => {
+  it('strips the BARE `Derived:` marker form (no page citation) in a card list', () => {
     const payload = buildEnumeratorPayload({
       path: 'rulebook/CARDS.md',
       text: [
-        'QUOTE (p.3): "Each machine part card shows a cycle track."',
-        'Derived: Every machine part card carries the same 5-position cycle track, drawn as an inverted-L.',
+        'QUOTE (p.3): "Every order card has a candle down its side."',
+        'Derived: All the order cards carry the same candle of 5 notches, drawn with a crooked wick.',
         'Derived (p.3): a citation-form line, for contrast.',
       ].join('\n'),
     });
-    expect(payload).not.toContain('inverted-L');
+    expect(payload).not.toContain('crooked wick');
     expect(payload).not.toMatch(/^[\s>\-*]*Derived\b/im);
-    expect(payload).toContain('cycle track.');
+    expect(payload).toContain('down its side.');
   });
 
   it('throws on an annotation vocabulary the citation-keyed filter cannot see, rather than leaking it', () => {
@@ -122,32 +122,32 @@ describe('buildEnumeratorPayload', () => {
     ).not.toThrow();
   });
 
-  it('the real one-two-punch/02-action-cards-and-resolution.md fixture (dense with Derived/Visual) produces zero leaks', async () => {
-    const text = await readFixture('one-two-punch/live/02-action-cards-and-resolution.md');
+  it('the hollow-keep/02-order-cards-and-nightfall.md fixture (dense with Derived/Visual) produces zero leaks', async () => {
+    const text = await readFixture('hollow-keep/live/02-order-cards-and-nightfall.md');
     const payload = buildEnumeratorPayload({
-      path: 'rulebook/02-action-cards-and-resolution.md',
+      path: 'rulebook/02-order-cards-and-nightfall.md',
       text,
     });
     expect(payload).not.toMatch(/Derived \(p\./);
     expect(payload).not.toMatch(/Visual \(p\./);
-    expect(payload).toContain('A Jab cannot break a Guard card');
+    expect(payload).toContain('A Flood never wins the game');
   });
 });
 
 describe('createEnumeratedFact', () => {
   it('constructs a fact with a deterministic id derived from statement + sourceSentence', () => {
     const fact = createEnumeratedFact({
-      statement: 'The deck has 112 numbered cards.',
-      sourceSentence: 'There are numbers ranging from 1-7 in 4 colors, with 4 copies of each card.',
+      statement: 'The deck has 108 numbered cards.',
+      sourceSentence: 'Each of the 3 colors has the numbers 1 to 9, and every card is in the deck 4 times.',
     });
     expect(fact.id).toMatch(/^[0-9a-f]{16}$/);
-    expect(fact.statement).toBe('The deck has 112 numbered cards.');
+    expect(fact.statement).toBe('The deck has 108 numbered cards.');
   });
 
   it('two facts with identical statement + sourceSentence collide on id (deterministic, not random)', () => {
     const input = {
-      statement: 'A round is draw 2, discard 1.',
-      sourceSentence: 'Each player draws 2 cards into their hand.',
+      statement: 'A round is take 3, lay down 1.',
+      sourceSentence: 'Everyone takes 3 cards from the deck.',
     };
     expect(createEnumeratedFact(input).id).toBe(createEnumeratedFact(input).id);
   });
@@ -186,12 +186,12 @@ describe('createEnumeratedFact', () => {
 
   it('accepts a well-formed approximate numericValue', () => {
     const fact = createEnumeratedFact({
-      statement: 'The game plays in about 7 minutes.',
+      statement: 'A game lasts about 15 minutes.',
       sourceSentence:
-        'Seven is a rummy-style card game for 1 to 7 players that plays in about 7 minutes.',
-      numericValue: { magnitude: 7, unit: 'minutes', approximate: true },
+        'A game lasts about 15 minutes, and anyone of 8 or older can join in.',
+      numericValue: { magnitude: 15, unit: 'minutes', approximate: true },
     });
-    expect(fact.numericValue).toEqual({ magnitude: 7, unit: 'minutes', approximate: true });
+    expect(fact.numericValue).toEqual({ magnitude: 15, unit: 'minutes', approximate: true });
   });
 });
 
@@ -201,13 +201,13 @@ function fact(statement: string, sourceSentence: string, numericValue?: Enumerat
 
 describe('validateGrounding — deterministic match selection', () => {
   it('resolves the SAME fact regardless of enumerator list order when several facts share a sourceSentence', () => {
-    const shared = 'There are numbers ranging from 1-7 in 4 colors, with 4 copies of each card.';
-    const f1 = fact('The deck spans 7 numbers.', shared);
-    const f2 = fact('There are 4 colors.', shared);
+    const shared = 'Each of the 3 colors has the numbers 1 to 9, and every card is in the deck 4 times.';
+    const f1 = fact('The numbers in the deck go up to 9.', shared);
+    const f2 = fact('There are 3 colors.', shared);
     const f3 = fact('There are 4 copies of each card.', shared);
 
     const claim = (): ReconcilerBothClaim => ({
-      statement: 'There are 4 colors.',
+      statement: 'There are 3 colors.',
       quotedFromA: shared,
       quotedFromB: shared,
     });
@@ -222,9 +222,9 @@ describe('validateGrounding — deterministic match selection', () => {
   });
 
   it('prefers a statement match over a sourceSentence match, so the most specific fact wins', () => {
-    const shared = 'Each player draws 2 cards into their hand.';
-    const viaSource = fact('Some other consequence of the draw rule.', shared);
-    const viaStatement = fact(shared, 'p.1, Round (Simultaneous):');
+    const shared = 'Everyone takes 3 cards from the deck.';
+    const viaSource = fact('Some other consequence of the rule for taking cards.', shared);
+    const viaStatement = fact(shared, 'p.1, A round (all together):');
     const res = validateGrounding(
       [viaSource, viaStatement],
       [viaSource, viaStatement],
@@ -235,29 +235,29 @@ describe('validateGrounding — deterministic match selection', () => {
   });
 
   it('CR-03: two "both" claims quoting the SAME sourceSentence ground to DIFFERENT facts when each claim\'s own statement disambiguates', () => {
-    const shared = 'Draw 2 cards and discard 1 card each round.';
-    const drawFact = fact('Each round, players draw 2 cards.', shared, { magnitude: 2, unit: 'cards', approximate: false });
-    const discardFact = fact('Each round, players discard 1 card.', shared, { magnitude: 1, unit: 'cards', approximate: false });
+    const shared = 'Take 3 cards and lay down 1 card each round.';
+    const takeFact = fact('Each round, players take 3 cards.', shared, { magnitude: 3, unit: 'cards', approximate: false });
+    const layDownFact = fact('Each round, players lay down 1 card.', shared, { magnitude: 1, unit: 'cards', approximate: false });
 
     const claim1: ReconcilerBothClaim = {
-      statement: 'Players draw 2 cards each round.',
+      statement: 'Players take 3 cards each round.',
       quotedFromA: shared,
       quotedFromB: shared,
     };
     const claim2: ReconcilerBothClaim = {
-      statement: 'Players discard 1 card each round.',
+      statement: 'Players lay down 1 card each round.',
       quotedFromA: shared,
       quotedFromB: shared,
     };
 
-    const result = validateGrounding([drawFact, discardFact], [drawFact, discardFact], [claim1, claim2]);
+    const result = validateGrounding([takeFact, layDownFact], [takeFact, layDownFact], [claim1, claim2]);
 
     expect(result.rejected).toEqual([]);
     expect(result.grounded).toHaveLength(2);
     const [g1, g2] = result.grounded;
-    expect(g1.matchedFactA.id).toBe(drawFact.id);
-    expect(g1.matchedFactA.numericValue?.magnitude).toBe(2);
-    expect(g2.matchedFactA.id).toBe(discardFact.id);
+    expect(g1.matchedFactA.id).toBe(takeFact.id);
+    expect(g1.matchedFactA.numericValue?.magnitude).toBe(3);
+    expect(g2.matchedFactA.id).toBe(layDownFact.id);
     expect(g2.matchedFactA.numericValue?.magnitude).toBe(1);
   });
 
@@ -283,13 +283,13 @@ describe('validateGrounding — deterministic match selection', () => {
 
 describe('validateGrounding', () => {
   it('accepts a claim whose quotes genuinely appear (verbatim) in both lists', () => {
-    const listA = [fact('Each player starts with 3 cards.', 'Each player should then draw 3 cards from the mess to form their hand.')];
-    const listB = [fact('Players begin holding 3 cards.', 'Each player should then draw 3 cards from the mess to form their hand.')];
+    const listA = [fact('Each player starts with 4 cards.', 'Deal 4 cards to each player.')];
+    const listB = [fact('Players begin holding 4 cards.', 'Deal 4 cards to each player.')];
     const claims: ReconcilerBothClaim[] = [
       {
-        statement: 'Each player starts with 3 cards in hand.',
-        quotedFromA: 'Each player starts with 3 cards.',
-        quotedFromB: 'Players begin holding 3 cards.',
+        statement: 'Each player starts with 4 cards in hand.',
+        quotedFromA: 'Each player starts with 4 cards.',
+        quotedFromB: 'Players begin holding 4 cards.',
       },
     ];
     const result = validateGrounding(listA, listB, claims);
@@ -300,13 +300,13 @@ describe('validateGrounding', () => {
   });
 
   it('tolerates benign restatement — punctuation, case, whitespace differences do not break the match', () => {
-    const listA = [fact('A jab flips a ready guard card to exhausted.', 'source')];
-    const listB = [fact('A JAB flips a ready guard card to exhausted', 'source')];
+    const listA = [fact('A flood turns an up tower card to down.', 'source')];
+    const listB = [fact('A FLOOD turns an up tower card to down', 'source')];
     const claims: ReconcilerBothClaim[] = [
       {
-        statement: 'A jab flips a ready Guard card to exhausted.',
-        quotedFromA: '  a jab flips a ready guard card to exhausted!! ',
-        quotedFromB: 'a jab flips a ready guard card to exhausted',
+        statement: 'A flood turns an up Tower card to down.',
+        quotedFromA: '  a flood turns an up tower card to down!! ',
+        quotedFromB: 'a flood turns an up tower card to down',
       },
     ];
     const result = validateGrounding(listA, listB, claims);
@@ -316,7 +316,7 @@ describe('validateGrounding', () => {
 
   it('REJECTS the measured fabrication case: a quantity credited to one list that the OTHER list never stated', () => {
     const listA = [fact('Each player is dealt 5 cards.', 'Deal each player 5 cards to start.')];
-    const listB = [fact('Each player starts with 3 cards.', 'Each player draws 3 cards from the mess.')];
+    const listB = [fact('Each player starts with 4 cards.', 'Deal 4 cards to each player.')];
     const claims: ReconcilerBothClaim[] = [
       {
         statement: 'Each player starts with 5 cards.',
@@ -333,12 +333,12 @@ describe('validateGrounding', () => {
 
   it('rejects when quotedFromA matches nothing in list A', () => {
     const listA = [fact('Deck has 4 colors.', 'source a')];
-    const listB = [fact('There are seven numbers per color.', 'source b')];
+    const listB = [fact('There are nine numbers per color.', 'source b')];
     const claims: ReconcilerBothClaim[] = [
       {
         statement: 'invented',
         quotedFromA: 'Something A never said about eight colors of card.',
-        quotedFromB: 'There are seven numbers per color.',
+        quotedFromB: 'There are nine numbers per color.',
       },
     ];
     const result = validateGrounding(listA, listB, claims);
@@ -346,12 +346,12 @@ describe('validateGrounding', () => {
     expect(result.rejected[0].reason).toMatch(/quotedFromA/);
   });
 
-  it('a single-digit numeric substitution ("5" for "7") is NOT tolerated as a benign restatement', () => {
-    const listA = [fact('There are 7 bonus point cards.', 'source')];
+  it('a single-digit numeric substitution ("5" for "9") is NOT tolerated as a benign restatement', () => {
+    const listA = [fact('There are 9 bonus cards in the deck.', 'source')];
     const claims: ReconcilerBothClaim[] = [
       {
         statement: 'invented',
-        quotedFromA: 'There are 5 bonus point cards.',
+        quotedFromA: 'There are 5 bonus cards in the deck.',
         quotedFromB: 'irrelevant',
       },
     ];
@@ -362,10 +362,10 @@ describe('validateGrounding', () => {
   });
 
   it('a short substring never spuriously matches an unrelated fact merely sharing a common word', () => {
-    const listA = [fact('Guard cards start in the ready state at setup.', 'guard cards start ready')];
-    const listB = [fact('Guard cards start in the ready state at setup.', 'guard cards start ready')];
+    const listA = [fact('Tower cards start in the up state at setup.', 'tower cards start up')];
+    const listB = [fact('Tower cards start in the up state at setup.', 'tower cards start up')];
     const claims: ReconcilerBothClaim[] = [
-      { statement: 'x', quotedFromA: 'guard', quotedFromB: 'guard' },
+      { statement: 'x', quotedFromA: 'tower', quotedFromB: 'tower' },
     ];
     const result = validateGrounding(listA, listB, claims);
     expect(result.grounded).toEqual([]);
@@ -424,18 +424,18 @@ function groundedNumericDivergentUnits(
 }
 
 describe('composeArithmeticClaim — divergent unit wording between independent enumerators', () => {
-  it('composes across the REAL unit-label pairs observed in the 177-15 measurement', () => {
+  it('composes across unit labels that two enumerators worded differently', () => {
     const derivedLineText =
-      'The full deck is therefore 7 numbers x 4 colors x 4 copies = 112 numbered cards, plus 7 "+1" bonus point cards.';
+      'That makes 9 numbers x 3 colors x 4 copies = 108 numbered cards, and 9 "+2" bonus cards on top of them.';
     const outcome = composeArithmeticClaim({
       derivedLineText,
       operation: 'multiply',
       operands: [
-        groundedNumericDivergentUnits('7 numbers per color.', 7, 'highest card number', 'card numbers'),
-        groundedNumericDivergentUnits('4 colors.', 4, 'colors', 'card colors'),
+        groundedNumericDivergentUnits('9 numbers per color.', 9, 'highest card number', 'card numbers'),
+        groundedNumericDivergentUnits('3 colors.', 3, 'colors', 'card colors'),
         groundedNumericDivergentUnits('4 copies of each card.', 4, '4 copies of each card', '4 copies'),
       ],
-      claimedResult: { magnitude: 112, unit: 'cards', approximate: false },
+      claimedResult: { magnitude: 108, unit: 'cards', approximate: false },
     });
     expect(outcome.ok).toBe(true);
   });
@@ -458,13 +458,13 @@ describe('composeArithmeticClaim — divergent unit wording between independent 
 
   it('STILL REFUSES genuinely unlike quantities — the check was loosened, not removed', () => {
     const outcome = composeArithmeticClaim({
-      derivedLineText: 'A full match is 7 games x 7 minutes = 49 minutes.',
+      derivedLineText: 'A season is 5 games x 15 minutes = 75 minutes.',
       operation: 'multiply',
       operands: [
-        groundedNumericDivergentUnits('7 games per match.', 7, 'games', 'games'),
-        groundedNumericDivergentUnits('7 minutes per game.', 7, 'minutes', 'players'),
+        groundedNumericDivergentUnits('5 games per season.', 5, 'games', 'games'),
+        groundedNumericDivergentUnits('15 minutes per game.', 15, 'minutes', 'players'),
       ],
-      claimedResult: { magnitude: 49, unit: 'minutes', approximate: false },
+      claimedResult: { magnitude: 75, unit: 'minutes', approximate: false },
     });
     expect(outcome.ok).toBe(false);
     if (outcome.ok) return;
@@ -499,39 +499,39 @@ describe('composeArithmeticClaim — divergent unit wording between independent 
 });
 
 describe('composeArithmeticClaim', () => {
-  it('verifies the real seven fixture arithmetic (7 numbers x 4 colors x 4 copies = 112)', () => {
+  it('verifies the size of a deck (9 numbers x 3 colors x 4 copies = 108)', () => {
     const derivedLineText =
-      'The full deck is therefore 7 numbers x 4 colors x 4 copies = 112 numbered cards, plus 7 "+1" bonus point cards.';
+      'That makes 9 numbers x 3 colors x 4 copies = 108 numbered cards, and 9 "+2" bonus cards on top of them.';
     const operands = [
-      groundedNumeric('7 numbers per color.', 7, 'numbers'),
-      groundedNumeric('4 colors.', 4, 'colors'),
+      groundedNumeric('9 numbers per color.', 9, 'numbers'),
+      groundedNumeric('3 colors.', 3, 'colors'),
       groundedNumeric('4 copies of each card.', 4, 'copies'),
     ];
     const outcome = composeArithmeticClaim({
       derivedLineText,
       operation: 'multiply',
       operands,
-      claimedResult: { magnitude: 112, unit: 'cards', approximate: false },
+      claimedResult: { magnitude: 108, unit: 'cards', approximate: false },
     });
     expect(outcome.ok).toBe(true);
     if (outcome.ok) {
-      expect(outcome.composed.value.magnitude).toBe(112);
+      expect(outcome.composed.value.magnitude).toBe(108);
       expect(outcome.composed.operandIds).toEqual(operands.map((o) => o.id));
       expect(outcome.composed.claimText).toBe(derivedLineText);
     }
   });
 
-  it('refuses to compose when an operand is stated as approximate (the measured "about 7 minutes" x 7 fabrication)', () => {
-    const derivedLineText = 'Seven games at about 7 minutes each is roughly 49 minutes total.';
+  it('refuses to compose when an operand is stated as approximate ("about 15 minutes" x 5 is not a fact)', () => {
+    const derivedLineText = 'Five games at about 15 minutes each is roughly 75 minutes in all.';
     const operands = [
-      groundedNumeric('The game plays in about 7 minutes.', 7, 'minutes', true),
-      groundedNumeric('A match consists of 7 games.', 7, 'games', false),
+      groundedNumeric('A game lasts about 15 minutes.', 15, 'minutes', true),
+      groundedNumeric('A season is 5 games.', 5, 'games', false),
     ];
     const outcome = composeArithmeticClaim({
       derivedLineText,
       operation: 'multiply',
       operands,
-      claimedResult: { magnitude: 49, unit: 'minutes', approximate: true },
+      claimedResult: { magnitude: 75, unit: 'minutes', approximate: true },
     });
     expect(outcome.ok).toBe(false);
     if (!outcome.ok) expect(outcome.reason).toMatch(/approximate/);
@@ -574,16 +574,16 @@ describe('composeArithmeticClaim', () => {
     expect(outcome.ok).toBe(true);
   });
 
-  it('counts operands written right after a letter, as in "7x4x4 = 112" and "x1.5" (#839)', () => {
+  it('counts operands written right after a letter, as in "9x3x4 = 108" and "x1.5" (#839)', () => {
     const product = composeArithmeticClaim({
-      derivedLineText: 'Derived (p.3): 7x4x4 = 112 cards.',
+      derivedLineText: 'Derived (p.3): 9x3x4 = 108 cards.',
       operation: 'multiply',
       operands: [
-        groundedNumeric('7 players.', 7, 'cards'),
-        groundedNumeric('4 suits.', 4, 'cards'),
-        groundedNumeric('4 ranks.', 4, 'cards'),
+        groundedNumeric('9 ranks.', 9, 'cards'),
+        groundedNumeric('3 suits.', 3, 'cards'),
+        groundedNumeric('4 copies.', 4, 'cards'),
       ],
-      claimedResult: { magnitude: 112, unit: 'cards', approximate: false },
+      claimedResult: { magnitude: 108, unit: 'cards', approximate: false },
     });
     expect(product.ok).toBe(true);
 
@@ -597,10 +597,10 @@ describe('composeArithmeticClaim', () => {
   });
 
   it('refuses when computed result does not match the claimed result', () => {
-    const derivedLineText = '7 x 4 x 4 = 112 in this text but claim says otherwise: 100.';
+    const derivedLineText = '9 x 3 x 4 = 108 in this text but claim says otherwise: 100.';
     const operands = [
-      groundedNumeric('7', 7, 'x'),
-      groundedNumeric('4', 4, 'x'),
+      groundedNumeric('9', 9, 'x'),
+      groundedNumeric('3', 3, 'x'),
       groundedNumeric('4', 4, 'x'),
     ];
     const outcome = composeArithmeticClaim({
@@ -662,28 +662,28 @@ describe('composeArithmeticClaim', () => {
   });
 
   it('supports division, verifying the operation actually used (not always multiply)', () => {
-    const derivedLineText = '16 Action Cards split evenly among 2 players is 8 per player.';
-    const operands = [groundedNumeric('16 Action Cards.', 16, 'cards'), groundedNumeric('2 players.', 2, 'players')];
+    const derivedLineText = '14 Order cards split evenly between 2 players is 7 per player.';
+    const operands = [groundedNumeric('14 Order cards.', 14, 'cards'), groundedNumeric('2 players.', 2, 'players')];
     const outcome = composeArithmeticClaim({
       derivedLineText,
       operation: 'divide',
       operands,
-      claimedResult: { magnitude: 8, unit: 'cards', approximate: false },
+      claimedResult: { magnitude: 7, unit: 'cards', approximate: false },
     });
     expect(outcome.ok).toBe(true);
   });
 });
 
 describe('composeArithmeticChain', () => {
-  it('verifies the REAL seven L36 chain: net = draw(2) - discard(1); span = end(10) - start(3); rounds = span / net', () => {
+  it('verifies a three-step chain: net = take(3) - lay down(1); span = end(12) - start(4); rounds = span / net', () => {
     const derivedLineText =
-      'The round structure is draw 2 / discard 1, netting +1 card per round; starting at 3 cards ' +
-      'and ending at 10 cards means 7 rounds, matching the 7 discards stated as the count at game end.';
+      'Every round is take 3 / lay down 1, so a hand grows by 2 cards; from 4 cards to 12 cards is 8 more, ' +
+      'which takes 4 rounds and leaves the 4 cards in each row that the rules describe.';
     const operands = [
-      groundedNumeric('In each round a player draws 2 cards into their hand.', 2, 'cards'),
-      groundedNumeric('In each round a player discards 1 card face-up.', 1, 'card'),
-      groundedNumeric('The game ends when all players have 10 cards in hand.', 10, 'cards'),
-      groundedNumeric("Each player's starting hand is 3 cards.", 3, 'cards'),
+      groundedNumeric('In each round a player takes 3 cards from the deck.', 3, 'cards'),
+      groundedNumeric('In each round a player lays down 1 card.', 1, 'card'),
+      groundedNumeric('The game is over when every hand holds 12 cards.', 12, 'cards'),
+      groundedNumeric('Each player is dealt 4 cards.', 4, 'cards'),
     ];
     const steps: ArithmeticChainStep[] = [
       { operation: 'subtract', operandRefs: [{ kind: 'fact', index: 0 }, { kind: 'fact', index: 1 }] },
@@ -694,11 +694,11 @@ describe('composeArithmeticChain', () => {
       derivedLineText,
       steps,
       operands,
-      claimedResult: { magnitude: 7, unit: 'rounds', approximate: false },
+      claimedResult: { magnitude: 4, unit: 'rounds', approximate: false },
     });
     expect(outcome.ok).toBe(true);
     if (outcome.ok) {
-      expect(outcome.composed.value.magnitude).toBe(7);
+      expect(outcome.composed.value.magnitude).toBe(4);
       expect(outcome.composed.chainSteps).toHaveLength(3);
       expect(outcome.composed.operandIds).toEqual(operands.map((o) => o.id));
     }
@@ -749,12 +749,12 @@ describe('composeArithmeticChain', () => {
 
   it('EMPIRICALLY PROVEN bound: a 3-step chain at the bound still succeeds (the bound refuses depth 4, not depth 3)', () => {
     const derivedLineText =
-      'draw 2 / discard 1, netting +1 card per round; starting at 3 cards and ending at 10 cards means 7 rounds.';
+      'take 3 / lay down 1, so 2 more cards a round; from 4 cards to 12 cards is 8 more, which takes 4 rounds.';
     const operands = [
-      groundedNumeric('draws 2', 2, 'cards'),
-      groundedNumeric('discards 1', 1, 'card'),
-      groundedNumeric('ending 10', 10, 'cards'),
-      groundedNumeric('starting 3', 3, 'cards'),
+      groundedNumeric('takes 3', 3, 'cards'),
+      groundedNumeric('lays down 1', 1, 'card'),
+      groundedNumeric('ending 12', 12, 'cards'),
+      groundedNumeric('starting 4', 4, 'cards'),
     ];
     const steps: ArithmeticChainStep[] = [
       { operation: 'subtract', operandRefs: [{ kind: 'fact', index: 0 }, { kind: 'fact', index: 1 }] },
@@ -765,17 +765,17 @@ describe('composeArithmeticChain', () => {
       derivedLineText,
       steps,
       operands,
-      claimedResult: { magnitude: 7, unit: 'rounds', approximate: false },
+      claimedResult: { magnitude: 4, unit: 'rounds', approximate: false },
     });
     expect(outcome.ok).toBe(true);
   });
 
   it('refuses when an intermediate result is NOT mentioned in the Derived line — an intermediate is not a free variable', () => {
     const derivedLineText =
-      'Starting at 4 cards and ending at 10 cards, drawing 3 and discarding 1 each round, eventually means 3 rounds.';
+      'Starting at 4 cards and ending at 10 cards, taking 3 and laying down 1 each round, eventually means 3 rounds.';
     const operands = [
-      groundedNumeric('draws 3', 3, 'cards'),
-      groundedNumeric('discards 1', 1, 'card'),
+      groundedNumeric('takes 3', 3, 'cards'),
+      groundedNumeric('lays down 1', 1, 'card'),
       groundedNumeric('ending 10', 10, 'cards'),
       groundedNumeric('starting 4', 4, 'cards'),
     ];
@@ -817,10 +817,10 @@ describe('composeArithmeticChain', () => {
   });
 
   it('still refuses an approximate leaf operand, inherited unmodified from composeArithmeticClaim', () => {
-    const derivedLineText = 'about 7 games at about 7 minutes nets 49, minus 1 is 48.';
+    const derivedLineText = 'about 5 games at about 15 minutes nets 75, minus 1 is 74.';
     const operands = [
-      groundedNumeric('about 7 games', 7, 'games', true),
-      groundedNumeric('about 7 minutes', 7, 'minutes', true),
+      groundedNumeric('about 5 games', 5, 'games', true),
+      groundedNumeric('about 15 minutes', 15, 'minutes', true),
       groundedNumeric('1', 1, 'x'),
     ];
     const steps: ArithmeticChainStep[] = [
@@ -831,7 +831,7 @@ describe('composeArithmeticChain', () => {
       derivedLineText,
       steps,
       operands,
-      claimedResult: { magnitude: 48, unit: 'x', approximate: true },
+      claimedResult: { magnitude: 74, unit: 'x', approximate: true },
     });
     expect(outcome.ok).toBe(false);
     if (!outcome.ok) expect(outcome.reason).toMatch(/approximate/);
@@ -873,11 +873,11 @@ beforeEach(async () => {
 });
 
 describe('QuoteVerifiedProvenance', () => {
-  it('is null for the real fixture corpus — neither game has recorded provenance yet', async () => {
-    const seven = await QuoteVerifiedProvenance.obtain(
-      join(FIXTURES_ROOT, 'seven', 'live', '..'),
+  it('is null for the real fixture corpus — a folder with no rulebook index has none', async () => {
+    const provenance = await QuoteVerifiedProvenance.obtain(
+      join(FIXTURES_ROOT, 'larkspur', 'live', '..'),
     );
-    expect(seven).toBeNull();
+    expect(provenance).toBeNull();
   });
 
   it('is null for a project with no rulebook/ at all', async () => {
@@ -908,7 +908,7 @@ describe('QuoteVerifiedProvenance', () => {
       join(rulebookDir, 'INDEX.md'),
       renderIndex({
         gameName: 'game',
-        edition: 'First Printing 2020',
+        edition: 'First Printing 2031',
         archivedPath: relArchivedPath,
         sourceHash,
         transcribed: '2026-07-28',
@@ -933,7 +933,7 @@ describe('QuoteVerifiedProvenance', () => {
       join(rulebookDir, 'INDEX.md'),
       renderIndex({
         gameName: 'game',
-        edition: 'First Printing 2020',
+        edition: 'First Printing 2031',
         archivedPath: relArchivedPath,
         sourceHash: createHash('sha256').update(sourceBuf).digest('hex'),
         transcribed: '2026-07-28',
@@ -959,7 +959,7 @@ describe('QuoteVerifiedProvenance', () => {
       join(rulebookDir, 'INDEX.md'),
       renderIndex({
         gameName: 'game',
-        edition: 'First Printing 2020',
+        edition: 'First Printing 2031',
         archivedPath: relArchivedPath,
         sourceHash,
         transcribed: '2026-07-28',
@@ -988,7 +988,7 @@ async function buildProjectWithSources(
     join(rulebookDir, 'INDEX.md'),
     renderIndex({
       gameName: label,
-      edition: 'First Printing 2020',
+      edition: 'First Printing 2031',
       archivedPath: relArchivedPath,
       sourceHash,
       transcribed: '2026-07-28',
@@ -1018,17 +1018,17 @@ describe('QuoteVerifiedProvenance.covers() — multi-source honesty (177-19, #31
     await writeSlice(project, '02-turn.md', 'rulebook/source/rules.pdf');
     const provenance = (await QuoteVerifiedProvenance.obtain(project))!;
     expect(provenance.unarchivedSources).toEqual([]);
-    expect(provenance.covers('rulebook/01-objective-and-setup.md')).toBe(true);
+    expect(provenance.covers('rulebook/01-getting-ready.md')).toBe(true);
     expect(provenance.covers('rulebook/02-turn.md')).toBe(true);
   });
 
-  it('the doom-machine shape: a slice naming the archived document is covered; one naming none is not, since it may come from the unarchived one', async () => {
-    const { project } = await buildProjectWithSources('two-source-doom-machine', 'rules.pdf', ['cards.pdf']);
-    await writeSlice(project, '01-objective-and-setup.md', 'rulebook/source/rules.pdf');
+  it('a rulebook and a separate card list: a slice naming the archived document is covered; one naming none is not, since it may come from the unarchived one', async () => {
+    const { project } = await buildProjectWithSources('two-source', 'rules.pdf', ['cards.pdf']);
+    await writeSlice(project, '01-getting-ready.md', 'rulebook/source/rules.pdf');
     await writeSlice(project, 'CARDS.md', undefined);
     const provenance = (await QuoteVerifiedProvenance.obtain(project))!;
     expect(provenance.unarchivedSources).toEqual(['cards.pdf']);
-    expect(provenance.covers('rulebook/01-objective-and-setup.md')).toBe(true);
+    expect(provenance.covers('rulebook/01-getting-ready.md')).toBe(true);
     expect(provenance.covers('rulebook/CARDS.md')).toBe(false);
     const coverage = provenance.coverage('rulebook/CARDS.md');
     expect(coverage.covered === false && coverage.why).toMatch(/cards\.pdf/);
@@ -1045,10 +1045,10 @@ describe('QuoteVerifiedProvenance.covers() — multi-source honesty (177-19, #31
     const { project } = await buildProjectWithSources('changed-companion', 'rules.pdf', ['cards.pdf']);
     await ingestArchiveCommand(join(project, 'cards.pdf'), { project, json: true });
     await fs.writeFile(join(project, DESIGN_DIR, 'rulebook/source/cards.pdf'), 'reprinted\n');
-    await writeSlice(project, '01-objective-and-setup.md', 'rulebook/source/rules.pdf');
+    await writeSlice(project, '01-getting-ready.md', 'rulebook/source/rules.pdf');
     await writeSlice(project, '01-cards-anatomy.md', 'rulebook/source/cards.pdf');
     const provenance = (await QuoteVerifiedProvenance.obtain(project))!;
-    expect(provenance.covers('rulebook/01-objective-and-setup.md')).toBe(true);
+    expect(provenance.covers('rulebook/01-getting-ready.md')).toBe(true);
     expect(provenance.covers('rulebook/01-cards-anatomy.md')).toBe(false);
     const coverage = provenance.coverage('rulebook/01-cards-anatomy.md');
     expect(coverage.covered === false && coverage.why).toMatch(/additional-source-hash-mismatch/);
@@ -1065,25 +1065,25 @@ describe('QuoteVerifiedProvenance.covers() — multi-source honesty (177-19, #31
     const after = await QuoteVerifiedProvenance.obtain(project);
     expect(after!.unarchivedSources).toEqual([]);
     expect(after!.covers('rulebook/CARDS.md')).toBe(true);
-    expect(after!.covers('rulebook/01-objective-and-setup.md')).toBe(true);
+    expect(after!.covers('rulebook/01-getting-ready.md')).toBe(true);
   });
 });
 
 describe('classifyDerivedLines — provenance gated per-slice, not per-project (177-19)', () => {
   it('EMPIRICAL PROOF the gap existed and is now closed: a CARDS.md-shaped uncorroborated claim downgrades to quote-unverified even though the project has non-null provenance, while a rules.pdf-shaped claim in the SAME project does not', async () => {
     const { project } = await buildProjectWithSources('classify-multi-source', 'rules.pdf', ['cards.pdf']);
-    await writeSlice(project, '01-objective-and-setup.md', 'rulebook/source/rules.pdf');
+    await writeSlice(project, '01-getting-ready.md', 'rulebook/source/rules.pdf');
     const provenance = await QuoteVerifiedProvenance.obtain(project);
 
     const cardsClaim: ReconcilerDerivedLineClaim = {
       slicePath: 'rulebook/CARDS.md',
       lineNumber: 30,
-      derivedLineText: 'Derived: the yellow-vs-grey connector colour is the reliable tell.',
+      derivedLineText: 'Derived: the color of the string round a parcel is the surest way to tell them apart.',
       proposedClassification: 'uncorroborated',
       citedFactIds: [],
     };
     const rulesClaim: ReconcilerDerivedLineClaim = {
-      slicePath: 'rulebook/01-objective-and-setup.md',
+      slicePath: 'rulebook/01-getting-ready.md',
       lineNumber: 36,
       derivedLineText: 'Derived (p.1): some unsupported inference.',
       proposedClassification: 'uncorroborated',
@@ -1099,7 +1099,7 @@ describe('classifyDerivedLines — provenance gated per-slice, not per-project (
 
     const cardsResult = result.classifications.find((c) => c.slicePath === 'rulebook/CARDS.md')!;
     const rulesResult = result.classifications.find(
-      (c) => c.slicePath === 'rulebook/01-objective-and-setup.md',
+      (c) => c.slicePath === 'rulebook/01-getting-ready.md',
     )!;
 
     expect(cardsResult.classification).toBe('quote-unverified');
@@ -1119,7 +1119,7 @@ describe('classifyDerivedLines — provenance gated per-slice, not per-project (
     const claim: ReconcilerDerivedLineClaim = {
       slicePath: 'rulebook/CARDS.md',
       lineNumber: 140,
-      derivedLineText: '(Derived: effectively a 2-space loop.)',
+      derivedLineText: '(Derived: effectively a 2-notch loop.)',
       proposedClassification: 'contradicted',
       citedFactIds: [fact.id],
     };
@@ -1141,10 +1141,10 @@ describe('classifyDerivedLines — provenance gated per-slice, not per-project (
     const claim: ReconcilerDerivedLineClaim = {
       slicePath: 'rulebook/CARDS.md',
       lineNumber: 200,
-      derivedLineText: 'Derived: no card ever has more than one Lock icon.',
+      derivedLineText: 'Derived: no card ever has more than one ribbon.',
       proposedClassification: 'absence',
       citedFactIds: [],
-      absenceTargets: ['second lock icon'],
+      absenceTargets: ['second ribbon'],
     };
     const result = classifyDerivedLines({
       claims: [claim],
@@ -1158,13 +1158,13 @@ describe('classifyDerivedLines — provenance gated per-slice, not per-project (
 });
 
 describe('classifyDerivedLines', () => {
-  const okGroundedFact: GroundedBothFact = groundedNumeric('A round is draw 2, discard 1.', 2, 'cards');
+  const okGroundedFact: GroundedBothFact = groundedNumeric('A round is take 3, lay down 1.', 3, 'cards');
 
   it('validates a "corroborated" proposal citing a real grounded fact', () => {
     const claim: ReconcilerDerivedLineClaim = {
       slicePath: 'rulebook/01-overview.md',
       lineNumber: 36,
-      derivedLineText: 'Derived (p.1): The round structure is draw 2 / discard 1.',
+      derivedLineText: 'Derived (p.1): Every round is take 3 / lay down 1.',
       proposedClassification: 'corroborated',
       citedFactIds: [okGroundedFact.id],
     };
@@ -1197,12 +1197,12 @@ describe('classifyDerivedLines', () => {
   });
 
   it('validates "corroborated-by-composition" only when the composed fact matches this exact Derived-line text', () => {
-    const derivedLineText = 'Derived (p.1): 7 x 4 x 4 = 112 numbered cards.';
+    const derivedLineText = 'Derived (p.1): 9 x 3 x 4 = 108 numbered cards.';
     const composedOutcome = composeArithmeticClaim({
       derivedLineText,
       operation: 'multiply',
-      operands: [groundedNumeric('7', 7, 'x'), groundedNumeric('4', 4, 'x'), groundedNumeric('4', 4, 'x')],
-      claimedResult: { magnitude: 112, unit: 'cards', approximate: false },
+      operands: [groundedNumeric('9', 9, 'x'), groundedNumeric('3', 3, 'x'), groundedNumeric('4', 4, 'x')],
+      claimedResult: { magnitude: 108, unit: 'cards', approximate: false },
     });
     expect(composedOutcome.ok).toBe(true);
     const composed: ComposedFact[] = composedOutcome.ok ? [composedOutcome.composed] : [];
@@ -1221,10 +1221,10 @@ describe('classifyDerivedLines', () => {
 
   it('downgrades "corroborated-by-composition" when the composed fact was verified against DIFFERENT Derived-line text', () => {
     const composedOutcome = composeArithmeticClaim({
-      derivedLineText: 'Derived (p.1): 7 x 4 x 4 = 112.',
+      derivedLineText: 'Derived (p.1): 9 x 3 x 4 = 108.',
       operation: 'multiply',
-      operands: [groundedNumeric('7', 7, 'x'), groundedNumeric('4', 4, 'x'), groundedNumeric('4', 4, 'x')],
-      claimedResult: { magnitude: 112, unit: 'cards', approximate: false },
+      operands: [groundedNumeric('9', 9, 'x'), groundedNumeric('3', 3, 'x'), groundedNumeric('4', 4, 'x')],
+      claimedResult: { magnitude: 108, unit: 'cards', approximate: false },
     });
     const composed: ComposedFact[] = composedOutcome.ok ? [composedOutcome.composed] : [];
 
@@ -1242,10 +1242,10 @@ describe('classifyDerivedLines', () => {
 
   it('THE STRUCTURAL GUARD: downgrades "contradicted" to "quote-unverified" when provenance is null', () => {
     const claim: ReconcilerDerivedLineClaim = {
-      slicePath: 'rulebook/02-solo-variant.md',
+      slicePath: 'rulebook/02-playing-alone.md',
       lineNumber: 8,
       derivedLineText:
-        'Derived (p.2): the final challenge sentence omits "in no particular order" (seven:11 shape).',
+        'Derived (p.2): the last sentence about winning alone leaves out "in whatever order they come".',
       proposedClassification: 'contradicted',
       citedFactIds: [okGroundedFact.id],
     };
@@ -1282,7 +1282,7 @@ describe('classifyDerivedLines', () => {
       join(rulebookDir, 'INDEX.md'),
       renderIndex({
         gameName: 'game',
-        edition: 'First Printing 2020',
+        edition: 'First Printing 2031',
         archivedPath: relArchivedPath,
         sourceHash,
         transcribed: '2026-07-28',
@@ -1320,7 +1320,7 @@ describe('classifyDerivedLines', () => {
       join(rulebookDir, 'INDEX.md'),
       renderIndex({
         gameName: 'game',
-        edition: 'First Printing 2020',
+        edition: 'First Printing 2031',
         archivedPath: relArchivedPath,
         sourceHash,
         transcribed: '2026-07-28',
@@ -1402,7 +1402,7 @@ describe('classifyDerivedLines — absence claims', () => {
       join(rulebookDir, 'INDEX.md'),
       renderIndex({
         gameName: 'game',
-        edition: 'First Printing 2020',
+        edition: 'First Printing 2031',
         archivedPath: relArchivedPath,
         sourceHash,
         transcribed: '2026-07-28',
@@ -1415,9 +1415,9 @@ describe('classifyDerivedLines — absence claims', () => {
     return provenance;
   }
 
-  it('lands `absence-unverifiable` when the reconciler names no searchable target (otp L132 shape: "no rules marked as variants, optional modules, or advanced/expert rules") — never guessed', () => {
+  it('lands `absence-unverifiable` when the reconciler names no searchable target ("no rules marked as variants, optional modules, or advanced/expert rules") — never guessed', () => {
     const claim: ReconcilerDerivedLineClaim = {
-      slicePath: 'rulebook/02-action-cards.md',
+      slicePath: 'rulebook/02-order-cards.md',
       lineNumber: 132,
       derivedLineText:
         'Derived (p.2): This section marks no rules as variants, optional modules, or advanced/expert rules.',
@@ -1469,15 +1469,15 @@ describe('classifyDerivedLines — absence claims', () => {
     expect(result.classifications[0].classification).toBe('quote-unverified');
   });
 
-  it('resolves `absence-corroborated` on the REAL otp L128 case: "edition"/"printing" genuinely do not appear in the real passage', async () => {
-    const provenance = await fullProvenance('otp-absence-corroborated');
-    const passageText = await readFixture('one-two-punch/live/02-action-cards-and-resolution.md');
+  it('resolves `absence-corroborated` on line 128 of the hollow-keep fixture: "edition"/"printing" genuinely do not appear in the passage', async () => {
+    const provenance = await fullProvenance('absence-corroborated');
+    const passageText = await readFixture('hollow-keep/live/02-order-cards-and-nightfall.md');
     const claim: ReconcilerDerivedLineClaim = {
-      slicePath: 'rulebook/02-action-cards-and-resolution.md',
+      slicePath: 'rulebook/02-order-cards-and-nightfall.md',
       lineNumber: 128,
       derivedLineText:
         'Derived (p.2): No edition or printing number is stated anywhere on this page; the only ' +
-        'dating information is the 2020 copyright year in the colophon.',
+        'dating information is the year 2031 on the back panel.',
       proposedClassification: 'absence',
       citedFactIds: [],
       absenceTargets: ['edition', 'printing'],
@@ -1487,18 +1487,18 @@ describe('classifyDerivedLines — absence claims', () => {
       groundedBoth: [],
       composed: [],
       provenance,
-      passages: { 'rulebook/02-action-cards-and-resolution.md': passageText },
+      passages: { 'rulebook/02-order-cards-and-nightfall.md': passageText },
     });
     expect(result.classifications[0].classification).toBe('absence-corroborated');
     expect(result.classifications[0].reason).toMatch(/mechanically confirms the claimed absence/);
   });
 
   it('the scan excludes the Derived line\'s OWN text — otherwise every absence claim would trivially self-contradict (its own text always contains the claimed-absent word)', async () => {
-    const provenance = await fullProvenance('otp-absence-self-contradiction-guard');
-    const passageText = await readFixture('one-two-punch/live/02-action-cards-and-resolution.md');
+    const provenance = await fullProvenance('absence-self-contradiction-guard');
+    const passageText = await readFixture('hollow-keep/live/02-order-cards-and-nightfall.md');
     expect(passageText).toContain('Derived (p.2): No edition or printing number is stated');
     const claim: ReconcilerDerivedLineClaim = {
-      slicePath: 'rulebook/02-action-cards-and-resolution.md',
+      slicePath: 'rulebook/02-order-cards-and-nightfall.md',
       lineNumber: 128,
       derivedLineText: 'Derived (p.2): No edition or printing number is stated anywhere on this page.',
       proposedClassification: 'absence',
@@ -1510,7 +1510,7 @@ describe('classifyDerivedLines — absence claims', () => {
       groundedBoth: [],
       composed: [],
       provenance,
-      passages: { 'rulebook/02-action-cards-and-resolution.md': passageText },
+      passages: { 'rulebook/02-order-cards-and-nightfall.md': passageText },
     });
     expect(result.classifications[0].classification).toBe('absence-corroborated');
   });
@@ -1531,7 +1531,7 @@ describe('classifyDerivedLines — absence claims', () => {
       composed: [],
       provenance,
       passages: {
-        'rulebook/01-x.md': 'p.1, Colophon:\n"This is the Second Edition, printed in 2020."',
+        'rulebook/01-x.md': 'p.1, Colophon:\n"This is the Second Edition, printed in 2031."',
       },
     });
     expect(result.classifications[0].classification).toBe('absence-contradicted');

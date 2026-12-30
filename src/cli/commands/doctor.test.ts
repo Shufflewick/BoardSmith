@@ -84,7 +84,7 @@ describe('boardsmith-pipeline doctor', () => {
   it('reports a current-layout project as healthy and exits zero', async () => {
     const projectDir = await project({
       [`${DESIGN_DIR}/SKETCH.md`]: '# sketch\n',
-      [`${DESIGN_DIR}/chunks/jab/CHUNK.md`]: '# jab\n',
+      [`${DESIGN_DIR}/chunks/horn/CHUNK.md`]: '# horn\n',
       'src/rules/index.ts': 'export {};\n',
     });
 
@@ -99,7 +99,7 @@ describe('boardsmith-pipeline doctor', () => {
     const projectDir = await project({
       'SKETCH.md': '# sketch\n',
       'RULINGS.md': '# rulings\n',
-      'chunks/jab/CHUNK.md': '# jab\n',
+      'chunks/horn/CHUNK.md': '# horn\n',
       'rulebook/INDEX.md': '# index\n',
     });
 
@@ -122,7 +122,7 @@ describe('boardsmith-pipeline doctor', () => {
     const projectDir = await project({
       'SKETCH.md': '# sketch\n',
       'DECISIONS.md': '# decisions\n',
-      'chunks/jab/CHUNK.md': '# jab\n',
+      'chunks/horn/CHUNK.md': '# horn\n',
       'rulebook/INDEX.md': '# index\n',
       'rulebook/source/rules.pdf': 'PDF',
     });
@@ -134,7 +134,7 @@ describe('boardsmith-pipeline doctor', () => {
     expect(result.findings.every((f) => f.fixed)).toBe(true);
 
     expect(await read(join(projectDir, DESIGN_DIR, 'SKETCH.md'))).toBe('# sketch\n');
-    expect(await read(join(projectDir, DESIGN_DIR, 'chunks', 'jab', 'CHUNK.md'))).toBe('# jab\n');
+    expect(await read(join(projectDir, DESIGN_DIR, 'chunks', 'horn', 'CHUNK.md'))).toBe('# horn\n');
     expect(await read(join(projectDir, DESIGN_DIR, 'rulebook', 'source', 'rules.pdf'))).toBe('PDF');
     expect(await exists(join(projectDir, 'SKETCH.md'))).toBe(false);
     expect(await exists(join(projectDir, 'chunks'))).toBe(false);
@@ -221,7 +221,7 @@ describe('boardsmith-pipeline doctor', () => {
   it('is idempotent — a second --fix run finds nothing and exits zero', async () => {
     const projectDir = await project({
       'SKETCH.md': '# sketch\n',
-      'chunks/jab/CHUNK.md': '# jab\n',
+      'chunks/horn/CHUNK.md': '# horn\n',
       '_dbg.mjs': 'console.log(1)\n',
     });
 
@@ -237,7 +237,7 @@ describe('boardsmith-pipeline doctor', () => {
   it('uses git mv for tracked files so the move is staged, not a delete+add', async () => {
     const projectDir = await project({
       'SKETCH.md': '# sketch\n',
-      'chunks/jab/CHUNK.md': '# jab\n',
+      'chunks/horn/CHUNK.md': '# horn\n',
     });
     commitAll(projectDir);
 

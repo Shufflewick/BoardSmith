@@ -407,7 +407,7 @@ describe('driftCheckCommand', { timeout: 30_000 }, () => {
 
   it('READ-ONLY: every file in the project has the same bytes before and after a run', async () => {
     const { repoDir, firstSha } = await twoCommitRepo();
-    await makeChunk(repoDir, 'jab', { hash: firstSha, manifestRows: [{ files: 'kept.txt', status: 'NEW' }] });
+    await makeChunk(repoDir, 'horn', { hash: firstSha, manifestRows: [{ files: 'kept.txt', status: 'NEW' }] });
     // Git estimates loose objects from objects/17/ alone, so two there always start a background repack (#588).
     await plantTwoLooseObjectsUnder17(repoDir);
     execSync('git add -A', { cwd: repoDir, stdio: 'ignore' });
@@ -443,7 +443,7 @@ describe('driftCheckCommand', { timeout: 30_000 }, () => {
 describe('driftCheckCommand — --json / human report', () => {
   it('--json prints the JSON result and returns it', async () => {
     const { repoDir } = await twoCommitRepo();
-    await makeChunk(repoDir, 'jab', { manifestRows: [{ files: 'kept.txt', status: 'NEW' }] });
+    await makeChunk(repoDir, 'horn', { manifestRows: [{ files: 'kept.txt', status: 'NEW' }] });
 
     const result = await driftCheckCommand({ project: repoDir, json: true });
 
@@ -455,7 +455,7 @@ describe('driftCheckCommand — --json / human report', () => {
 
   it('the human report (no --json) prints a clean/drifted/unknown count line', async () => {
     const { repoDir } = await twoCommitRepo();
-    await makeChunk(repoDir, 'jab', { manifestRows: [{ files: 'kept.txt', status: 'NEW' }] });
+    await makeChunk(repoDir, 'horn', { manifestRows: [{ files: 'kept.txt', status: 'NEW' }] });
 
     await driftCheckCommand({ project: repoDir });
 

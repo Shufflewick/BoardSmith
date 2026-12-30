@@ -123,7 +123,7 @@ describe('checkFilingStatus', () => {
     expect(checkFilingStatus(text)).toEqual([]);
   });
 
-  it('fails a banner that says POSTED over fields that say recorded (sotf Filings 25/26)', () => {
+  it('fails a banner that says POSTED over fields that say recorded', () => {
     const text = filing(25, 'recorded', 'n/a, not posted', [
       '**POSTED 2026-09-22: Shufflewick/BoardSmith #283**',
     ]);
@@ -186,7 +186,7 @@ describe('checkRunLog', () => {
     expect(checkRunLog(text, LOG, () => epoch('2026-09-23T12:00:00Z'), NOW, noVerifyFiles, {})).toEqual([]);
   });
 
-  it('fails a finish earlier than its dispatch (sotf Dispatch 73)', () => {
+  it('fails a finish earlier than its dispatch', () => {
     const text = dispatch(73, '2026-09-23T10:03:30Z', 'closed', '2026-09-22T12:30:00Z');
     const findings = checkRunLog(text, LOG, uncommitted, NOW, noVerifyFiles, {});
     expect(findings).toHaveLength(1);
@@ -779,23 +779,23 @@ describe('ledgerCheck — cited evidence must be in git (#292)', () => {
 
   it('reads a claim\'s Source path exactly as claim-quote-check does, so a claim that passes one passes the other (#409)', async () => {
     const claims = [
-      '1. **Trading starts at zero.**',
-      '   > export const TRADING = 0;',
+      '1. **Fishing starts at zero.**',
+      '   > export const FISHING = 0;',
       '   Source: ../src/world.ts:1',
-      '2. **Hunting starts at one.**',
-      '   > export const HUNTING = 1;',
-      '   Source: src/hunting.ts:1',
-      '3. **Ties go to combatant 2.**',
-      '   > Ties favour combatant 2.',
-      '   Source: rulebook/08-combat.md:1',
+      '2. **Baking starts at one.**',
+      '   > export const BAKING = 1;',
+      '   Source: src/baking.ts:1',
+      '3. **The defender wins ties.**',
+      '   > The defender wins every tie.',
+      '   Source: rulebook/08-battles.md:1',
     ].join('\n');
     const dir = await tree({
       'design/chunks/world-shell/CHUNK.md': [
         '# Chunk: world-shell', '', 'Status: verified', '', '## Interpretation', '', claims, '', '## Sign-off', 'ok', '',
       ].join('\n'),
-      'src/world.ts': 'export const TRADING = 0;\n',
-      'src/hunting.ts': 'export const HUNTING = 1;\n',
-      'design/rulebook/08-combat.md': 'Ties favour combatant 2.\n',
+      'src/world.ts': 'export const FISHING = 0;\n',
+      'src/baking.ts': 'export const BAKING = 1;\n',
+      'design/rulebook/08-battles.md': 'The defender wins every tie.\n',
     });
     commitAt(dir, '2026-09-23T12:00:00Z');
     expect((await checkClaimQuotes(dir, 'world-shell')).refusals).toEqual([]);
@@ -806,12 +806,12 @@ describe('ledgerCheck — cited evidence must be in git (#292)', () => {
     const dir = await tree({
       'design/chunks/world-shell/CHUNK.md': [
         '# Chunk: world-shell', '', 'Status: verified', '', '## Interpretation', '',
-        '1. **Ambrico City is a city.**',
-        '   > p.1, Sectors: `Ambrico City,City,2,1,0,1,sectors/town---c.webp`',
-        '   Source: rulebook/01-sectors.md §"Rows"',
+        '1. **Pebble Quay is a harbor.**',
+        '   > p.1, Places: `Pebble Quay,Harbor,3,0,2,4,places/quay---c.webp`',
+        '   Source: rulebook/01-places.md §"Rows"',
         '', '## Sign-off', 'ok', '',
       ].join('\n'),
-      'design/rulebook/01-sectors.md': '## Rows\n\np.1, Sectors: `Ambrico City,City,2,1,0,1,sectors/town---c.webp`\n',
+      'design/rulebook/01-places.md': '## Rows\n\np.1, Places: `Pebble Quay,Harbor,3,0,2,4,places/quay---c.webp`\n',
     });
     commitAt(dir, '2026-09-23T12:00:00Z');
     expect((await checkClaimQuotes(dir, 'world-shell')).refusals).toEqual([]);
@@ -848,7 +848,7 @@ describe('ledgerCheck — cited evidence must be in git (#292)', () => {
     const dir = await tree({
       'design/chunks/world-shell/CHUNK.md': [
         '# Chunk: world-shell', '', 'Status: verified', '', '## Interpretation', '',
-        '1. **Trading starts at zero.**', '   > export const TRADING = 0;', '   Source: ../../other/src/world.ts:1', '',
+        '1. **Fishing starts at zero.**', '   > export const FISHING = 0;', '   Source: ../../other/src/world.ts:1', '',
       ].join('\n'),
     });
     commitAt(dir, '2026-09-23T12:00:00Z');

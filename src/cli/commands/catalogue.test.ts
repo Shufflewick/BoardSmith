@@ -15,13 +15,13 @@ describe('the catalogue report (#591)', () => {
   it('passes when every game validates, naming cached passes and the folders not checked', () => {
     const report = catalogueReport({
       results: [{ ...hex, status: 'cached' }, { ...cribbage, status: 'passed' }],
-      notChecked: [{ slug: 'LacunaExpanse', reason: 'pins its own @boardsmith/engine (file:./vendor/b.tgz)' }],
+      notChecked: [{ slug: 'StarHarbor', reason: 'pins its own @boardsmith/engine (file:./vendor/b.tgz)' }],
       paired: [],
     });
     expect(report.ok).toBe(true);
     expect(report.text).toContain('hex: validates against this tree (passed before on these inputs)');
     expect(report.text).toContain('cribbage: validates against this tree');
-    expect(report.text).toContain('LacunaExpanse: pins its own @boardsmith/engine (file:./vendor/b.tgz)');
+    expect(report.text).toContain('StarHarbor: pins its own @boardsmith/engine (file:./vendor/b.tgz)');
   });
 
   it("fails on a game that does not validate, with the validator's output, the commit and where to fix it", () => {
@@ -65,14 +65,14 @@ describe("the report of a game checked on its paired branch (#1322)", () => {
 
 describe('--skip (#591)', () => {
   it('reads each skip as a game and the reason it is skipped', () => {
-    expect(parseSkips(['WindupWarfare=validate does not finish (Shufflewick/WindupWarfare#100)'])).toEqual({
-      WindupWarfare: 'validate does not finish (Shufflewick/WindupWarfare#100)',
+    expect(parseSkips(['RiverRace=validate does not finish (example/RiverRace#100)'])).toEqual({
+      RiverRace: 'validate does not finish (example/RiverRace#100)',
     });
   });
 
   it('refuses a skip without a reason', () => {
-    expect(() => parseSkips(['WindupWarfare'])).toThrow(/--skip WindupWarfare has no reason/);
-    expect(() => parseSkips(['WindupWarfare=  '])).toThrow(/--skip WindupWarfare has no reason/);
+    expect(() => parseSkips(['RiverRace'])).toThrow(/--skip RiverRace has no reason/);
+    expect(() => parseSkips(['RiverRace=  '])).toThrow(/--skip RiverRace has no reason/);
   });
 });
 
@@ -83,7 +83,7 @@ describe('stopping a run (#591)', () => {
     const fx = fixture();
     const tmp = tempTree('bs-catalogue-stop-');
     await makeTree(fx.tree);
-    await makeGame(fx, 'WindupWarfare', { files: { HANG: 'never finishes' } });
+    await makeGame(fx, 'RiverRace', { files: { HANG: 'never finishes' } });
 
     const cli = spawn(process.execPath, [join(REPO_ROOT, 'bin', 'boardsmith.js'), 'catalogue', '--catalogue', fx.catalogue], {
       cwd: fx.tree,

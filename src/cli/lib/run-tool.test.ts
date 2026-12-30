@@ -169,7 +169,7 @@ describe('a tool the workspace must install itself', () => {
     );
   });
 
-  // MERC's 107 changed test files made vitest's command line longer than cmd.exe's 8,191 characters, and it never started (#2098).
+  // One game's 107 changed test files made vitest's command line longer than cmd.exe's 8,191 characters, and it never started (#2098).
   it("passes every argument of a command line longer than cmd.exe's limit, verbatim", async () => {
     const files = Array.from({ length: 200 }, (_, i) => join(workspace, 'a folder with spaces', `test-file-${String(i).padStart(3, '0')}.test.ts`));
     expect(files.join(' ').length).toBeGreaterThan(8191);

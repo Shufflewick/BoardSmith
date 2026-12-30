@@ -57,7 +57,7 @@ describe('scanTestCitations', () => {
   });
 
   it('importsRules is true for a relative import from a src/rules/ path', () => {
-    const result = scanTestCitations(`import { resolveJab } from '../../src/rules/jab.js';\n`);
+    const result = scanTestCitations(`import { resolveHorn } from '../../src/rules/horn.js';\n`);
     expect(result.importsRules).toBe(true);
   });
 
@@ -76,24 +76,24 @@ describe('scanTestCitations', () => {
 
 describe('resolveClaimCitation — the three-rung ladder', () => {
   it('rung 1 alone: exactly one owner resolves to it', () => {
-    const result = resolveClaimCitation(5, ['jab'], { jab: [5, 6, 7] }, { jab: true });
-    expect(result).toEqual({ status: 'resolved', chunk: 'jab' });
+    const result = resolveClaimCitation(5, ['horn'], { horn: [5, 6, 7] }, { horn: true });
+    expect(result).toEqual({ status: 'resolved', chunk: 'horn' });
   });
 
   it('rung 2 deciding: 3 owners, only one has claim N live', () => {
-    const owners = ['jab', 'block', 'rest'];
-    const liveClaims = { jab: [1, 2], block: [5], rest: [9, 10] };
-    const authoring = { jab: false, block: false, rest: false };
+    const owners = ['horn', 'mason', 'forage'];
+    const liveClaims = { horn: [1, 2], mason: [5], forage: [9, 10] };
+    const authoring = { horn: false, mason: false, forage: false };
     const result = resolveClaimCitation(5, owners, liveClaims, authoring);
-    expect(result).toEqual({ status: 'resolved', chunk: 'block' });
+    expect(result).toEqual({ status: 'resolved', chunk: 'mason' });
   });
 
   it('rung 3 deciding: 2 owners both have claim N live, one authoring (NEW/written), one editing', () => {
-    const owners = ['punch', 'discard'];
-    const liveClaims = { punch: [5], discard: [5] };
-    const authoring = { punch: true, discard: false };
+    const owners = ['attack', 'discard'];
+    const liveClaims = { attack: [5], discard: [5] };
+    const authoring = { attack: true, discard: false };
     const result = resolveClaimCitation(5, owners, liveClaims, authoring);
-    expect(result).toEqual({ status: 'resolved', chunk: 'punch' });
+    expect(result).toEqual({ status: 'resolved', chunk: 'attack' });
   });
 
   it('ambiguous: 2 owners both live and both authoring — reports both survivors, names them', () => {
@@ -113,9 +113,9 @@ describe('resolveClaimCitation — the three-rung ladder', () => {
   });
 
   it('all owners discarded at rung 2 (stale citation: every owning chunk stops below N) -> unresolved, no-live-claim', () => {
-    const owners = ['jab', 'block'];
-    const liveClaims = { jab: [1, 2, 3], block: [1, 2, 3, 4, 5] };
-    const authoring = { jab: false, block: false };
+    const owners = ['horn', 'mason'];
+    const liveClaims = { horn: [1, 2, 3], mason: [1, 2, 3, 4, 5] };
+    const authoring = { horn: false, mason: false };
     const result = resolveClaimCitation(40, owners, liveClaims, authoring);
     expect(result).toEqual({ status: 'unresolved', reason: 'no-live-claim' });
   });
@@ -231,7 +231,7 @@ describe('traceCheckCommand names what it cannot read instead of calling it miss
 
   it('names a manifest-listed test file it cannot read rather than passing over it', async () => {
     const project = await makeProject();
-    await makeChunk(project, 'jab', { claims: [1], manifestRows: [{ files: 'src/loop.test.ts', status: 'NEW' }] });
+    await makeChunk(project, 'horn', { claims: [1], manifestRows: [{ files: 'src/loop.test.ts', status: 'NEW' }] });
     const loop = join(project, 'src', 'loop.test.ts');
     await fs.mkdir(dirname(loop), { recursive: true });
     await fs.symlink(loop, loop);
@@ -249,7 +249,7 @@ describe('traceCheckCommand names what it cannot read instead of calling it miss
 describe('traceCheckCommand', () => {
   it('a test file in no chunk manifest is unassociated-test, and its claim refs are recorded unresolved, never dropped', async () => {
     const project = await makeProject();
-    await makeChunk(project, 'jab', { claims: [1, 2], manifestRows: [{ files: 'tests/other.test.ts', status: 'NEW' }] });
+    await makeChunk(project, 'horn', { claims: [1, 2], manifestRows: [{ files: 'tests/other.test.ts', status: 'NEW' }] });
     await writeTestFile(project, 'tests/orphan.test.ts', '// claim 5\n');
 
     const result = await traceCheckCommand({ project });
@@ -263,8 +263,8 @@ describe('traceCheckCommand', () => {
 
   it('a citation to a claim number no owning chunk still lists is a stale unresolved-claim-ref, not ambiguous', async () => {
     const project = await makeProject();
-    await makeChunk(project, 'jab', { claims: [1, 2, 3], manifestRows: [{ files: 'tests/jab.test.ts', status: 'NEW' }] });
-    await writeTestFile(project, 'tests/jab.test.ts', '// claim 40\n');
+    await makeChunk(project, 'horn', { claims: [1, 2, 3], manifestRows: [{ files: 'tests/horn.test.ts', status: 'NEW' }] });
+    await writeTestFile(project, 'tests/horn.test.ts', '// claim 40\n');
 
     const result = await traceCheckCommand({ project });
 
@@ -275,14 +275,14 @@ describe('traceCheckCommand', () => {
 
   it('rung 2 discriminates: a test owned by two chunks resolves cleanly to the one with a live claim, no ambiguity', async () => {
     const project = await makeProject();
-    await makeChunk(project, 'jab', { claims: [1, 2], manifestRows: [{ files: 'tests/shared.test.ts', status: 'edited' }] });
-    await makeChunk(project, 'block', { claims: [9], manifestRows: [{ files: 'tests/shared.test.ts', status: 'edited' }] });
+    await makeChunk(project, 'horn', { claims: [1, 2], manifestRows: [{ files: 'tests/shared.test.ts', status: 'edited' }] });
+    await makeChunk(project, 'mason', { claims: [9], manifestRows: [{ files: 'tests/shared.test.ts', status: 'edited' }] });
     await writeTestFile(project, 'tests/shared.test.ts', '// claim 9\n');
 
     const result = await traceCheckCommand({ project });
 
     expect(result.findings.some((f) => f.kind === 'ambiguous-claim-ref')).toBe(false);
-    expect(result.findings.some((f) => f.kind === 'claim-untested' && f.chunk === 'block')).toBe(false);
+    expect(result.findings.some((f) => f.kind === 'claim-untested' && f.chunk === 'mason')).toBe(false);
   });
 
   it('two owners both live and both authoring for the same claim -> ambiguous-claim-ref naming both, counting as coverage for neither', async () => {
@@ -307,43 +307,43 @@ describe('traceCheckCommand', () => {
 
   it('a live claim with no resolved citing test is claim-untested', async () => {
     const project = await makeProject();
-    await makeChunk(project, 'jab', { claims: [1, 2, 3], manifestRows: [{ files: 'tests/jab.test.ts', status: 'NEW' }] });
-    await writeTestFile(project, 'tests/jab.test.ts', '// claim 1\n');
+    await makeChunk(project, 'horn', { claims: [1, 2, 3], manifestRows: [{ files: 'tests/horn.test.ts', status: 'NEW' }] });
+    await writeTestFile(project, 'tests/horn.test.ts', '// claim 1\n');
 
     const result = await traceCheckCommand({ project });
 
-    const untested = result.findings.filter((f) => f.kind === 'claim-untested' && f.chunk === 'jab');
+    const untested = result.findings.filter((f) => f.kind === 'claim-untested' && f.chunk === 'horn');
     expect(untested.map((f) => f.subject).sort()).toEqual(['claim 2', 'claim 3']);
   });
 
   it('a provisional ruling is its own entry, cited by its provisional id (#436)', async () => {
     const project = await makeProject();
-    await makeChunk(project, 'jab', { claims: [] });
+    await makeChunk(project, 'horn', { claims: [] });
     await writeRulings(
       project,
-      ['### Ruling 1', '', 'Decision: jabs block.', '', '### Ruling @jab.1', '', 'Decision: jabs stun.', ''].join('\n'),
+      ['### Ruling 1', '', 'Decision: a horn goes first.', '', '### Ruling @horn.1', '', 'Decision: a horn is loud.', ''].join('\n'),
     );
-    await writeTestFile(project, 'tests/jab.test.ts', '// Ruling 1\n');
+    await writeTestFile(project, 'tests/horn.test.ts', '// Ruling 1\n');
 
     const result = await traceCheckCommand({ project });
     expect(result.findings.filter((f) => f.kind === 'ruling-untested').map((f) => f.subject)).toEqual([
-      'Ruling @jab.1',
+      'Ruling @horn.1',
     ]);
 
-    await writeTestFile(project, 'tests/jab.test.ts', '// Ruling 1, Ruling @jab.1\n');
+    await writeTestFile(project, 'tests/horn.test.ts', '// Ruling 1, Ruling @horn.1\n');
     const cited = await traceCheckCommand({ project });
     expect(cited.findings.filter((f) => f.kind === 'ruling-untested')).toEqual([]);
   });
 
   it('a ruling with no citing test is ruling-untested; a superseded ruling is not demanded one', async () => {
     const project = await makeProject();
-    await makeChunk(project, 'jab', { claims: [] });
+    await makeChunk(project, 'horn', { claims: [] });
     await writeRulings(
       project,
       [
         '### Ruling 1',
         '',
-        'Decision: jabs block.',
+        'Decision: a horn goes first.',
         '',
         '### Ruling 2',
         '',
@@ -355,7 +355,7 @@ describe('traceCheckCommand', () => {
         '',
       ].join('\n'),
     );
-    await writeTestFile(project, 'tests/jab.test.ts', '// Ruling 3\n');
+    await writeTestFile(project, 'tests/horn.test.ts', '// Ruling 3\n');
 
     const result = await traceCheckCommand({ project });
 
@@ -367,8 +367,8 @@ describe('traceCheckCommand', () => {
 
   it('no RULINGS.md -> zero ruling findings, no crash; the claim half still reports', async () => {
     const project = await makeProject();
-    await makeChunk(project, 'jab', { claims: [1], manifestRows: [{ files: 'tests/jab.test.ts', status: 'NEW' }] });
-    await writeTestFile(project, 'tests/jab.test.ts', '// nothing cited\n');
+    await makeChunk(project, 'horn', { claims: [1], manifestRows: [{ files: 'tests/horn.test.ts', status: 'NEW' }] });
+    await writeTestFile(project, 'tests/horn.test.ts', '// nothing cited\n');
 
     const result = await traceCheckCommand({ project });
 
@@ -379,36 +379,36 @@ describe('traceCheckCommand', () => {
 
   it('test-unlinked fires only for a manifest-listed test that imports src/rules/ and cites nothing', async () => {
     const project = await makeProject();
-    await makeChunk(project, 'jab', {
+    await makeChunk(project, 'horn', {
       claims: [],
       manifestRows: [
-        { files: 'tests/jab.test.ts', status: 'NEW' },
+        { files: 'tests/horn.test.ts', status: 'NEW' },
         { files: 'tests/a11y.test.ts', status: 'NEW' },
       ],
     });
     await writeTestFile(
       project,
-      'tests/jab.test.ts',
-      `import { resolveJab } from '../src/rules/jab.js';\n// no citation here\n`,
+      'tests/horn.test.ts',
+      `import { resolveHorn } from '../src/rules/horn.js';\n// no citation here\n`,
     );
     await writeTestFile(project, 'tests/a11y.test.ts', `import { render } from '@boardsmith/engine/testing';\n`);
 
     const result = await traceCheckCommand({ project });
 
     const unlinked = result.findings.filter((f) => f.kind === 'test-unlinked');
-    expect(unlinked.map((f) => f.subject)).toEqual(['tests/jab.test.ts']);
+    expect(unlinked.map((f) => f.subject)).toEqual(['tests/horn.test.ts']);
   });
 
   it('manifest-file-missing: a table row yielding zero path tokens', async () => {
     const project = await makeProject();
-    await makeChunk(project, 'jab', {
+    await makeChunk(project, 'horn', {
       claims: [],
       manifestRows: [{ files: '(no file named here)', status: 'NEW' }],
     });
 
     const result = await traceCheckCommand({ project });
 
-    const missing = result.findings.filter((f) => f.kind === 'manifest-file-missing' && f.chunk === 'jab');
+    const missing = result.findings.filter((f) => f.kind === 'manifest-file-missing' && f.chunk === 'horn');
     expect(missing.some((f) => f.detail.includes('no path token'))).toBe(true);
   });
 
@@ -427,22 +427,22 @@ describe('traceCheckCommand', () => {
 
   it('a manifest-listed test path that escapes the project root is reported, never read', async () => {
     const project = await makeProject();
-    await makeChunk(project, 'jab', {
+    await makeChunk(project, 'horn', {
       claims: [],
       manifestRows: [{ files: '../../../etc/evil.test.ts', status: 'NEW' }],
     });
 
     const result = await traceCheckCommand({ project });
 
-    const missing = result.findings.filter((f) => f.kind === 'manifest-file-missing' && f.chunk === 'jab');
+    const missing = result.findings.filter((f) => f.kind === 'manifest-file-missing' && f.chunk === 'horn');
     expect(missing.some((f) => f.detail.includes('escapes'))).toBe(true);
   });
 
   it('READ-ONLY: a whole-project byte-hash taken before and after a run is identical', async () => {
     const project = await makeProject();
-    await makeChunk(project, 'jab', { claims: [1, 2], manifestRows: [{ files: 'tests/jab.test.ts', status: 'NEW' }] });
-    await writeTestFile(project, 'tests/jab.test.ts', '// claim 1\n');
-    await writeRulings(project, '### Ruling 1\n\nDecision: jabs block.\n');
+    await makeChunk(project, 'horn', { claims: [1, 2], manifestRows: [{ files: 'tests/horn.test.ts', status: 'NEW' }] });
+    await writeTestFile(project, 'tests/horn.test.ts', '// claim 1\n');
+    await writeRulings(project, '### Ruling 1\n\nDecision: a horn goes first.\n');
 
     const before = await hashProject(project);
     await traceCheckCommand({ project });
@@ -462,7 +462,7 @@ describe('traceCheckCommand', () => {
 describe('traceCheckCommand — --json / human report', () => {
   it('--json emits a fully-populated TraceCheckResult with all nine count keys present, zero-valued when absent', async () => {
     const project = await makeProject();
-    await makeChunk(project, 'jab', { claims: [], manifestRows: [] });
+    await makeChunk(project, 'horn', { claims: [], manifestRows: [] });
 
     const result = await traceCheckCommand({ project, json: true });
 
@@ -476,7 +476,7 @@ describe('traceCheckCommand — --json / human report', () => {
 
   it('--json prints the JSON-stringified result to stdout, exactly the two-line convention', async () => {
     const project = await makeProject();
-    await makeChunk(project, 'jab', { claims: [], manifestRows: [] });
+    await makeChunk(project, 'horn', { claims: [], manifestRows: [] });
 
     const result = await traceCheckCommand({ project, json: true });
 
@@ -486,8 +486,8 @@ describe('traceCheckCommand — --json / human report', () => {
 
   it('the human report leads with a count-first summary line whose numbers match the JSON counts', async () => {
     const project = await makeProject();
-    await makeChunk(project, 'jab', { claims: [1, 2], manifestRows: [{ files: 'tests/jab.test.ts', status: 'NEW' }] });
-    await writeTestFile(project, 'tests/jab.test.ts', '// claim 1\n');
+    await makeChunk(project, 'horn', { claims: [1, 2], manifestRows: [{ files: 'tests/horn.test.ts', status: 'NEW' }] });
+    await writeTestFile(project, 'tests/horn.test.ts', '// claim 1\n');
 
     const result = await traceCheckCommand({ project });
     const printedLines = logSpy.mock.calls.map((c) => String(c[0]));
@@ -505,7 +505,7 @@ describe('traceCheckCommand — --json / human report', () => {
   it('groups findings by kind with a "+N more" tail when a kind exceeds the printed cap', async () => {
     const project = await makeProject();
     const claims = Array.from({ length: 15 }, (_, i) => i + 1);
-    await makeChunk(project, 'jab', { claims, manifestRows: [] });
+    await makeChunk(project, 'horn', { claims, manifestRows: [] });
 
     await traceCheckCommand({ project });
     const printedLines = logSpy.mock.calls.map((c) => String(c[0]));
@@ -517,7 +517,7 @@ describe('traceCheckCommand — --json / human report', () => {
 describe('trace-check test discovery skips what the other source walks skip (#1048)', () => {
   it('leaves out test files under node_modules and dot folders in tests/', async () => {
     const project = await makeProject();
-    await makeChunk(project, 'jab', { claims: [1], manifestRows: [] });
+    await makeChunk(project, 'horn', { claims: [1], manifestRows: [] });
     await writeTestFile(project, 'tests/kept.test.ts', '// claim 1\n');
     await writeTestFile(project, 'tests/node_modules/pkg/vendored.test.ts', '// claim 1\n');
     await writeTestFile(project, 'tests/.cache/stale.test.ts', '// claim 1\n');
@@ -530,7 +530,7 @@ describe('trace-check test discovery skips what the other source walks skip (#10
 
   it('names a tests path that is a file instead of failing with a bare system error', async () => {
     const project = await makeProject();
-    await makeChunk(project, 'jab', { claims: [1], manifestRows: [] });
+    await makeChunk(project, 'horn', { claims: [1], manifestRows: [] });
     await writeTestFile(project, 'tests', 'not a folder\n');
 
     await expect(traceCheckCommand({ project })).rejects.toThrow(`${join(project, 'tests')} is a file, not a folder.`);

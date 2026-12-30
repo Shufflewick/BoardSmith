@@ -37,9 +37,9 @@ async function everyMutant(dir: string) {
 
 describe('an untouched scaffold passes its first branch\'s mutation gate, whichever mutants are sampled (#1915)', () => {
   it.each([
-    ['a table game', 'cursed', {}],
+    ['a table game', 'orchard', {}],
     ['a world', 'lamps', { world: true }],
-    ['a real-time game', 'pushy', { realtime: true }],
+    ['a real-time game', 'comets', { realtime: true }],
   ] as const)('%s: a fast test kills every mutant of its code', async (_kind, name, options) => {
     const result = await everyMutant(await firstBranchScaffold(name, options));
     expect(result.notGreen).toBeUndefined();

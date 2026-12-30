@@ -2,9 +2,9 @@
 // A short pick lays the Action Panel out along one line on a desktop and wraps it only as the width runs out on a phone, so it never scrolls behind "More" (#2172), each move's help and reason wait behind a "?" (#2201), and a text pick takes as many emoji as the rules allow (#2217).
 import { assert, check, runBrowserRegression, summarise, waitUntil } from './browser-harness.mjs';
 
-const HELP = 'Recover from your wounds at the edge of the map. '.repeat(8).trim();
-const REASON = 'Hire a MERC first, since nobody else can go out and bring recruits back to the camp.';
-const TALL = 'March the whole company to the next sector. '.repeat(80).trim();
+const HELP = 'Rest your paws at the edge of the orchard. '.repeat(8).trim();
+const REASON = 'Hire a picker first, since nobody else can go out and bring baskets back to the barn.';
+const TALL = 'Roll the whole cart down to the next orchard. '.repeat(80).trim();
 
 const RULES = `import { defineSchema, rulesFor, value } from '@boardsmith/engine/stepped';
 
@@ -13,9 +13,9 @@ const rules = rulesFor(schema);
 
 const hire = rules
   .move({ label: 'Hire', who: () => [1, 2] })
-  .chooseMany('mercs', () => ({ from: ['Vrbansk', 'Surgeon', 'Rizen'], min: 2, max: 2 }), 'Choose the MERCs to hire')
+  .chooseMany('pickers', () => ({ from: ['Marigold', 'Tobias', 'Fennel'], min: 2, max: 2 }), 'Choose the pickers to hire')
   .apply(({ draft, picks }) => {
-    draft.hired = picks.mercs;
+    draft.hired = picks.pickers;
   });
 
 const scout = rules
@@ -47,7 +47,7 @@ const march = rules
   .move({ label: 'March', prompt: '${TALL}', who: () => [1, 2] })
   .apply(() => {});
 
-export const game = rules.game({ name: 'Mercs', players: { min: 2, max: 2 }, setup: () => ({ hired: [], band: '' }), moves: { hire, scout, train, name, rest, recruit, march } });
+export const game = rules.game({ name: 'Orchard', players: { min: 2, max: 2 }, setup: () => ({ hired: [], band: '' }), moves: { hire, scout, train, name, rest, recruit, march } });
 `;
 
 const tableOf = (page) => page.frameLocator('iframe');
@@ -186,7 +186,7 @@ await runBrowserRegression({ script: 'stepped-compact-panel-browser.mjs', steppe
     });
 
     await check('1440px: a pick of exactly two of three names its count "Choose 2" and fits on one line with Done, Back and Cancel, with no scroll', async () => {
-      const seen = await open(desk, 'Hire', 'Vrbansk');
+      const seen = await open(desk, 'Hire', 'Marigold');
       assert(seen.pieces.some((each) => each.text === 'Choose 2'), `no "Choose 2" among ${named(seen)}`);
       assert(!seen.scrolls && !seen.more, `the bar scrolls behind More: ${named(seen)}`);
       assert(rows(seen.pieces).length === 1, `the pick takes ${rows(seen.pieces).length} lines: ${named(seen)}`);
@@ -205,20 +205,20 @@ await runBrowserRegression({ script: 'stepped-compact-panel-browser.mjs', steppe
       }
     });
 
-    await check('1440px: the keyboard ticks two MERCs, tabs on to Done and hires them', async () => {
-      await open(desk, 'Hire', 'Vrbansk');
+    await check('1440px: the keyboard ticks two pickers, tabs on to Done and hires them', async () => {
+      await open(desk, 'Hire', 'Marigold');
       const frame = tableOf(desk);
-      assert(await frame.getByRole('group', { name: 'Choose 2' }).count() === 1, 'the MERCs are not one group named for its count');
-      await frame.getByRole('checkbox', { name: 'Vrbansk' }).focus();
+      assert(await frame.getByRole('group', { name: 'Choose 2' }).count() === 1, 'the pickers are not one group named for its count');
+      await frame.getByRole('checkbox', { name: 'Marigold' }).focus();
       await desk.keyboard.press('Space');
       await desk.keyboard.press(tab);
       await desk.keyboard.press('Space');
       await desk.keyboard.press(tab);
       await desk.keyboard.press(tab);
       const focused = await deskBar.evaluate(() => document.activeElement?.textContent?.trim());
-      assert(focused === 'Done', `Tab from the last MERC lands on ${focused}, not Done`);
+      assert(focused === 'Done', `Tab from the last picker lands on ${focused}, not Done`);
       await desk.keyboard.press('Enter');
-      await frame.getByText('Vrbansk and Surgeon').waitFor({ timeout: 5_000 });
+      await frame.getByText('Marigold and Tobias').waitFor({ timeout: 5_000 });
     });
 
     await check('1440px: a text pick takes five emoji the rules count as five characters, and six bring the rules\' refusal', async () => {
@@ -254,7 +254,7 @@ await runBrowserRegression({ script: 'stepped-compact-panel-browser.mjs', steppe
       await tip.waitFor({ state: 'hidden', timeout: 5_000 });
     });
     await check('390px: a pick wraps only when the width runs out, leaving no line with room for what comes next', async () => {
-      const seen = await open(phone, 'Hire', 'Vrbansk');
+      const seen = await open(phone, 'Hire', 'Marigold');
       const lines = rows(seen.pieces);
       for (const [index, line] of lines.slice(0, -1).entries()) {
         const next = lines[index + 1][0];

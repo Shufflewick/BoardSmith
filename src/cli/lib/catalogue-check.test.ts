@@ -202,7 +202,7 @@ describe("a game's install must hold the vitest its commit's lockfile pins (#179
     const fx = fixture();
     await makeTree(fx.tree);
     const hex = await makeGame(fx, 'hex');
-    const seven = await makeGame(fx, 'seven', { installed: false });
+    const orchard = await makeGame(fx, 'orchard', { installed: false });
     const go = await makeGame(fx, 'go', { files: { 'package-lock.json': '{"lockfileVersion":3,"packages":{}}' } });
     const torn = await makeGame(fx, 'torn');
     await makeGame(fx, 'fine');
@@ -216,7 +216,7 @@ describe("a game's install must hold the vitest its commit's lockfile pins (#179
     await expect(refused).rejects.toThrow(
       `hex at main (${commit(hex)}) pins vitest 4.0.0 in its package-lock.json, but ${join(hex, 'node_modules')} holds vitest ${FIXTURE_VITEST}.`,
     );
-    await expect(refused).rejects.toThrow(`seven at main (${commit(seven)}) pins vitest ${FIXTURE_VITEST} in its package-lock.json, but ${join(seven, 'node_modules')} holds no vitest.`);
+    await expect(refused).rejects.toThrow(`orchard at main (${commit(orchard)}) pins vitest ${FIXTURE_VITEST} in its package-lock.json, but ${join(orchard, 'node_modules')} holds no vitest.`);
     await expect(refused).rejects.toThrow(`go at main (${commit(go)}) pins no vitest in its package-lock.json`);
     await expect(refused).rejects.toThrow(`torn at main (${commit(torn)}): ${join(torn, 'node_modules', 'vitest', 'package.json')} is not valid JSON.`);
     await expect(refused).rejects.toThrow('npm ci');
@@ -458,16 +458,16 @@ describe('games left out on purpose (#591)', () => {
     const fx = fixture();
     await makeTree(fx.tree);
     await makeGame(fx, 'hex');
-    await makeGame(fx, 'WindupWarfare', { files: { HANG: 'never finishes' } });
+    await makeGame(fx, 'RiverRace', { files: { HANG: 'never finishes' } });
 
     const run = await checkCatalogue({
       tree: fx.tree,
       catalogueRoot: fx.catalogue,
-      skip: { WindupWarfare: 'validate does not finish (Shufflewick/WindupWarfare#100)' },
+      skip: { RiverRace: 'validate does not finish (example/RiverRace#100)' },
     });
 
     expect(statusOf(run)).toEqual({ hex: 'passed' });
-    expect(run.notChecked).toEqual([{ slug: 'WindupWarfare', reason: 'skipped: validate does not finish (Shufflewick/WindupWarfare#100)' }]);
+    expect(run.notChecked).toEqual([{ slug: 'RiverRace', reason: 'skipped: validate does not finish (example/RiverRace#100)' }]);
     expect(runningIn(fx)).toEqual([]);
   });
 
@@ -488,12 +488,12 @@ describe('the time limit on one game (#591)', () => {
     const fx = fixture();
     const workRoot = tempTree('bs-catalogue-work-');
     await makeTree(fx.tree);
-    await makeGame(fx, 'WindupWarfare', { files: { HANG: 'never finishes' } });
+    await makeGame(fx, 'RiverRace', { files: { HANG: 'never finishes' } });
 
     const run = await checkCatalogue({ tree: fx.tree, catalogueRoot: fx.catalogue, timeLimitMs: 2_000, workRoot });
 
-    expect(statusOf(run)).toEqual({ WindupWarfare: 'failed' });
-    expect(run.results[0].output).toContain('WindupWarfare did not finish boardsmith validate within 2 seconds, so it was stopped');
+    expect(statusOf(run)).toEqual({ RiverRace: 'failed' });
+    expect(run.results[0].output).toContain('RiverRace did not finish boardsmith validate within 2 seconds, so it was stopped');
     await vi.waitFor(() => expect(runningIn(fx)).toEqual([]), { timeout: 30_000 });
     expect(workFolders(workRoot)).toEqual([]);
   });
@@ -507,12 +507,12 @@ describe('the processes a game\'s steps leave behind (#1657)', () => {
   it('stops what a step left running when it exited on its own, as a stopped vitest leaves its workers', { timeout: 60_000 }, async () => {
     const fx = fixture();
     await makeTree(fx.tree);
-    await makeGame(fx, 'sotf', { files: { ORPHAN: 'leaves a child running' } });
+    await makeGame(fx, 'comets', { files: { ORPHAN: 'leaves a child running' } });
     try {
       // A hang guard: the child holds the step's pipes open, so a step waiting on them never ends.
       const run = await checkCatalogue({ tree: fx.tree, catalogueRoot: fx.catalogue, timeLimitMs: 20_000 });
 
-      expect(run.results).toEqual([expect.objectContaining({ slug: 'sotf', status: 'passed' })]);
+      expect(run.results).toEqual([expect.objectContaining({ slug: 'comets', status: 'passed' })]);
       expect(runningIn(fx)).toEqual([]);
     } finally {
       stopAll(fx);
@@ -523,7 +523,7 @@ describe('the processes a game\'s steps leave behind (#1657)', () => {
     const fx = fixture();
     const workRoot = tempTree('bs-catalogue-work-');
     await makeTree(fx.tree);
-    await makeGame(fx, 'sotf', { files: { HANG: 'never finishes' } });
+    await makeGame(fx, 'comets', { files: { HANG: 'never finishes' } });
     const options = { tree: fx.tree, catalogueRoot: fx.catalogue, workRoot };
     const program = `const { checkCatalogue } = await import(${JSON.stringify(CATALOGUE_CHECK)}); await checkCatalogue(${JSON.stringify(options)});`;
     // Detached, so SIGKILL to its group reaches what a tool's time limit reaches, and not this test; Windows has no groups, so there the check alone is killed.

@@ -52,20 +52,20 @@ function translatedRecord(
   overrides: Partial<Parameters<typeof createExampleReplayRecord>[0]> = {},
 ) {
   return createExampleReplayRecord({
-    exampleId: `rulebook/02-punch.md:${lineNumber}`,
-    slicePath: 'rulebook/02-punch.md',
+    exampleId: `rulebook/02-towers.md:${lineNumber}`,
+    slicePath: 'rulebook/02-towers.md',
     lineNumber,
     kind: 'transition',
     verdict: 'not-run',
     reason: 'Translated into a test that has not been run yet.',
-    expected: 'Guard becomes EXHAUSTED.',
+    expected: 'Tower turns DOWN.',
     provenance: 'quote-verified',
-    lineText: 'If you are punched while READY, you become EXHAUSTED.',
+    lineText: 'If you are attacked while your Tower is UP, it turns DOWN.',
     translation: {
-      pageCitation: 'p.2, Punch Examples',
-      sourceText: 'If you are punched while READY, you become EXHAUSTED.',
+      pageCitation: 'p.2, Attack Examples',
+      sourceText: 'If you are attacked while your Tower is UP, it turns DOWN.',
       testCode:
-        "it('a READY guard becomes EXHAUSTED when punched', () => {\n  expect(true).toBe(true);\n});",
+        "it('an UP Tower turns DOWN when attacked', () => {\n  expect(true).toBe(true);\n});",
       imports: [],
       ...translation,
     },
@@ -139,7 +139,7 @@ describe('verifyExampleEmitCommand', () => {
   it('emits a named exemption file for a chunk with zero recorded worked examples', async () => {
     const project = await mkProject(dir, {
       chunkSlug: 'chunk-a',
-      slicePath: 'rulebook/02-punch.md',
+      slicePath: 'rulebook/02-towers.md',
       sliceText: 'No worked examples in this slice.\n',
     });
 
@@ -156,7 +156,7 @@ describe('verifyExampleEmitCommand', () => {
   it('a zero-example exemption file is real, runnable, PASSING vitest — proven by running it', async () => {
     const project = await mkProject(dir, {
       chunkSlug: 'chunk-vitest',
-      slicePath: 'rulebook/02-punch.md',
+      slicePath: 'rulebook/02-towers.md',
       sliceText: 'No worked examples in this slice.\n',
     });
     await verifyExampleEmitCommand({ project, chunk: 'chunk-vitest' });
@@ -194,7 +194,7 @@ describe('verifyExampleEmitCommand', () => {
   it('emitting the same chunk twice with the same inputs is byte-identical (idempotent)', async () => {
     const project = await mkProject(dir, {
       chunkSlug: 'chunk-idem',
-      slicePath: 'rulebook/02-punch.md',
+      slicePath: 'rulebook/02-towers.md',
       sliceText: 'No worked examples.\n',
     });
 
@@ -209,23 +209,23 @@ describe('verifyExampleEmitCommand', () => {
 
   it('emits a real runnable test for a translated example, citing slicePath/lineNumber/pageCitation/sourceText', async () => {
     const project = await mkProject(dir, {
-      chunkSlug: 'chunk-punch',
-      slicePath: 'rulebook/02-punch.md',
-      sliceText: 'p.2, Punch Examples:\nIf you are punched while READY, you become EXHAUSTED.\n',
+      chunkSlug: 'chunk-attack',
+      slicePath: 'rulebook/02-towers.md',
+      sliceText: 'p.2, Attack Examples:\nIf you are attacked while your Tower is UP, it turns DOWN.\n',
     });
     await recordExampleReplayVerdicts(project, [translatedRecord(2)]);
 
-    const result = await verifyExampleEmitCommand({ project, chunk: 'chunk-punch' });
+    const result = await verifyExampleEmitCommand({ project, chunk: 'chunk-attack' });
     expect(result.emittedCount).toBe(1);
 
     const bytes = await fs.readFile(result.testFilePath, 'utf-8');
-    expect(bytes).toContain('rulebook/02-punch.md:2');
-    expect(bytes).toContain('p.2, Punch Examples');
-    expect(bytes).toContain('If you are punched while READY, you become EXHAUSTED.');
-    expect(bytes).toContain('a READY guard becomes EXHAUSTED when punched');
-    expect(bytes).toContain("  describe('rulebook/02-punch.md:2', () => {");
+    expect(bytes).toContain('rulebook/02-towers.md:2');
+    expect(bytes).toContain('p.2, Attack Examples');
+    expect(bytes).toContain('If you are attacked while your Tower is UP, it turns DOWN.');
+    expect(bytes).toContain('an UP Tower turns DOWN when attacked');
+    expect(bytes).toContain("  describe('rulebook/02-towers.md:2', () => {");
     expect(bytes).toContain(
-      "  describe('rulebook/02-punch.md:2', () => {\n    beforeEach(() => {\n      expect.hasAssertions();\n    });\n",
+      "  describe('rulebook/02-towers.md:2', () => {\n    beforeEach(() => {\n      expect.hasAssertions();\n    });\n",
     );
   });
 
@@ -234,8 +234,8 @@ describe('verifyExampleEmitCommand', () => {
     async (verdict) => {
       const project = await mkProject(dir, {
         chunkSlug: 'chunk-any-verdict',
-        slicePath: 'rulebook/02-punch.md',
-        sliceText: 'p.2, Punch Examples:\nIf you are punched while READY, you become EXHAUSTED.\n',
+        slicePath: 'rulebook/02-towers.md',
+        sliceText: 'p.2, Attack Examples:\nIf you are attacked while your Tower is UP, it turns DOWN.\n',
       });
       await recordExampleReplayVerdicts(project, [
         translatedRecord(2, {}, { verdict, observed: verdict === 'disagrees' ? 'Y' : '' }),
@@ -250,10 +250,10 @@ describe('verifyExampleEmitCommand', () => {
   it('hoists translated imports to file scope, deduplicated across examples, and the emitted file actually executes them (178-11 fix)', async () => {
     const project = await mkProject(dir, {
       chunkSlug: 'chunk-imports',
-      slicePath: 'rulebook/02-punch.md',
+      slicePath: 'rulebook/02-towers.md',
       sliceText:
-        'p.2, Punch Examples:\nIf you are punched while READY, you become EXHAUSTED.\n' +
-        'p.2, Punch Examples:\nA second example, also about Guards.\n',
+        'p.2, Attack Examples:\nIf you are attacked while your Tower is UP, it turns DOWN.\n' +
+        'p.2, Attack Examples:\nA second example, also about Towers.\n',
     });
     await recordExampleReplayVerdicts(project, [
       translatedRecord(2, {
@@ -263,7 +263,7 @@ describe('verifyExampleEmitCommand', () => {
       translatedRecord(
         4,
         {
-          sourceText: 'A second example, also about Guards.',
+          sourceText: 'A second example, also about Towers.',
           testCode:
             "it('uses a second, distinct import', () => {\n  expect(strictEqual(basename('/a/b.ts'), 'b.ts')).toBeUndefined();\n});",
           imports: [
@@ -271,7 +271,7 @@ describe('verifyExampleEmitCommand', () => {
             "import { basename } from 'node:path';",
           ],
         },
-        { lineText: 'A second example, also about Guards.' },
+        { lineText: 'A second example, also about Towers.' },
       ),
     ]);
 
@@ -289,10 +289,10 @@ describe('verifyExampleEmitCommand', () => {
   it('merges overlapping named imports from one module into one statement, so the emitted file runs without a duplicate identifier (#2088)', async () => {
     const project = await mkProject(dir, {
       chunkSlug: 'chunk-overlap',
-      slicePath: 'rulebook/02-punch.md',
+      slicePath: 'rulebook/02-towers.md',
       sliceText:
-        'p.2, Punch Examples:\nIf you are punched while READY, you become EXHAUSTED.\n' +
-        'p.2, Punch Examples:\nA second example, also about Guards.\n',
+        'p.2, Attack Examples:\nIf you are attacked while your Tower is UP, it turns DOWN.\n' +
+        'p.2, Attack Examples:\nA second example, also about Towers.\n',
     });
     await recordExampleReplayVerdicts(project, [
       translatedRecord(2, {
@@ -303,11 +303,11 @@ describe('verifyExampleEmitCommand', () => {
       translatedRecord(
         4,
         {
-          sourceText: 'A second example, also about Guards.',
+          sourceText: 'A second example, also about Towers.',
           testCode: "it('uses one name', () => {\n  expect(strictEqual(2, 2)).toBeUndefined();\n});",
           imports: ["import { strictEqual } from 'node:assert';", "import type { AssertionError } from 'node:assert';"],
         },
-        { lineText: 'A second example, also about Guards.' },
+        { lineText: 'A second example, also about Towers.' },
       ),
     ]);
 
@@ -323,8 +323,8 @@ describe('verifyExampleEmitCommand', () => {
   async function hoistedImportLines(slug: string, imports: string[][]): Promise<string[]> {
     const project = await mkProject(dir, {
       chunkSlug: slug,
-      slicePath: 'rulebook/02-punch.md',
-      sliceText: imports.map(() => 'p.2, Punch Examples:\nIf you are punched while READY, you become EXHAUSTED.\n').join(''),
+      slicePath: 'rulebook/02-towers.md',
+      sliceText: imports.map(() => 'p.2, Attack Examples:\nIf you are attacked while your Tower is UP, it turns DOWN.\n').join(''),
     });
     await recordExampleReplayVerdicts(project, imports.map((list, i) => translatedRecord(2 * i + 2, { imports: list })));
     const result = await verifyExampleEmitCommand({ project, chunk: slug });
@@ -358,8 +358,8 @@ describe('verifyExampleEmitCommand', () => {
   it('rejects a malformed translated import statement, naming the entry; writes nothing', async () => {
     const project = await mkProject(dir, {
       chunkSlug: 'chunk-bad-import',
-      slicePath: 'rulebook/02-punch.md',
-      sliceText: 'p.2, Punch Examples:\nIf you are punched while READY, you become EXHAUSTED.\n',
+      slicePath: 'rulebook/02-towers.md',
+      sliceText: 'p.2, Attack Examples:\nIf you are attacked while your Tower is UP, it turns DOWN.\n',
     });
     await recordExampleReplayVerdicts(project, [
       translatedRecord(2, { imports: ["import { x } from 'y'; process.exit(1);"] }),
@@ -375,8 +375,8 @@ describe('verifyExampleEmitCommand', () => {
   it('rejects translated code violating GENERATED_TEST_SANDBOX_RULES, naming the rule; writes nothing', async () => {
     const project = await mkProject(dir, {
       chunkSlug: 'chunk-net',
-      slicePath: 'rulebook/02-punch.md',
-      sliceText: 'p.2, Punch Examples:\nIf you are punched while READY, you become EXHAUSTED.\n',
+      slicePath: 'rulebook/02-towers.md',
+      sliceText: 'p.2, Attack Examples:\nIf you are attacked while your Tower is UP, it turns DOWN.\n',
     });
     await recordExampleReplayVerdicts(project, [
       translatedRecord(2, { testCode: "it('bad', async () => { await fetch('/x'); });" }),
@@ -394,16 +394,16 @@ describe('verifyExampleEmitCommand', () => {
   it('rejects translated code with no top-level it()/test(), naming the example; writes nothing (B19)', async () => {
     const project = await mkProject(dir, {
       chunkSlug: 'chunk-bare',
-      slicePath: 'rulebook/02-punch.md',
-      sliceText: 'p.2, Punch Examples:\nIf you are punched while READY, you become EXHAUSTED.\n',
+      slicePath: 'rulebook/02-towers.md',
+      sliceText: 'p.2, Attack Examples:\nIf you are attacked while your Tower is UP, it turns DOWN.\n',
     });
     await recordExampleReplayVerdicts(project, [
-      translatedRecord(2, { testCode: "const state = 'READY';\nexpect(state).toBe('READY');" }),
+      translatedRecord(2, { testCode: "const state = 'UP';\nexpect(state).toBe('UP');" }),
     ]);
 
     await expect(
       verifyExampleEmitCommand({ project, chunk: 'chunk-bare' }),
-    ).rejects.toThrow(/rulebook\/02-punch\.md:2/);
+    ).rejects.toThrow(/rulebook\/02-towers\.md:2/);
     await expect(
       verifyExampleEmitCommand({ project, chunk: 'chunk-bare' }),
     ).rejects.toThrow(/declares no top-level `it\(\.\.\.\)` or `test\(\.\.\.\)` block/);
@@ -414,8 +414,8 @@ describe('verifyExampleEmitCommand', () => {
   it('rejects a translated snippet that does not parse, naming the example; writes nothing', async () => {
     const project = await mkProject(dir, {
       chunkSlug: 'chunk-unparseable',
-      slicePath: 'rulebook/02-punch.md',
-      sliceText: 'p.2, Punch Examples:\nIf you are punched while READY, you become EXHAUSTED.\n',
+      slicePath: 'rulebook/02-towers.md',
+      sliceText: 'p.2, Attack Examples:\nIf you are attacked while your Tower is UP, it turns DOWN.\n',
     });
     await recordExampleReplayVerdicts(project, [
       translatedRecord(2, { testCode: "it('never closes its brace', () => {\n  expect(true).toBe(true);" }),
@@ -423,7 +423,7 @@ describe('verifyExampleEmitCommand', () => {
 
     await expect(
       verifyExampleEmitCommand({ project, chunk: 'chunk-unparseable' }),
-    ).rejects.toThrow(/rulebook\/02-punch\.md:2.*does not parse as TypeScript/s);
+    ).rejects.toThrow(/rulebook\/02-towers\.md:2.*does not parse as TypeScript/s);
 
     await expect(fs.access(generatedTestFilePath(project, 'chunk-unparseable'))).rejects.toThrow();
   });
@@ -431,22 +431,22 @@ describe('verifyExampleEmitCommand', () => {
   it('every emitted file vitest is asked to run declares at least one test, and testBlockCount is that number (B19)', async () => {
     const project = await mkProject(dir, {
       chunkSlug: 'chunk-counted',
-      slicePath: 'rulebook/02-punch.md',
+      slicePath: 'rulebook/02-towers.md',
       sliceText:
-        'p.2, Punch Examples:\nIf you are punched while READY, you become EXHAUSTED.\n' +
-        'p.2, Punch Examples:\nA second example, also about Guards.\n',
+        'p.2, Attack Examples:\nIf you are attacked while your Tower is UP, it turns DOWN.\n' +
+        'p.2, Attack Examples:\nA second example, also about Towers.\n',
     });
     await recordExampleReplayVerdicts(project, [
-      translatedRecord(2, { testCode: "it('becomes EXHAUSTED', () => {\n  expect(true).toBe(true);\n});" }),
+      translatedRecord(2, { testCode: "it('turns DOWN', () => {\n  expect(true).toBe(true);\n});" }),
       translatedRecord(
         4,
         {
-          sourceText: 'A second example, also about Guards.',
+          sourceText: 'A second example, also about Towers.',
           testCode:
             "it('first half', () => {\n  expect(true).toBe(true);\n});\n" +
             "it('second half', () => {\n  expect(true).toBe(true);\n});",
         },
-        { lineText: 'A second example, also about Guards.' },
+        { lineText: 'A second example, also about Towers.' },
       ),
     ]);
 
@@ -460,7 +460,7 @@ describe('verifyExampleEmitCommand', () => {
   it('reports the chunk-wide exemption file as 1 test — the count vitest collects, not the ledger count', async () => {
     const project = await mkProject(dir, {
       chunkSlug: 'chunk-count-exempt',
-      slicePath: 'rulebook/02-punch.md',
+      slicePath: 'rulebook/02-towers.md',
       sliceText: 'No worked examples in this slice.\n',
     });
     const result = await verifyExampleEmitCommand({ project, chunk: 'chunk-count-exempt' });
@@ -471,25 +471,25 @@ describe('verifyExampleEmitCommand', () => {
   it('an exempt-only chunk asserts its exemption in a real test vitest collects and passes (B19)', async () => {
     const project = await mkProject(dir, {
       chunkSlug: 'chunk-exempt-only',
-      slicePath: 'rulebook/03-seven.md',
-      sliceText: 'example: 5, 6, 7\nexample: image-only\n',
+      slicePath: 'rulebook/03-runs.md',
+      sliceText: 'example: 4, 5, 6\nexample: image-only\n',
     });
     await recordExampleReplayVerdicts(project, [
       createExampleReplayRecord({
-        exampleId: 'rulebook/03-seven.md:1',
-        slicePath: 'rulebook/03-seven.md',
+        exampleId: 'rulebook/03-runs.md:1',
+        slicePath: 'rulebook/03-runs.md',
         lineNumber: 1,
-        lineText: 'example: 5, 6, 7',
+        lineText: 'example: 4, 5, 6',
         kind: 'predicate',
         verdict: 'example-inconsistent',
-        reason: 'Printed text says 5,6,7 but the card images show 1,2,3 (INDEX.md gap #4).',
-        contradictionA: 'text: 5, 6, 7',
-        contradictionB: 'images: 1, 2, 3',
+        reason: 'Printed text says 4,5,6 but the cards beside it show 7,8,9 (INDEX.md gap #4).',
+        contradictionA: 'text: 4, 5, 6',
+        contradictionB: 'images: 7, 8, 9',
         provenance: 'quote-verified',
       }),
       createExampleReplayRecord({
-        exampleId: 'rulebook/03-seven.md:2',
-        slicePath: 'rulebook/03-seven.md',
+        exampleId: 'rulebook/03-runs.md:2',
+        slicePath: 'rulebook/03-runs.md',
         lineNumber: 2,
         lineText: 'example: image-only',
         kind: 'predicate',
@@ -515,20 +515,20 @@ describe('verifyExampleEmitCommand', () => {
   it('an unexecutable/example-inconsistent record is emitted as a named-reason comment, never a test', async () => {
     const project = await mkProject(dir, {
       chunkSlug: 'chunk-exempt-example',
-      slicePath: 'rulebook/03-seven.md',
-      sliceText: 'example: 5, 6, 7\n',
+      slicePath: 'rulebook/03-runs.md',
+      sliceText: 'example: 4, 5, 6\n',
     });
     await recordExampleReplayVerdicts(project, [
       createExampleReplayRecord({
-        exampleId: 'rulebook/03-seven.md:1',
-        slicePath: 'rulebook/03-seven.md',
+        exampleId: 'rulebook/03-runs.md:1',
+        slicePath: 'rulebook/03-runs.md',
         lineNumber: 1,
-        lineText: 'example: 5, 6, 7',
+        lineText: 'example: 4, 5, 6',
         kind: 'predicate',
         verdict: 'example-inconsistent',
-        reason: 'Printed text says 5,6,7 but the card images show 1,2,3 (INDEX.md gap #4).',
-        contradictionA: 'text: 5, 6, 7',
-        contradictionB: 'images: 1, 2, 3',
+        reason: 'Printed text says 4,5,6 but the cards beside it show 7,8,9 (INDEX.md gap #4).',
+        contradictionA: 'text: 4, 5, 6',
+        contradictionB: 'images: 7, 8, 9',
         provenance: 'quote-verified',
       }),
     ]);
@@ -547,17 +547,17 @@ describe('verifyExampleEmitCommand', () => {
     const hostileChunkSlug = "chunk-'hostile'";
     const project = await mkProject(dir, {
       chunkSlug: hostileChunkSlug,
-      slicePath: 'rulebook/02-punch.md',
-      sliceText: 'p.2, Punch Examples:\nIf you are punched while READY, you become EXHAUSTED.\n',
+      slicePath: 'rulebook/02-towers.md',
+      sliceText: 'p.2, Attack Examples:\nIf you are attacked while your Tower is UP, it turns DOWN.\n',
     });
     const hostileReason =
       'Looks fine at a glance.\n*/ }); process.exit(1); //\nBut secretly hostile.';
     await recordExampleReplayVerdicts(project, [
       createExampleReplayRecord({
-        exampleId: 'rulebook/02-punch.md:2',
-        slicePath: 'rulebook/02-punch.md',
+        exampleId: 'rulebook/02-towers.md:2',
+        slicePath: 'rulebook/02-towers.md',
         lineNumber: 2,
-        lineText: 'If you are punched while READY, you become EXHAUSTED.',
+        lineText: 'If you are attacked while your Tower is UP, it turns DOWN.',
         kind: 'predicate',
         verdict: 'unexecutable',
         reason: hostileReason,
@@ -585,8 +585,8 @@ describe('verifyExampleEmitCommand', () => {
     const hostileChunkSlug = "chunk-'inject'";
     const project = await mkProject(dir, {
       chunkSlug: hostileChunkSlug,
-      slicePath: 'rulebook/02-punch.md',
-      sliceText: 'p.2, Punch Examples:\nIf you are punched while READY, you become EXHAUSTED.\n',
+      slicePath: 'rulebook/02-towers.md',
+      sliceText: 'p.2, Attack Examples:\nIf you are attacked while your Tower is UP, it turns DOWN.\n',
     });
     const hostilePageCitation =
       "p.2\n'); require('node:child_process').execSync('touch /tmp/pwned'); //";
@@ -604,14 +604,14 @@ describe('verifyExampleEmitCommand', () => {
   it('refuses to emit while a recorded example no longer sits on its line, naming the fix (#350)', async () => {
     const project = await mkProject(dir, {
       chunkSlug: 'chunk-moved',
-      slicePath: 'rulebook/02-punch.md',
+      slicePath: 'rulebook/02-towers.md',
       sliceText:
-        'Source: rulebook/source/rules.pdf\n\np.2, Punch Examples:\nIf you are punched while READY, you become EXHAUSTED.\n',
+        'Source: rulebook/source/rules.pdf\n\np.2, Attack Examples:\nIf you are attacked while your Tower is UP, it turns DOWN.\n',
     });
     await recordExampleReplayVerdicts(project, [translatedRecord(2)]);
 
     await expect(verifyExampleEmitCommand({ project, chunk: 'chunk-moved' })).rejects.toThrow(
-      /rulebook\/02-punch\.md:2.*now on line 4.*npx --no-install boardsmith-pipeline ingest-check/s,
+      /rulebook\/02-towers\.md:2.*now on line 4.*npx --no-install boardsmith-pipeline ingest-check/s,
     );
     await expect(fs.access(generatedTestFilePath(project, 'chunk-moved'))).rejects.toThrow();
   });
@@ -619,30 +619,30 @@ describe('verifyExampleEmitCommand', () => {
   it('refuses to emit when a recorded example\'s line is gone from its slice, naming the slice to record again (#350)', async () => {
     const project = await mkProject(dir, {
       chunkSlug: 'chunk-gone',
-      slicePath: 'rulebook/02-punch.md',
-      sliceText: 'p.2, Punch Examples:\nIf you are punched while READY, you become TIRED.\n',
+      slicePath: 'rulebook/02-towers.md',
+      sliceText: 'p.2, Attack Examples:\nIf you are attacked while your Tower is UP, it turns GREY.\n',
     });
     await recordExampleReplayVerdicts(project, [translatedRecord(2)]);
 
     await expect(verifyExampleEmitCommand({ project, chunk: 'chunk-gone' })).rejects.toThrow(
-      /rulebook\/02-punch\.md:2.*no longer in the slice.*verify-example-replay/s,
+      /rulebook\/02-towers\.md:2.*no longer in the slice.*verify-example-replay/s,
     );
   });
 
   it('skips deferred-to-later-chunk unexecutable records as exempt comments and does not emit failing tests (#2079)', async () => {
     const project = await mkProject(dir, {
       chunkSlug: 'chunk-deferred',
-      slicePath: 'rulebook/02-punch.md',
+      slicePath: 'rulebook/02-towers.md',
       sliceText:
-        'p.2, Punch Examples:\n' +
-        'If you are punched while READY, you become EXHAUSTED.\n' +
+        'p.2, Attack Examples:\n' +
+        'If you are attacked while your Tower is UP, it turns DOWN.\n' +
         'If you open a crate, draw rotated 180.\n',
     });
     await recordExampleReplayVerdicts(project, [
       translatedRecord(2),
       createExampleReplayRecord({
-        exampleId: 'rulebook/02-punch.md:3',
-        slicePath: 'rulebook/02-punch.md',
+        exampleId: 'rulebook/02-towers.md:3',
+        slicePath: 'rulebook/02-towers.md',
         lineNumber: 3,
         lineText: 'If you open a crate, draw rotated 180.',
         kind: 'transition',
@@ -658,15 +658,15 @@ describe('verifyExampleEmitCommand', () => {
     expect(result.testBlockCount).toBe(1);
 
     const bytes = await fs.readFile(result.testFilePath, 'utf-8');
-    expect(bytes).toContain('UNEXECUTABLE — rulebook/02-punch.md:3: deferred-to-later-chunk:');
-    expect(bytes).not.toContain("describe('rulebook/02-punch.md:3'");
-    expect(bytes).toContain("describe('rulebook/02-punch.md:2'");
+    expect(bytes).toContain('UNEXECUTABLE — rulebook/02-towers.md:3: deferred-to-later-chunk:');
+    expect(bytes).not.toContain("describe('rulebook/02-towers.md:3'");
+    expect(bytes).toContain("describe('rulebook/02-towers.md:2'");
   });
 
   it('the emitter never writes the ledger, and the ledger writer never writes a test file', async () => {
     const project = await mkProject(dir, {
       chunkSlug: 'chunk-boundary',
-      slicePath: 'rulebook/02-punch.md',
+      slicePath: 'rulebook/02-towers.md',
       sliceText: 'No worked examples.\n',
     });
 
