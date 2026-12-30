@@ -1349,7 +1349,7 @@
     {
       "revision": 270,
       "date": "2026-10-21",
-      "summary": "The Track, MonotonicTrack, UniqueTrack, CounterTrack and AbilityManager classes are gone from 'boardsmith' (#969); games use the plain-data track and ability functions from #779 (monotonicTrack/uniqueTrack/counterTrack, addToTrack, trackPoints, addAbility, spendAbility and the rest), which one game now does. No change to snapshots, views or ops. Platform: re-vendor; a game's build from before its #7 merge imports the removed classes and must be rebuilt."
+      "summary": "The Track, MonotonicTrack, UniqueTrack, CounterTrack and AbilityManager classes are gone from 'boardsmith' (#969); games use the plain-data track and ability functions from #779 (monotonicTrack/uniqueTrack/counterTrack, addToTrack, trackPoints, addAbility, spendAbility and the rest). No change to snapshots, views or ops. Platform: re-vendor; a game's build that imports the removed classes must be rebuilt."
     },
     {
       "revision": 271,
