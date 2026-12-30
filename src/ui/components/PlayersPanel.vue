@@ -169,6 +169,7 @@ defineSlots<{
         v-for="player in visiblePlayers"
         :key="player.seat"
         class="pt"
+        :data-seat="player.seat"
         :class="waitClass(player)"
         :style="$slots['player-strip-extra'] && { gridTemplateRows: `${STRIP_TOKEN}px` }"
         :title="stripTitle(player)"
