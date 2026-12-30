@@ -119,11 +119,14 @@ describe('#168: the product path is written down where an author lands', () => {
     expect(read(path)).toContain(`\n${start!.replace(/my-game$/, '')}`);
   });
 
-  it.each(LANDING_PAGES)('$path never starts a game with `npx boardsmith init` (#1191)', ({ path }) => {
+  it('starts a game with `npx boardsmith init` on no page of the docs or the skills (#1191, #2234)', () => {
+    const pages = import.meta.glob<string>(['/README.md', '/docs/*.md', '/src/cli/slash-command/**/*.md', '/src/cli/new-game/*.md'], { query: '?raw', eager: true, import: 'default' });
+    expect(Object.keys(pages).length).toBeGreaterThan(20);
     expect(
-      read(path),
-      'Outside a game, `npx boardsmith` fetches whatever npmjs.com has under the name `boardsmith`, which is not this package.',
-    ).not.toContain('npx boardsmith init');
+      Object.keys(pages).filter((path) => pages[path]!.includes('npx boardsmith init')),
+      'Outside a game, `npx boardsmith` fetches whatever npmjs.com has under the name `boardsmith`, which is not this package. ' +
+        `Write ${START_COMMANDS[0]!.replace(/my-game$/, '<name>')}`,
+    ).toEqual([]);
   });
 
   it('does not promise infrastructure the author has to stand up', () => {

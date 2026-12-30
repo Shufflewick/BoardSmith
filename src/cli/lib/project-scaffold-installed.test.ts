@@ -4,7 +4,7 @@ import { REGISTRY } from './project-paths.js';
 
 vi.mock('./boardsmith-version.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./boardsmith-version.js')>()),
-  boardsmithInstallKind: () => 'npx-cache',
+  isRelease: () => true,
   readBoardsmithVersion: () => '4.5.6',
 }));
 

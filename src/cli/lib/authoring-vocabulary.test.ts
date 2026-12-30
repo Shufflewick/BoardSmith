@@ -15,6 +15,7 @@ import.meta.glob([
   '../commands/validate.ts',
   '../commands/build.ts',
   '../commands/init.ts',
+  '../new-game/*.md',
 ]);
 
 interface Surface {

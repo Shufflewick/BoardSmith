@@ -39,9 +39,14 @@ Name (kebab-case) as `<name>` in every command below.
 
 ## Directory Framing — A New Subdirectory, or the Repository You Are In
 
-`npx boardsmith init <name> --rulebook <path>` **creates `<cwd>/<name>`** and
+`npx --@boardsmith:registry=https://boardsmith.dev -p @boardsmith/engine boardsmith init <name> --rulebook <path>` **creates `<cwd>/<name>`** and
 **errors** if that path already exists (`Directory "<name>" already exists` —
 `src/cli/commands/init.ts`).
+
+It runs outside any game, so the command names the package and boardsmith.dev, where its releases are.
+Bare `npx boardsmith` there fetches a different package from npmjs.com. When `command -v boardsmith`
+prints a path, this machine has a linked clone of BoardSmith: write `boardsmith init` in place of
+everything up to `init`, and the game links to that clone.
 
 `<name>` is a NAME and never a path. It is simultaneously the new directory, the package name in
 package.json and the game's identifier in boardsmith.json, so it must be kebab-case: lowercase letters, digits and single hyphens, starting with a letter. A
@@ -58,7 +63,7 @@ using the derived kebab-case Project Name:
 
 ```bash
 cd <parent-of-where-the-project-should-live>
-npx boardsmith init <name> --rulebook <absolute-rulebookPath>   # creates ./<name>/ ; errors if it already exists
+npx --@boardsmith:registry=https://boardsmith.dev -p @boardsmith/engine boardsmith init <name> --rulebook <absolute-rulebookPath>   # creates ./<name>/ ; errors if it already exists
 ```
 
 **A game that already lives in a git repository** (design research, notes, a requirements
@@ -67,7 +72,7 @@ with `--into-existing`:
 
 ```bash
 cd <the-repository's-top-folder>
-npx boardsmith init <name> --rulebook <absolute-rulebookPath> --into-existing
+npx --@boardsmith:registry=https://boardsmith.dev -p @boardsmith/engine boardsmith init <name> --rulebook <absolute-rulebookPath> --into-existing
 ```
 
 It writes the same files, rulebook archive and `pre-commit` hook a fresh `init` does, into the
@@ -102,7 +107,7 @@ companion document the rulebook incorporates by reference ("battles follow MECHC
 and a separate component document such as a card list:
 
 ```bash
-npx boardsmith init <name> --rulebook <absolute-rulebookPath> --additional-source <absolute-companionPath>
+npx --@boardsmith:registry=https://boardsmith.dev -p @boardsmith/engine boardsmith init <name> --rulebook <absolute-rulebookPath> --additional-source <absolute-companionPath>
 ```
 
 Each one is archived to `rulebook/source/<filename>` and recorded with its own SHA-256 in
@@ -117,7 +122,7 @@ If the second document only turns up after `init`, run
 `npx --no-install boardsmith-pipeline ingest-archive <rulebookPath> --additional-source <path>` from inside the project;
 the primary is left as it is.
 
-When no rulebook path exists, run `npx boardsmith init <name>` with no flag. Drop `--rulebook` only when no
+When no rulebook path exists, run `npx --@boardsmith:registry=https://boardsmith.dev -p @boardsmith/engine boardsmith init <name>` with no flag. Drop `--rulebook` only when no
 path exists at this point: the designer has no rulebook (the
 interview path writes the header values itself, per `ingest/interview-fallback.md`), or they will
 supply a path later at Step 2 — in which case run `npx --no-install boardsmith-pipeline ingest-archive <path>` from

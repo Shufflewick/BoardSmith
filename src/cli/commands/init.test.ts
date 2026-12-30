@@ -11,6 +11,9 @@ import { installSkillsCommand } from './skills-command.js';
 import { agentCommand } from './agent.js';
 import { hashSkillsTree, SKILLS_TREE_ABSENT } from '../lib/skills-tree-hash.js';
 
+// Links the pages init builds AGENTS.md from, so --changed runs this test when one alone changes.
+import.meta.glob('../new-game/*.md', { query: '?raw' });
+
 // An install writes 145 files, which on a busy machine takes longer than the default limit.
 vi.setConfig({ testTimeout: 60_000 });
 
@@ -227,13 +230,14 @@ describe('init command — <name> is a name, and a failure is one clean line (#2
     expect(exitSpy).not.toHaveBeenCalled();
   });
 
-  it('refuses --additional-source without --rulebook, before anything is created (#305)', async () => {
+  it.each<[string, InitOptions]>([
+    ['--additional-source', { additionalSource: ['ref.md'] }],
+    ['--edition', { edition: 'Second' }],
+  ])('refuses %s without --rulebook, before anything is created (#305, #2234)', async (flag, options) => {
     const parentDir = tempTree('bs-init-305-no-primary-');
 
-    const message = await rejectionMessage(
-      initCommand('mygame', parentDir, { additionalSource: [join(parentDir, 'ref.md')] }),
-    );
-    expect(message).toMatch(/--additional-source needs --rulebook/);
+    const message = await rejectionMessage(initCommand('mygame', parentDir, options));
+    expect(message).toContain(`${flag} needs --rulebook`);
     expect(readdirSync(parentDir)).toEqual([]);
   });
 
@@ -455,6 +459,18 @@ describe('initCommand --into-existing — scaffold into the repository you are i
 
     expect(snapshot(repo)).toEqual(before);
     expect(readdirSync(repo).sort()).toEqual(['.git', 'notes.md']);
+  });
+
+  it.each([
+    ['save-exact=true', 'save-exact=true\n@boardsmith:registry=https://boardsmith.dev\n'],
+    ['@boardsmith:registry=https://npm.example.com/\n', '@boardsmith:registry=https://npm.example.com/\n'],
+  ])("keeps the repository's own .npmrc, adding BoardSmith's registry when it names none: %j (#2234)", async (own, kept) => {
+    const repo = researchRepo('bs-init-2234-npmrc-');
+    writeFileSync(join(repo, '.npmrc'), own);
+
+    await initCommand('sample-game', repo, { intoExisting: true });
+
+    expect(readFileSync(join(repo, '.npmrc'), 'utf-8')).toBe(kept);
   });
 
   it("keeps a pre-commit hook the designer already has, as a fresh init does", async () => {

@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { DESIGN_DIR, INSTALLED_BOARDSMITH_DIR, PACKAGE_NAME, REGISTRY, SCRATCH_DIR } from './project-paths.js';
 import { GAME_VITE_CONFIG, GAME_VITE_CONFIG_FILE } from './test-run-scope.js';
-import { boardsmithInstallKind, boardsmithPackageRoot, readBoardsmithVersion } from './boardsmith-version.js';
+import { boardsmithPackageRoot, isRelease, readBoardsmithVersion } from './boardsmith-version.js';
 import { join, relative, resolve } from 'node:path';
 import { toPosix } from './posix-path.js';
 import { localInstallIgnores } from '../commands/skills-command.js';
@@ -22,11 +22,9 @@ export interface GeneratedFile {
   content: string;
 }
 
-const fromCheckout = (): boolean => boardsmithInstallKind(boardsmithPackageRoot()) === 'checkout';
-
-// A game made with a release installs that release. One made with a BoardSmith checkout links to it, by a relative path that works on other machines.
+// A game made with a release installs that release. One made with BoardSmith's source links to it, by a relative path that works on other machines.
 export function boardsmithDependencySpec(projectPath: string): string {
-  if (!fromCheckout()) return readBoardsmithVersion();
+  if (isRelease(boardsmithPackageRoot())) return readBoardsmithVersion();
   return `file:${toPosix(relative(resolve(projectPath), boardsmithPackageRoot()))}`;
 }
 
@@ -85,9 +83,10 @@ export function generatePackageJson(config: ProjectConfig, projectPath: string):
 export function generateTsConfig(): string {
   const config = {
     extends: `${PACKAGE_NAME}/tsconfig.json`,
-    // A linked checkout has packages of its own, so without these its Vue types would differ from the game's, and it would miss the game's Playwright.
-    ...(fromCheckout()
-      ? {
+    // Linked source has packages of its own, so without these its Vue types would differ from the game's, and it would miss the game's Playwright.
+    ...(isRelease(boardsmithPackageRoot())
+      ? {}
+      : {
           compilerOptions: {
             paths: {
               vue: ['./node_modules/vue'],
@@ -95,8 +94,7 @@ export function generateTsConfig(): string {
               '@playwright/test': ['./node_modules/@playwright/test'],
             },
           },
-        }
-      : {}),
+        }),
     // Tests are included so validate type-checks what test runs.
     include: ['src/**/*', 'tests/**/*'],
   };
@@ -136,6 +134,9 @@ ${localInstallIgnores().join('\n')}
 `;
 }
 
+export const NPMRC = '.npmrc';
+export const REGISTRY_KEY = `${PACKAGE_NAME.split('/')[0]}:registry`;
+
 export function generateScaffoldFiles(config: ProjectConfig, projectPath: string): GeneratedFile[] {
   return [
     { path: 'boardsmith.json', content: generateBoardsmithJson(config) },
@@ -143,7 +144,7 @@ export function generateScaffoldFiles(config: ProjectConfig, projectPath: string
     { path: 'tsconfig.json', content: generateTsConfig() },
     { path: GAME_VITE_CONFIG_FILE, content: GAME_VITE_CONFIG },
     { path: '.gitignore', content: generateGitignore() },
-    { path: '.npmrc', content: `${PACKAGE_NAME.split('/')[0]}:registry=${REGISTRY}\n` },
+    { path: NPMRC, content: `${REGISTRY_KEY}=${REGISTRY}\n` },
   ];
 }
 

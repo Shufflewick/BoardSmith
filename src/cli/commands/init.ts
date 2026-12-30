@@ -3,12 +3,13 @@ import { existsSync, readFileSync, rmSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { styleText } from 'node:util';
 import ora from 'ora';
-import { generateAgentInstructions, generateScaffoldFiles, getRequiredDirectories, boardsmithDependencySpec, toDisplayName, type GeneratedFile, type ProjectConfig } from '../lib/project-scaffold.js';
+import { generateAgentInstructions, generateScaffoldFiles, getRequiredDirectories, boardsmithDependencySpec, NPMRC, REGISTRY_KEY, toDisplayName, type GeneratedFile, type ProjectConfig } from '../lib/project-scaffold.js';
 import { realtimeScaffoldFiles } from '../lib/realtime-scaffold.js';
 import { steppedScaffoldFiles, worldScaffoldFiles } from '../lib/stepped-scaffold.js';
 import { ingestArchiveCommand, rulebookArchivePaths } from './ingest-archive.js';
 import { ingestHookAdvice, installIngestHook } from '../lib/ingest-hook.js';
 import { assertGameName } from '../lib/user-name.js';
+import { REGISTRY } from '../lib/project-paths.js';
 import { resolveUserPath } from '../lib/user-path.js';
 import { gitOutput } from '../lib/git-output.js';
 import { hasLocalInstall, installLocalSkills } from './skills-command.js';
@@ -68,7 +69,7 @@ ${styleText('dim', `Open the address it prints: ${seats}, and saving the rules r
 
 ${styleText('cyan', `The ${kind} is src/rules/index.ts. Three commands take it to players:`)}
 
-  ${styleText('dim', 'npx boardsmith dev')}       ${styleText('dim', '- play it, a seat per tab')}
+  ${styleText('dim', 'npx boardsmith dev')}       ${styleText('dim', '- play it')}
   ${styleText('dim', 'npx boardsmith test')}      ${styleText('dim', `- run its tests and the engine's checks of every ${kind}`)}
   ${styleText('dim', 'npx boardsmith publish')}   ${styleText('dim', '- publish it (after `npx boardsmith verify`)')}
 `);
@@ -144,6 +145,24 @@ function assertGitTopFolder(projectPath: string): void {
   );
 }
 
+async function appendLine(path: string, own: string, line: string): Promise<void> {
+  await appendFile(path, `${own === '' || own.endsWith('\n') ? '' : '\n'}${line}\n`);
+}
+
+// Keeps a repository's own .npmrc, adding where to get BoardSmith unless it names a place itself.
+function npmSettings(files: readonly GeneratedFile[], projectPath: string, intoExisting: boolean): { files: GeneratedFile[]; addRegistry: () => Promise<void> } {
+  const path = join(projectPath, NPMRC);
+  if (!intoExisting || !existsSync(path)) return { files: [...files], addRegistry: async () => {} };
+  const own = readFileSync(path, 'utf-8');
+  const named = own.split('\n').some((line) => line.split('=')[0]!.trim() === REGISTRY_KEY);
+  return {
+    files: files.filter((file) => file.path !== NPMRC),
+    addRegistry: async () => {
+      if (!named) await appendLine(path, own, `${REGISTRY_KEY}=${REGISTRY}`);
+    },
+  };
+}
+
 // Keeps a repository's own AGENTS.md and CLAUDE.md, adding the import Claude Code needs to read a new AGENTS.md.
 function agentInstructions(
   config: ProjectConfig,
@@ -154,7 +173,7 @@ function agentInstructions(
   const claudeMd = join(projectPath, 'CLAUDE.md');
   const own = files.some((file) => file.path === 'AGENTS.md') && existsSync(claudeMd) ? readFileSync(claudeMd, 'utf-8') : undefined;
   const addImport = async (): Promise<void> => {
-    if (own !== undefined && !own.includes('@AGENTS.md')) await appendFile(claudeMd, `${own.endsWith('\n') ? '' : '\n'}\n@AGENTS.md\n`);
+    if (own !== undefined && !own.includes('@AGENTS.md')) await appendLine(claudeMd, own, '\n@AGENTS.md');
   };
   return { files, addImport };
 }
@@ -172,6 +191,13 @@ function refuseConflicts(projectPath: string, name: string, paths: string[]): vo
 export async function initCommand(name: string, cwd: string, options: InitOptions = {}): Promise<void> {
   // Before anything is created or interpolated: name is the directory, package, identifier and class prefix at once (#240).
   assertGameName(name);
+
+  if (options.edition !== undefined && !options.rulebook) {
+    throw new Error(
+      '--edition needs --rulebook: it says which edition that rulebook is.\n' +
+        `Pass the rulebook too, e.g. boardsmith init ${name} --rulebook ~/path/to/rules.md --edition "${options.edition}"`,
+    );
+  }
 
   if (options.additionalSource?.length && !options.rulebook) {
     throw new Error(
@@ -194,8 +220,9 @@ export async function initCommand(name: string, cwd: string, options: InitOption
   }
 
   const config = scaffold.config(name);
+  const { files: projectFiles, addRegistry } = npmSettings(generateScaffoldFiles(config, projectPath), projectPath, options.intoExisting === true);
   const files = [
-    ...generateScaffoldFiles(config, projectPath),
+    ...projectFiles,
     ...scaffold.sources(config),
     ...(options.intoExisting ? [] : [{ path: '.agent-policy.json', content: '{ "preset": "boardsmith-game" }\n' }]),
   ];
@@ -255,6 +282,7 @@ export async function initCommand(name: string, cwd: string, options: InitOption
     if (!options.intoExisting) await initVersionControl(projectPath);
 
     await instructions.addImport();
+    await addRegistry();
 
     // Last, so a failed init never leaves a hook behind in a repository it did not create.
     await installHookAndReport(projectPath);

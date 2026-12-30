@@ -32,7 +32,7 @@ else changes on it (`--rulebook`, `--additional-source` and
 `--into-existing` work the same):
 
 ```bash
-npx boardsmith init <name> --realtime --rulebook <absolute-rulebookPath>
+npx --@boardsmith:registry=https://boardsmith.dev -p @boardsmith/engine boardsmith init <name> --realtime --rulebook <absolute-rulebookPath>
 ```
 
 `init --realtime` writes `"backend": "realtime"`, a rules

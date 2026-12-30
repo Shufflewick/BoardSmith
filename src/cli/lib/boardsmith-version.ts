@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join, parse, sep } from 'node:path';
 import { PACKAGE_NAME } from './project-paths.js';
@@ -48,9 +48,7 @@ export function boardsmithPackageRoot(): string {
   return findPackage().dir;
 }
 
-export function boardsmithInstallKind(root: string): 'checkout' | 'installed' | 'npx-cache' {
-  const segments = root.split(sep);
-  if (segments.includes('_npx')) return 'npx-cache';
-  // The published package ships no .git, so a .git outside node_modules marks a source checkout.
-  return !segments.includes('node_modules') && existsSync(join(root, '.git')) ? 'checkout' : 'installed';
+// npm installs a release under a node_modules folder, npx's cache included. A clone or a downloaded copy of the source is anywhere else.
+export function isRelease(root: string): boolean {
+  return root.split(sep).includes('node_modules');
 }
