@@ -385,25 +385,26 @@ everything that falls at that point (outcomes, `RUN.md`, the lock) and closes an
 run-log entry (so no branch ever lands with a pending entry or before a bad return can be retried):
 
 1. Commit everything on the branch.
-2. Run the landing's checks. `mutate` goes first, so a `verify` result on file means both passed:
+2. Run the full checks on that commit:
 
    ```bash
-   npx boardsmith mutate --base main && npx boardsmith verify
+   npx boardsmith verify
    ```
 
 3. Land it with this one command, as written:
 
    ```bash
-   git switch <branch> && npx boardsmith verify --check && git switch main &&
-     git pull --ff-only origin main && git merge --ff-only <branch> &&
-     git push origin main && git branch -d <branch>
+   git switch <branch> &&
+     npx boardsmith mutate --base main && npx boardsmith verify --check &&
+     git push origin <branch>:main &&
+     git switch main && git merge --ff-only <branch> && git branch -d <branch>
    ```
 
    Each part runs only if the one before it passed, so `main` becomes exactly the commit
-   `boardsmith verify` passed, with nothing uncommitted, here and on `origin`.
+   `boardsmith verify` passed, with nothing uncommitted: on `origin` first, then here.
 
 When the game's own instructions (its `AGENTS.md`, or the designer's) name a command that lands
-work, that command takes the place of step 3, after steps 1 and 2.
+work, that command takes the place of the git commands after `verify --check`.
 
 On a refusal, `git switch <branch>` first, so a run that stops here resumes on the piece. Clear it by
 fixing its cause, with every git hook run and every push unforced:
@@ -416,13 +417,14 @@ fixing its cause, with every git hook run and every push unforced:
   - **on a dispatched agent's work**: record it as a failed dispatch of the piece (`routing.md`)
     and send the piece back to the agent that built it (the `judgement` role's for a chunk) with
     the refusal, to fix on its branch; then run the landing again. For a chunk built in the main
-    checkout, step 2's checks run before recording its `closed` return (`build-game.md`
+    checkout, `verify` and `mutate` run before recording its `closed` return (`build-game.md`
     Step 4), so a failed check on the chunk's own work is recorded on the chunk's dispatch as
     `failed`, which the ledger lets a retry name.
-- **`main` has commits the branch lacks** (`git merge --ff-only` refuses): `git merge main`,
-  resolve and commit, then run the landing again from step 2.
-- **Any other refusal by git** (no `origin` remote, a `main` that has diverged from it, a rejected
-  push): stop and give the designer git's message and its remedy. Step 3 is safe to run again.
+- **`main` has commits the branch lacks** (git refuses the push or the merge as not a
+  fast-forward): `git fetch origin`, `git merge origin/main`, `git merge main`, resolve and
+  commit, then run the landing again from step 2.
+- **Any other refusal by git** (no `origin` remote, no access to it, a hook): stop and give the
+  designer git's message and its remedy. Step 3 is safe to run again.
 
 **A piece that waits on the designer.** A serial chunk parked at a question while the run builds
 other chunks (`build-game.md` Step 4) lands as it stands, once the session commits the open gate,

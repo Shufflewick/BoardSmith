@@ -13,7 +13,7 @@ describe('every piece of work lands on main through the landing command (#1675)'
       rule,
       'No step commits on `main`',
       '`git switch -c <branch> main`',
-      'npx boardsmith mutate --base main && npx boardsmith verify',
+      'npx boardsmith mutate --base main && npx boardsmith verify --check',
       'lands before the next piece of work starts',
     );
   });
@@ -43,7 +43,7 @@ describe('every piece of work lands on main through the landing command (#1675)'
   });
 
   it("lands with the repository's own command where its instructions name one, after the same checks (#2235)", () => {
-    says(rule, "the game's own instructions", 'takes the place of step 3, after steps 1 and 2');
+    says(rule, "the game's own instructions", 'takes the place of the git commands after `verify --check`');
   });
 
   it('a chunk parked at a question while others build lands as it stands', () => {

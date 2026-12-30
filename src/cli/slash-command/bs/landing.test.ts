@@ -14,12 +14,13 @@ const [, landCommand] = [...landing.matchAll(/```bash\n([\s\S]*?)```/g)].map((ma
 let game: string;
 let origin: string;
 let bin: string;
+let mutate: string;
 
-// The command as the skill writes it, in a shell whose npx runs this checkout's boardsmith.
+// The command as the skill writes it, in a shell whose npx runs this checkout's boardsmith, but for mutate, which has tests of its own.
 async function land(): Promise<{ landed: boolean; output: string }> {
   const run = promisify(execFile)('sh', ['-c', landCommand!.replaceAll('<branch>', 'chunk-deal')], {
     cwd: game,
-    env: { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH}` },
+    env: { ...process.env, MUTATE: mutate, PATH: `${bin}${delimiter}${process.env.PATH}` },
   });
   return run.then(
     ({ stdout, stderr }) => ({ landed: true, output: stdout + stderr }),
@@ -37,8 +38,9 @@ describe.skipIf(process.platform === 'win32')("the landing command, run as state
   beforeEach(async () => {
     const root = tempTree('bs-landing-');
     [game, origin, bin] = ['game', 'origin.git', 'bin'].map((name) => join(root, name)) as [string, string, string];
+    mutate = 'true';
     for (const dir of [game, bin]) mkdirSync(dir);
-    writeFileSync(join(bin, 'npx'), `#!/bin/sh\n[ "$1" = boardsmith ] && shift && exec "${process.execPath}" "${CLI_BIN}" "$@"\n`);
+    writeFileSync(join(bin, 'npx'), `#!/bin/sh\n[ "$1" = boardsmith ] && shift\n[ "$1" = mutate ] && exec "$MUTATE"\nexec "${process.execPath}" "${CLI_BIN}" "$@"\n`);
     chmodSync(join(bin, 'npx'), 0o755);
     git(root, 'init', '-q', '--bare', '-b', 'main', origin);
     git(game, 'init', '-q', '-b', 'main');
@@ -67,6 +69,10 @@ describe.skipIf(process.platform === 'win32')("the landing command, run as state
       await recordPassingVerify(game);
       await writeFiles(game, { 'left-out.ts': '' });
     }],
+    ['a change no test notices, whatever verify result is on file', '', async () => {
+      await recordPassingVerify(game);
+      mutate = 'false';
+    }],
   ])('refuses %s, and lands nothing', async (_, why, prepare) => {
     await prepare();
     expect(await land()).toMatchObject({ landed: false, output: expect.stringContaining(why) });
@@ -83,11 +89,10 @@ describe.skipIf(process.platform === 'win32')("the landing command, run as state
     git(elsewhere, 'push', '-q', 'origin', 'main');
 
     expect(await land()).toMatchObject({ landed: false });
-    expect(at(origin, 'main')).toBe(theirs);
-    expect(branches()).toContain('chunk-deal');
+    expect([at(game, 'main'), at(origin, 'main'), at(game, 'HEAD')]).toEqual([scaffold, theirs, at(game, 'chunk-deal')]);
 
-    git(game, 'switch', '-q', 'chunk-deal');
-    git(game, 'merge', '-q', '--no-edit', 'main');
+    git(game, 'fetch', '-q', 'origin');
+    git(game, 'merge', '-q', '--no-edit', 'origin/main');
     const verified = await recordPassingVerify(game);
     expect(await land()).toMatchObject({ landed: true });
     expect([at(game, 'main'), at(origin, 'main')]).toEqual([verified, verified]);
@@ -99,8 +104,7 @@ describe.skipIf(process.platform === 'win32')("the landing command, run as state
     writeFileSync(hook, '#!/bin/sh\necho "closed for the night"\nexit 1\n');
     chmodSync(hook, 0o755);
     expect(await land()).toMatchObject({ landed: false, output: expect.stringContaining('closed for the night') });
-    expect(at(origin, 'main')).toBe(scaffold);
-    expect(branches()).toContain('chunk-deal');
+    expect([at(game, 'main'), at(origin, 'main')]).toEqual([scaffold, scaffold]);
 
     chmodSync(hook, 0o644);
     expect(await land()).toMatchObject({ landed: true });

@@ -1,5 +1,5 @@
 {
-  "revision": 701,
+  "revision": 702,
   "history": [
     {
       "revision": 1,
@@ -1994,7 +1994,7 @@
     {
       "revision": 399,
       "date": "2026-11-16",
-      "summary": "The bs skills land each piece of a game's work on main only once its checks pass, one branch per piece, and boardsmith init commits the scaffold on main"
+      "summary": "The bs skills land each piece of a game's work on main through a private merge tool, one branch per piece, and boardsmith init commits the scaffold on main with that tool's settings file"
     },
     {
       "revision": 400,
@@ -3505,6 +3505,11 @@
       "revision": 701,
       "date": "2026-12-29",
       "summary": "The package is @boardsmith/engine: every import path (@boardsmith/engine/stepped, /ui, /host, /realtime/protocol and the rest), the installed folder node_modules/@boardsmith/engine and the lint rules (@boardsmith/engine/no-network) carry the new name, and a pack is boardsmith-engine-<version>.tgz. No bundle, wire or message changed (#2231)"
+    },
+    {
+      "revision": 702,
+      "date": "2026-12-30",
+      "summary": "The bs skills land each piece of a game's work with boardsmith mutate, boardsmith verify and git alone, and boardsmith init no longer writes a merge tool's settings file (#2235)"
     }
   ]
 }

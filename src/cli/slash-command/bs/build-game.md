@@ -251,7 +251,9 @@ nothing, if there is nothing visible yet. Do not announce each dispatch.
   built in the main checkout shares its tree with the run log, so a write first would leave the
   tree dirty and the check would refuse every closed chunk. It exits zero only when the chunk's
   last commit, on a clean tree, passed `boardsmith verify --chunk <slug>` (`state-machine.md` "Git
-  Protocol"), which is enough to accept the chunk as closed and merge it. A non-zero exit means the claim of done is not backed by a run: treat the chunk as unfinished,
+  Protocol"), which is enough to accept the chunk as closed and merge it. When it says the result was
+  not made for this chunk, an interrupted close left the landing's result there: run
+  `npx boardsmith verify --chunk <slug>`, then the check again. Any other non-zero exit means the claim of done is not backed by a run: treat the chunk as unfinished,
   never as closed: its dispatch failed at `judgement`, the top role. Record it `failed`. On its
   first failure there, re-dispatch the chunk once at `judgement` with the check's message in the
   brief (`Retry of:` naming the failed dispatch); on a second, stop and put it to the designer

@@ -369,7 +369,7 @@ describe('TDD-01 — red-before-green enforcement across spec/build/test', () =>
     const verify = closed.indexOf('npx boardsmith verify`');
     expect(verify).toBeGreaterThan(-1);
     expect(verify).toBeLessThan(closed.indexOf('fill its run log entry'));
-    expect(read('state-machine.md').split('- **A failed check**')[1]!.split('- **`main` has commits')[0]).toContain("step 2's checks");
+    expect(read('state-machine.md').split('- **A failed check**')[1]!.split('- **`main` has commits')[0]).toContain('`verify` and `mutate` run before recording');
   });
 
   it('a defect build shows in a spec test goes straight to spec at judgement, spending no build retry', () => {
