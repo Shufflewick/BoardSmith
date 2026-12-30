@@ -8,7 +8,6 @@ import { cliBuildOptions } from '../cli/lib/build-cli.js';
 import { npmPackedFiles } from '../cli/lib/npm-packed-files.js';
 import { REPO_ROOT } from '../cli/spawn-cli.test-helper.js';
 import { linkGameModules } from '../testing/installed-modules.test-helper.js';
-import { rejectionMessage } from '../testing/rejection.test-helper.js';
 import { tempTree } from '../testing/temp-tree.test-helper.js';
 import { addToFolder, folderReleases } from './folder-releases.js';
 import { packageProblems } from './package-check.js';
@@ -45,7 +44,7 @@ async function packThisPackage() {
 
   const releases = tempTree('bs-real-releases-');
   await addRelease(release, addToFolder(releases));
-  const refusal = await rejectionMessage(requireStartCommands(releases, folderReleases(releases)));
+  const refusal = await requireStartCommands(releases, folderReleases(releases)).then(() => undefined, (error: Error) => error.message);
   return { files: release.files, examples, help, refusal };
 }
 
@@ -70,7 +69,7 @@ describe.skipIf(WINDOWS)('the package as it would ship', () => {
     ]);
   });
 
-  it('cannot be deployed until the home page\'s command makes a game with it (#2234)', () => {
-    expect(refusal).toMatch(/Nothing was deployed.*boardsmith init my-game\n.*_npx cache/s);
+  it('starts each kind of game with the home page\'s commands, and each passes test, typecheck, build and validate untouched (#2234)', () => {
+    expect(refusal).toBeUndefined();
   });
 });

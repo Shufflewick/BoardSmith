@@ -20,7 +20,7 @@ import { readFile } from 'node:fs/promises';
 import { existsSync, promises as fs, realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { tempTree } from '../../testing/temp-tree.test-helper.js';
-import { generateTsConfig } from '../lib/project-scaffold.js';
+import { gameTsConfig } from '../lib/game-tsconfig.test-helper.js';
 import { skillMarkdown } from '../slash-command/skill-markdown.test-helper.js';
 
 // Links the files this check reads, so vitest run --changed runs it; nothing loads (#1504).
@@ -320,7 +320,7 @@ async function writeGameTsConfig(
   root: string,
   compilerOptions: Record<string, unknown> = {},
 ): Promise<void> {
-  const config = JSON.parse(generateTsConfig()) as { compilerOptions: Record<string, unknown> };
+  const config = JSON.parse(gameTsConfig()) as { compilerOptions: Record<string, unknown> };
   config.compilerOptions = { ...config.compilerOptions, ...compilerOptions };
   await fs.writeFile(join(root, 'tsconfig.json'), JSON.stringify(config, null, 2));
 }

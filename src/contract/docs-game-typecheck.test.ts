@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 
-import { checkGame } from '../stepped/testing.js';
+import { playRealtime, type RealtimeGame } from '../realtime/index.js';
+import { checkGame, checkHostedWorld } from '../stepped/testing.js';
 import type { GameRules } from '../stepped/index.js';
 import { consumerInstall, declaredPeers } from './consumer-install.test-helper.js';
 import { gameTsConfig } from '../cli/lib/game-tsconfig.test-helper.js';
@@ -19,10 +20,14 @@ for (const [path, code] of gameBlockFiles(blocks)) {
 }
 writeFileSync(
   join(root, 'game.tsconfig.json'),
-  gameTsConfig(['docs/**/*.ts', 'docs/**/*.vue', 'src/cli/slash-command/aspects/**/*.ts', 'src/cli/slash-command/aspects/**/*.vue']),
+  gameTsConfig(['docs/**/*.ts', 'docs/**/*.vue', 'src/cli/**/*.ts', 'src/cli/slash-command/aspects/**/*.vue']),
 );
 // Loaded here, not in the test, so a busy machine's slow import meets no test timeout (#1069).
-const { game } = (await import(join(root, 'docs/getting-started/src/rules/index.ts'))) as { game: GameRules<unknown> };
+const rulesOf = <Rules>(doc: string): Promise<Rules> => import(join(root, doc, 'src/rules/index.ts'));
+const { game } = await rulesOf<{ game: GameRules<unknown> }>('docs/getting-started');
+const { game: tableExample } = await rulesOf<{ game: GameRules<unknown> }>('src/cli/new-game/table');
+const { game: worldExample } = await rulesOf<{ game: GameRules<unknown> }>('src/cli/new-game/world');
+const { realtimeGame } = await rulesOf<{ realtimeGame: RealtimeGame<{ run: number[] }, true> }>('src/cli/new-game/realtime');
 
 const pathsOf = (doc: string) => blocks.filter((block) => block.doc === doc).map((block) => block.path);
 
@@ -41,7 +46,7 @@ describe('the game code the docs teach (#511)', () => {
     expectCleanCompile(
       root,
       'game.tsconfig.json',
-      'the game code the docs and aspect templates mark with "<!-- typecheck: game <path> -->" ' +
+      'the game code the docs, the aspect templates and the pages of AGENTS.md mark with "<!-- typecheck: game <path> -->" ' +
         '(<doc>/<path> is that block of <doc>.md)',
       'Fix the doc, not this test: a block an author copies must compile in their game as written, with ' +
         'its imports and the types the rules give it.',
@@ -50,5 +55,14 @@ describe('the game code the docs teach (#511)', () => {
 
   it('plays the getting-started game at its fewest and most seats with no hidden information leaked', () => {
     expect(checkGame(game, { maxStateBytes: 1_000_000 }).positions).toBeGreaterThan(0);
+  });
+
+  it("plays the examples in a new game's AGENTS.md (#2234)", () => {
+    expect(checkGame(tableExample, { maxStateBytes: 1_000_000 }).positions).toBeGreaterThan(0);
+    expect(checkHostedWorld(worldExample).positions).toBeGreaterThan(0);
+    const steps = Array.from({ length: 200 }, () => ({ inputs: { 2: true as const }, reveal: 0 }));
+    const raced = playRealtime(realtimeGame, { seed: 'race', seats: 2, steps });
+    expect(raced.run).toEqual([0, 100]);
+    expect(realtimeGame.outcome(raced)).toEqual({ winners: [2] });
   });
 });

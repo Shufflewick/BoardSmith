@@ -6,7 +6,7 @@ import { tempTree } from '../../testing/temp-tree.test-helper.js';
 import { INSTALLED_MODULES } from '../../testing/installed-modules.test-helper.js';
 import { typeCheckProject } from './validate.js';
 import { commandBuildDirs } from '../lib/command-build-dirs.test-helper.js';
-import { generateTsConfig } from '../lib/project-scaffold.js';
+import { gameTsConfig } from '../lib/game-tsconfig.test-helper.js';
 
 vi.setConfig({ testTimeout: 60_000, hookTimeout: 60_000 });
 
@@ -129,7 +129,7 @@ describe('boardsmith typecheck in a game', () => {
   it("passes a test that imports node:fs under the scaffold's tsconfig (#2124)", async () => {
     const dir = await writeTree(join(tempTree('bs-typecheck-scaffold-'), 'game'), {
       'boardsmith.json': JSON.stringify({ name: 'game' }),
-      'tsconfig.json': generateTsConfig(),
+      'tsconfig.json': gameTsConfig(),
       'tests/reads.test.ts': "import { readFileSync } from 'node:fs';\nexport const text: string = readFileSync('x', 'utf8');\n",
     });
     const run = await spawnCli(['typecheck'], dir);

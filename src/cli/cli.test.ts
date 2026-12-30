@@ -1,5 +1,5 @@
 import { DESIGN_DIR } from './lib/project-paths.js';
-import { generateTsConfig } from './lib/project-scaffold.js';
+import { gameTsConfig } from './lib/game-tsconfig.test-helper.js';
 import { describe, it, expect, vi } from 'vitest';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -151,7 +151,7 @@ describe('verify-example-translate — end to end (CHECK-06, the second dispatch
         '  return input.ready;\n' +
         '}\n',
     );
-    await fs.writeFile(join(project, 'tsconfig.json'), generateTsConfig());
+    await fs.writeFile(join(project, 'tsconfig.json'), gameTsConfig());
     const extraction = {
       examples: [
         {
@@ -284,7 +284,7 @@ describe('no CLI failure reaches a user as a raw error object', () => {
 describe('init reports a bad <name> as one clean line (#240)', () => {
   it('refuses a path-shaped name with no stack trace and no internal path', async () => {
     const dir = tempTree('bs-cli-init-240-');
-    const result = await spawnCli(['init', join(dir, 'mygame'), '--without-rulebook'], dir);
+    const result = await spawnCli(['init', join(dir, 'mygame')], dir);
 
     expect(result.code).not.toBe(0);
     expect(result.stderr).toContain('is a path, not a name');
@@ -292,6 +292,17 @@ describe('init reports a bad <name> as one clean line (#240)', () => {
     expect(result.stderr).not.toMatch(/\.ts:\d+/);
     expect(result.stderr).not.toContain(REPO_ROOT);
     expect(result.stderr).not.toContain('node_modules');
+    expect(readdirSync(dir)).toEqual([]);
+  });
+});
+
+describe('init --world and --realtime (#2234)', () => {
+  it('refuses both together, and creates nothing', async () => {
+    const dir = tempTree('bs-cli-init-2234-');
+    const result = await spawnCli(['init', 'mygame', '--world', '--realtime'], dir);
+
+    expect(result.code).not.toBe(0);
+    expect(result.stderr).toMatch(/--world.*cannot be used with.*--realtime/);
     expect(readdirSync(dir)).toEqual([]);
   });
 });

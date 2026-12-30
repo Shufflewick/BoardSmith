@@ -1,18 +1,20 @@
-import { DESIGN_DIR, PACKAGE_NAME, SCRATCH_DIR } from './project-paths.js';
+import { readFileSync } from 'node:fs';
+import { DESIGN_DIR, INSTALLED_BOARDSMITH_DIR, PACKAGE_NAME, REGISTRY, SCRATCH_DIR } from './project-paths.js';
 import { GAME_VITE_CONFIG, GAME_VITE_CONFIG_FILE } from './test-run-scope.js';
-import { boardsmithPackageRoot } from './boardsmith-version.js';
-import { relative, resolve } from 'node:path';
+import { boardsmithInstallKind, boardsmithPackageRoot, readBoardsmithVersion } from './boardsmith-version.js';
+import { join, relative, resolve } from 'node:path';
 import { toPosix } from './posix-path.js';
 import { localInstallIgnores } from '../commands/skills-command.js';
 
 export interface ProjectConfig {
   name: string;
-  // A table game's rules state its name themselves, so only a real-time game's boardsmith.json carries it.
-  backend: 'table' | 'realtime';
+  // The rules of a table game or a world state its name themselves, so only a real-time game's boardsmith.json carries it.
+  backend: 'table' | 'world' | 'realtime';
   displayName: string;
   description: string;
   audience?: string;
   tags?: string[];
+  cooperative?: boolean;
 }
 
 export interface GeneratedFile {
@@ -20,10 +22,12 @@ export interface GeneratedFile {
   content: string;
 }
 
-// A relative file: link, never a registry spec (no registry has it, #849); an absolute path breaks npm install on other machines.
+const fromCheckout = (): boolean => boardsmithInstallKind(boardsmithPackageRoot()) === 'checkout';
+
+// A game made with a release installs that release. One made with a BoardSmith checkout links to it, by a relative path that works on other machines.
 export function boardsmithDependencySpec(projectPath: string): string {
-  const link = relative(resolve(projectPath), boardsmithPackageRoot());
-  return `file:${toPosix(link)}`;
+  if (!fromCheckout()) return readBoardsmithVersion();
+  return `file:${toPosix(relative(resolve(projectPath), boardsmithPackageRoot()))}`;
 }
 
 export function toDisplayName(str: string): string {
@@ -37,12 +41,12 @@ export function generateBoardsmithJson(config: ProjectConfig): string {
   const json = {
     name: config.name,
     backend: config.backend,
-    ...(config.backend === 'table' ? {} : { displayName: config.displayName }),
+    ...(config.backend === 'realtime' ? { displayName: config.displayName } : {}),
     description: config.description,
     audience: config.audience || 'casual',
     tags: config.tags || [],
     playtime: { min: 15, max: 30 },
-    cooperative: false,
+    cooperative: config.cooperative ?? false,
     complexity: 2,
     // No thumbnail key (the scaffold ships no image to name) and no ui key: a game's page comes from its project files.
   };
@@ -80,34 +84,21 @@ export function generatePackageJson(config: ProjectConfig, projectPath: string):
 
 export function generateTsConfig(): string {
   const config = {
-    compilerOptions: {
-      target: 'ES2022',
-      module: 'ESNext',
-      moduleResolution: 'bundler',
-      lib: ['ES2022', 'DOM', 'DOM.Iterable'],
-      // vite/client types import.meta.env and node types the tests' node: imports; listing types stops auto-including @types/*.
-      types: ['vite/client', 'node'],
-      // Resolve vue from this project, not BoardSmith's symlinked copy, whose Ref and DefineComponent would be nominally different types.
-      paths: {
-        vue: ['./node_modules/vue'],
-        '@vue/*': ['./node_modules/@vue/*'],
-        // A linked BoardSmith's smoke test imports Playwright, which only the game installs.
-        '@playwright/test': ['./node_modules/@playwright/test'],
-      },
-      strict: true,
-      esModuleInterop: true,
-      skipLibCheck: true,
-      forceConsistentCasingInFileNames: true,
-      resolveJsonModule: true,
-      jsx: 'preserve',
-      declaration: true,
-      declarationMap: true,
-      sourceMap: true,
-      outDir: './dist',
-    },
-    // Tests are included so validate type-checks what test runs; no rootDir, since an include outside it is a TS6059 error.
+    extends: `${PACKAGE_NAME}/tsconfig.json`,
+    // A linked checkout has packages of its own, so without these its Vue types would differ from the game's, and it would miss the game's Playwright.
+    ...(fromCheckout()
+      ? {
+          compilerOptions: {
+            paths: {
+              vue: ['./node_modules/vue'],
+              '@vue/*': ['./node_modules/@vue/*'],
+              '@playwright/test': ['./node_modules/@playwright/test'],
+            },
+          },
+        }
+      : {}),
+    // Tests are included so validate type-checks what test runs.
     include: ['src/**/*', 'tests/**/*'],
-    exclude: ['node_modules', 'dist'],
   };
   return JSON.stringify(config, null, 2);
 }
@@ -152,18 +143,60 @@ export function generateScaffoldFiles(config: ProjectConfig, projectPath: string
     { path: 'tsconfig.json', content: generateTsConfig() },
     { path: GAME_VITE_CONFIG_FILE, content: GAME_VITE_CONFIG },
     { path: '.gitignore', content: generateGitignore() },
+    { path: '.npmrc', content: `${PACKAGE_NAME.split('/')[0]}:registry=${REGISTRY}\n` },
   ];
+}
+
+const KIND = { table: 'a table game', world: 'a persistent world', realtime: 'a real-time game' };
+
+const FILES: Record<ProjectConfig['backend'], readonly string[]> = {
+  table: ['`tests/game.test.ts`: its tests. Add more beside it.'],
+  world: ['`tests/game.test.ts`: its tests. Add more beside it.'],
+  realtime: ['`src/ui/`: its board, controls and touch controls.', '`tests/`: its tests, and `tests/browser/smoke.spec.ts`, which `npx boardsmith smoke` runs.'],
+};
+
+// The kind's page is Markdown whose example is type-checked and played where it is written, under a marker a game does not need.
+function agentsPage(config: ProjectConfig): string {
+  const api = readFileSync(join(boardsmithPackageRoot(), 'src', 'cli', 'new-game', `${config.backend}.md`), 'utf8').replace(/^<!-- typecheck: .* -->\n/gm, '');
+  return `# ${config.displayName}
+
+This is ${KIND[config.backend]} made with BoardSmith, a TypeScript library for digital board games.
+
+## Hard rules
+
+<!-- One bullet per rule every chunk must hold. design/CONSTRAINTS.md quotes each bullet whole. -->
+
+## Commands
+
+Run \`npm install\` once. Then, in this folder:
+
+- \`npx boardsmith dev\` serves the game to play in a browser, and reloads it as you save. Add \`--no-open\` to open no browser tab.
+- \`npx boardsmith test\` runs the game's tests and BoardSmith's own checks of it.
+- \`npx boardsmith typecheck\` checks the types.
+- \`npx boardsmith build\` writes the game to \`dist/\`.
+- \`npx boardsmith validate\` checks the built game and its listing.
+- \`npx boardsmith verify\` runs all of those on committed work. Run it before you call a change done.
+- \`npx boardsmith publish\` puts a verified game online.
+
+## The files
+
+- \`src/rules/index.ts\`: the rules.
+${FILES[config.backend].map((line) => `- ${line}`).join('\n')}
+- \`boardsmith.json\`: the game's listing, with its description, tags and play time.
+
+There is no \`index.html\` or \`main.ts\`: BoardSmith builds the page.
+
+${api}
+## The docs
+
+They are in \`${INSTALLED_BOARDSMITH_DIR}/docs/\`, for the version this game uses, and at ${REGISTRY}/docs/. Start with \`README.md\`, which says what each page covers.
+`;
 }
 
 // AGENTS.md because every agent harness reads it; constraint-check holds design/CONSTRAINTS.md to its hard rules.
 export function generateAgentInstructions(config: ProjectConfig): GeneratedFile[] {
   return [
-    {
-      path: 'AGENTS.md',
-      content:
-        `# ${config.displayName}\n\n## Hard rules\n\n` +
-        '<!-- One bullet per rule every chunk must hold. design/CONSTRAINTS.md quotes each bullet whole. -->\n',
-    },
+    { path: 'AGENTS.md', content: agentsPage(config) },
     { path: 'CLAUDE.md', content: '@AGENTS.md\n' },
   ];
 }

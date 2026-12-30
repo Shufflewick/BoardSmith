@@ -53,7 +53,7 @@ export function assertGameName(name: string): void {
       'and <name> is that directory AND the package name, so it cannot be a path.\n' +
       'Change to the directory the project should live in, then pass a bare name:\n' +
       '  cd <the-parent-directory>\n' +
-      '  boardsmith init my-game --without-rulebook',
+      '  boardsmith init my-game',
   );
 
   if (name.length > MAX_GAME_NAME_LENGTH) {

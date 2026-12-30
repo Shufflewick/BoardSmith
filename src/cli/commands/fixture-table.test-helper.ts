@@ -29,7 +29,7 @@ function runScript(failure: string, args: readonly string[], options: { cwd?: st
 }
 
 function writeFixture(parent: string, name: string, flags: readonly string[], files: TableFiles): string {
-  const init = [join(REPO_ROOT, 'bin', 'boardsmith.js'), 'init', name, '--without-rulebook', ...flags];
+  const init = [join(REPO_ROOT, 'bin', 'boardsmith.js'), 'init', name, ...flags];
   runScript(`boardsmith init could not scaffold the ${name}`, init, { cwd: parent, timeout: INIT_WITHIN_MS });
   const dir = join(parent, name);
   for (const [path, text] of Object.entries(files)) {

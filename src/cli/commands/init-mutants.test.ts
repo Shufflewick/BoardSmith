@@ -11,7 +11,7 @@ import { commitAll, git } from '../lib/verify-result.test-helper.js';
 vi.setConfig({ testTimeout: 600_000 });
 
 // The first branch of a repository init scaffolded into carries the whole scaffold, and `boardsmith mutate` samples any of its mutants (#1915).
-async function firstBranchScaffold(name: string, options: Pick<InitOptions, 'realtime'>): Promise<string> {
+async function firstBranchScaffold(name: string, options: Pick<InitOptions, 'world' | 'realtime'>): Promise<string> {
   const tree = tempTree('bs-init-mutants-');
   const dir = join(tree, 'repo');
   mkdirSync(dir);
@@ -20,7 +20,7 @@ async function firstBranchScaffold(name: string, options: Pick<InitOptions, 'rea
   git(dir, 'switch', '-q', '-c', 'ingest-rules');
   const log = vi.spyOn(console, 'log').mockImplementation(() => {});
   try {
-    await initCommand(name, dir, { withoutRulebook: true, intoExisting: true, ...options });
+    await initCommand(name, dir, { intoExisting: true, ...options });
   } finally {
     log.mockRestore();
   }
@@ -38,6 +38,7 @@ async function everyMutant(dir: string) {
 describe('an untouched scaffold passes its first branch\'s mutation gate, whichever mutants are sampled (#1915)', () => {
   it.each([
     ['a table game', 'cursed', {}],
+    ['a world', 'lamps', { world: true }],
     ['a real-time game', 'pushy', { realtime: true }],
   ] as const)('%s: a fast test kills every mutant of its code', async (_kind, name, options) => {
     const result = await everyMutant(await firstBranchScaffold(name, options));

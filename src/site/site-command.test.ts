@@ -31,8 +31,15 @@ async function releasePackage(name: string, version: string, cli: string): Promi
   await addRelease(await packRelease(dir), addToFolder(join(root, name)));
 }
 
-const WORKS = "import { mkdirSync } from 'node:fs'; mkdirSync(process.argv[3]);";
+// Writes a game that installs this package, whose `boardsmith` then answers each check.
+const WORKS = `import { mkdirSync, writeFileSync } from 'node:fs';
+const [command, name] = process.argv.slice(2);
+if (command === 'init') {
+  mkdirSync(name);
+  writeFileSync(name + '/package.json', JSON.stringify({ name, dependencies: { '@boardsmith/engine': '*' } }));
+}`;
 const REFUSES_WORLDS = "if (process.argv.includes('--world')) { console.error('unknown option --world'); process.exit(1); }";
+const FAILS_ITS_TESTS = `${WORKS}\nif (command === 'test') { console.error('1 test failed'); process.exit(1); }`;
 
 async function tryCommands() {
   await releasePackage('mended', '0.2.0', REFUSES_WORLDS);
@@ -40,6 +47,7 @@ async function tryCommands() {
   await releasePackage('broken', '0.2.0', REFUSES_WORLDS);
   await releasePackage('worsened', '0.2.0', WORKS);
   await releasePackage('worsened', '0.10.0', REFUSES_WORLDS);
+  await releasePackage('untested', '0.2.0', FAILS_ITS_TESTS);
   const longAgo = new Date('2026-01-01');
   utimesSync(join(root, 'worsened', 'manifests', '0.2.0.json'), longAgo, longAgo);
   // An owner's own npm setting that passes over new releases, which a visitor's npm would not have.
@@ -48,11 +56,12 @@ async function tryCommands() {
     requireStartCommands(root, folderReleases(join(root, 'mended'))).then(() => 'every command ran'),
     rejectionMessage(requireStartCommands(root, folderReleases(join(root, 'broken')))),
     rejectionMessage(requireStartCommands(root, folderReleases(join(root, 'worsened')))),
+    rejectionMessage(requireStartCommands(root, folderReleases(join(root, 'untested')))),
   ]).finally(() => vi.unstubAllEnvs());
 }
 
 // npm takes seconds, so it runs here, where no test timeout applies.
-const [mended, broken, worsened] = WINDOWS ? [] : await tryCommands();
+const [mended, broken, worsened, untested] = WINDOWS ? [] : await tryCommands();
 
 const account = '0123456789abcdef0123456789abcdef';
 
@@ -102,6 +111,10 @@ describe.skipIf(WINDOWS)('the home page\'s commands before a deploy', () => {
   it('must all run in the newest release, whatever an older one did', () => {
     expect(mended).toBe('every command ran');
     for (const refusal of [broken, worsened]) expect(refusal).toMatch(/Nothing was deployed.*init my-game --world\n.*unknown option --world/s);
+  });
+
+  it('must each make a game that passes every check as it is', () => {
+    expect(untested).toMatch(/Nothing was deployed.*fails `npx boardsmith test`.*init my-game\n.*1 test failed/s);
   });
 });
 

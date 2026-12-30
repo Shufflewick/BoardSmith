@@ -1,5 +1,5 @@
 import { DESIGN_DIR, resolveDesignRelative } from '../lib/project-paths.js';
-import { generateTsConfig } from '../lib/project-scaffold.js';
+import { gameTsConfig } from '../lib/game-tsconfig.test-helper.js';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { promises as fs } from 'node:fs';
 import { createHash } from 'node:crypto';
@@ -1680,7 +1680,7 @@ describe('verifyExampleTranslateCommand — translate', () => {
     const project = join(dir, 'project');
     const withDefaults = {
       'rulebook/02-punch.md': SLICE_TEXT,
-      'tsconfig.json': generateTsConfig(),
+      'tsconfig.json': gameTsConfig(),
       'src/rules/index.ts':
         "export function checkPunch(input: { ready: boolean }): boolean {\n" +
         '  return input.ready;\n' +
@@ -2091,7 +2091,7 @@ describe('deferred-chunk worked examples and cross-chunk re-evaluation (#2079)',
       [WALKTHROUGH_SLICE]: WALKTHROUGH_TEXT,
       'chunks/core-turn/CHUNK.md': CORE_CHUNK_MD,
       'chunks/opening-crates/CHUNK.md': CRATES_CHUNK_MD,
-      'tsconfig.json': generateTsConfig(),
+      'tsconfig.json': gameTsConfig(),
       'src/rules/index.ts':
         'export function resolveArmory(ammo: number): number {\n  return Math.min(7, ammo + 2);\n}\n',
       ...overrides,

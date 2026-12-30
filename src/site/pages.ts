@@ -2,11 +2,12 @@ import { copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'no
 import { dirname, join, posix } from 'node:path';
 import { name as PACKAGE } from '../../package.json';
 import { escapeHtml } from '../cli/lib/project-scaffold.js';
+import { REGISTRY } from '../cli/lib/project-paths.js';
 import { unignoredFiles } from '../cli/lib/git-output.js';
 import { steppedScaffoldFiles } from '../cli/lib/stepped-scaffold.js';
 import { renderMarkdown, type Rendered } from './markdown.js';
 
-export const SITE = 'https://boardsmith.dev';
+export const SITE = REGISTRY;
 
 const START = `npx --${PACKAGE.split('/')[0]}:registry=${SITE} -p ${PACKAGE} boardsmith init my-game`;
 

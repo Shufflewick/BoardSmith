@@ -2,8 +2,8 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join, resolve } from 'node:path';
-import { generateScaffoldFiles } from './project-scaffold.js';
-import { steppedScaffoldFiles } from './stepped-scaffold.js';
+import { generateAgentInstructions, generateScaffoldFiles } from './project-scaffold.js';
+import { steppedScaffoldFiles, worldScaffoldFiles } from './stepped-scaffold.js';
 import { realtimeScaffoldFiles } from './realtime-scaffold.js';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -23,23 +23,15 @@ interface Surface {
 }
 
 function scaffoldSurfaces(): Surface[] {
-  const files = (backend: 'table' | 'realtime') =>
-    generateScaffoldFiles(
-      {
-        backend,
-        name: `gate-${backend}`,
-        displayName: 'Gate',
-        description: 'A project rendered by the vocabulary gate.',
-      },
-      `/tmp/gate-${backend}`,
-    );
-  return [
-    ...[...files('table'), ...steppedScaffoldFiles('Gate')].map((file) => ({ where: `init: ${file.path}`, text: file.content })),
-    ...[...files('realtime'), ...realtimeScaffoldFiles()].map((file) => ({
-      where: `init --realtime: ${file.path}`,
-      text: file.content,
-    })),
-  ];
+  const files = (backend: 'table' | 'world' | 'realtime') => {
+    const config = { backend, name: `gate-${backend}`, displayName: 'Gate', description: 'A project rendered by the vocabulary gate.' };
+    return [...generateScaffoldFiles(config, `/tmp/gate-${backend}`), ...generateAgentInstructions(config)];
+  };
+  return Object.entries({
+    init: [...files('table'), ...steppedScaffoldFiles('Gate')],
+    'init --world': [...files('world'), ...worldScaffoldFiles('Gate')],
+    'init --realtime': [...files('realtime'), ...realtimeScaffoldFiles()],
+  }).flatMap(([command, written]) => written.map((file) => ({ where: `${command}: ${file.path}`, text: file.content })));
 }
 
 function schemaSurfaces(): Surface[] {

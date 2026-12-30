@@ -5,13 +5,12 @@ import { styleText } from 'node:util';
 import ora from 'ora';
 import { generateAgentInstructions, generateScaffoldFiles, getRequiredDirectories, boardsmithDependencySpec, toDisplayName, type GeneratedFile, type ProjectConfig } from '../lib/project-scaffold.js';
 import { realtimeScaffoldFiles } from '../lib/realtime-scaffold.js';
-import { steppedScaffoldFiles } from '../lib/stepped-scaffold.js';
+import { steppedScaffoldFiles, worldScaffoldFiles } from '../lib/stepped-scaffold.js';
 import { ingestArchiveCommand, rulebookArchivePaths } from './ingest-archive.js';
 import { ingestHookAdvice, installIngestHook } from '../lib/ingest-hook.js';
 import { assertGameName } from '../lib/user-name.js';
 import { resolveUserPath } from '../lib/user-path.js';
 import { gitOutput } from '../lib/git-output.js';
-import { boardsmithInstallKind, boardsmithPackageRoot } from '../lib/boardsmith-version.js';
 import { hasLocalInstall, installLocalSkills } from './skills-command.js';
 
 export interface InitOptions {
@@ -19,9 +18,9 @@ export interface InitOptions {
   rulebook?: string;
   edition?: string;
   additionalSource?: string[];
-  withoutRulebook?: boolean;
   intoExisting?: boolean;
-  // A flag, not a prompt: init mostly runs from subagents and CI with no TTY, where a prompt hangs or needs a silent default.
+  // Flags, not a prompt: init often runs with no terminal, where a prompt hangs. The command line refuses both together.
+  world?: boolean;
   realtime?: boolean;
 }
 
@@ -31,9 +30,9 @@ interface ProjectScaffold {
   printNextSteps(firstSteps: string[]): void;
 }
 
-// What a scaffold says first: the steps into the project, then boardsmith dev.
+// What a scaffold says first: the steps into the project, then dev.
 function devFirst(firstSteps: readonly string[]): string {
-  return `\n${styleText('cyan', 'Next steps:')}\n\n${firstSteps.map((step) => `  ${step}`).join('\n')}\n  boardsmith dev\n`;
+  return `\n${styleText('cyan', 'Next steps:')}\n\n${firstSteps.map((step) => `  ${step}`).join('\n')}\n  npx boardsmith dev\n`;
 }
 
 const REALTIME_SCAFFOLD: ProjectScaffold = {
@@ -54,13 +53,27 @@ ${styleText('dim', 'Open the address it prints in one browser tab per seat: each
 
 ${styleText('cyan', 'Everything else runs through the same CLI:')}
 
-  ${styleText('dim', 'boardsmith test')}      ${styleText('dim', "- run your game's tests")}
-  ${styleText('dim', 'boardsmith smoke')}     ${styleText('dim', '- press the controls in two browser pages and check both hold the result')}
-  ${styleText('dim', 'boardsmith validate')}  ${styleText('dim', '- run pre-publish checks')}
-  ${styleText('dim', 'boardsmith --help')}    ${styleText('dim', '- see every command')}
+  ${styleText('dim', 'npx boardsmith test')}      ${styleText('dim', "- run your game's tests")}
+  ${styleText('dim', 'npx boardsmith smoke')}     ${styleText('dim', '- press the controls in two browser pages and check both hold the result')}
+  ${styleText('dim', 'npx boardsmith validate')}  ${styleText('dim', '- run pre-publish checks')}
+  ${styleText('dim', 'npx boardsmith --help')}    ${styleText('dim', '- see every command')}
 `);
   },
 };
+
+function steppedNextSteps(kind: 'game' | 'world', seats: string): ProjectScaffold['printNextSteps'] {
+  return (firstSteps) => {
+    console.log(`${devFirst(firstSteps)}
+${styleText('dim', `Open the address it prints: ${seats}, and saving the rules replays the moves so far.`)}
+
+${styleText('cyan', `The ${kind} is src/rules/index.ts. Three commands take it to players:`)}
+
+  ${styleText('dim', 'npx boardsmith dev')}       ${styleText('dim', '- play it, a seat per tab')}
+  ${styleText('dim', 'npx boardsmith test')}      ${styleText('dim', `- run its tests and the engine's checks of every ${kind}`)}
+  ${styleText('dim', 'npx boardsmith publish')}   ${styleText('dim', '- publish it (after `npx boardsmith verify`)')}
+`);
+  };
+}
 
 const TABLE_SCAFFOLD: ProjectScaffold = {
   config: (name) => ({
@@ -74,17 +87,23 @@ const TABLE_SCAFFOLD: ProjectScaffold = {
 
   sources: (config) => steppedScaffoldFiles(config.displayName),
 
-  printNextSteps: (firstSteps) => {
-    console.log(`${devFirst(firstSteps)}
-${styleText('dim', 'Open the address it prints: each browser tab picks its seat, and saving the rules replays the moves so far.')}
+  printNextSteps: steppedNextSteps('game', 'each browser tab picks its seat'),
+};
 
-${styleText('cyan', 'The game is src/rules/index.ts. Three commands take it to players:')}
+const WORLD_SCAFFOLD: ProjectScaffold = {
+  config: (name) => ({
+    name,
+    backend: 'world',
+    displayName: toDisplayName(name),
+    description: 'Walk a dark village together and keep its lamps lit.',
+    audience: 'casual',
+    tags: ['exploration'],
+    cooperative: true,
+  }),
 
-  ${styleText('dim', 'boardsmith dev')}       ${styleText('dim', '- play it, a seat per tab')}
-  ${styleText('dim', 'boardsmith test')}      ${styleText('dim', "- run its tests and the engine's checks of every game")}
-  ${styleText('dim', 'boardsmith publish')}   ${styleText('dim', '- publish it (after `boardsmith verify`)')}
-`);
-  },
+  sources: (config) => worldScaffoldFiles(config.displayName),
+
+  printNextSteps: steppedNextSteps('world', 'the menu at the left of the bar changes seat'),
 };
 
 async function initVersionControl(projectPath: string): Promise<void> {
@@ -150,20 +169,9 @@ function refuseConflicts(projectPath: string, name: string, paths: string[]): vo
   );
 }
 
-function assertRulebookDecision(name: string, options: InitOptions): void {
-  // --without-rulebook, not --no-rulebook: Commander reads --no-X as negating --rulebook instead of its own field.
-  if (!options.rulebook && !options.withoutRulebook) {
-    throw new Error(
-      'init requires an explicit rulebook decision.\n' +
-        '\nPass one of:\n' +
-        `  --rulebook <path>   archive that source rulebook into ${name}/ and write\n` +
-        '                      rulebook/INDEX.md provenance (edition via --edition)\n' +
-        '  --without-rulebook  no rulebook exists; the structured interview will supply\n' +
-        '                      the rulebook/ content instead\n' +
-        '\nExample:\n' +
-        `  boardsmith init ${name} --rulebook ~/path/to/rules.pdf`,
-    );
-  }
+export async function initCommand(name: string, cwd: string, options: InitOptions = {}): Promise<void> {
+  // Before anything is created or interpolated: name is the directory, package, identifier and class prefix at once (#240).
+  assertGameName(name);
 
   if (options.additionalSource?.length && !options.rulebook) {
     throw new Error(
@@ -171,24 +179,8 @@ function assertRulebookDecision(name: string, options: InitOptions): void {
         `Pass the rulebook too, e.g. boardsmith init ${name} --rulebook ~/path/to/rules.md --additional-source ~/path/to/reference.md`,
     );
   }
-}
 
-export async function initCommand(name: string, cwd: string, options: InitOptions = {}): Promise<void> {
-  // Before anything is created or interpolated: name is the directory, package, identifier and class prefix at once (#240).
-  assertGameName(name);
-
-  // The game links to the BoardSmith running init (#849), and npm clears its _npx cache (#1007).
-  const boardsmithRoot = boardsmithPackageRoot();
-  if (boardsmithInstallKind(boardsmithRoot) === 'npx-cache') {
-    throw new Error(
-      `This BoardSmith is running from npm's _npx cache (${boardsmithRoot}), which npm clears, and the new game would ` +
-        'link to it. Install BoardSmith, or clone it and run `npm link` in the clone, then run `boardsmith init` again.',
-    );
-  }
-
-  assertRulebookDecision(name, options);
-
-  const scaffold = options.realtime ? REALTIME_SCAFFOLD : TABLE_SCAFFOLD;
+  const scaffold = options.realtime ? REALTIME_SCAFFOLD : options.world ? WORLD_SCAFFOLD : TABLE_SCAFFOLD;
   const projectPath = options.intoExisting ? cwd : join(cwd, name);
 
   if (options.intoExisting) {
