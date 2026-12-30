@@ -141,8 +141,8 @@ export interface Seat<G> {
   onHanded(handler: (making: Making) => void): () => void;
   /** Hand the pick being made to the board, as the panel's "Choose on the board" does. */
   handToBoard(): void;
-  /** Used by the page, not by a board: the table the rules' zone kinds and names describe, with the first pick of each move open now; null in a game that describes none. */
-  readonly table: { readonly drawn: DrawnTable; readonly opening: ReadonlyMap<string, PickOffer> } | null;
+  /** Used by the page, not by a board: the table the rules' zone kinds and names describe, with the first pick of each move open now, and the table as the move being made was last checked against, which still names every option it offers; null in a game that describes none. */
+  readonly table: { readonly drawn: DrawnTable; readonly named: DrawnTable; readonly opening: ReadonlyMap<string, PickOffer> } | null;
   /** Show the table's latest view of this seat, and hand its listeners the events of the move that led to it; settles once the move being made, if any, is checked against it. */
   show(view: TableView, events?: readonly Json[]): Promise<void>;
 }
@@ -222,7 +222,8 @@ function putBack(was: Making, begun: Begun, picks: Picks): Making {
 /** A seat that talks to its table through `link`. Provide it to the board and the action panel with `provideSeat`. */
 export function createSeat<G>(link: TableLink): Seat<G> {
   const shown = shallowRef<TableView | null>(null);
-  const drawn = shallowRef<DrawnTable | null>(null);
+  // The table each view shown describes, kept as long as a move being made holds the view.
+  const tables = new WeakMap<object, DrawnTable>();
   const making = shallowRef<Making | null>(null);
   const error = shallowRef<string | null>(null);
   const listeners = new Set<(event: Json) => void>();
@@ -549,12 +550,15 @@ export function createSeat<G>(link: TableLink): Seat<G> {
       if (current !== null) for (const handler of boards.value) handler(current);
     },
     get table() {
-      return drawn.value === null ? null : { drawn: drawn.value, opening: opening.value };
+      const drawn = shown.value === null ? undefined : tables.get(shown.value);
+      if (drawn === undefined) return null;
+      return { drawn, named: (making.value === null ? undefined : tables.get(making.value.view)) ?? drawn, opening: opening.value };
     },
     show: (sent, events = []) => {
       const view = asDeclared(sent);
       const moved = view.offers?.step !== step() || shown.value === null;
-      drawn.value = drawnTable(sent.derived) ?? null;
+      const drawn = drawnTable(sent.derived);
+      if (drawn !== undefined) tables.set(view, drawn);
       shown.value = view;
       if (moved) sentAt = undefined;
       const current = making.value;

@@ -3,7 +3,7 @@ import type { Json } from '../state.js';
 import { plainly } from '../words.js';
 import type { PanelLabels, Seat } from './seat.js';
 
-/** A piece's name with what tells it from another of the same name: its cell, and whose it is when it is not the viewer's. */
+// A piece's name with what tells it from another of the same name: its cell, and whose it is when it is not the viewer's.
 export function pieceWords(zone: DrawnZone, id: string, viewer: number | null, names: (seat: number) => string): string {
   const cell = zone.cells?.[id];
   const owner = zone.owners?.[id] ?? zone.seat;
@@ -27,7 +27,7 @@ export function wordingOf(seat: Seat<unknown>, labels: () => PanelLabels | undef
     },
     option: (option: Json): string => {
       const { move, picks, next, view } = seat.making!;
-      return labels()?.option?.({ move, pick: next.name, option, picks, view } as never) ?? optionWords(seat.table?.drawn, move, next.name, option, names);
+      return labels()?.option?.({ move, pick: next.name, option, picks, view } as never) ?? optionWords(seat.table?.named, move, next.name, option, names);
     },
   };
 }

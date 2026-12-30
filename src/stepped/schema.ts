@@ -175,9 +175,9 @@ export function value(options?: { see?: 'nobody'; kind?: 'score' }): Field<unkno
 
 /**
  * A kind of piece. Annotate it as `PieceKind<YourInterface>` when it holds pieces of its own kind. `name` says what
- * players call one, in the Action Panel, on the table and to a screen reader, from the fields a seat sees of it.
+ * players call one, in the Action Panel, on the table and to a screen reader, from the fields a seat, or a spectator, sees of it.
  */
-export function piece<F extends Record<string, Field<unknown>>>(fields: F, options?: { readonly name: (piece: FieldsView<F, 'seat'>) => string }): PieceKind<FieldsState<F>, FieldsViews<F>> {
+export function piece<F extends Record<string, Field<unknown>>>(fields: F, options?: { readonly name: (piece: FieldsView<F, 'seat'> | FieldsView<F, 'spectator'>) => string }): PieceKind<FieldsState<F>, FieldsViews<F>> {
   return { kind: 'piece', fields, ...options } as PieceKind<FieldsState<F>, FieldsViews<F>>;
 }
 

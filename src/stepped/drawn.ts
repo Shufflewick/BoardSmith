@@ -108,7 +108,7 @@ function checkTops(name: string, fields: Fields): void {
   if (stray !== undefined) throw new Error(`${name}’s pile ${stray[0]} is topped by ${stray[1]}, which is not a field beside it. Name the field that holds the top piece’s id.`);
 }
 
-/** Refuse, when the game is declared, a pick or a pile that names a field which cannot be what it says. */
+// Refuse, when the game is declared, a pick or a pile that names a field which cannot be what it says.
 export function checkDrawn(name: string, schema: Schema<unknown>, moves: object): void {
   const { fields } = schema;
   for (const { label, pick, zones } of stagesIn(moves)) {
@@ -144,7 +144,7 @@ function nameOf(kind: FieldNode, piece: unknown, zone: string): string {
   return name;
 }
 
-/** What the rules send one audience beside its derived values, from its view: nothing for a game that gives no zone a kind and no pick a zone. */
+// What the rules send one audience beside its derived values, from its view: nothing for a game that gives no zone a kind and no pick a zone.
 export function drawnFor(game: GameRules<unknown>, view: Json, viewer: number | null): { readonly [DRAWN]?: DrawnTable } {
   const picks = pickZonesOf(game);
   if (picks === null) return {};
@@ -217,10 +217,10 @@ export function drawnFor(game: GameRules<unknown>, view: Json, viewer: number | 
   return { [DRAWN]: { seat: viewer, zones, facts, picks } };
 }
 
-/** What the rules tell the page to draw, from the derived values it was sent; undefined for a game that says nothing. */
+// What the rules tell the page to draw, from the derived values it was sent; undefined for a game that says nothing.
 export const drawnTable = (derived: unknown): DrawnTable | undefined => (isRecord(derived) ? (derived[DRAWN] as DrawnTable | undefined) : undefined);
 
-/** A view with only the derived values the author declared. */
+// A view with only the derived values the author declared.
 export function asDeclared<V extends { readonly derived: unknown }>(view: V): V {
   if (drawnTable(view.derived) === undefined) return view;
   const { [DRAWN]: _drawn, ...derived } = view.derived as Record<string, unknown>;

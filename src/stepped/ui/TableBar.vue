@@ -1,13 +1,14 @@
 <script setup lang="ts">
 // What the pieces on the table cannot say for themselves: the moves no piece starts, the pick being made, and the options of a pick that are nowhere on the table. Its controls are the Action Panel's own, on the seat both share.
 import { computed, nextTick, ref, watch } from 'vue';
+import MoveName from './MoveName.vue';
 import PickControls from './PickControls.vue';
 import { useSeat } from './seat.js';
 import type { TableMoves } from './table-moves.js';
 import type { wordingOf } from './wording.js';
 import './controls.css';
 
-const props = defineProps<{ moves: TableMoves; words: ReturnType<typeof wordingOf> }>();
+const props = defineProps<{ moves: TableMoves; words: ReturnType<typeof wordingOf>; destructive: readonly string[] }>();
 
 const seat = useSeat();
 const { listed, direct, onTable } = props.moves;
@@ -41,7 +42,9 @@ const starting = computed(() => either.format(direct.value.map(({ move, label })
     </template>
     <template v-else>
       <p v-if="direct.length > 0"><strong>{{ starting }}</strong>: choose a ringed piece</p>
-      <button v-for="offer in listed" :key="offer.move" type="button" @click="seat.start(offer.move)">{{ words.move(offer.move, offer.label) }}</button>
+      <button v-for="offer in listed" :key="offer.move" type="button" :class="{ 'bs-stepped-panel__destructive': destructive.includes(offer.move) }" @click="seat.start(offer.move)">
+        <MoveName :name="words.move(offer.move, offer.label)" :destructive="destructive.includes(offer.move)" />
+      </button>
     </template>
     <button v-if="seat.canUndo" type="button" @click="seat.undo()">Undo</button>
   </div>

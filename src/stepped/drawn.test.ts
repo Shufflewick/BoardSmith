@@ -91,6 +91,13 @@ describe('what the rules tell the table to draw', () => {
     piece({ power: value<number>({ see: 'nobody' }) }, { name: ({ power }) => String(power) });
   });
 
+  it('has a name read a field only its owner sees in a way a spectator’s view allows', () => {
+    const clue = { marks: perSeat(value<string>(), { see: 'owner' }) };
+    // @ts-expect-error a spectator has no marks of its own
+    piece(clue, { name: ({ marks }) => marks.mine });
+    piece(clue, { name: (seen) => ('marks' in seen ? seen.marks.mine : 'Clue') });
+  });
+
   it('names a piece with no name by its fields, in words', () => {
     const plain = defineSchema({ row: zone(piece({ goldCost: value<number>(), tags: value<string[]>(), tapped: value<boolean>() }), { kind: 'hand' }) });
     const own = rulesFor(plain);

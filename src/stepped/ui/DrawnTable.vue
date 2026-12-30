@@ -23,7 +23,8 @@ const props = defineProps<{
 }>();
 
 const seat = useSeat();
-const moves = tableMoves(seat);
+const destructive = computed(() => props.labels?.destructive ?? []);
+const moves = tableMoves(seat, () => destructive.value);
 const words = wordingOf(seat, () => props.labels, props.names);
 const drawn = computed(() => seat.table!.drawn);
 
@@ -110,7 +111,7 @@ watchEffect((onCleanup) => {
       </dl>
     </div>
     <div v-if="mine" class="bs-table__mine">
-      <TableBar v-if="seat.playing" :moves="moves" :words="words" />
+      <TableBar v-if="seat.playing" :moves="moves" :words="words" :destructive="destructive" />
       <dl v-if="mine.facts.length > 0" class="bs-table__facts">
         <div v-for="fact in mine.facts" :key="fact.key" :class="{ 'bs-table__score': fact.score }"><dt>{{ fact.label }}</dt><dd><PlainValue :value="fact.value" /></dd></div>
       </dl>

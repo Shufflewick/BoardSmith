@@ -3,6 +3,7 @@
 import { computed } from 'vue';
 import type { DrawnZone } from '../drawn.js';
 import type { ContrastInk } from '../../ui/utils/color-contrast.js';
+import { marksOf } from './marks.js';
 import TablePiece from './TablePiece.vue';
 import TableZone from './TableZone.vue';
 import { boardOf, type TableMoves } from './table-moves.js';
@@ -21,8 +22,8 @@ const props = defineProps<{
 
 const grid = computed(() => props.zone.grid!);
 
-// A cell is too small for most names, so a piece shows its initials, and the key under the grid says what they stand for.
-const initials = (name: string): string => (name.length <= 3 ? name : name.split(/\s+/).map((word) => [...word][0]).join('').slice(0, 3).toUpperCase());
+// The key under the grid says what each mark stands for.
+const marks = computed(() => marksOf(Object.values(props.zone.names)));
 
 interface Standing {
   readonly id: string;
@@ -39,7 +40,7 @@ const standing = computed(() => {
     const colour = owner === null ? undefined : props.colours(owner);
     const piece = {
       id,
-      mark: initials(props.zone.names[id]!),
+      mark: marks.value.get(props.zone.names[id]!)!,
       words: pieceWords(props.zone, id, props.viewer, props.names),
       lit: props.moves.lit(props.zone, id),
       picked: props.moves.picked(props.zone, id),
@@ -55,7 +56,7 @@ const rows = computed(() => {
     cells.slice(row * grid.value.cols, (row + 1) * grid.value.cols).map((cell) => ({ cell, pieces: standing.value.get(cell) ?? [], lit: props.moves.lit(props.zone, cell), picked: props.moves.picked(props.zone, cell) })),
   );
 });
-const legend = computed(() => [...new Map(Object.values(props.zone.names).map((name) => [name, initials(name)]))].filter(([name, mark]) => name !== mark));
+const legend = computed(() => [...marks.value].filter(([name, mark]) => name !== mark));
 
 // The pieces on no cell, such as those not yet placed.
 const beside = computed((): DrawnZone | null => {
@@ -71,7 +72,7 @@ const beside = computed((): DrawnZone | null => {
     <div class="bs-table__cells" :class="{ 'bs-table__cells--hex': grid.hex }" :style="{ '--cols': grid.cols, '--rows': grid.rows }">
       <div v-for="(row, at) in rows" :key="at" class="bs-table__line" :style="{ '--row': at }">
         <TablePiece v-for="{ cell, pieces, lit, picked } in row" :key="cell" class="bs-table__cell" :label="lit ? [cell, ...pieces.map(({ words }) => words)].join(', ') : undefined" :lit="lit" :picked="picked" @press="moves.press(cell)">
-          <TablePiece v-for="piece in pieces" :key="piece.id" class="bs-table__man" :label="piece.words" :lit="piece.lit && !lit" :picked="piece.picked" :style="piece.style" @press="moves.press(piece.id)">{{ piece.mark }}</TablePiece>
+          <TablePiece v-for="piece in pieces" :key="piece.id" class="bs-table__man" :label="piece.words" :lit="piece.lit && !lit" :picked="piece.picked" :style="{ ...piece.style, '--letters': piece.mark.length }" @press="moves.press(piece.id)">{{ piece.mark }}</TablePiece>
         </TablePiece>
       </div>
     </div>
@@ -193,7 +194,7 @@ const beside = computed((): DrawnZone | null => {
   display: grid;
   place-items: center;
   padding: 0;
-  font-size: clamp(0.625rem, calc(var(--cell) * 0.34), 1.125rem);
+  font-size: clamp(0.625rem, calc(var(--cell) * min(0.34, 1.05 / var(--letters))), 1.125rem);
   font-weight: 700;
   color: var(--bsg-ink);
   background: var(--bsg-surface-3);

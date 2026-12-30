@@ -34,9 +34,11 @@ afterEach(() => {
 async function pageOf(game: unknown, data: unknown, { seat = 1, seats = 2, ui = {}, stateView = false }: { seat?: number | 'spectator'; seats?: number; ui?: AnyTableUi; stateView?: boolean } = {}) {
   const rules = game as GameRules<unknown>;
   let state: State<unknown> = testTable(rules, { seats, data } as never).state;
+  let answers = true;
   const played: object[] = [];
   const frame = connectFrame((message) => {
     if (message.type !== 'request') return;
+    if (!answers) return;
     const { requestId } = message;
     const reply = (result: Extract<FromHost, { type: 'answer' }>['result']) => queueMicrotask(() => receive({ type: 'answer', requestId, result }));
     if (message.op === 'nextPick') return reply(nextPick(rules, state, { seat: seat as number, ...message.payload }));
@@ -67,6 +69,13 @@ async function pageOf(game: unknown, data: unknown, { seat = 1, seats = 2, ui = 
     board,
     press,
     played,
+    unanswered: () => { answers = false; },
+    // Another seat's move: the table stands at new data, one step on.
+    showWith: (next: unknown) => {
+      const at = testTable(rules, { seats, data: next } as never).state;
+      state = { ...at, steps: Object.fromEntries(Object.entries(state.steps).map(([one, step]) => [one, step + 1])) } as State<unknown>;
+      show();
+    },
     lit: () => board().findAll('[data-lit]').map((one) => one.attributes('aria-label') ?? one.text()),
     moves: () => board().findAll('.bs-table__moves button').map((one) => one.text()),
     panel: () => wrapper.find('#bs-actionbar'),
@@ -202,6 +211,46 @@ describe('a table drawn from the rules alone', () => {
     await page.press('8 of clubs');
     await page.press('Done');
     expect(page.played).toEqual([{ move: 'pair', picks: { cards: ['5', '8'] } }]);
+  });
+
+  it('offers a pick that may be empty as a button, so nothing at all can be chosen', async () => {
+    const some = rulesFor(eights);
+    const discard = some.move({ label: 'Discard any', who: () => 1 }).chooseMany('cards', ({ state, seat }) => ({ from: Object.keys(state.hands[seat]!), min: 0, max: 2 }), { zone: 'hands' }).apply(() => {});
+    const page = await pageOf(some.game({ name: 'Some', players: { min: 2, max: 2 }, setup: () => ({}) as never, moves: { discard } }), cardsAt);
+    expect(page.moves()).toEqual(['Discard any']);
+    await page.press('Discard any');
+    await page.press('Done');
+    expect(page.played).toEqual([{ move: 'discard', picks: { cards: [] } }]);
+  });
+
+  it('marks a destructive move as the Action Panel does, and never starts one from a press on a piece', async () => {
+    const page = await pageOf(cards, cardsAt, { ui: { labels: { destructive: ['draw', 'play8'] } } });
+    const marked = page.board().findAll('.bs-stepped-panel__destructive');
+    expect(marked.map((one) => one.text())).toEqual(['⚠Destructive: Play an eight', '⚠Destructive: Draw a card']);
+    expect(page.lit()).toEqual(['5 of hearts']);
+  });
+
+  it('keeps an option’s name while the table checks it against a view without its piece', async () => {
+    const market = rulesFor(eights);
+    const buy = market.move({ label: 'Buy', who: () => 1 }).choose('card', ({ state }) => Object.keys(state.discard), { zone: 'discard' }).apply(() => {});
+    const page = await pageOf(market.game({ name: 'Market', players: { min: 2, max: 2 }, setup: () => ({}) as never, moves: { buy } }), cardsAt);
+    await page.openPanel();
+    await page.wrapper.findAll('#bs-actionbar button').find((one) => one.text() === 'Buy')!.trigger('click');
+    const before = page.options();
+    page.unanswered();
+    page.showWith({ ...cardsAt, discard: {} });
+    await flushPromises();
+    expect(page.options()).toEqual(before);
+    expect(before.join()).toContain('King of diamonds');
+  });
+
+  it('marks no two kinds of piece alike on a grid, and keeps their numbers whole', async () => {
+    const chess = rulesFor(defineSchema({ men: zone(piece({ is: value<string>() }, { name: ({ is }) => is }), { kind: 'grid', board: squareGrid(3, 3) }) }));
+    const wait = chess.move({ label: 'Wait', who: () => 1 }).apply(() => {});
+    const names = ['King', 'Knight', 'Ship 1', 'Ship 10', 'K', 'Ox'];
+    const page = await pageOf(chess.game({ name: 'Chess', players: { min: 1, max: 1 }, setup: () => ({}) as never, moves: { wait } }), { men: Object.fromEntries(names.map((is, i) => [`${'abc'[i % 3]}${1 + Math.floor(i / 3)}`, { is }])) }, { seats: 1 });
+    const marks = page.board().findAll('.bs-table__man').map((one) => [one.attributes('aria-label')!.split(' at ')[0], one.text()]);
+    expect(Object.fromEntries(marks)).toEqual({ King: 'KI', Knight: 'KN', 'Ship 1': 'S1', 'Ship 10': 'S10', K: 'K', Ox: 'Ox' });
   });
 
   it('does not take a seat’s number for the card with that id', async () => {
