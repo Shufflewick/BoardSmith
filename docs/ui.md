@@ -309,6 +309,16 @@ const symbol = (cell: Cell): string => ({ 1: 'X', 2: 'O' })[marks.value[cell] ??
 
 Pressing an empty square starts "Place a mark" and plays it in one press, since the move has one pick. Pressing "Place a mark" in the panel instead shows the same squares as buttons there, while the board keeps them highlighted. Either way the move is the same.
 
+### A move with a second pick, or with none
+
+A move may need a pick that is on no square or card, such as the suit a wild card names. Once the player has made the first pick, `seat.making` says which pick is `next`, so offer its options while it is that one:
+
+```ts
+const naming = computed(() => SUITS.filter((suit) => seat.making?.next.name === 'suit' && seat.isTarget(suit)));
+```
+
+Draw a button for each, which calls `seat.pick(suit)`. A move with no picks, such as drawing a card, has nothing to press on the board, so give it a button that calls `seat.start('draw')`, enabled while `seat.moves` lists the move as `available`.
+
 ### Paths and picks of several
 
 A `choose` whose options are lists (a checkers jump `['e5', 'g3']`, a route) is built square by square: call `seat.extend(square)` on a press and highlight with `seat.canExtend(square)` and `seat.isPicked(square)`. The panel shows "So far:" and the paths still open. When the press is on something that is itself a pick (a piece whose id is the first pick), pick it instead:

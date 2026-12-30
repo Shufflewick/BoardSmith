@@ -43,8 +43,8 @@ which plays whichever seat the game awaits, so one person can play every seat.
 
 ## Documentation
 
-[docs/getting-started.md](./docs/getting-started.md) builds a small card game
-from start to publish. The full index is [docs/README.md](./docs/README.md).
+[docs/getting-started.md](./docs/getting-started.md) makes a card game and puts it
+online with friends in about ten minutes. The full index is [docs/README.md](./docs/README.md).
 
 - [Rules](./docs/rules.md) for the schema, moves, hidden information and undo
 - [The standard kit](./docs/kit.md) for cards, decks, turn order and grids

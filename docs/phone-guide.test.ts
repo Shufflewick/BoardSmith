@@ -1,6 +1,6 @@
 /**
  * The UI guide's phone section names only theme tokens that exist, links only pages and headings that exist,
- * and keeps the bar getting-started.md puts up front (#1613, #2023).
+ * and is where getting-started.md sends an author for it (#1613, #2023, #2239).
  */
 import { describe, it, expect } from 'vitest';
 import guide from './ui.md?raw';
@@ -44,11 +44,8 @@ describe('ui.md "Playing on a Phone"', () => {
   });
 });
 
-describe('getting-started.md mobile-first bar (#2023)', () => {
-  it('puts Portrait, one thumb and the five-person gate up front and links the phone section', () => {
-    const flat = gettingStarted.replace(/\s+/g, ' ');
-    expect(flat).toMatch(/Portrait, One Thumb/i);
-    expect(flat).toMatch(/five/i);
+describe('getting-started.md leaves phone quality to ui.md (#2239)', () => {
+  it('links the phone section', () => {
     expect(gettingStarted).toContain('./ui.md#playing-on-a-phone');
     expect(brokenLink('./ui.md#playing-on-a-phone', gettingStarted)).toBeNull();
   });

@@ -9,6 +9,7 @@ import { consumerInstall, declaredPeers } from './consumer-install.test-helper.j
 import { gameTsConfig } from '../cli/lib/game-tsconfig.test-helper.js';
 import { gameBlockFiles, markedDocBlocks } from './doc-typecheck-blocks.test-helper.js';
 import { expectCleanCompile } from './vue-tsc-run.test-helper.js';
+import gettingStarted from '../../docs/getting-started.md?raw';
 
 const blocks = markedDocBlocks('game');
 // A new project installs @vue/test-utils for its board tests, which the docs teach.
@@ -32,8 +33,15 @@ const { realtimeGame } = await rulesOf<{ realtimeGame: RealtimeGame<{ run: numbe
 const pathsOf = (doc: string) => blocks.filter((block) => block.doc === doc).map((block) => block.path);
 
 describe('the game code the docs teach (#511)', () => {
-  it('marks the whole getting-started game for compiling: its rules, its tests, its board and its UI file', () => {
-    expect(pathsOf('docs/getting-started')).toEqual(['src/rules/index.ts', 'tests/game.test.ts', 'src/ui/Board.vue', 'src/ui/index.ts']);
+  it('marks the whole getting-started game for compiling: its rules and its tests', () => {
+    expect(pathsOf('docs/getting-started')).toEqual(['src/rules/index.ts', 'tests/game.test.ts']);
+  });
+
+  it('quotes in getting-started only lines its rules hold, since the reader is told to find and change them (#2239)', () => {
+    const [rules] = blocks.filter((block) => block.doc === 'docs/getting-started');
+    const quoted = [...gettingStarted.matchAll(/(?<!-->\n)```ts\n([\s\S]*?)```/g)].map(([, code]) => code!);
+    expect(quoted.length).toBeGreaterThan(0);
+    for (const line of quoted) expect(rules!.code).toContain(`\n${line}`);
   });
 
   it('marks the rules, board and UI file of every aspect template for compiling (#645)', () => {

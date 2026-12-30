@@ -8,7 +8,8 @@
  * supplies networking, hosting and the social platform. Before this test the
  * repo never said it: `getting-started.md` opened with "a TypeScript framework
  * for building turn-based board and card games", named ShufflewickPub nowhere,
- * and mentioned an account nowhere.
+ * and mentioned an account nowhere. That page now walks the path itself (#2239),
+ * so it no longer carries the paragraph.
  *
  * The repo also had no root README.md at all, so a stranger arriving from GitHub
  * or npm was told nothing; it is a landing page here for that reason.
@@ -46,7 +47,6 @@ const read = (path: string) => PAGES[`/${path}`];
 const LANDING_PAGES: Array<{ path: string; docsPrefix: string }> = [
   { path: 'README.md', docsPrefix: './docs/' },
   { path: 'docs/README.md', docsPrefix: './' },
-  { path: 'docs/getting-started.md', docsPrefix: './' },
 ];
 
 /**

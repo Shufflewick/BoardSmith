@@ -20,7 +20,7 @@ yourself; for anything broader, dispatch a follow-up subagent of the `judgement`
 
 Every investigate dispatch names, by exact filename, the docs relevant to this chunk:
 
-- `node_modules/@boardsmith/engine/docs/getting-started.md`, `node_modules/@boardsmith/engine/docs/rules.md`,
+- `node_modules/@boardsmith/engine/docs/project.md`, `node_modules/@boardsmith/engine/docs/rules.md`,
   `node_modules/@boardsmith/engine/docs/kit.md`, `node_modules/@boardsmith/engine/docs/ui.md` and
   `node_modules/@boardsmith/engine/docs/testing.md` — always. The game is written with `@boardsmith/engine/stepped`:
   rules in `src/rules/index.ts`, the board in `src/ui/Board.vue` (given to `defineUi` in `src/ui/index.ts`), tests through `table(...)`.
@@ -68,7 +68,7 @@ the reads together rather than one after another (none depends on another):
   - RULINGS.md (rulings outrank the rulebook — read it as the composite source of truth
     together with the slices above)
   - DECISIONS.md
-  - {resolvedDocList} (node_modules/@boardsmith/engine/docs/getting-started.md, rules.md, kit.md, ui.md
+  - {resolvedDocList} (node_modules/@boardsmith/engine/docs/project.md, rules.md, kit.md, ui.md
     and testing.md, and any of node_modules/@boardsmith/engine/docs/bots.md / tutorials.md /
     persistent-worlds.md that apply to this chunk)
   - DESIGN.md (only if this chunk's `## ui:` tag is touches or major)

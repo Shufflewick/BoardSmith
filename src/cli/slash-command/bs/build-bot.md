@@ -18,7 +18,7 @@ needs no bot change. Your job is two functions and the tests that prove them:
 
 Read `node_modules/@boardsmith/engine/docs/bots.md` in full before writing anything, and
 `node_modules/@boardsmith/engine/docs/rules.md` and `node_modules/@boardsmith/engine/docs/testing.md` for the rules
-and the test kit. `node_modules/@boardsmith/engine/docs/getting-started.md` says how a project is laid out.
+and the test kit. `node_modules/@boardsmith/engine/docs/project.md` says how a project is laid out.
 
 ## How to Talk to the Designer
 

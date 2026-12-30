@@ -40,7 +40,7 @@ const SOURCE_DOCS = [...SHIPPED]
 describe('shipped docs (#996)', () => {
   it('the skills name the docs investigation reads', () => {
     expect([...NAMED_DOCS]).toEqual(
-      expect.arrayContaining(['docs/getting-started.md', 'docs/rules.md', 'docs/kit.md', 'docs/ui.md', 'docs/testing.md']),
+      expect.arrayContaining(['docs/project.md', 'docs/rules.md', 'docs/kit.md', 'docs/ui.md', 'docs/testing.md']),
     );
   });
 
