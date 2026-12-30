@@ -9,8 +9,8 @@ import.meta.glob(['/{src,docs,scripts,bin,planning}/**/*', '/*.{json,md,mjs,ts}'
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 
-// CLAUDE.md is the owner's to change. The rest record what past versions were called, and this file spells the old name to test for it.
-const NOT_SCANNED = ['CLAUDE.md', '.fallow', 'docs/migration-guide.md', 'src/contract/engine-contract.json', 'scripts/no-old-package-name.test.mjs'];
+// These record what past versions were called, except this file, which spells the old name to test for it.
+const NOT_SCANNED = ['.fallow', 'docs/migration-guide.md', 'src/contract/engine-contract.json', 'scripts/no-old-package-name.test.mjs'];
 
 // The package was called boardsmith until #2231. The commands, boardsmith.json, .boardsmith/ and the BoardSmith name itself stay.
 const OLD_NAME = [
