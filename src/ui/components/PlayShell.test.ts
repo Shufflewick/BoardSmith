@@ -457,6 +457,21 @@ describe('the menu bar and the sidebar footer (#2084)', () => {
       expect(wrapper.find('[role="dialog"]').exists()).toBe(false);
       wrapper.unmount();
     });
+
+    it('leaves the keyboard where it is as the host\'s button appears, so Space stays the game\'s, and takes it back only as its menu closes (#2232)', async () => {
+      const wrapper = mountShell({ sidebarRail: true }, controls, { attachTo: document.body });
+      await wrapper.setProps({ hostChrome: { items: ['home', 'chat'] } });
+      await nextTick();
+      expect(document.activeElement).toBe(document.body);
+      const opener = wrapper.get('[aria-label="Shufflewick menu"]');
+      await opener.trigger('click');
+      await nextTick();
+      expect(document.activeElement).toBe(wrapper.get('[role="dialog"] [aria-label="Back to Shufflewick"]').element);
+      await wrapper.get('[role="dialog"]').trigger('keydown', { key: 'Escape' });
+      await nextTick();
+      expect(document.activeElement).toBe(opener.element);
+      wrapper.unmount();
+    });
   });
 
   it('takes the host\'s notice out of reach under the open phone menu\'s scrim (#2036)', async () => {
