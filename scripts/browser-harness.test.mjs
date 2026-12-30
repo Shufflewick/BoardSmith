@@ -129,7 +129,7 @@ describe('#358: a browser regression finds the packages where Node does', () => 
   });
 });
 
-const inLibrary = (path) => /^src\/(?!cli\/|testing\/)/.test(path);
+const inLibrary = (path) => /^src\/(?!cli\/|testing\/|site\/)/.test(path);
 
 // `import { type A }` still loads its module: verbatimModuleSyntax keeps it as `import {}`.
 const isStaticLoad = (node) =>
@@ -182,7 +182,7 @@ describe('#533: every browser regression runs automatically', () => {
     const step = policy.merge.extraMergeSteps.find((s) => s.name === 'browser');
     expect(step).toMatchObject({ run: 'node bin/boardsmith.js test --browser' });
     const runsFor = (path) => new RegExp(step.whenChanged).test(path);
-    for (const path of ['src/ui/components/PlayShell.vue', 'src/stepped/ui/TablePage.vue', 'src/cli/dev-host/stepped-host-main.ts', 'scripts/ordered-list-browser.mjs', 'docs/motion/hidden-information.js']) {
+    for (const path of ['src/ui/components/PlayShell.vue', 'src/stepped/ui/TablePage.vue', 'src/cli/dev-host/stepped-host-main.ts', 'scripts/ordered-list-browser.mjs', 'docs/motion/hidden-information.js', 'docs/getting-started.md', 'src/site/home.html', 'src/site/site.css']) {
       expect(runsFor(path), path).toBe(true);
     }
     const missing = browserSuiteFiles().filter((path) => !runsFor(path));
