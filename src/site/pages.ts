@@ -77,7 +77,7 @@ function menu(docs: readonly Doc[], shown: Doc): string {
 
 function homePage(root: string): string {
   const [rules] = steppedScaffoldFiles('My Game');
-  const words: Record<string, string> = { start: escapeHtml(START), rules: escapeHtml(rules!.content.trimEnd()) };
+  const words: Record<string, string> = { start: START.split(' ').map((word) => `<span>${escapeHtml(word)}</span>`).join(' '), rules: escapeHtml(rules!.content.trimEnd()) };
   const body = readFileSync(join(root, 'src', 'site', 'home.html'), 'utf8').replace(/\{\{(\w+)\}\}/g, (_, name: string) => words[name]!);
   return page('BoardSmith: write the rules of a board game and play it', 'A TypeScript library for making digital board games. Write the rules and play them in your browser straight away.', body.trimEnd());
 }

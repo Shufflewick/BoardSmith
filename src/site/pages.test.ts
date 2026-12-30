@@ -35,7 +35,8 @@ describe('the site built from this repository', () => {
   });
 
   it('shows the one start command on the home page', () => {
-    expect(read('index.html')).toContain('<code id="start">npx --@boardsmith:registry=https://boardsmith.dev -p @boardsmith/engine boardsmith init my-game</code>');
+    const command = /<code id="start">(.*?)<\/code>/.exec(read('index.html'))?.[1];
+    expect(command?.replaceAll(/<\/?span>/g, '')).toBe('npx --@boardsmith:registry=https://boardsmith.dev -p @boardsmith/engine boardsmith init my-game');
   });
 
   it('shows on the home page the rules that command writes', () => {

@@ -52,6 +52,7 @@ pre code { overflow-wrap: normal; }
 .command { display: flex; align-items: stretch; margin-top: 2.25rem; color: var(--paper); background: var(--ink); }
 .command pre { flex: 1; min-width: 0; padding: 1.25rem 1.5rem; }
 .command code { font-size: 1rem; white-space: pre-wrap; }
+.command span { white-space: nowrap; }
 .command :focus-visible { outline-color: var(--paper); outline-offset: -6px; }
 button { flex: none; min-height: 2.75rem; padding: 0 1.5rem; border: 0; border-left: 1px solid var(--paper); font: 600 0.875rem/1.5 system-ui, sans-serif; color: inherit; background: none; cursor: pointer; }
 button:hover { text-decoration: underline; text-underline-offset: 0.22em; }
@@ -122,7 +123,8 @@ td code { font-size: 0.8125rem; }
 }
 @media (max-width: 45rem) {
   .command { flex-direction: column; }
-  .command pre { padding: 1.125rem 1.25rem; }
+  .command pre { padding: 1.125rem 1rem; }
+  .command code { font-size: 0.75rem; }
   button { border: solid var(--paper); border-width: 1px 0 0; }
   .ideas { grid-template-columns: minmax(0, 1fr); gap: 2.25rem; }
 }
