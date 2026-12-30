@@ -6,6 +6,7 @@ import { posted } from '../ui/host/format.js';
 import {
   REALTIME_SMOKE_ANNOTATION,
   RealtimePageLog,
+  changedTheState,
   controlName,
   controlProblem,
   type RealtimeSmokeControl,
@@ -20,14 +21,17 @@ export interface RealtimeSmokeTestOptions<State, Input extends InputValue> {
   /** The game's `realtimeGame`, which the check plays headless to tell what each control changed. */
   readonly game: RealtimeGame<State, Input>;
   /**
-   * Every control a player has, pressed in this order on seat 1's page. Each must change the state when pressed, so
-   * order them so it does: paint before moving onto a painted cell, say.
+   * Every control a player has, pressed in this order on seat 1's page, each again until it changes the state. Order
+   * them so each can: paint before moving onto a painted cell, say.
    */
   readonly controls: readonly RealtimeSmokeControl[];
 }
 
 // The relay reads inputs between its steps, so an input it took late lands a step or two late, well inside this margin.
 const SETTLE_STEPS = 20;
+
+// Enough to outlast a briefing, or a wait to come back into play, when a game takes no input.
+const MOST_PRESSES = 20;
 
 // Only stops a page that never answers; every wait ends as soon as what it waits for happens.
 const HUNG_MS = 60_000;
@@ -173,7 +177,7 @@ async function pressEachControl<State, Input extends InputValue>(
 ): Promise<string[]> {
   const pressed: string[] = [];
   let since = driver.log.lastStep;
-  for (const control of options.controls) {
+  const press = async (control: RealtimeSmokeControl): Promise<boolean> => {
     const name = controlName(control);
     const before = driver.log.inputs.length;
     await holdWhile(driver.page, control, () => watch.until(() => driver.log.inputs.length > before, `${driver.log.name} to send an input while ${name} was held`));
@@ -183,8 +187,19 @@ async function pressEachControl<State, Input extends InputValue>(
     await watch.until(() => pages.every((page) => page.checksums.has(end)), `both pages to report their state after step ${end}`);
     const problem = controlProblem(options.game, driver.log, pages, control, since, end);
     if (problem !== null) throw new Error(problem);
-    pressed.push('key' in control ? control.key : control.touch);
+    const changed = changedTheState(options.game, driver.log, since, end);
     since = end;
+    return changed;
+  };
+  for (const control of options.controls) {
+    let presses = 1;
+    while (!(await press(control))) {
+      if (presses === MOST_PRESSES) {
+        throw new Error(`Pressing ${controlName(control)} on ${driver.log.name} sent seat 1's input, but the state is the same as without it, each of ${presses} times, so it changed nothing. Press it where it changes the state, or move it later in \`controls\`.`);
+      }
+      presses += 1;
+    }
+    pressed.push('key' in control ? control.key : control.touch);
   }
   return pressed;
 }

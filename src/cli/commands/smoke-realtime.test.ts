@@ -38,7 +38,19 @@ describe('boardsmith smoke on a real-time game (#1922)', () => {
     const dir = await scaffoldWith('tests/browser/smoke.spec.ts', ["{ touch: '.bs-touch-action-button' },", "{ touch: '.bs-touch-action-button' },\n    { key: 'Space' },"]);
     const { outcome } = await smokeIn(dir);
     expect(outcome.passed).toBe(false);
-    expect(outcome.summary).toMatch(/Pressing the Space key on the phone page sent seat 1's input, but the state after step \d+ is the same as without it/);
+    expect(outcome.summary).toMatch(/Pressing the Space key on the phone page sent seat 1's input, but the state is the same as without it, each of \d+ times/);
+  });
+
+  it('presses a control again while the game is not taking input, such as during an opening briefing (#2232)', async () => {
+    const dir = await scaffoldWith(
+      'src/rules/index.ts',
+      ['  readonly cells: readonly number[];\n}', '  readonly cells: readonly number[];\n  readonly briefing?: number;\n}'],
+      ['  step: (state, { inputs }) => {', '  step: (state, { inputs }) => {\n    const briefing = state.briefing ?? 60;\n    if (briefing > 0) return { ...state, briefing: briefing - 1 };'],
+      ['return { pawns, cells };\n  },\n\n  // The match ends', 'return { pawns, cells, briefing };\n  },\n\n  // The match ends'],
+    );
+    const { outcome } = await smokeIn(dir);
+    expect(outcome.summary).toContain('changed the state both pages held');
+    expect(outcome.passed).toBe(true);
   });
 
   it('presses the shown touch control when a hidden one matching it comes first on the page', async () => {

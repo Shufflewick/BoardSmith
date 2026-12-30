@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { stateChecksum } from '../realtime/checksum.js';
 import { playRealtime, type RealtimeGame, type StepRecord } from '../realtime/game.js';
 import { REALTIME_PROTOCOL_VERSION } from '../realtime/protocol.js';
-import { RealtimePageLog, controlProblem } from './realtime-smoke-log.js';
+import { RealtimePageLog, changedTheState, controlProblem } from './realtime-smoke-log.js';
 
 const counter: RealtimeGame<number, number> = {
   seats: { min: 1, max: 2 },
@@ -42,6 +42,15 @@ describe('the real-time smoke check (#1922)', () => {
   it('says when no step after the press carried the seat\'s input', () => {
     const one = pageWith('page one', 1, [played(0), played(1), played(2)]);
     expect(controlProblem(counter, one, [one], key, 1, 2)).toMatch(/no step the relay played through step 2 carried an input from seat 1/);
+  });
+
+  it('sees a change that is gone again by the last step, such as a held button that did nothing else (#2232)', () => {
+    const holding: RealtimeGame<boolean, number> = { seats: { min: 1, max: 2 }, setup: () => false, step: (_state, { inputs }) => inputs.has(1), outcome: () => null };
+    const deaf: RealtimeGame<boolean, number> = { ...holding, step: (state) => state };
+    const one = pageWith('page one', 1, []);
+    expect(changedTheState(holding, one, 0, 2)).toBe(true);
+    expect(changedTheState(holding, one, 1, 2)).toBe(false);
+    expect(changedTheState(deaf, one, 0, 2)).toBe(false);
   });
 
   it('notes a second snapshot, which the relay sends only to a page out of step or reconnecting', () => {

@@ -86,6 +86,10 @@ export class RealtimePageLog {
   }
 }
 
+const playedChecksum = <State, Input extends InputValue>(game: RealtimeGame<State, Input>, log: InputLog<InputValue>): number =>
+  stateChecksum(playRealtime(game as RealtimeGame<State, InputValue>, log));
+
+/** What is wrong with the match after a control was pressed, or null. */
 export function controlProblem<State, Input extends InputValue>(
   game: RealtimeGame<State, Input>,
   driver: RealtimePageLog,
@@ -99,8 +103,7 @@ export function controlProblem<State, Input extends InputValue>(
   if (!driver.played(seat, since, end)) {
     return `${driver.name} sent an input while ${name} was held, but no step the relay played through step ${end} carried an input from seat ${seat}.`;
   }
-  const play = (log: InputLog<InputValue>) => stateChecksum(playRealtime(game as RealtimeGame<State, InputValue>, log));
-  const expected = play(driver.inputLog(end));
+  const expected = playedChecksum(game, driver.inputLog(end));
   for (const page of pages) {
     const held = page.checksums.get(end);
     if (held !== expected) {
@@ -110,8 +113,11 @@ export function controlProblem<State, Input extends InputValue>(
       );
     }
   }
-  if (play(driver.inputLog(end, { seat, since })) === expected) {
-    return `Pressing ${name} on ${driver.name} sent seat ${seat}'s input, but the state after step ${end} is the same as without it, so it changed nothing. Press it where it changes the state, or move it later in \`controls\`.`;
-  }
   return null;
+}
+
+/** Whether any state from step `since` to `end` differs from the one the same steps give without the seat's input. */
+export function changedTheState<State, Input extends InputValue>(game: RealtimeGame<State, Input>, driver: RealtimePageLog, since: number, end: number): boolean {
+  const without = { seat: driver.seat!, since };
+  return Array.from({ length: end - since }, (_, offset) => end - offset).some((step) => playedChecksum(game, driver.inputLog(step)) !== playedChecksum(game, driver.inputLog(step, without)));
 }
