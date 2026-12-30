@@ -27,7 +27,7 @@ export interface RecordedMove {
   readonly seat: number;
   readonly move: string;
   readonly picks: Readonly<Record<string, Json>>;
-  /** In a world with wake moves, the time the host stamped on the move. */
+  /** In a world, the time the host stamped on the move; a recording made before every world's moves had one may lack it. */
   readonly now?: number;
 }
 

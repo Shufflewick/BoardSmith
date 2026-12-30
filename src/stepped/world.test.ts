@@ -194,6 +194,18 @@ describe('whether a move is available never loads a partition', () => {
 });
 
 describe('a world declares who sees each partition', () => {
+  it('works shared derived values out from the partitions kept for everyone, never a room, even one every seat sees, as the platform does', () => {
+    const lobby = worldRulesFor(schema);
+    const shared = lobby.world({
+      name: 'Lobby',
+      seats: 2,
+      setup: () => ({ standing: {}, rooms: { r0: { seenBy: SEATS, visitors: 3 } }, notes: {}, report: [] }),
+      moves: {},
+      derived: { shared: (view) => ({ open: view.rooms.length }), mine: (view) => ({ seen: view.rooms.length }) },
+    });
+    expect(world(shared).view(1).derived).toEqual({ open: 0, seen: 1 });
+  });
+
   it('refuses a zone seen by everyone, which would put the whole world in every view', () => {
     const open = worldRulesFor(defineSchema({ rooms: zone(room) }));
     expect(() => open.world({ name: 'Open', seats: 1, setup: () => ({ rooms: {} }), moves: {} })).toThrow("Declare it { see: 'each' }");

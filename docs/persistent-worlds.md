@@ -168,7 +168,8 @@ state as usual, and the platform loads what the move reaches.
 - **A move may run 50 times at most.** A move, a pick, a wake or a handler that still reaches for
   more partitions after its 50th run fails: "The game's rules failed, so nothing changed: the move
   reached for more partitions 50 times. For the game's developer: give it a hint naming what it
-  loads." A short walk works without a hint, and a long one needs it.
+  loads." A short walk works without a hint, and a long one needs it. Only a move takes a hint: have a
+  wake or a handler that would reach that far do part of the work, and set a wake for the rest.
 - **`who` and `when` read only what the seat sees.** Whether a move is available is worked out from
   the seat's own partitions and never loads one. In a hosted world (`boardsmith dev`, `world()` in
   your tests, and `boardsmith test`), a `who` or `when` that reads a partition the seat does not see throws: "A
@@ -487,6 +488,8 @@ export const frontier = rules.world({
 A seat's view holds only the partitions it sees: the rooms whose `seenBy` lists it, every seat's
 `at`, its own `carrying`, and `lit`. Rooms it does not see are not in its view at all, not even as
 face-down entries. Moving a seat in or out of a room's `seenBy` is what shows or hides the room.
+A watcher, and `derived.shared`, get only what is declared for everyone, here `at` and `lit`: no
+room, even one every seat stands in. Work out what depends on a room in `derived.mine`.
 
 Log lines follow the same rule. Address a line about a room to that room's `seenBy`, as `walk` does.
 A line with no `to` goes to every seat.

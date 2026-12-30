@@ -196,7 +196,6 @@ export function createDevTable(game: GameRules<unknown>, options: Deal & { reado
   // The moves the last table made were made from the edit, so with it dropped none of them are played.
   const editDropped = options.edited != null && edited === null;
   const hidden = hiddenFields(schemaJson(game.schema));
-  const clocked = game.world === true && game.wakes !== undefined;
   let moves: RecordedStep[] = [];
   // Each move's undo row, beside it in the move list.
   let rows: UndoRow[] = [];
@@ -358,14 +357,10 @@ export function createDevTable(game: GameRules<unknown>, options: Deal & { reado
   // What the pages are shown of where the table stands, with what the next showing tells; throws what the rules throw.
   const showing = (): DevTableShown => {
     const position = positions[at]!;
-    const { seatOffers, frames, watching } = running(() => {
-      const sight = seen(position.state);
-      return {
-        seatOffers: sight.offers,
-        frames: Object.fromEntries(Array.from({ length: deal.seats }, (_, i) => [i + 1, frame(i + 1, position, fresh, sight)])),
-        watching: watcher(position, fresh, sight),
-      };
-    });
+    const sight = seen(position.state);
+    const seatOffers = sight.offers;
+    const frames = Object.fromEntries(Array.from({ length: deal.seats }, (_, i) => [i + 1, frame(i + 1, position, fresh, sight)]));
+    const watching = watcher(position, fresh, sight);
     const notice = notices.join(' ');
     const seated = game.world === true ? held() : Array.from({ length: deal.seats }, (_, i) => i + 1);
     const players = seated.map((seat) => ({ seat, name: bots.includes(seat) ? `Seat ${seat} (bot)` : `Seat ${seat}` }));
@@ -473,14 +468,14 @@ export function createDevTable(game: GameRules<unknown>, options: Deal & { reado
       const noSeat = seatRefusal(positions[at]!.state, seat, 'game');
       if (noSeat !== undefined) return { ok: false, reason: noSeat };
       if (submission.step !== positions[at]!.state.steps[seat]) return stale;
-      if (clocked) wakeUntil(now);
+      wakeUntil(now);
       if (submission.step !== positions[at]!.state.steps[seat]) return stale;
-      return record({ seat, move: submission.move, picks: submission.picks, ...(clocked ? { now } : {}) });
+      return record({ seat, move: submission.move, picks: submission.picks, ...(game.world === true ? { now } : {}) });
     },
     // Recorded whether or not the world has a handler for it, as `after` runs either way; a table game has no presence, and none is recorded while the table stands back in time.
     presence(seat: number, change: PresenceChange, now: number): Answer {
       if (game.world !== true || at !== moves.length) return { ok: true };
-      if (clocked) wakeUntil(now);
+      wakeUntil(now);
       if (isEnded(positions[at]!.state)) return { ok: true };
       return record({ presence: change, seat, now });
     },

@@ -619,6 +619,28 @@ describe("the dev host's table loads a world's partitions as the platform does",
     expect(() => table.presence(1, 'arrive', 1000)).toThrow(UNLISTED);
   });
 
+  it('gives every move a time, so one that hands on all its tools runs in a world with no wakes', () => {
+    const plain = worldRulesFor(defineSchema({ waves: value<number>() }));
+    const wave = plain.move({ label: 'Wave', who: both }).apply(({ draft, ...tools }) => {
+      draft.waves += Object.keys(tools).length > 0 ? 1 : 0;
+    });
+    const porch = plain.world({ name: 'Porch', seats: 2, setup: () => ({ waves: 0 }), moves: { wave } }) as unknown as GameRules<unknown>;
+    const table = createDevTable(porch, { seats: 2, seed: 'dev', options: {}, carried: null, bots: [] });
+    expect(table.play(1, { move: 'wave', picks: {}, step: 0 }, 5)).toEqual({ ok: true });
+    expect(table.shown()).toMatchObject({ moves: [{ seat: 1, move: 'wave', now: 5 }], data: { waves: 1 } });
+  });
+
+  it('does not say nothing changed when the move was made and a seat cannot be shown the world after it', () => {
+    const sealing = warren.move({ label: 'Seal', who: both }).apply(({ draft }) => {
+      draft.rooms['r0']!.seenBy = [];
+    });
+    const peek = warren.move({ label: 'Peek', who: () => [1], when: ({ state }) => state.rooms['r0']!.next !== '' || 'It is sealed.' }).apply(() => {});
+    const table = createDevTable({ ...game, moves: { sealing, peek } } as unknown as GameRules<unknown>, { seats: 2, seed: 'dev', options: {}, carried: null, bots: [] });
+    expect(move(table, 1, 'sealing')).toEqual({ ok: true });
+    expect(table.recording().moves).toHaveLength(1);
+    expect(() => table.shown()).toThrow(/^A move's who or when read rooms\/r0, which seat 1 does not see\./);
+  });
+
   it('says why in the same words when reloaded rules fail a move already made', () => {
     const table = dug();
     move(table, 1, 'peer', { to: 'r8' });
