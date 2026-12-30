@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
+import { linkSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { readIfExistsSync } from '../cli/lib/read-if-exists.js';
 import type { Releases } from './registry.js';
@@ -8,11 +8,16 @@ export function addToFolder(folder: string): AddFile {
   return async (key, bytes) => {
     const path = join(folder, key);
     mkdirSync(dirname(path), { recursive: true });
+    // Linked in once whole, since a link never replaces a file and an interrupted write would leave part of one.
+    const whole = `${path}.part`;
+    writeFileSync(whole, bytes);
     try {
-      writeFileSync(path, bytes, { flag: 'wx' });
+      linkSync(whole, path);
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
       if (!readFileSync(path).equals(bytes)) throw alreadyReleased(key);
+    } finally {
+      rmSync(whole);
     }
   };
 }

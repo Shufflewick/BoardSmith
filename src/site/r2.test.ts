@@ -32,7 +32,7 @@ const servers: Server[] = [];
 afterAll(() => servers.forEach((server) => server.close()));
 
 // Answers a write as Cloudflare documents it: a lock is checked before If-None-Match, and refuses with 409 ObjectLockedByBucketPolicy.
-async function bucket({ locked, holds = {}, denied = false }: { locked: boolean; holds?: Record<string, string>; denied?: boolean }) {
+async function bucket({ locked, holds = {}, denied = false }: { locked: RegExp; holds?: Record<string, string>; denied?: boolean }) {
   const objects = new Map(Object.entries(holds));
   const server = createServer(async (request, response) => {
     const key = request.url!.replace('/boardsmith-releases/', '');
@@ -41,7 +41,7 @@ async function bucket({ locked, holds = {}, denied = false }: { locked: boolean;
     const error = (status: number, code: string) => response.writeHead(status).end(`<Error><Code>${code}</Code></Error>`);
     if (denied) return error(403, 'AccessDenied');
     if (request.method === 'GET') return objects.has(key) ? response.end(objects.get(key)) : error(404, 'NoSuchKey');
-    if (objects.has(key) && locked) return error(409, 'ObjectLockedByBucketPolicy');
+    if (objects.has(key) && locked.test(key)) return error(409, 'ObjectLockedByBucketPolicy');
     if (objects.has(key) && request.headers['if-none-match'] === '*') return error(412, 'PreconditionFailed');
     objects.set(key, Buffer.concat(chunks).toString());
     return response.end();
@@ -49,31 +49,42 @@ async function bucket({ locked, holds = {}, denied = false }: { locked: boolean;
   servers.push(server);
   await new Promise<void>((ready) => server.listen(0, '127.0.0.1', ready));
   const endpoint = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-  return { objects, add: addToR2({ endpoint, keyId: 'id', secret: 'do-not-show' }) };
+  const released = () => Object.fromEntries([...objects].filter(([key]) => !key.endsWith('/lock-check')));
+  return { released, open: () => addToR2({ endpoint, keyId: 'id', secret: 'do-not-show' }) };
 }
 
+const EVERYTHING = /^/;
+const NOTHING = /$^/;
+
 describe('adding a file to the release bucket', () => {
-  it('adds a new file, and accepts the same file again', async () => {
-    const { objects, add } = await bucket({ locked: true });
+  it('adds a new file, and accepts the same file again, in this release or a later one', async () => {
+    const { released, open } = await bucket({ locked: EVERYTHING });
+    const add = await open();
     await add('tarballs/a.tgz', Buffer.from('one'));
     await add('tarballs/a.tgz', Buffer.from('one'));
-    expect([...objects]).toEqual([['tarballs/a.tgz', 'one']]);
+    await (await open())('tarballs/a.tgz', Buffer.from('one'));
+    expect(released()).toEqual({ 'tarballs/a.tgz': 'one' });
   });
 
-  it.each([true, false])('never replaces a file that has other contents (bucket locked: %s)', async (locked) => {
-    const { objects, add } = await bucket({ locked, holds: { 'tarballs/a.tgz': 'one' } });
-    expect(await rejectionMessage(add('tarballs/a.tgz', Buffer.from('two')))).toMatch(/already released/);
-    expect(objects.get('tarballs/a.tgz')).toBe('one');
+  it('never replaces a file that has other contents', async () => {
+    const { released, open } = await bucket({ locked: EVERYTHING, holds: { 'tarballs/a.tgz': 'one' } });
+    expect(await rejectionMessage((await open())('tarballs/a.tgz', Buffer.from('two')))).toMatch(/already released/);
+    expect(released()).toEqual({ 'tarballs/a.tgz': 'one' });
   });
 
-  it('stops when the bucket would let a released file be replaced', async () => {
-    const { add } = await bucket({ locked: false });
-    expect(await rejectionMessage(add('tarballs/a.tgz', Buffer.from('one')))).toMatch(/bucket lock/);
+  it.each([
+    ['nothing', NOTHING],
+    ['only the tarballs', /^tarballs/],
+    ['only the manifests', /^manifests/],
+  ])('adds nothing when the bucket\'s lock covers %s', async (_, locked) => {
+    const { released, open } = await bucket({ locked });
+    expect(await rejectionMessage(open())).toMatch(/Nothing was released.*bucket lock/);
+    expect(released()).toEqual({});
   });
 
   it('says what to check when the key is refused, and never repeats the secret', async () => {
-    const { add } = await bucket({ locked: true, denied: true });
-    const message = await rejectionMessage(add('tarballs/a.tgz', Buffer.from('one')));
+    const { open } = await bucket({ locked: EVERYTHING, denied: true });
+    const message = await rejectionMessage(open());
     expect(message).toMatch(/AccessDenied/);
     expect(message).toMatch(/Object Read & Write/);
     expect(message).not.toContain('do-not-show');

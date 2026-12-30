@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, readdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { release, requireMerged, type ReleaseRun } from './release.js';
 import type { ReleaseKey } from '../../site/r2.js';
@@ -30,7 +30,7 @@ async function run(dir: string, options: { to?: string; answers?: string[] } = {
       return answers.shift()!;
     },
     say: (line) => said.push(line),
-    bucket: (key) => {
+    bucket: async (key) => {
       keys.push(key);
       return async (file) => void added.push(file);
     },
@@ -96,6 +96,11 @@ describe('what may be released or deployed', () => {
 
   it('is only main as origin has it, with nothing uncommitted', async () => {
     await expect(requireMerged(plain)).resolves.toBeUndefined();
+
+    writeFileSync(join(plain, 'draft.md'), 'not yet');
+    git(plain, 'config', 'status.showUntrackedFiles', 'no');
+    expect(await rejectionMessage(requireMerged(plain))).toMatch(/uncommitted/);
+    rmSync(join(plain, 'draft.md'));
 
     writeFileSync(join(plain, 'index.js'), 'changed');
     expect(await rejectionMessage(requireMerged(plain))).toMatch(/uncommitted/);

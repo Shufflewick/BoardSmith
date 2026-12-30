@@ -12,12 +12,12 @@ import { validateRepoRoot } from './pack.js';
 export interface ReleaseRun {
   readonly ask: Ask;
   readonly say: (line: string) => void;
-  readonly bucket: (key: ReleaseKey) => AddFile;
+  readonly bucket: (key: ReleaseKey) => Promise<AddFile>;
 }
 
 // What goes public is what was reviewed and merged, never this checkout's own state.
 export async function requireMerged(root: string): Promise<void> {
-  if ((await gitOutput(root, ['status', '--porcelain'])).trim() !== '') throw new Error('This checkout has uncommitted changes. Commit and merge them, or set them aside, then run this again.');
+  if ((await gitOutput(root, ['status', '--porcelain', '--untracked-files=all'])).trim() !== '') throw new Error('This checkout has uncommitted changes. Commit and merge them, or set them aside, then run this again.');
   await gitOutput(root, ['fetch', '--quiet', 'origin', 'main']);
   const [here, main] = await Promise.all(['HEAD', 'FETCH_HEAD'].map((ref) => gitOutput(root, ['rev-parse', ref])));
   if (here !== main) throw new Error("This checkout is not at origin's main. Run `git checkout main` and `git pull`, then run this again.");
@@ -56,7 +56,7 @@ export async function release(root: string, to: string | undefined, { ask, say, 
     return;
   }
   say(`\nThis makes version ${packed.version} public. It can never be changed or removed.\nTo release it, paste the release key for the ${BUCKET} bucket. To stop, press Ctrl+C.\n`);
-  await addRelease(packed, bucket(await askForKey(ask)));
+  await addRelease(packed, await bucket(await askForKey(ask)));
   say(`\nReleased version ${packed.version}. npm offers it within a minute.`);
 }
 

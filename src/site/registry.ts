@@ -64,7 +64,8 @@ export async function registryResponse(request: Request, releases: Releases): Pr
   if (path === `/${PACKAGE}`) return versionList(releases, url.origin);
   const start = `/${PACKAGE}/-/${FILE}-`;
   const version = path.startsWith(start) && path.endsWith('.tgz') ? path.slice(start.length, -'.tgz'.length) : '';
-  const tarball = VERSION.test(version) ? await releases.get(tarballKey(version)) : null;
+  // A tarball goes in before its manifest, so without the manifest it is not released yet.
+  const tarball = VERSION.test(version) && (await releases.get(manifestKey(version))) !== null ? await releases.get(tarballKey(version)) : null;
   if (tarball === null) return reply(404, { error: `There is nothing at ${path}. This registry serves only released versions of ${PACKAGE}.` });
   return new Response(tarball.body, { headers: { 'content-type': 'application/octet-stream', 'cache-control': 'public, max-age=31536000, immutable' } });
 }

@@ -142,6 +142,12 @@ describe('the registry over HTTP', () => {
     expect(await response.json()).toEqual({ error: expect.stringMatching(/read-only/) });
   });
 
+  it('offers no tarball of a release that was interrupted before its manifest', async () => {
+    const half = join(root, 'half-released');
+    await addToFolder(half)('tarballs/engine-3.0.0.tgz', Buffer.from('tarball'));
+    expect((await fetch(`${await serve(half)}/@boardsmith/engine/-/engine-3.0.0.tgz`)).status).toBe(404);
+  });
+
   it('says a package or version it does not have is not there', async () => {
     for (const path of ['/@boardsmith%2fother', '/@boardsmith/engine/-/engine-9.9.9.tgz', '/@boardsmith/engine/-/..%2f..%2fmanifests%2f1.9.0.json']) {
       expect((await fetch(registry + path)).status, path).toBe(404);

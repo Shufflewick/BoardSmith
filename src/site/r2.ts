@@ -39,8 +39,10 @@ export function authorization(request: {
   return `AWS4-HMAC-SHA256 Credential=${request.keyId}/${scope.join('/')},SignedHeaders=${signedHeaders},Signature=${signature}`;
 }
 
-// The bucket's lock is what keeps a released file from being replaced or deleted, whoever holds the key. Each add proves the lock is on.
-export function addToR2({ endpoint, keyId, secret }: ReleaseKey): AddFile {
+const LOCKED = 'ObjectLockedByBucketPolicy';
+
+// The bucket's lock is what keeps a released file from being replaced or deleted, whoever holds the key, so nothing is added until it is seen to work.
+export async function addToR2({ endpoint, keyId, secret }: ReleaseKey): Promise<AddFile> {
   const send = async (method: 'GET' | 'PUT', key: string, body?: Buffer, extra: Record<string, string> = {}) => {
     const url = new URL(`/${BUCKET}/${key}`, endpoint);
     const headers = {
@@ -62,6 +64,19 @@ export function addToR2({ endpoint, keyId, secret }: ReleaseKey): AddFile {
       `Cloudflare refused ${doing} (${answer.status} ${answer.code ?? 'with no reason'}). ` +
         `Check that the endpoint, key id and secret are from one R2 token with Object Read & Write on the ${BUCKET} bucket, then run the release again: what was already added stays as it is.`,
     );
+  // These two stay for good, so a lock that has since run out is caught here as well as one that was never there.
+  for (const folder of ['tarballs', 'manifests']) {
+    const probe = `${folder}/lock-check`;
+    const first = await send('PUT', probe, Buffer.from('lock-check'));
+    if (!first.ok && first.code !== LOCKED) throw failed(`to add ${probe}`, first);
+    const second = await send('PUT', probe, Buffer.from('lock-check'));
+    if (second.code === LOCKED) continue;
+    if (!second.ok) throw failed(`a check of the lock on ${probe}`, second);
+    throw new Error(
+      `Nothing was released. The ${BUCKET} bucket let a file in ${folder}/ be replaced, so a released version could be changed. ` +
+        `Add an indefinite bucket lock rule with no prefix to ${BUCKET} in the Cloudflare dashboard, then run the release again.`,
+    );
+  }
   return async (key, bytes) => {
     const added = await send('PUT', key, bytes, { 'if-none-match': '*' });
     if (added.status === 409 || added.status === 412) {
@@ -71,13 +86,5 @@ export function addToR2({ endpoint, keyId, secret }: ReleaseKey): AddFile {
     } else if (!added.ok) {
       throw failed(`to add ${key}`, added);
     }
-    // Safe to try, since the file already holds these bytes.
-    const replaced = await send('PUT', key, bytes);
-    if (replaced.code === 'ObjectLockedByBucketPolicy') return;
-    if (!replaced.ok) throw failed(`a check of the lock on ${key}`, replaced);
-    throw new Error(
-      `The ${BUCKET} bucket let ${key} be replaced, so it has no bucket lock, and a released version could be changed. ` +
-        `Add an indefinite bucket lock rule with no prefix to ${BUCKET} in the Cloudflare dashboard, then run the release again.`,
-    );
   };
 }
