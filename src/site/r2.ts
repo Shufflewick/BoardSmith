@@ -67,11 +67,10 @@ export async function addToR2({ endpoint, keyId, secret }: ReleaseKey): Promise<
   // These two stay for good, so a lock that has since run out is caught here as well as one that was never there.
   for (const folder of ['tarballs', 'manifests']) {
     const probe = `${folder}/lock-check`;
-    const first = await send('PUT', probe, Buffer.from('lock-check'));
-    if (!first.ok && first.code !== LOCKED) throw failed(`to add ${probe}`, first);
-    const second = await send('PUT', probe, Buffer.from('lock-check'));
-    if (second.code === LOCKED) continue;
-    if (!second.ok) throw failed(`a check of the lock on ${probe}`, second);
+    const added = await send('PUT', probe, Buffer.from('lock-check'), { 'if-none-match': '*' });
+    const again = added.ok ? await send('PUT', probe, Buffer.from('lock-check')) : added;
+    if (again.code === LOCKED) continue;
+    if (!again.ok && again.status !== 412) throw failed(`a check of the lock on ${folder}/`, again);
     throw new Error(
       `Nothing was released. The ${BUCKET} bucket let a file in ${folder}/ be replaced, so a released version could be changed. ` +
         `Add an indefinite bucket lock rule with no prefix to ${BUCKET} in the Cloudflare dashboard, then run the release again.`,

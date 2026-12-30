@@ -1,7 +1,7 @@
 import { afterAll, describe, expect, it } from 'vitest';
 import { execFile, execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { cpSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { cpSync, linkSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { AddressInfo } from 'node:net';
 import type { Server } from 'node:http';
@@ -102,6 +102,17 @@ describe('a release', () => {
   });
 });
 
+describe('a release to a folder', () => {
+  it('stays as it was when an interrupted one left its working file linked to it', async () => {
+    const folder = join(root, 'interrupted');
+    await addToFolder(folder)('tarballs/engine-1.0.0.tgz', Buffer.from('one'));
+    linkSync(join(folder, 'tarballs', 'engine-1.0.0.tgz'), join(folder, 'tarballs', 'engine-1.0.0.tgz.part'));
+    expect(await rejectionMessage(addToFolder(folder)('tarballs/engine-1.0.0.tgz', Buffer.from('two')))).toMatch(/already released/);
+    expect(contents(folder)).toEqual({ '/tarballs/engine-1.0.0.tgz': expect.anything() });
+    expect(readFileSync(join(folder, 'tarballs', 'engine-1.0.0.tgz'), 'utf8')).toBe('one');
+  });
+});
+
 describe('npm and the registry', () => {
   it('installs the highest version, by number and not by spelling, and its command runs', () => {
     expect(installed.output).not.toMatch(/npm error/);
@@ -173,6 +184,7 @@ describe('a bucket too big to list at once', () => {
     const keys = ['manifests/1.0.0.json', 'manifests/1.1.0.json', 'manifests/notes.txt', 'manifests/1.2.0.json'];
     const paged: Releases = {
       list: async ({ cursor = '0' }) => ({ objects: [{ key: keys[Number(cursor)]!, uploaded: new Date(0) }], truncated: Number(cursor) < 3, cursor: String(Number(cursor) + 1) }),
+      head: async () => ({}),
       get: async () => ({ body: '', text: async () => '{"dist":{}}' }),
     };
     const list = await (await registryResponse(new Request('https://boardsmith.dev/@boardsmith%2fengine'), paged)).json();

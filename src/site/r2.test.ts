@@ -32,8 +32,9 @@ const servers: Server[] = [];
 afterAll(() => servers.forEach((server) => server.close()));
 
 // Answers a write as Cloudflare documents it: a lock is checked before If-None-Match, and refuses with 409 ObjectLockedByBucketPolicy.
-async function bucket({ locked, holds = {}, denied = false }: { locked: RegExp; holds?: Record<string, string>; denied?: boolean }) {
+async function bucket({ locked, holds = {}, expired = false, denied = false }: { locked: RegExp; holds?: Record<string, string>; expired?: boolean; denied?: boolean }) {
   const objects = new Map(Object.entries(holds));
+  const unlocked = new Set(expired ? Object.keys(holds) : []);
   const server = createServer(async (request, response) => {
     const key = request.url!.replace('/boardsmith-releases/', '');
     const chunks: Buffer[] = [];
@@ -41,9 +42,10 @@ async function bucket({ locked, holds = {}, denied = false }: { locked: RegExp; 
     const error = (status: number, code: string) => response.writeHead(status).end(`<Error><Code>${code}</Code></Error>`);
     if (denied) return error(403, 'AccessDenied');
     if (request.method === 'GET') return objects.has(key) ? response.end(objects.get(key)) : error(404, 'NoSuchKey');
-    if (objects.has(key) && locked.test(key)) return error(409, 'ObjectLockedByBucketPolicy');
+    if (objects.has(key) && locked.test(key) && !unlocked.has(key)) return error(409, 'ObjectLockedByBucketPolicy');
     if (objects.has(key) && request.headers['if-none-match'] === '*') return error(412, 'PreconditionFailed');
     objects.set(key, Buffer.concat(chunks).toString());
+    unlocked.delete(key);
     return response.end();
   });
   servers.push(server);
@@ -78,6 +80,13 @@ describe('adding a file to the release bucket', () => {
     ['only the manifests', /^manifests/],
   ])('adds nothing when the bucket\'s lock covers %s', async (_, locked) => {
     const { released, open } = await bucket({ locked });
+    expect(await rejectionMessage(open())).toMatch(/Nothing was released.*bucket lock/);
+    expect(released()).toEqual({});
+  });
+
+  it('adds nothing when the lock on an earlier release has run out, though it locks new files', async () => {
+    const earlier = { 'tarballs/lock-check': 'lock-check', 'manifests/lock-check': 'lock-check' };
+    const { released, open } = await bucket({ locked: EVERYTHING, holds: earlier, expired: true });
     expect(await rejectionMessage(open())).toMatch(/Nothing was released.*bucket lock/);
     expect(released()).toEqual({});
   });
