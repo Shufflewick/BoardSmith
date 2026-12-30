@@ -1,4 +1,5 @@
 import { spawnSync } from 'node:child_process';
+import { once } from 'node:events';
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -6,6 +7,9 @@ import { tmpdir } from 'node:os';
 import { dirname, extname, join, normalize, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
+import { folderReleases } from '../../site/folder-releases.js';
+import { buildSite } from '../../site/pages.js';
+import { siteServer } from '../../site/serve.js';
 import { linkGameModules } from '../../testing/installed-modules.test-helper.js';
 import { Started, startDev } from '../lib/started-processes.js';
 import { REPO_ROOT } from '../spawn-cli.test-helper.js';
@@ -82,6 +86,22 @@ export async function withMotionGraphics<T>(body: (served: ServedTable) => Promi
     runScript('docs/motion/pages.mjs could not build the motion graphics', [join(REPO_ROOT, 'docs', 'motion', 'pages.mjs'), folder]);
     return await body({ hostUrl: pathToFileURL(folder + sep).href, fixture: folder });
   } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
+}
+
+// boardsmith.dev as Cloudflare serves it, with the same security headers.
+export async function withSite<T>(body: (served: ServedTable) => Promise<T>): Promise<T> {
+  const folder = mkdtempSync(join(tmpdir(), 'bs-site-'));
+  const server = siteServer(folder, folderReleases(join(folder, 'no-releases')));
+  try {
+    await buildSite(REPO_ROOT, folder);
+    server.listen(0, '127.0.0.1');
+    await once(server, 'listening');
+    return await body({ hostUrl: `http://127.0.0.1:${(server.address() as AddressInfo).port}/`, fixture: folder });
+  } finally {
+    server.closeAllConnections();
+    server.close();
     rmSync(folder, { recursive: true, force: true });
   }
 }

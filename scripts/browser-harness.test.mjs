@@ -60,7 +60,7 @@ describe('#231: the fixture game has one owner', () => {
 
   it.each(browserScripts())('%s cannot start a host or write a fixture on its own', (name) => {
     const source = read(name);
-    for (const lifetime of ['withFixtureStepped', 'withFixtureRealtime', 'withMotionGraphics', 'withBuiltStepped']) {
+    for (const lifetime of ['withFixtureStepped', 'withFixtureRealtime', 'withMotionGraphics', 'withBuiltStepped', 'withSite']) {
       expect(source, `${name} must not take the fixture lifetime apart`).not.toContain(lifetime);
     }
   });
@@ -254,9 +254,9 @@ describe('#1318: a real-time fixture is `true` or `{ devFlags, files }`', () => 
 });
 
 describe('#1604: a script names the browsers it runs in', () => {
-  it.each([[[]], [['firefox']], [['chromium', 'safari']]])('refuses engines: %j before it serves anything', async (engines) => {
+  it.each([[[]], [['edge']], [['chromium', 'safari']]])('refuses engines: %j before it serves anything', async (engines) => {
     await expect(runBrowserRegression({ script: 'x-browser.mjs', engines, realtime: true }, () => 0)).rejects.toThrow(
-      "x-browser.mjs: `engines` lists 'chromium' and/or 'webkit'",
+      "x-browser.mjs: `engines` lists 'chromium', 'webkit' and/or 'firefox'",
     );
   });
 });

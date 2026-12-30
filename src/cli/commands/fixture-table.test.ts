@@ -6,15 +6,15 @@ import { pathToFileURL } from 'node:url';
 
 import { describe, expect, it } from 'vitest';
 
-import { withFixtureRealtime, withMotionGraphics } from './fixture-table.test-helper.js';
+import { withFixtureRealtime, withMotionGraphics, withSite } from './fixture-table.test-helper.js';
 import { REPO_ROOT } from '../spawn-cli.test-helper.js';
 import { requestStop } from '../lib/process-tree.js';
 import { descendants } from '../../testing/processes.test-helper.js';
 
 // The dev server serves its host page by path; this links these tests to it, loading nothing (#1416).
 import.meta.glob('../dev-host/host.html');
-// The motion graphics are built by a script this test runs by path, from the files beside it.
-import.meta.glob('/docs/motion/*');
+// The motion graphics are built by a script this test runs by path, from the files beside it and the pages that tell their stories.
+import.meta.glob(['/docs/motion/*', '/docs/**/*.md', '/src/site/*.{html,css,js}'], { query: '?raw' });
 
 const CASE_GUARD_MS = 240_000;
 
@@ -110,4 +110,17 @@ describe('withMotionGraphics', () => {
       process.execPath = node;
     }
   });
+});
+
+describe('withSite', () => {
+  it('serves boardsmith.dev with its security headers, then stops and removes it', async () => {
+    const { fixture, hostUrl, status, policy } = await withSite(async (served) => {
+      const home = await fetch(served.hostUrl);
+      return { ...served, status: home.status, policy: home.headers.get('content-security-policy') };
+    });
+    expect(status).toBe(200);
+    expect(policy).toContain("default-src 'none'");
+    expect(existsSync(fixture), 'the site outlived the fixture').toBe(false);
+    await expect(fetch(hostUrl), 'its server outlived the fixture').rejects.toThrow();
+  }, CASE_GUARD_MS);
 });

@@ -8,6 +8,7 @@ number. The relay never reads an input or a state. It only carries them,
 compares the pages' checksums, and checks the states it hands on.
 
 <!-- motion: real-time-in-lockstep -->
+> **Real-time in lockstep.** Three browsers each run the whole game. Seat 1 presses a key, and the relay, which runs no rules, passes that input to all three. Every browser runs the same step and gets the same board and the same checksum. On the next step the third browser gets a different board, and its checksum does not match. The relay pauses, takes the state the other two agree on, and gives it to the third browser. The boards match again, and play goes on: all three run one more step and get the same board and the same checksum.
 
 ## The project
 

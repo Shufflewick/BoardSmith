@@ -11,8 +11,6 @@ export interface Heading {
 export interface Rendered {
   readonly html: string;
   readonly headings: readonly Heading[];
-  // The motion graphics this page has a place for.
-  readonly motion: readonly string[];
 }
 
 const TABLE_RULE = /^\|(?:\s*:?-+:?\s*\|)+$/;
@@ -25,7 +23,6 @@ const cellsOf = (row: string): string[] =>
 // The file's name goes into an error.
 export function renderMarkdown(file: string, source: string, linkTo: (href: string) => string): Rendered {
   const headings: Heading[] = [];
-  const motion: string[] = [];
   const idsUsed = new Map<string, number>();
 
   // GitHub's rule, so a link to a heading works on GitHub and here.
@@ -54,9 +51,7 @@ export function renderMarkdown(file: string, source: string, linkTo: (href: stri
   const comment = (value: string): string | undefined => {
     if (!/^<!--(?:(?!-->)[^])*-->$/.test(value)) return undefined;
     const film = /^<!-- motion: ([a-z-]+) -->$/.exec(value)?.[1];
-    if (film === undefined) return '';
-    motion.push(film);
-    return `<div data-motion="${film}"></div>`;
+    return film === undefined ? '' : `<div data-motion="${film}"></div>`;
   };
 
   const render = (node: Nodes): string => {
@@ -91,5 +86,5 @@ export function renderMarkdown(file: string, source: string, linkTo: (href: stri
     throw new Error(`The site cannot show the ${node.type} on line ${node.position?.start.line} of ${file}. Write it as plain Markdown, or teach src/site/markdown.ts to show it.`);
   };
 
-  return { html: render(fromMarkdown(source)), headings, motion };
+  return { html: render(fromMarkdown(source)), headings };
 }

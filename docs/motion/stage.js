@@ -2,7 +2,11 @@ const bsm = (() => {
   const NS = 'http://www.w3.org/2000/svg';
   function el(tag, attributes = {}, ...children) {
     const node = document.createElementNS(NS, tag);
-    for (const [name, value] of Object.entries(attributes)) node.setAttribute(name, value);
+    for (const [name, value] of Object.entries(attributes)) {
+      // The site's security policy blocks a style given as an attribute.
+      if (name === 'style') node.style.cssText = value;
+      else node.setAttribute(name, value);
+    }
     node.append(...children);
     return node;
   }
@@ -394,7 +398,6 @@ const bsm = (() => {
 
   function film(figure, { sizes, draw }) {
     const art = figure.querySelector('.bsm-art');
-    const captions = figure.querySelector('.bsm-captions');
     const scrub = figure.querySelector('.bsm-scrub');
     const button = figure.querySelector('.bsm-play');
     const speeds = figure.querySelectorAll('.bsm-speeds input');
@@ -446,7 +449,6 @@ const bsm = (() => {
       draw(running.stage);
       order = running.finish();
       scrub.max = order.still;
-      captions.replaceChildren(...order.steps.filter(({ words }) => words).map(({ words }) => Object.assign(document.createElement('li'), { textContent: words })));
       animations = order.actors.flatMap((actor) => actor.animate(order.length));
     }
 
@@ -477,7 +479,7 @@ const bsm = (() => {
 
     // Where each beat begins, then the finished picture and the end.
     const bounds = () => [...order.steps.slice(0, -1).map(({ from }) => from), order.still, order.length];
-    const fits = () => (figure.clientWidth < NARROW_BELOW ? 'narrow' : 'wide');
+    const fits = () => (figure.getBoundingClientRect().width < NARROW_BELOW ? 'narrow' : 'wide');
     shape = fits();
     build();
     run(false);
@@ -541,5 +543,5 @@ const bsm = (() => {
     figure.film = { order: () => order, now, seek: (ms) => { turns.hold(player); seek(ms); } };
   }
 
-  return { film, el, g, put, text, lines, box, tick, cross, suit, card, cardBack, cardHeight, token, ghost };
+  return { NARROW_BELOW, MARGIN, film, el, g, put, text, lines, box, tick, cross, suit, card, cardBack, cardHeight, token, ghost };
 })();

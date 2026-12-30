@@ -190,7 +190,12 @@ The rules must draw only from the `random` the engine hands them. In tests and i
 
 `table.data` holds everything. What a player gets is `table.view(seat)`, and that is what to check when a rule is about who sees what. For a spectator, call `view` from `@boardsmith/engine/stepped` on the table's state.
 
-`boardsmith test` already runs `checkHiddenInformation` on random games (see [What `boardsmith test` checks](#what-boardsmith-test-checks-by-itself)). It changes what a seat cannot see, keeps the seat's view the same, and fails if anything the seat is offered or told (moves, reasons, options, log lines, events) comes out different, because then the seat could work out what it should not know. Call it yourself to play more games than `boardsmith test` does, or more seats:
+`boardsmith test` already runs `checkHiddenInformation` on random games (see [What `boardsmith test` checks](#what-boardsmith-test-checks-by-itself)). It changes what a seat cannot see, keeps the seat's view the same, and fails if anything the seat is offered or told (moves, reasons, options, log lines, events) comes out different, because then the seat could work out what it should not know.
+
+<!-- motion: catching-a-leak -->
+> **Catching a leak.** A test looks for moves that give away hidden cards. Seat 1 holds a nine, a seven and a two. Seat 2’s hand and the deck are hidden from it. The rule lets seat 1 ask for any rank it holds, so it is offered a nine, a seven and a two. The test swaps two of the hidden cards: a nine from seat 2’s hand and a two from the deck. What seat 1 sees stays the same, and it is offered the same three moves, so the test passes. Then the rule is changed so that seat 2 must hold the rank too, which looks at a hand that seat 1 cannot see. Now seat 1 is offered only a two. The test swaps the same two cards again, and seat 1 is offered only a nine. The test fails and says “Seat 1 is offered something that depends on what it cannot see.”
+
+Call it yourself to play more games than `boardsmith test` does, or more seats:
 
 <!-- typecheck: game tests/views.test.ts -->
 ```ts
@@ -448,8 +453,6 @@ Find the panel by its `aria-label="Actions"` and its buttons by their text, as a
 This checks markup and behaviour, not looks: whether the board fits a phone, or reads in dark mode, needs a browser (see "Playing on a Phone" in [The game page](./ui.md)).
 
 ## What `boardsmith test` checks by itself
-
-<!-- motion: catching-a-leak -->
 
 `boardsmith test` runs the project's Vitest suite. When it is run with no file patterns (and without `--changed`), and every test passed, it then runs the engine's checks of the game and prints one line for each:
 

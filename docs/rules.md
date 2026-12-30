@@ -243,9 +243,10 @@ Every rule is handed the count too: `who` and a reaction's `asks` as their secon
 
 ## Moves
 
-<!-- motion: life-of-a-move -->
-
 A move is declared with `rulesFor(schema).move(options)`, then its picks in order, then optional `check` rules, then `apply`.
+
+<!-- motion: life-of-a-move -->
+> **Life of a move.** A move goes through six steps in order: who, when, picks, check, apply and after. Seat 1 plays a pair. Who: it is seat 1’s turn. When: it may make the move now. Picks: it chooses the seven of hearts and the seven of clubs. Check: the two cards are of one rank. Apply: the cards go onto the board, which has not changed until now. After: the turn passes to seat 2. Then seat 2 makes the same move but picks a nine and a four. Check stops it there, and seat 2 is told “Choose two cards of the same rank”. Its cards go back to its hand, and the board stays just as it was.
 
 ```ts
 function rulesFor(schema, options?: { phase?: K; events?: EventTypes<E> }): Rules;
@@ -527,9 +528,10 @@ Both read views, never the state, so a derived value cannot leak hidden informat
 
 ## The step guard
 
-<!-- motion: two-players-at-once -->
-
 Each seat has a step number, starting at 0. Every submission carries the step it was made at. When a move is made, the mover's step goes up, and so does the step of every seat whose offered moves changed. A move or undo made at an older step is refused with "This move was made against an earlier step of the game. Look at the board again and choose again."
+
+<!-- motion: two-players-at-once -->
+> **Two players at once.** Two seats act at nearly the same moment. Each may take the last tower or plant a tree. Seat 1 asks for the tower, and seat 2 asks for it a moment later. Seat 1’s move reaches the server first, so the tower goes to seat 1 and seat 2 can no longer take it. When seat 2’s move arrives, it is refused with the words “This move was made against an earlier step of the game. Look at the board again and choose again.” Next, seat 1 plants a tree, and seat 2 plants one at nearly the same moment. Seat 1’s tree changes nothing that seat 2 is offered, so seat 2’s move still goes through.
 
 This is what makes simultaneous moves safe: a seat's pick is never applied after the moves it was offered have changed. The page sends steps for you; you write nothing for it.
 
@@ -574,9 +576,10 @@ What a seat is told must not depend on what it cannot see; `boardsmith test` che
 
 ## Hidden information
 
-<!-- motion: hidden-information -->
+Visibility is declared in the schema, once. The server builds each seat's view from the schema alone, and the rules never write per-seat code for it.
 
-Visibility is declared in the schema, once. The host builds each seat's view from the schema alone, and the rules never write per-seat code for it.
+<!-- motion: hidden-information -->
+> **Hidden information.** The server holds every card, face up, and sees every hand. Each seat is sent its own three cards. Of other hands it is sent only a number, and its page draws that many card backs. A spectator is sent only numbers. Seat 1 draws the king of hearts, and the king is sent to seat 1. Seat 2 and the spectator are sent the number 4 instead, and one more card back appears on their pages. Lifting that back on seat 2’s page shows nothing under it, because the king was never sent.
 
 | Declaration | A seat sees | A spectator sees |
 |---|---|---|
@@ -605,8 +608,6 @@ Types keep the page from reading what a seat cannot see. They do not check the r
 
 ## Undo
 
-<!-- motion: undo-and-its-limits -->
-
 A seat may take back **its own last move**, and then the one before, while nothing since depends on it. Other seats' moves stay in place. The table page shows an Undo button to a seat while the engine's `canUndo` lets it take its last move back. Undo works in `boardsmith dev` and on the platform. The game state never holds undo data.
 
 The engine fences moves by itself, with no setting: a fenced move, and every earlier move by any seat, cannot be taken back. A move is fenced when it:
@@ -616,6 +617,9 @@ The engine fences moves by itself, with no setting: a fenced move, and every ear
 - changed what another seat may do (its offered moves),
 - ended the game,
 - or was the platform's (work finishing, or a timer running out).
+
+<!-- motion: undo-and-its-limits -->
+> **Undo and its limits.** Two seats plan at the same time. Seat 1 places a house and a tower, and seat 2 places a tree. Once a seat has made a move, it is shown Undo. Seat 1 presses it and takes back the tower, its last move, and seat 2’s tree stays put. Then seat 1 rolls a die. Nobody can take back a die roll, so it puts up a fence, and Undo goes from both seats. Seat 1 can take back neither the roll nor the house it placed before it. The die gets only as far as the fence. Seat 2’s tree came before the roll as well, so it stops at the fence too.
 
 An undo is also refused when another seat's later move changed what this seat may do, or would come out differently without this move.
 

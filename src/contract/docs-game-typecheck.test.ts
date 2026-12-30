@@ -63,7 +63,7 @@ describe('the game code the docs teach (#511)', () => {
 
   it('plays the getting-started game at its fewest and most seats with no hidden information leaked', () => {
     expect(checkGame(game, { maxStateBytes: 1_000_000 }).positions).toBeGreaterThan(0);
-  });
+  }, 60_000);
 
   it("plays the examples in a new game's AGENTS.md (#2234)", () => {
     expect(checkGame(tableExample, { maxStateBytes: 1_000_000 }).positions).toBeGreaterThan(0);

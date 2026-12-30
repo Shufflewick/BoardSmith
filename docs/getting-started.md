@@ -148,8 +148,6 @@ You did not draw that table. BoardSmith made it from the rules, which have three
 
 ## Change a rule while you play
 
-<!-- motion: edit-while-you-play -->
-
 Play a few cards. Then find this line near the top of the file, change the 5 to a 7, and save:
 
 ```ts
@@ -157,6 +155,9 @@ const HAND_SIZE = 5;
 ```
 
 Everyone now has two more cards, and your game carries on. BoardSmith played your moves again under the new rules. If one of them no longer fits, it drops that move and the ones after it, and says so at the top of the page.
+
+<!-- motion: edit-while-you-play -->
+> **Edit while you play.** A game is four moves in: a house, a tree, a tower and a tree. The rule that a tree scores one point is changed to two and saved, and the same four moves are played again under the new rule. Seat 2, who placed both trees, now has four points instead of two. Every move still fits, so the game carries on with a fifth. Then another rule is changed to allow no towers and saved. The tower, which was the third move, no longer fits, so it and the two moves after it are dropped.
 
 This is how you write a game with BoardSmith: play, change a rule, keep playing. If you use a coding agent, start it in this folder and ask for the change you want. The `AGENTS.md` there teaches it BoardSmith.
 

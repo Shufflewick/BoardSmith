@@ -20,10 +20,11 @@ share `scripts/browser-harness.mjs`. A script names its fixture in its
   JSON in its `#` part, and keeps all it is told in `window.told`.
 - `motionGraphics: true` builds the pages of `docs/motion` with
   `node docs/motion/pages.mjs <folder>` and opens them from disk.
+- `site: true` builds boardsmith.dev and serves it with its security headers.
 
 The harness stops the host before it removes the project, and only then lets
 the process exit (#231). The lifetime is `withFixtureRealtime`,
-`withBuiltStepped` and `withMotionGraphics` in `src/cli/commands/fixture-table.test-helper.ts`,
+`withBuiltStepped`, `withMotionGraphics` and `withSite` in `src/cli/commands/fixture-table.test-helper.ts`,
 which `src/cli/commands/fixture-table.test.ts` starts and stops in the ordinary
 suite with no browser. The scripts run from any checkout, a worktree included:
 the fixture links its packages from wherever Node resolves this checkout's
@@ -63,13 +64,13 @@ not run is the failure it exists to replace.
 A script runs in Chromium unless its `runBrowserRegression` call names its
 browsers: `engines: ['chromium', 'webkit']` runs the whole script once in each,
 each run with a fixture of its own, and the summary names the browser. WebKit
-is where iOS Safari's behaviour shows. Every script that lays a page out at a
+is where iOS Safari's behaviour shows, and `'firefox'` may be named too. Every script that lays a page out at a
 phone size (a width from 300 to 439, a side of 844, or `hasTouch`) must name
 them, and `scripts/browser-harness.test.mjs` fails one that does not; a script
 that WebKit cannot run names `['chromium']` with a comment saying why. The body
-is handed `engine`, the browser's name. WebKit is installed with
-`npx playwright install webkit` in this checkout; with it missing a script that
-names it says so and exits non-zero.
+is handed `engine`, the browser's name. WebKit and Firefox are
+installed with `npx playwright install webkit firefox` in this checkout; with one
+missing a script that names it says so and exits non-zero.
 
 What emulation cannot prove, so each stays a manual check on a real iPhone and
 a real Android phone:

@@ -5,6 +5,7 @@ import { escapeHtml } from '../cli/lib/project-scaffold.js';
 import { REGISTRY } from '../cli/lib/project-paths.js';
 import { unignoredFiles } from '../cli/lib/git-output.js';
 import { steppedScaffoldFiles } from '../cli/lib/stepped-scaffold.js';
+import { loadFilms, PLACE, type Films } from '../../docs/motion/films.js';
 import { renderMarkdown, type Rendered } from './markdown.js';
 
 export const SITE = REGISTRY;
@@ -35,7 +36,9 @@ interface Doc extends Rendered {
 
 function readDoc(root: string, file: string): Doc {
   const links: string[] = [];
-  const rendered = renderMarkdown(`docs/${file}`, readFileSync(join(root, 'docs', file), 'utf8'), (href) => {
+  // A film's place stays on its line, so an error still names the right one.
+  const source = readFileSync(join(root, 'docs', file), 'utf8').replace(PLACE, '<!-- motion: $1 -->\n');
+  const rendered = renderMarkdown(`docs/${file}`, source, (href) => {
     if (/^https:/.test(href)) return href;
     const [path = '', id] = href.split('#');
     const target = path === '' ? file : posix.normalize(posix.join(posix.dirname(file), path));
@@ -46,7 +49,19 @@ function readDoc(root: string, file: string): Doc {
   return { ...rendered, file, links };
 }
 
-function page(titleHtml: string, descriptionHtml: string, body: string): string {
+function withFilms(body: string, { figures }: Films): string {
+  return body.replace(/<div data-motion="([^"]+)"><\/div>/g, (_, name: string) => {
+    const figure = figures.get(name);
+    if (figure === undefined) throw new Error(`The motion graphic ${name} has no story. On the line under <!-- motion: ${name} -->, write > **Its title.** Its story, in plain words on one line.`);
+    return figure;
+  });
+}
+
+// Not deferred, because it holds each film's place, and that has to be done before the page is first drawn.
+const FILM_HEAD = '<link rel="stylesheet" href="/motion/stage.css">\n<script src="/motion.js"></script>\n';
+
+function page(films: Films, titleHtml: string, descriptionHtml: string, content: string): string {
+  const body = withFilms(content, films);
   return `<!doctype html>
 <html lang="en">
 <head>
@@ -57,7 +72,7 @@ function page(titleHtml: string, descriptionHtml: string, body: string): string 
 <meta name="description" content="${descriptionHtml}">
 <link rel="icon" href="/boardsmith.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/site.css">
-<script src="/site.js" defer></script>
+${body === content ? '' : FILM_HEAD}<script src="/site.js" defer></script>
 </head>
 <body>
 <a class="skip" href="#main">Skip to the page</a>
@@ -81,14 +96,15 @@ function menu(docs: readonly Doc[], shown: Doc): string {
   return `<details class="menu"><summary>All pages</summary><nav aria-label="Docs"><ul>${items.join('')}</ul></nav></details>`;
 }
 
-function homePage(root: string): string {
+function homePage(root: string, films: Films): string {
   const [rules] = steppedScaffoldFiles('My Game');
   const words: Record<string, string> = { ...KINDS, start: START.split(' ').map((word) => `<span>${escapeHtml(word)}</span>`).join(' '), rules: escapeHtml(rules!.content.trimEnd()) };
-  const body = readFileSync(join(root, 'src', 'site', 'home.html'), 'utf8').replace(/\{\{(\w+)\}\}/g, (_, name: string) => words[name]!);
-  return page('BoardSmith: write the rules of a board game and play it', 'A TypeScript library for making digital board games. Write the rules and play them in your browser straight away.', body.trimEnd());
+  const body = readFileSync(join(root, 'src', 'site', 'home.html'), 'utf8').replace(PLACE, '<div data-motion="$1"></div>').replace(/\{\{(\w+)\}\}/g, (_, name: string) => words[name]!);
+  return page(films, 'BoardSmith: write the rules of a board game and play it', 'A TypeScript library for making digital board games. Write the rules and play them in your browser straight away.', body.trimEnd());
 }
 
 export async function buildSite(root: string, out: string): Promise<void> {
+  const films = loadFilms();
   const files = (await unignoredFiles(root)).flatMap((path) => /^docs\/(.+\.md)$/.exec(path)?.[1] ?? []).sort();
   const index = readDoc(root, INDEX);
   // The docs' own index sets the order. A page it leaves out comes after the ones it lists.
@@ -102,13 +118,15 @@ export async function buildSite(root: string, out: string): Promise<void> {
     mkdirSync(dirname(join(out, file)), { recursive: true });
     writeFileSync(join(out, file), text);
   };
-  write('index.html', homePage(root));
-  write('404.html', page('Page not found: BoardSmith', 'There is no page here.', '<main id="main" class="alone"><h1>There is no page here</h1>\n<p>It may have moved. <a href="/docs/">All the docs</a> are on one page.</p></main>'));
+  write('index.html', homePage(root, films));
+  write('404.html', page(films, 'Page not found: BoardSmith', 'There is no page here.', '<main id="main" class="alone"><h1>There is no page here</h1>\n<p>It may have moved. <a href="/docs/">All the docs</a> are on one page.</p></main>'));
   for (const doc of docs) {
     const title = plain(doc.headings[0]!.html);
-    write(`${address(doc.file).slice(1).replace(/\/$/, '/index')}.html`, page(`${title}: BoardSmith docs`, `BoardSmith docs: ${title}`, `<div class="docs">\n${menu(docs, doc)}\n<main id="main">\n${doc.html}\n</main>\n</div>`));
+    write(`${address(doc.file).slice(1).replace(/\/$/, '/index')}.html`, page(films, `${title}: BoardSmith docs`, `BoardSmith docs: ${title}`, `<div class="docs">\n${menu(docs, doc)}\n<main id="main">\n${doc.html}\n</main>\n</div>`));
   }
   write('_headers', `/*\n${Object.entries(PAGE_HEADERS).map(([name, value]) => `  ${name}: ${value}\n`).join('')}`);
-  for (const file of ['site.css', 'site.js']) copyFileSync(join(root, 'src', 'site', file), join(out, file));
+  write('motion/stage.css', films.css);
+  for (const name of ['stage', ...films.films.map((film) => film.name)]) copyFileSync(join(root, 'docs', 'motion', `${name}.js`), join(out, 'motion', `${name}.js`));
+  for (const file of ['site.css', 'site.js', 'motion.js']) copyFileSync(join(root, 'src', 'site', file), join(out, file));
   copyFileSync(join(root, 'docs', 'brand', 'boardsmith.svg'), join(out, 'boardsmith.svg'));
 }
