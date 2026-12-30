@@ -291,7 +291,9 @@ async function checkFilm(page, name) {
       const { words } = await readOne(page);
       for (const other of [WIDEST_NARROW, ...WIDTHS.filter((one) => one !== width), width]) {
         await page.setViewportSize({ width: other, height });
-        const film = await waitUntil(() => readOne(page), ({ drawnFor }) => drawnFor === (other <= WIDEST_NARROW ? 'narrow' : 'wide'));
+        const shape = other <= WIDEST_NARROW ? 'narrow' : 'wide';
+        const film = await waitUntil(() => readOne(page), ({ drawnFor }) => drawnFor === shape);
+        assert(film.drawnFor === shape, `at ${other}px it shows the ${film.drawnFor} picture, not the ${shape} one`);
         assertStandsAt(film, share === 1 ? 1 : film.now / film.still);
         assert(film.words === words, `at ${other}px it goes from "${words}" to "${film.words}"`);
       }
