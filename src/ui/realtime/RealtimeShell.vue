@@ -25,7 +25,7 @@ const props = defineProps<{
   game: RealtimeGame<State, Input>;
   displayName: string;
   ui: RealtimeUi<State, Input>;
-  /** Joins the match; a test gives one that joins none. */
+  // A test gives one that joins no match.
   start?: (options: RealtimeClientOptions<State, Input>) => RealtimeClient;
 }>();
 

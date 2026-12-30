@@ -86,7 +86,6 @@ export class RealtimePageLog {
   }
 }
 
-/** What is wrong with the match after a control was pressed, or null. */
 export function controlProblem<State, Input extends InputValue>(
   game: RealtimeGame<State, Input>,
   driver: RealtimePageLog,
@@ -113,7 +112,7 @@ export function controlProblem<State, Input extends InputValue>(
   return null;
 }
 
-/** Whether any state from step `since` to `end` differs from the one the same steps give without the seat's input. */
+// Every step is compared, since a button may change the state only while it is held.
 export function changedTheState<State, Input extends InputValue>(game: RealtimeGame<State, Input>, driver: RealtimePageLog, since: number, end: number): boolean {
   const played = driver.inputLog(end);
   const without = driver.inputLog(end, { seat: driver.seat!, since }).steps.slice(since - end);
@@ -131,6 +130,6 @@ export function changedTheState<State, Input extends InputValue>(game: RealtimeG
 const stateAt = <State, Input extends InputValue>(game: RealtimeGame<State, Input>, driver: RealtimePageLog, step: number): State =>
   playRealtime(game as RealtimeGame<State, InputValue>, driver.inputLog(step));
 
-/** Whether the match had ended by step `end`, after which a page sends no input. */
+// A page sends no input once the match has ended, so nothing pressed after that can answer.
 export const matchEnded = <State, Input extends InputValue>(game: RealtimeGame<State, Input>, driver: RealtimePageLog, end: number): boolean =>
   game.outcome(stateAt(game, driver, end)) !== null;

@@ -52,11 +52,7 @@ Where many moves can win, call it once, last in `after`:
 **3. Declare the UI in `src/ui/index.ts`.** For a table game it replaces `coverage.ts` and the file names the page used to look for:
 
 ```ts
-import { defineUi } from '@boardsmith/engine/ui';
-import type { game } from '../rules/index.js';
-import Board from './Board.vue';
-import PlayerStats from './PlayerStats.vue';
-
+// defineUi is from '@boardsmith/engine/ui'
 export default defineUi<typeof game>({
   board: Board,
   handles: ['move', 'endTurn'], // the list coverage.ts exported

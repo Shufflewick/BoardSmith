@@ -215,13 +215,10 @@ loses focus. When the game stops, the page says why in text and in a toast.
 ### Testing the page
 
 `realtimePage` from `@boardsmith/engine/realtime/testing` draws the page in a test,
-with the game's own parts in it and joined to no match. The test says what it shows:
+with the game's own parts in it and joined to no match. The test, which starts with
+`// @vitest-environment jsdom`, says what it shows. `ui` is what `src/ui/index.ts` exports:
 
 ```ts
-// @vitest-environment jsdom
-import { playRealtime } from '@boardsmith/engine/realtime';
-import { realtimePage } from '@boardsmith/engine/realtime/testing';
-
 const page = realtimePage(realtimeGame, ui, { seats: 2 });
 await page.show({ current: playRealtime(realtimeGame, { seed: 'a', seats: 2, steps: [] }) });
 expect(page.token(1).textContent).toContain('0');
