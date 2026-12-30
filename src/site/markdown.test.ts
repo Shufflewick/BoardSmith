@@ -30,7 +30,7 @@ describe('the docs as HTML', () => {
     expect(motion).toEqual(['life-of-a-move']);
   });
 
-  it.each(['<b>bold</b>', '![a picture](x.png)', 'See [the docs][docs].\n\n[docs]: ./rules.md'])('refuses %s, which it cannot show, rather than dropping it', (source) => {
+  it.each(['<b>bold</b>', '<!-- a --><b>bold</b><!-- b -->', '![a picture](x.png)', 'See [the docs][docs].\n\n[docs]: ./rules.md'])('refuses %s, which it cannot show, rather than dropping it', (source) => {
     expect(() => html(source)).toThrow(/line 1 of docs\/a\.md/);
   });
 });

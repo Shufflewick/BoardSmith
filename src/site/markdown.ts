@@ -52,7 +52,7 @@ export function renderMarkdown(file: string, source: string, linkTo: (href: stri
   };
 
   const comment = (value: string): string | undefined => {
-    if (!/^<!--[^]*-->$/.test(value)) return undefined;
+    if (!/^<!--(?:(?!-->)[^])*-->$/.test(value)) return undefined;
     const film = /^<!-- motion: ([a-z-]+) -->$/.exec(value)?.[1];
     if (film === undefined) return '';
     motion.push(film);
