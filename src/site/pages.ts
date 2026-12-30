@@ -1,14 +1,19 @@
-import { copyFileSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, posix } from 'node:path';
 import { name as PACKAGE } from '../../package.json';
 import { escapeHtml } from '../cli/lib/project-scaffold.js';
-import { toPosix } from '../cli/lib/posix-path.js';
+import { unignoredFiles } from '../cli/lib/git-output.js';
 import { steppedScaffoldFiles } from '../cli/lib/stepped-scaffold.js';
 import { renderMarkdown, type Rendered } from './markdown.js';
 
 export const SITE = 'https://boardsmith.dev';
 
 const START = `npx --${PACKAGE.split('/')[0]}:registry=${SITE} -p ${PACKAGE} boardsmith init my-game`;
+
+const KINDS = { world: '--world', realtime: '--realtime' };
+
+// Every command the home page says to type.
+export const START_COMMANDS: readonly string[] = [START, ...Object.values(KINDS).map((kind) => `${START} ${kind}`)];
 
 export const PAGE_HEADERS: Readonly<Record<string, string>> = {
   'Content-Security-Policy': "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
@@ -40,15 +45,15 @@ function readDoc(root: string, file: string): Doc {
   return { ...rendered, file, links };
 }
 
-function page(title: string, description: string, body: string): string {
+function page(titleHtml: string, descriptionHtml: string, body: string): string {
   return `<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
-<title>${title}</title>
-<meta name="description" content="${escapeHtml(description)}">
+<title>${titleHtml}</title>
+<meta name="description" content="${descriptionHtml}">
 <link rel="icon" href="/boardsmith.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/site.css">
 <script src="/site.js" defer></script>
@@ -77,13 +82,13 @@ function menu(docs: readonly Doc[], shown: Doc): string {
 
 function homePage(root: string): string {
   const [rules] = steppedScaffoldFiles('My Game');
-  const words: Record<string, string> = { start: START.split(' ').map((word) => `<span>${escapeHtml(word)}</span>`).join(' '), rules: escapeHtml(rules!.content.trimEnd()) };
+  const words: Record<string, string> = { ...KINDS, start: START.split(' ').map((word) => `<span>${escapeHtml(word)}</span>`).join(' '), rules: escapeHtml(rules!.content.trimEnd()) };
   const body = readFileSync(join(root, 'src', 'site', 'home.html'), 'utf8').replace(/\{\{(\w+)\}\}/g, (_, name: string) => words[name]!);
   return page('BoardSmith: write the rules of a board game and play it', 'A TypeScript library for making digital board games. Write the rules and play them in your browser straight away.', body.trimEnd());
 }
 
-export function buildSite(root: string, out: string): void {
-  const files = readdirSync(join(root, 'docs'), { recursive: true, encoding: 'utf8' }).map(toPosix).filter((file) => file.endsWith('.md')).sort();
+export async function buildSite(root: string, out: string): Promise<void> {
+  const files = (await unignoredFiles(root)).flatMap((path) => /^docs\/(.+\.md)$/.exec(path)?.[1] ?? []).sort();
   const index = readDoc(root, INDEX);
   // The docs' own index sets the order. A page it leaves out comes after the ones it lists.
   const docs = [...new Set([INDEX, ...index.links, ...files])].map((file) => {

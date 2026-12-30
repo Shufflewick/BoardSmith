@@ -9,7 +9,7 @@ import { tempTree } from '../testing/temp-tree.test-helper.js';
 import.meta.glob(['/docs/**/*.md', '/docs/motion/*', '/docs/brand/*', './home.html', './site.css', './site.js'], { query: '?raw' });
 
 const out = tempTree('bs-site-');
-buildSite(boardsmithPackageRoot(), out);
+await buildSite(boardsmithPackageRoot(), out);
 
 const files = readdirSync(out, { recursive: true, encoding: 'utf8' }).map((file) => file.replaceAll('\\', '/'));
 const pages = files.filter((file) => file.endsWith('.html'));
@@ -37,6 +37,10 @@ describe('the site built from this repository', () => {
   it('shows the one start command on the home page', () => {
     const command = /<code id="start">(.*?)<\/code>/.exec(read('index.html'))?.[1];
     expect(command?.replaceAll(/<\/?span>/g, '')).toBe('npx --@boardsmith:registry=https://boardsmith.dev -p @boardsmith/engine boardsmith init my-game');
+  });
+
+  it('escapes a title once in the description of its page', () => {
+    expect(read('docs/browser-testing.html')).toContain('content="BoardSmith docs: Browser regressions (BoardSmith&#39;s own)"');
   });
 
   it('shows on the home page the rules that command writes', () => {

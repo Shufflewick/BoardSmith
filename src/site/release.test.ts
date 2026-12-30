@@ -9,6 +9,7 @@ import type { Server } from 'node:http';
 import { addRelease, packRelease } from './release.js';
 import { registryResponse, type Releases } from './registry.js';
 import { addToFolder } from './folder-releases.js';
+import { PAGE_HEADERS } from './pages.js';
 import { siteServer } from './serve.js';
 import { npmCommand } from '../cli/lib/npm-command.js';
 import { tempTree } from '../testing/temp-tree.test-helper.js';
@@ -56,6 +57,7 @@ function npm(cwd: string, args: string[], registry: string): Promise<{ code: num
 }
 
 mkdirSync(page);
+writeFileSync(join(page, 'index.html'), 'home');
 mkdirSync(pkg);
 execFileSync('git', ['init', '-q'], { cwd: pkg });
 
@@ -123,6 +125,13 @@ describe('npm and the registry', () => {
 
   it('runs the command without installing it first', () => {
     expect(started).toMatchObject({ code: 0, output: expect.stringContaining('one ten') });
+  });
+});
+
+describe('the private copy of the site', () => {
+  it('sends the security headers the public one does, so what they block fails here first', async () => {
+    const { headers } = await fetch(`${registry}/`);
+    expect(Object.fromEntries(headers)).toMatchObject(Object.fromEntries(Object.entries(PAGE_HEADERS).map(([name, value]) => [name.toLowerCase(), value])));
   });
 });
 

@@ -1,9 +1,16 @@
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import type { AddressInfo } from 'node:net';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { buildSite, SITE } from '../../site/pages.js';
+import { addToFolder } from '../../site/folder-releases.js';
+import { buildSite, SITE, START_COMMANDS } from '../../site/pages.js';
+import { addRelease, packRelease } from '../../site/release.js';
 import { siteServer } from '../../site/serve.js';
 import { askOwner, requireOwner, type Ask } from '../lib/ask-owner.js';
+import { buildCli } from '../lib/build-cli.js';
+import { withCleanupAfter } from '../lib/command-build-dir.js';
 import { resolveUserPath } from '../lib/user-path.js';
 import { validateRepoRoot } from './pack.js';
 import { requireMerged } from './release.js';
@@ -15,24 +22,51 @@ export const builtSite = (root: string): string => join(root, '.boardsmith', 'si
 export async function serveSiteCommand(options: { port: string; releases: string }): Promise<void> {
   const root = process.cwd();
   validateRepoRoot(root);
-  buildSite(root, builtSite(root));
+  await buildSite(root, builtSite(root));
   const server = siteServer(builtSite(root), resolveUserPath(root, options.releases));
   server.listen(Number(options.port), '127.0.0.1');
   await once(server, 'listening');
   console.log(`A private copy of ${HOST} is at http://localhost:${options.port}, with the releases in ${options.releases}. Press Ctrl+C to stop it.`);
 }
 
+// Runs each command as a visitor would, in an empty folder with an empty npm cache, but against a private copy that offers this package.
+export async function requireStartCommands(root: string, site: string): Promise<void> {
+  const folder = mkdtempSync(join(tmpdir(), 'boardsmith-start-'));
+  const releases = join(folder, 'releases');
+  const server = siteServer(site, releases);
+  await withCleanupAfter(() => {
+    server.close();
+    rmSync(folder, { recursive: true, force: true });
+  }, async () => {
+    await addRelease(await packRelease(root), addToFolder(releases));
+    server.listen(0, '127.0.0.1');
+    await once(server, 'listening');
+    const copy = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    for (const [index, command] of START_COMMANDS.entries()) {
+      const cwd = join(folder, `start-${index}`);
+      mkdirSync(cwd);
+      const [program, ...args] = command.replace(SITE, copy).split(' ');
+      const run = spawn(program!, ['--yes', `--cache=${join(folder, 'cache')}`, ...args], { cwd, stdio: ['ignore', 'pipe', 'pipe'], shell: process.platform === 'win32' });
+      let output = '';
+      for (const stream of [run.stdout, run.stderr]) stream.on('data', (chunk: Buffer) => (output += chunk.toString()));
+      const [code] = await once(run, 'close');
+      if (code !== 0) throw new Error(`Nothing was deployed. The home page says to run this, and it fails:\n  ${command}\n${output.trim()}\nFix that, merge it, and run this again.`);
+    }
+  });
+}
+
 export interface DeployRun {
   readonly ask: Ask;
   readonly say: (line: string) => void;
-  readonly build: () => void;
+  readonly check: () => Promise<void>;
   readonly upload: () => Promise<void>;
 }
 
-export async function deploySite({ ask, say, build, upload }: DeployRun): Promise<void> {
+export async function deploySite({ ask, say, check, upload }: DeployRun): Promise<void> {
+  say('Building the site and running the home page\'s commands against a private copy of it...');
+  await check();
   say(`This makes ${HOST} public: the home page, the docs, and every version of BoardSmith that has been released.`);
   if ((await ask(`Type ${HOST} to go ahead: `)) !== HOST) throw new Error('Nothing was deployed.');
-  build();
   await upload();
 }
 
@@ -50,5 +84,14 @@ export async function deploySiteCommand(): Promise<void> {
   validateRepoRoot(root);
   requireOwner('boardsmith site deploy');
   await requireMerged(root);
-  await deploySite({ ask: askOwner, say: console.log, build: () => buildSite(root, builtSite(root)), upload: () => wranglerDeploy(root) });
+  await deploySite({
+    ask: askOwner,
+    say: console.log,
+    check: async () => {
+      await buildSite(root, builtSite(root));
+      await buildCli(root);
+      await requireStartCommands(root, builtSite(root));
+    },
+    upload: () => wranglerDeploy(root),
+  });
 }

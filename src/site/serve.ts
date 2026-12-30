@@ -3,6 +3,7 @@ import { createServer, type Server } from 'node:http';
 import { extname, join, normalize } from 'node:path';
 import { readIfExistsSync } from '../cli/lib/read-if-exists.js';
 import { folderReleases } from './folder-releases.js';
+import { PAGE_HEADERS } from './pages.js';
 import { isRegistryRequest, registryResponse } from './registry.js';
 
 const TYPES: Readonly<Record<string, string>> = { '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': 'text/javascript', '.svg': 'image/svg+xml' };
@@ -13,7 +14,7 @@ function pageResponse(site: string, request: Request): Response {
   const file = path.endsWith('/') ? `${path}index.html` : extname(path) === '' ? `${path}.html` : path;
   const found = readIfExistsSync(join(site, file), (at) => readFileSync(at));
   const type = found === undefined ? TYPES['.html'] : (TYPES[extname(file)] ?? 'application/octet-stream');
-  return new Response(new Uint8Array(found ?? readFileSync(join(site, '404.html'))), { status: found === undefined ? 404 : 200, headers: { 'content-type': type } });
+  return new Response(new Uint8Array(found ?? readFileSync(join(site, '404.html'))), { status: found === undefined ? 404 : 200, headers: { ...PAGE_HEADERS, 'content-type': type } });
 }
 
 // The whole of boardsmith.dev on this machine: the built pages, and the registry over a folder of releases.
