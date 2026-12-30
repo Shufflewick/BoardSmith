@@ -107,28 +107,28 @@ rules never actually treat as such. Enumerate the ingredients; let code do the a
 
 ## Worked example
 
-From `seven`'s definitions-and-components slice, after stripping. The passage includes (among other lines) something equivalent to: "The deck contains cards numbered 1
-through 7 in each of four colors (red, green, blue, purple), four copies of each number-color
-combination, plus seven bonus cards worth +1 point each."
+From a card game's components slice, after stripping. The passage includes (among other lines): "The deck contains cards numbered 1
+through 9 in each of three colors (white, orange, black), two copies of each number-color
+combination, plus five star cards worth 2 points each."
 
 **Correct enumeration** (excerpted):
 
 ```
-{ statement: "The deck has four colors: red, green, blue, purple.",
-  sourceSentence: "...cards numbered 1 through 7 in each of four colors (red, green, blue, purple)...",
-  numericValue: { magnitude: 4, unit: "colors", approximate: false } }
+{ statement: "The deck has three colors: white, orange, black.",
+  sourceSentence: "...cards numbered 1 through 9 in each of three colors (white, orange, black)...",
+  numericValue: { magnitude: 3, unit: "colors", approximate: false } }
 
-{ statement: "Each number is printed in four copies per color.",
-  sourceSentence: "...four copies of each number-color combination...",
-  numericValue: { magnitude: 4, unit: "copies", approximate: false } }
+{ statement: "Each number is printed in two copies per color.",
+  sourceSentence: "...two copies of each number-color combination...",
+  numericValue: { magnitude: 2, unit: "copies", approximate: false } }
 
-{ statement: "There are seven bonus cards, each worth +1 point.",
-  sourceSentence: "...plus seven bonus cards worth +1 point each.",
-  numericValue: { magnitude: 7, unit: "bonus cards", approximate: false } }
+{ statement: "There are five star cards, each worth 2 points.",
+  sourceSentence: "...plus five star cards worth 2 points each.",
+  numericValue: { magnitude: 5, unit: "star cards", approximate: false } }
 ```
 
-**Wrong** (do not do this): enumerating a fourth fact, `"The full deck is 112 numbered cards
-(7 x 4 x 4) plus 7 bonus cards."`, with `numericValue: { magnitude: 112, ... }`. That total is
+**Wrong** (do not do this): enumerating a fourth fact, `"The full deck is 54 numbered cards
+(9 x 3 x 2) plus 5 star cards."`, with `numericValue: { magnitude: 54, ... }`. That total is
 exactly the composed quantity a `Derived` line in this slice separately states — it is CODE's job
 to verify that composition from the three ingredient facts above, never yours to state as an
 enumerated fact of your own.

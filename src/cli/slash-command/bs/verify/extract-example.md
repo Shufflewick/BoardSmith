@@ -12,7 +12,7 @@ combined pass invites the model to work backward from code it can already see, p
 with itself rather than a real test of the printed example.
 
 No keyword or heading reliably identifies a worked example. The phrasing is ad-hoc and per-game:
-`"example: 5, 5, 5"` buried inside a quoted definition, a `## Attack Examples` heading with an
+`"example: 4, 4, 4"` buried inside a quoted definition, a `## Attack Examples` heading with an
 italic citation, a `Worked example content (p.N, panel -M-, verbatim from card art):` header, a
 `Diagram description` line with no `Example` wording anywhere near it. A keyword/heading heuristic
 would work on the lines someone happened to look at while writing it and silently misjudge every
@@ -86,10 +86,10 @@ shapes appear across the corpus, and none of them share a keyword:
 - **A state→action→state transition.** A rulebook's printed play of an attack: a concrete starting
   arrangement of cards, the attack, and the concrete resulting arrangement — directly
   playable as a move.
-- **A definition illustration.** `seven`'s `"example: 5, 5, 5"` / `"example: 5, 6, 7"` — a specific
+- **A definition illustration.** A rummy game's `"example: 4, 4, 4"` / `"example: 4, 5, 6"` — a specific
   instance of a defined term (`Set`, `Run`), never a state-changing action, executable only at the
   level of the predicate the definition names.
-- **An image-derived sample.** A `Worked example content (p.1, panel -7-, verbatim
+- **An image-derived sample.** A `Worked example content (p.1, panel 3, verbatim
   from card art):` line — a specific value transcribed off card art, illustrating an effect with no
   accompanying prose narrative. This shape may legitimately be `unexecutable`, decided by the
   translator, never by you withholding it.
@@ -104,24 +104,23 @@ the zero-examples result speak for itself.
 
 ## The `example-inconsistent` rule — never pick a side
 
-An example that contradicts its own source is never turned into a spec. `seven`'s Run example is
-the worked illustration, quoted byte-identical from the real archived fixture
-(`seven/rulebook/01-definitions-and-components.md`):
+An example that contradicts its own source is never turned into a spec. A rummy game's Run
+example shows it:
 
 ```
-"Run: 3+ cards in numeric order."
-"example: 5, 6, 7"
+"Run: three or more cards whose numbers follow on."
+"example: 4, 5, 6"
 
-Visual (p.1): The Run example is illustrated by three card images side by side: a red 1, a blue 2,
-and a red 3 (the printed example text reads 5, 6, 7 while the accompanying card images show 1, 2, 3).
+Visual (p.1): The Run example is drawn as a white 7, an orange 8, and a white 9 (the text beside it
+reads 4, 5, 6).
 ```
 
-The quoted text says `5, 6, 7`. The `Visual (p.1):` line, describing the SAME example, says the
-card images show `1, 2, 3`. These cannot both be the example — and you must never guess which one
+The quoted text says `4, 5, 6`. The `Visual (p.1):` line, describing the SAME example, says the
+drawn cards are `7, 8, 9`. These cannot both be the example — and you must never guess which one
 is "right," never average them, never quietly prefer the quoted text over the Visual line (or vice
 versa) because one "feels more authoritative." **Return `kind: "example-inconsistent"` for this
 example, with both contradicting excerpts quoted verbatim in `supportingQuoteLines`** (the quoted
-`"example: 5, 6, 7"` line AND the `Visual (p.1):` line that names `1, 2, 3`, each copied
+`"example: 4, 5, 6"` line AND the `Visual (p.1):` line that names the 7, 8 and 9, each copied
 character-for-character from the payload you were given) **and a `reason` stating, in your own
 words, which two lines contradict and how.** Never emit a `setup`/`action`/`expected` spec for an
 inconsistent example — those fields are for a spec the translator can build a test from, and there
@@ -200,9 +199,9 @@ Slice: rulebook/02-towers.md
 2: "Example: your Towers are UP, DOWN, DOWN and you are attacked."
 3: "After the attack your Towers are DOWN, DOWN, DOWN."
 5: p.3, Sets and Runs:
-6: "Set: 3+ cards of the same number. example: 5, 5, 5"
-7: "Run: 3+ cards in numeric order. example: 5, 6, 7"
-8: Visual (p.3): The Run example is illustrated by three cards: a red 1, a blue 2, and a red 3.
+6: "Set: three or more cards of one number. example: 4, 4, 4"
+7: "Run: three or more cards whose numbers follow on. example: 4, 5, 6"
+8: Visual (p.3): The Run example is drawn as a white 7, an orange 8, and a white 9.
 ```
 
 the return is exactly this JSON (a transition, a predicate, and an example that contradicts its
@@ -228,21 +227,21 @@ own Visual line):
       "lineNumber": 6,
       "pageCitation": "p.3, Sets and Runs",
       "kind": "predicate",
-      "sourceText": "example: 5, 5, 5",
-      "setup": "Three cards numbered 5, 5 and 5.",
+      "sourceText": "example: 4, 4, 4",
+      "setup": "Three cards numbered 4, 4 and 4.",
       "expected": "The three cards form a Set.",
       "supportingQuoteLines": [
-        "\"Set: 3+ cards of the same number. example: 5, 5, 5\""
+        "\"Set: three or more cards of one number. example: 4, 4, 4\""
       ]
     },
     {
       "lineNumber": 7,
       "pageCitation": "p.3, Sets and Runs",
       "kind": "example-inconsistent",
-      "reason": "The quoted Run example reads 5, 6, 7, but the Visual line describing the same example shows cards numbered 1, 2 and 3.",
+      "reason": "The quoted Run example reads 4, 5, 6, but the Visual line describing the same example shows cards numbered 7, 8 and 9.",
       "supportingQuoteLines": [
-        "\"Run: 3+ cards in numeric order. example: 5, 6, 7\"",
-        "Visual (p.3): The Run example is illustrated by three cards: a red 1, a blue 2, and a red 3."
+        "\"Run: three or more cards whose numbers follow on. example: 4, 5, 6\"",
+        "Visual (p.3): The Run example is drawn as a white 7, an orange 8, and a white 9."
       ]
     }
   ]

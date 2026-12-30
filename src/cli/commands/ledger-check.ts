@@ -1,4 +1,4 @@
-// Read-only. These rules run as code because a real run broke every one its templates stated in prose (sotf#32).
+// Read-only. These rules run as code because a real run broke every one its templates stated in prose.
 
 import { promises as fs } from 'node:fs';
 import { blameHeader, gitNames, gitOutput as git, gitSucceeds, isGitRepo, requireGitRepo } from '../lib/git-output.js';
@@ -474,7 +474,7 @@ async function provisionalCitedOnMainLine(projectDir: string, headed: LedgerFind
   return found;
 }
 
-// A dispatch entry in RUN.md is a log two parallel chunks would both append to, which gave sotf conflicting times (#294).
+// A dispatch entry in RUN.md is a log two parallel chunks would both append to, which gave one game conflicting times (#294).
 function misplacedRunLog(text: string): LedgerFinding[] {
   const entries = parseLedgerEntries(text, 'Dispatch');
   if (entries.length === 0) return [];

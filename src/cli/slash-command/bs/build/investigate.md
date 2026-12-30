@@ -78,9 +78,9 @@ WRITE directly into this chunk's CHUNK.md — do not return this content, write 
      claim carries the exact source passage it rests on and where that passage is, in this
      shape (one or more quote + Source pairs per claim):
 
-       3. **Ties go against combatant 1.** Any explanation you need.
-          > Ties favour combatant 2: an equal roll sends damage to combatant 1.
-          Source: rulebook/08-combat.md §"The exchange"
+       3. **Ties go to the defender.** Any explanation you need.
+          > When both players roll the same number, the defender wins the battle.
+          Source: rulebook/08-battles.md §"Rolling"
 
      A claim is any line that starts with its number (`3. `); bold is optional, and every such
      line is a claim that owes its quote. Copy the quote character for character from the file you have open — never from memory,

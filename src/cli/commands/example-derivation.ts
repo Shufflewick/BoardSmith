@@ -170,7 +170,7 @@ const WORKED_EXAMPLE_CONTENT_HEADER_RE = /^Worked example content \(/i;
 
 const DIAGRAM_DESCRIPTION_HEADER_RE = /^Diagram description \(/i;
 
-// An allow-list, not quoteLinesOnly's deny-list: it keeps Example and Visual lines, where seven's Run-example contradiction lives.
+// An allow-list, not quoteLinesOnly's deny-list: it keeps Example and Visual lines, which can contradict each other about one example.
 function isExtractionLine(line: string): boolean {
   const body = annotationBody(line);
   return (

@@ -310,7 +310,7 @@ class Children {
   }
 }
 
-// A clone, not an archive: a game's test may read its own checkout when it loads, as WindupWarfare's does with git ls-files (#1498).
+// A clone, not an archive: a game's test may read its own checkout when it loads, as one does with git ls-files (#1498).
 async function exportCommit(repo: CatalogueRepo, dest: string): Promise<void> {
   await git(dest, ['clone', '--quiet', '--shared', '--no-checkout', repo.dir, '.']);
   await git(dest, ['checkout', '--quiet', '--detach', repo.commit]);

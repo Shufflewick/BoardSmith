@@ -128,9 +128,9 @@ Translate it one of two ways, whichever the supplied surface supports:
   `played.refusal` gives a reason when it does not), or where the rules record what it decides
   (a score after the move that scores it).
 
-`seven`'s `"example: 5, 5, 5"` illustrates a Set: translated through the table, it is a position
-whose hand holds three cards numbered 5 and a play of those three as a Set that the rules accept.
-Never invent an `isSet([5, 5, 5])`-shaped function that does not appear in the supplied surface,
+A rummy game's `"example: 4, 4, 4"` illustrates a Set: translated through the table, it is a position
+whose hand holds three cards numbered 4 and a play of those three as a Set that the rules accept.
+Never invent an `isSet([4, 4, 4])`-shaped function that does not appear in the supplied surface,
 and never call a move's internals directly: a move is played through the table or not at all.
 
 Whichever branch applies, use ONLY symbols that actually appear in the supplied
@@ -253,7 +253,7 @@ and a move `attack` with no picks, the return is exactly:
 }
 ```
 
-For the predicate example at `rulebook/02-towers.md:6` ("example: 5, 5, 5" illustrating a Set),
+For the predicate example at `rulebook/02-towers.md:6` ("example: 4, 4, 4" illustrating a Set),
 in the same project, where no exported function and no move decides whether cards form a Set:
 
 ```json

@@ -1,4 +1,4 @@
-// Every check here was a failure a real build's test step passed (sotf#29); there is deliberately no flag that skips one.
+// Every check here was a failure a real build's test step passed; there is deliberately no flag that skips one.
 import { promises as fs } from 'node:fs';
 import { readIfExists, readListedText } from '../lib/read-if-exists.js';
 import { join, relative, resolve as pathResolve, sep } from 'node:path';

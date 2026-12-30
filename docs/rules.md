@@ -422,7 +422,7 @@ A parser reads a stored value back: it returns it typed, and throws a readable e
 carried: { shared: Shared | null; seats: Record<number, Mine | null> } | null;
 ```
 
-`carried` is `null` on a campaign's first sitting, when nothing is stored yet. A seat with nothing stored, such as a guest or a bot, which have no account to keep a value for, gets `null` in `seats`. The caravan example (`src/stepped/examples/caravan.ts`) carries its supplies as `shared` and each traveller's renown as `perSeat`:
+`carried` is `null` on a campaign's first sitting, when nothing is stored yet. A seat with nothing stored, such as a guest or a bot, which have no account to keep a value for, gets `null` in `seats`. The [caravan example](https://github.com/Shufflewick/BoardSmith/blob/main/src/stepped/examples/caravan.ts) carries its supplies as `shared` and each traveller's renown as `perSeat`:
 
 ```ts
 carry: {
@@ -458,7 +458,7 @@ type GameOption =
 
 `OptionValues<O>` types each value: a number, a boolean, the union of a select's choice values, or for a `seat` option a seat number from 1. Every option needs a label, a valid default, and (for a select) at least one choice; a bad declaration throws when the rules load. A chosen value that is unknown or out of range is refused when the table starts, with a sentence naming what the option takes. An option not chosen plays at its default.
 
-A `seat` option names the one seat that holds a role, such as the seat that plays the dictator. Its default is the first or the last seat at the table, and a chosen seat must be one the table has: a game of 3 refuses seat 4.
+A `seat` option names the one seat that holds a role, such as the seat that plays the hunter. Its default is the first or the last seat at the table, and a chosen seat must be one the table has: a game of 3 refuses seat 4.
 
 Options go into the published manifest from the rules; do not repeat them in `boardsmith.json`. `boardsmith dev` starts at the defaults, and its Table setup deals again with options you choose. A test can start a table with options (see [Testing](./testing.md)).
 
@@ -613,8 +613,8 @@ When whether a move stands depends on the position, give `irreversible` a functi
 const march = rules
   .move({
     label: 'March',
-    who: rebels,
-    irreversible: ({ state, seat }) => (state.turn === seat && state.rebelsInTurn === 1 ? undefined : 'A march on a shared turn stands.'),
+    who: marchers,
+    irreversible: ({ state, seat }) => (state.turn === seat && state.marchersInTurn === 1 ? undefined : 'A march on a shared turn stands.'),
   })
   .apply(({ draft, seat }) => {
     draft.marched[seat] = true;

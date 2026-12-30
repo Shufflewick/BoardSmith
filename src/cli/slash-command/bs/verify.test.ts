@@ -670,11 +670,11 @@ describe('extract-example.md — CHECK-06/TEST-01\'s first judgment contract (17
     expect(doc).toMatch(/any `Derived \(p\.N\):` line/);
   });
 
-  it('states the example-inconsistent rule with the seven Run case, and that zero examples is a legitimate result', () => {
+  it('states the example-inconsistent rule with a Run case, and that zero examples is a legitimate result', () => {
     const doc = flat(read('verify/extract-example.md'));
     expect(doc).toMatch(/never pick a side/i);
-    expect(doc).toMatch(/5, 6, 7/);
-    expect(doc).toMatch(/1, 2, 3/);
+    expect(doc).toMatch(/4, 5, 6/);
+    expect(doc).toMatch(/7, 8, 9/);
     expect(doc).toMatch(/A zero-examples return is a legitimate, expected result/);
   });
 
