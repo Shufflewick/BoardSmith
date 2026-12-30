@@ -10,10 +10,11 @@ export function requireOwner(command: string): void {
 
 export const askOwner: Ask = (question, { hidden = false } = {}) =>
   new Promise((answered, stopped) => {
-    process.stdout.write(question);
     // readline writes each key back to its output, so a hidden answer gets one that writes nothing.
     const output = hidden ? new Writable({ write: (_chunk, _encoding, done) => done() }) : process.stdout;
     const terminal = createInterface({ input: process.stdin, output, terminal: true });
+    // Asked only now that the terminal has stopped showing what is typed, so a quick paste stays hidden too.
+    process.stdout.write(question);
     let answer: string | undefined;
     terminal.once('SIGINT', () => terminal.close());
     terminal.once('line', (line) => {
