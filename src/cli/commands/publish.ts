@@ -38,9 +38,9 @@ function reportPublishFailure(err: unknown, nextSteps: readonly string[]): never
 // Beside the platform's own sentence, never in place of it: only the platform knows why it refused.
 function refusalNextSteps(err: unknown, target: PlatformTarget, publisher: string, savedPublisher: boolean): string[] {
   if (!isPublishError(err)) return [];
-  if (err.statusCode === 401) return [`Run: boardsmith login --${target}`];
+  if (err.statusCode === 401) return [`Run: npx boardsmith login --${target}`];
   if (err.kind === 'VERSION_EXISTS') return ['Bump the version in package.json past it and try again.'];
-  if (err.kind === 'SCOPE_VIOLATION') return [`This API key is for a different publisher than \`${publisher}\`. To publish there, run: boardsmith login --${target}`];
+  if (err.kind === 'SCOPE_VIOLATION') return [`This API key is for a different publisher than \`${publisher}\`. To publish there, run: npx boardsmith login --${target}`];
   if (err.kind !== 'NO_ACCESS') return [];
   return [
     `Publishing this game under \`${publisher}\` needs develop access there, which an owner or manager can grant.`,
@@ -201,7 +201,7 @@ export async function publishCommand(options: PublishOptions): Promise<void> {
     apiKey = getApiKey(target);
     if (!apiKey) {
       console.error(styleText('red', `No API key configured for the ${target} platform.`));
-      console.error(styleText('dim', `Run: boardsmith login --${target}`));
+      console.error(styleText('dim', `Run: npx boardsmith login --${target}`));
       process.exit(1);
     }
   }

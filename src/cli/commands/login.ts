@@ -15,16 +15,16 @@ export async function loginCommand(options: { dev?: boolean }): Promise<void> {
     console.log(`Opening ${platformUrl} in your browser. Approve the sign-in there, then come back here.\n`);
     console.log(`If no page opens, open this address in a browser on this computer:\n\n  ${address}\n`);
     console.log(styleText('dim', `No browser on this computer? Make a key at ${platformUrl}/account/api-keys, then publish with it once:`));
-    console.log(styleText('dim', `  boardsmith publish --${target} --api-key <key>\n`));
+    console.log(styleText('dim', `  npx boardsmith publish --${target} --api-key <key>\n`));
     await open(address).catch(() => console.log(styleText('yellow', 'Could not open a browser. Use one of the two ways above.')));
     console.log(styleText('dim', `Waiting up to ${SIGN_IN_MINUTES} minutes. Press Ctrl-C to stop.`));
   }).catch((error: Error) => {
-    if (error instanceof SignInStopped) throw new Error(`${error.message}\nRun \`boardsmith login --${target}\` to try again.`);
+    if (error instanceof SignInStopped) throw new Error(`${error.message}\nRun \`npx boardsmith login --${target}\` to try again.`);
     throw isPublishError(error) ? new Error(error.message) : error;
   });
 
   saveApiKey(target, key);
   console.log(styleText('green', `\nSigned in. This computer can now publish to ${platformUrl} as ${publisher.name} (${publisher.slug}).`));
   console.log(styleText('dim', `The key is saved in ${configFile()}. Revoke it at ${platformUrl}/account/api-keys.`));
-  console.log(`\nShare a game with friends:\n  boardsmith publish --${target} --preview --publisher ${publisher.slug}\n`);
+  console.log(`\nShare a game with friends:\n  npx boardsmith publish --${target} --preview --publisher ${publisher.slug}\n`);
 }

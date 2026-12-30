@@ -49,7 +49,7 @@ async function listenForCode(state: string): Promise<Callback> {
     // On close, so the browser has its page before the listener goes.
     if (given) {
       response.once('close', () => settle.resolve(given));
-      showPage(response, 200, 'Go back to your terminal', 'It finishes signing in there. You can close this page.');
+      showPage(response, 200, 'Go back to your terminal', 'Signing in finishes there. You can close this page.');
     } else {
       response.once('close', () => settle.reject(new SignInStopped('The sign-in was cancelled in the browser, so no key was saved.')));
       showPage(response, 200, 'Sign-in cancelled', 'Nothing was approved. You can close this page and go back to your terminal.');
