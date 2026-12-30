@@ -11,6 +11,9 @@ where it ends up. Moves that score well for the bot's seat are tried more often,
 makes. Because the search only ever plays the moves your rules offer, a bot never makes an illegal move, and a rule
 change needs no bot change.
 
+<!-- motion: how-a-bot-thinks -->
+> **How a bot thinks.** A bot plays seat 2 in a game where a card higher than the last one played scores a point. It sees only what its seat sees: its own four of hearts, eight of clubs and queen of diamonds, the backs of seat 1’s three cards, and the six of spades played last. The hidden cards are guessed. From each of its three moves a game is played forward at random, and a score says how well it went. Hundreds more games are tried, with new guesses each time, and the moves that score well are tried more often. The eight has been tried most, so the bot plays the eight. This is a search through the game’s own moves, not an AI model.
+
 This page assumes you have a game from [Getting started](./getting-started.md) and know how moves
 are written ([Rules](./rules.md)).
 
@@ -170,8 +173,6 @@ every machine. Rules that set a level BoardSmith does not have, or a count that 
 of at least 1, are refused when the game is defined.
 
 ## What the search considers
-
-<!-- motion: how-a-bot-thinks -->
 
 The bot tries every move the rules offer except `optional` ones (see
 [Move options](./rules.md#move-options)), for its own seat and the others alike, unless a seat can

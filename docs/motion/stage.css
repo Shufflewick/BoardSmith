@@ -14,6 +14,7 @@
   /* Callouts and the still's numbers, and nothing else. */
   --callout: #396BE3;
   --on-callout: #FFFFFF;
+  container: bsm / inline-size;
   position: relative;
   width: 100%;
   max-width: 65rem;
@@ -25,9 +26,8 @@
 @media (prefers-color-scheme: dark) {
   .bsm { --paper: #181818; --ink: #FFFFFF; --muted: #C7C7C7; --line: #3C3C3C; }
 }
-.bsm-title { margin: 0 0 0.75rem; font: bold 1.5rem/1.15 Georgia, serif; letter-spacing: -0.035em; }
+.bsm-title { display: block; margin: 0 0 0.75rem; font: bold 1.5rem/1.15 Georgia, serif; letter-spacing: -0.035em; }
 .bsm-art { display: block; width: 100%; height: auto; margin: 0 auto; overflow: hidden; }
-.bsm-art[data-shape="narrow"] { max-width: 30rem; }
 /* The timeline takes a row of its own when the buttons would leave it too short. */
 .bsm-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 1rem; margin-top: 0.75rem; }
 .bsm-buttons { display: flex; gap: 0.75rem; }
@@ -67,6 +67,8 @@
 .bsm[data-mode="still"] .bsm-callouts { display: none; }
 .bsm-play {
   flex: none;
+  /* Room for the longer of its two words, so that it stays the same size. */
+  min-width: 6.5rem;
   display: inline-flex;
   align-items: center;
   gap: 0.5rem;
@@ -93,7 +95,11 @@
 .bsm-speeds :checked + span { color: var(--paper); background: var(--ink); }
 /* The timeline and the chosen speed are drawn in backgrounds, which a system with its own colours takes away. */
 .bsm-scrub, .bsm-speeds :checked + span { forced-color-adjust: none; }
-.bsm-words { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+/* A film's story is always there to be read out. It is on show only where the film cannot play: on a page that runs no scripts, or in place of one that failed. */
+.motion .bsm:not(.bsm-failed) .bsm-words { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+:root:not(.motion) .bsm > :not(figcaption), .bsm-failed > :not(figcaption) { display: none; }
+/* Its controls keep their place, unseen, until the film is there for them to work. */
+.bsm:not([data-mode]) .bsm-foot { visibility: hidden; }
 .bsm-art text { font-family: system-ui, sans-serif; fill: var(--ink); }
 .bsm-art .serif { font-family: Georgia, serif; font-weight: bold; letter-spacing: -0.035em; }
 .bsm-art .mono { font-family: ui-monospace, monospace; font-weight: 600; }

@@ -8,8 +8,6 @@ This page assumes you have built a game from [Getting started](./getting-started
 
 ## What a world is
 
-<!-- motion: a-world-that-never-stops -->
-
 - **Many seats, fixed in number.** A world declares how many seats it holds. Every seat exists from
   the start. On the platform, a player is given the lowest free seat on their first visit and keeps
   it.
@@ -21,6 +19,9 @@ This page assumes you have built a game from [Getting started](./getting-started
   without each move getting slower.
 - **Seats see partitions.** A seat is sent only the partitions it sees, and is offered moves worked
   out from those alone.
+
+<!-- motion: a-world-that-never-stops -->
+> **A world that never stops.** A world of many rooms, each stored on its own. Seat 1 walks from the Square to the Well, and only those two rooms are loaded. The world grows by twelve rooms, seat 1 walks back, and still only two are loaded. In the Square, seat 1 feeds the fire a log, which burns for 30 seconds. Both players leave and the clock runs on. When the time is up the Square is loaded, the fire goes out on its own, and the room is stored again. Seat 1 comes back and finds the fire out.
 
 ## Start a world project
 

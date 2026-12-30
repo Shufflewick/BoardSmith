@@ -25,9 +25,7 @@ describe('the docs as HTML', () => {
   });
 
   it('leaves comments out, and keeps a place for a motion graphic', () => {
-    const { html: page, motion } = renderMarkdown('docs/a.md', '<!-- typecheck: game src/a.ts -->\n\n<!-- motion: life-of-a-move -->', (href) => href);
-    expect(page).toBe('<div data-motion="life-of-a-move"></div>');
-    expect(motion).toEqual(['life-of-a-move']);
+    expect(html('<!-- typecheck: game src/a.ts -->\n\n<!-- motion: life-of-a-move -->')).toBe('<div data-motion="life-of-a-move"></div>');
   });
 
   it.each(['<b>bold</b>', '<!-- a --><b>bold</b><!-- b -->', '![a picture](x.png)', 'See [the docs][docs].\n\n[docs]: ./rules.md'])('refuses %s, which it cannot show, rather than dropping it', (source) => {

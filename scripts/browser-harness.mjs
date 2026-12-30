@@ -17,16 +17,16 @@ async function loadChromium() {
   return browser.chromium;
 }
 
-async function loadWebkit(script) {
-  const { webkit } = await import('@playwright/test');
-  if (!existsSync(webkit.executablePath())) {
+async function loadPlaywrights(engine, script) {
+  const { [engine]: browser } = await import('@playwright/test');
+  if (!existsSync(browser.executablePath())) {
     console.error(
-      `The WebKit ${script} also runs in is not installed: Playwright looks for it at ${webkit.executablePath()}, and nothing is there.\n` +
-        `  Run \`npx playwright install webkit\` in the BoardSmith checkout, then: node scripts/${script}`,
+      `The ${engine} ${script} also runs in is not installed: Playwright looks for it at ${browser.executablePath()}, and nothing is there.\n` +
+        `  Run \`npx playwright install ${engine}\` in the BoardSmith checkout, then: node scripts/${script}`,
     );
     process.exit(1);
   }
-  return webkit;
+  return browser;
 }
 
 export const browserScripts = () =>
@@ -160,8 +160,8 @@ export function summarise(what) {
 async function loadFixtures(script) {
   try {
     await import('tsx');
-    const { withBuiltStepped, withFixtureRealtime, withFixtureStepped, withMotionGraphics } = await import('../src/cli/commands/fixture-table.test-helper.ts');
-    return { withFixtureRealtime, withFixtureStepped, withBuiltStepped, withMotionGraphics };
+    const { withBuiltStepped, withFixtureRealtime, withFixtureStepped, withMotionGraphics, withSite } = await import('../src/cli/commands/fixture-table.test-helper.ts');
+    return { withFixtureRealtime, withFixtureStepped, withBuiltStepped, withMotionGraphics, withSite };
   } catch (thrown) {
     console.error(
       'BoardSmith\'s packages cannot be found from this checkout, so the fixture game cannot be served.\n' +
@@ -174,9 +174,10 @@ async function loadFixtures(script) {
   }
 }
 
-// How a run's fixture is served, given the fixture helpers once they load: built @boardsmith/engine/stepped games, a stepped table under `boardsmith dev`, the pages of docs/motion, or the real-time scaffold.
+// How a run's fixture is served, given the fixture helpers once they load: built @boardsmith/engine/stepped games, a stepped table under `boardsmith dev`, the pages of docs/motion, boardsmith.dev, or the real-time scaffold.
 function fixtureServer(run) {
   if (run.builtStepped !== undefined) return (fixtures, drive) => fixtures.withBuiltStepped(run.builtStepped, drive);
+  if (run.site) return (fixtures, drive) => fixtures.withSite(drive);
   if (run.motionGraphics) return (fixtures, drive) => fixtures.withMotionGraphics(drive);
   if (run.stepped !== undefined) return (fixtures, drive) => fixtures.withFixtureStepped(drive, [], run.stepped.files);
   const { devFlags, files } = realtimeOptions(run);
@@ -187,7 +188,7 @@ function realtimeOptions(run) {
   const options = run.realtime === true ? {} : run.realtime;
   const { devFlags = [], files = {} } = options ?? {};
   if (options === null || typeof options !== 'object' || files === null || typeof files !== 'object' || !Array.isArray(devFlags)) {
-    throw new Error(`${run.script}: \`realtime\` is \`true\` or a configuration with \`devFlags\` and \`files\`, or the run names \`stepped\`, \`builtStepped\` or \`motionGraphics\`.`);
+    throw new Error(`${run.script}: \`realtime\` is \`true\` or a configuration with \`devFlags\` and \`files\`, or the run names \`stepped\`, \`builtStepped\`, \`motionGraphics\` or \`site\`.`);
   }
   return { devFlags, files };
 }
@@ -232,13 +233,14 @@ export async function runBrowserRegression(run, body) {
 
 const ENGINES = {
   chromium: async () => launchChromium.bind(null, await loadChromium()),
-  webkit: async (script) => launchWebkit.bind(null, await loadWebkit(script)),
+  webkit: async (script) => launchWithoutScrollbars.bind(null, await loadPlaywrights('webkit', script)),
+  firefox: async (script) => launchWithoutScrollbars.bind(null, await loadPlaywrights('firefox', script)),
 };
 
 async function launchersFor(run) {
   const engines = run.engines ?? ['chromium'];
   if (engines.length === 0 || engines.some((engine) => !Object.hasOwn(ENGINES, engine))) {
-    throw new Error(`${run.script}: \`engines\` lists 'chromium' and/or 'webkit', not ${JSON.stringify(run.engines)}.`);
+    throw new Error(`${run.script}: \`engines\` lists 'chromium', 'webkit' and/or 'firefox', not ${JSON.stringify(run.engines)}.`);
   }
   const launchers = {};
   for (const engine of engines) launchers[engine] = await ENGINES[engine](run.script);
@@ -251,7 +253,7 @@ function launchChromium(chromium, { classicScrollbars = false } = {}) {
   return chromium.launch({ channel: 'chromium', ignoreDefaultArgs: classicScrollbars ? ['--hide-scrollbars'] : [] });
 }
 
-function launchWebkit(webkit, { classicScrollbars = false } = {}) {
-  if (classicScrollbars) throw new Error('WebKit cannot show classic scrollbars: run this script in Chromium only.');
-  return webkit.launch();
+function launchWithoutScrollbars(browser, { classicScrollbars = false } = {}) {
+  if (classicScrollbars) throw new Error(`${browser.name()} cannot show classic scrollbars: run this script in Chromium only.`);
+  return browser.launch();
 }

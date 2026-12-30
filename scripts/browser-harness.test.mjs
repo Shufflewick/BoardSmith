@@ -254,9 +254,9 @@ describe('#1318: a real-time fixture is `true` or `{ devFlags, files }`', () => 
 });
 
 describe('#1604: a script names the browsers it runs in', () => {
-  it.each([[[]], [['firefox']], [['chromium', 'safari']]])('refuses engines: %j before it serves anything', async (engines) => {
+  it.each([[[]], [['edge']], [['chromium', 'safari']]])('refuses engines: %j before it serves anything', async (engines) => {
     await expect(runBrowserRegression({ script: 'x-browser.mjs', engines, realtime: true }, () => 0)).rejects.toThrow(
-      "x-browser.mjs: `engines` lists 'chromium' and/or 'webkit'",
+      "x-browser.mjs: `engines` lists 'chromium', 'webkit' and/or 'firefox'",
     );
   });
 });
