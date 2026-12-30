@@ -2,8 +2,10 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { addToFolder } from '../../site/folder-releases.js';
 import { SITE } from '../../site/pages.js';
 import { BUCKET } from '../../site/r2.js';
+import { addRelease, packRelease } from '../../site/release.js';
 import wrangler from '../../site/wrangler.json';
 import { boardsmithPackageRoot } from '../lib/boardsmith-version.js';
 import { rejectionMessage } from '../../testing/rejection.test-helper.js';
@@ -13,19 +15,19 @@ import { spawnCli } from '../spawn-cli.test-helper.js';
 
 const root = tempTree('bs-site-command-');
 
-function packageWhoseCommand(name: string, cli: string): string {
+async function runCommands(name: string, cli: string): Promise<void> {
   const dir = join(root, name);
   mkdirSync(dir);
   writeFileSync(join(dir, 'package.json'), JSON.stringify({ name: '@boardsmith/engine', version: '0.2.0', type: 'module', bin: { boardsmith: './cli.js' } }));
   writeFileSync(join(dir, 'cli.js'), `#!/usr/bin/env node\n${cli}\n`);
   execFileSync('git', ['init', '-q'], { cwd: dir });
-  return dir;
+  await requireStartCommands(root, async (releases) => addRelease(await packRelease(dir), addToFolder(releases)));
 }
 
 // npm takes seconds, so it runs here, where no test timeout applies.
 const [works, refusesWorlds] = await Promise.all([
-  requireStartCommands(packageWhoseCommand('works', "import { mkdirSync } from 'node:fs'; mkdirSync(process.argv[3]);"), root).then(() => 'every command ran'),
-  rejectionMessage(requireStartCommands(packageWhoseCommand('no-worlds', "if (process.argv.includes('--world')) { console.error('unknown option --world'); process.exit(1); }"), root)),
+  runCommands('works', "import { mkdirSync } from 'node:fs'; mkdirSync(process.argv[3]);").then(() => 'every command ran'),
+  rejectionMessage(runCommands('no-worlds', "if (process.argv.includes('--world')) { console.error('unknown option --world'); process.exit(1); }")),
 ]);
 
 async function deploy(answer: string, check = async (): Promise<void> => {}) {
@@ -73,6 +75,10 @@ describe('what wrangler is told to deploy', () => {
   it('can be reached only at the site\'s own domain', () => {
     expect(wrangler.routes).toEqual([{ pattern: new URL(SITE).host, custom_domain: true }]);
     expect(wrangler).toMatchObject({ workers_dev: false, preview_urls: false });
+  });
+
+  it('answers a registry address opened in a browser, which Cloudflare otherwise takes for a missing page', () => {
+    expect(wrangler.assets.run_worker_first).toEqual(['/@*']);
   });
 });
 
