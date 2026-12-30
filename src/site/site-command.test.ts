@@ -24,20 +24,18 @@ const root = tempTree('bs-site-command-');
 
 async function releasePackage(name: string, version: string, cli: string): Promise<void> {
   const dir = join(root, `${name}-${version}`);
-  mkdirSync(dir);
+  mkdirSync(join(dir, 'game'), { recursive: true });
   writeFileSync(join(dir, 'package.json'), JSON.stringify({ name: '@boardsmith/engine', version, type: 'module', bin: { boardsmith: './cli.js' } }));
+  writeFileSync(join(dir, 'game', 'package.json'), JSON.stringify({ name: 'my-game', dependencies: { '@boardsmith/engine': '*' } }));
   writeFileSync(join(dir, 'cli.js'), `#!/usr/bin/env node\n${cli}\n`);
   execFileSync('git', ['init', '-q'], { cwd: dir });
   await addRelease(await packRelease(dir), addToFolder(join(root, name)));
 }
 
 // Writes a game that installs this package, whose `boardsmith` then answers each check.
-const WORKS = `import { mkdirSync, writeFileSync } from 'node:fs';
-const [command, name] = process.argv.slice(2);
-if (command === 'init') {
-  mkdirSync(name);
-  writeFileSync(name + '/package.json', JSON.stringify({ name, dependencies: { '@boardsmith/engine': '*' } }));
-}`;
+const WORKS = `import { cpSync } from 'node:fs';
+const command = process.argv[2];
+if (command === 'init') cpSync(new URL('game', import.meta.url), 'my-game', { recursive: true });`;
 const REFUSES_WORLDS = "if (process.argv.includes('--world')) { console.error('unknown option --world'); process.exit(1); }";
 const FAILS_ITS_TESTS = `${WORKS}\nif (command === 'test') { console.error('1 test failed'); process.exit(1); }`;
 

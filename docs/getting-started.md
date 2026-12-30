@@ -1,23 +1,21 @@
 # Getting started
 
-This page takes you from nothing to a published card game: install BoardSmith,
+This page takes you from nothing to a published card game: start a project,
 write the rules of Crazy Eights for two to four seats, test them, play them in
 the browser, give them a board, and publish.
 
 ## The path from an idea to players
 
-BoardSmith is one install and three commands away from a game you can play.
-Install BoardSmith, then `boardsmith init my-game --without-rulebook`
-scaffolds the project with the whole game in one rules file, and `npm install`
-pulls in the engine.
-`boardsmith dev` hosts real multiplayer on your own machine with no server,
-database or service to provision, `boardsmith test` drives the same rules
+One command, `boardsmith init`, makes a game you can play: a project with the
+whole game in one rules file. `npm install` in it pulls in the engine.
+`npx boardsmith dev` hosts real multiplayer on your own machine with no server,
+database or service to provision, `npx boardsmith test` drives the same rules
 headlessly and checks them for leaked hidden information, and when the game is
-ready, `boardsmith publish` sends the bundle to ShufflewickPub, where a single
+ready, `npx boardsmith publish` sends the bundle to ShufflewickPub, where a single
 account supplies the networking, the hosting and the social platform around it.
 A persistent world is written the same way, with `worldRulesFor` and `rules.world`
-in place of `rulesFor` and `rules.game`, and `boardsmith dev` runs it on your laptop
-with no network at all.
+in place of `rulesFor` and `rules.game`, and `npx boardsmith dev` runs it on your
+laptop with no network at all.
 See [Persistent worlds](./persistent-worlds.md) for what a world is and how one is
 written.
 
@@ -27,25 +25,6 @@ written.
 - npm.
 - git. `boardsmith init` makes each game a git repository, and `boardsmith verify`
   and `boardsmith publish` work on its commits.
-
-## Install BoardSmith
-
-BoardSmith is not published to npm. Clone it, install its dependencies, and
-link the `boardsmith` command:
-
-```bash
-git clone https://github.com/Shufflewick/BoardSmith.git
-cd BoardSmith
-npm install
-npm run setup
-```
-
-`npm run setup` runs `npm link`, which puts `boardsmith` on your path.
-
-A new game's `package.json` points at the clone that ran `boardsmith init`
-(`"@boardsmith/engine": "file:../path/to/BoardSmith"`), so keep the clone where it is,
-and pull in it to update every game that links to it. For the same reason
-`init` refuses to run from npm's `_npx` cache, which npm clears.
 
 ## Portrait, One Thumb: The Phone Quality Bar
 
@@ -68,14 +47,19 @@ and shrinking it:
 ## Make the project
 
 ```bash
-boardsmith init crazy-eights --without-rulebook
+npx --@boardsmith:registry=https://boardsmith.dev -p @boardsmith/engine boardsmith init crazy-eights
 cd crazy-eights
 npm install
 ```
 
-`init` makes a table game written with `@boardsmith/engine/stepped`; `--realtime` makes a
-real-time game instead. Every `init` also needs a rulebook decision: `--without-rulebook` says there is none, and
-`--rulebook <path>` archives one into the project for the `bs-` skills.
+The first command fetches BoardSmith from boardsmith.dev, where its releases are, and makes
+the project. The project keeps the version that made it: `package.json` names that exact
+version, and `.npmrc` says where to get it. From here on, `npx boardsmith <command>` in the
+project's folder runs that version, once `npm install` has put it there.
+
+`init` makes a table game. Add `--world` for a [persistent world](./persistent-worlds.md) or
+`--realtime` for a [real-time game](./realtime-games.md). `--rulebook <path>` archives a
+rulebook into the project for the `bs-` skills.
 
 `init` writes these files, commits them as the first commit, and makes the empty
 `public/` and `design/` folders:
@@ -83,15 +67,16 @@ real-time game instead. Every `init` also needs a rulebook decision: `--without-
 ```
 crazy-eights/
   boardsmith.json     the game's listing: name, description, audience, tags, play time
-  package.json        boardsmith (linked to your clone), vue, vite, vitest, vue-tsc
-  tsconfig.json
+  package.json        the version of BoardSmith, and vue, vite, vitest, vue-tsc
+  .npmrc              where to get BoardSmith
+  tsconfig.json       extends @boardsmith/engine/tsconfig.json, the options every game shares
   vite.config.ts
   .gitignore          includes .boardsmith/, where commands keep their working files
   .agent-policy.json  the checks a coding agent runs before merging
-  AGENTS.md           the game's hard rules, which every coding agent reads
+  AGENTS.md           for coding agents: the commands, the API on one page, and your hard rules
   CLAUDE.md           @AGENTS.md, so Claude Code reads the same file
   src/rules/index.ts  the whole game: a small take-the-last-stone game to start from
-  tests/game.test.ts  two tests of it
+  tests/game.test.ts  its tests
   public/             files served with the page, named by a relative path: public/x.png is x.png
   design/             notes for the bs- skills
 ```
@@ -434,10 +419,10 @@ describe('Crazy Eights', () => {
 });
 ```
 
-Run the tests with `boardsmith test`, never a bare `vitest`:
+Run the tests with `npx boardsmith test`, never a bare `vitest`:
 
 ```bash
-boardsmith test
+npx boardsmith test
 ```
 
 ```
@@ -474,7 +459,7 @@ After your tests pass, `boardsmith test` checks the game on its own:
 <!-- motion: edit-while-you-play -->
 
 ```bash
-boardsmith dev
+npx boardsmith dev
 ```
 
 `boardsmith dev` serves the game at the address it prints and opens one tab, at
@@ -769,7 +754,7 @@ your machine cannot be blocked once the game is published.
 ```bash
 git add src tests boardsmith.json package-lock.json
 git commit -m "Crazy Eights"
-boardsmith verify
+npx boardsmith verify
 ```
 
 `boardsmith verify` is the check before a change is done and before a publish.
@@ -795,8 +780,8 @@ asset paths, cover art and the bundle's size.
 Then publish. Every publish names its platform, and there is no default:
 
 ```bash
-boardsmith publish --dev --publisher <slug>    # a local ShufflewickPub at http://localhost:3006
-boardsmith publish --prod --publisher <slug>   # shufflewick.pub, where players see it
+npx boardsmith publish --dev --publisher <slug>    # a local ShufflewickPub at http://localhost:3006
+npx boardsmith publish --prod --publisher <slug>   # shufflewick.pub, where players see it
 ```
 
 - Publish refuses unless `boardsmith verify` passed for the exact commit on a

@@ -51,8 +51,8 @@ real.
 and fails if any tracked `.ts` or `.vue` file under `src/` or `docs/` is
 missing, so narrowing `include` is a failing test rather than a quiet change.
 
-The compiler options are a game's options (compare `generateTsConfig` in
-`src/cli/lib/project-scaffold.ts`), plus `node` in `types` because the CLI and
+The compiler options are a game's options (compare
+`src/game-tsconfig.json`, which a game's own config extends), plus `node` in `types` because the CLI and
 the tests use Node globals. That matters because this package ships
 TypeScript source: `exports` points `types` and `import` straight at
 `src/**/*.ts`, and a game's own `vue-tsc` (which `boardsmith validate` runs and

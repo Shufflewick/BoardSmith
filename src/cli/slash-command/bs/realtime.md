@@ -28,8 +28,8 @@ changes it later. Before transcription or the interview starts:
   guess.
 
 Real-time adds `--realtime` to the `init` command line `ingest/scaffold.md` gives, and nothing
-else changes on it (`--rulebook`, `--without-rulebook`,
-`--additional-source` and `--into-existing` work the same):
+else changes on it (`--rulebook`, `--additional-source` and
+`--into-existing` work the same):
 
 ```bash
 npx boardsmith init <name> --realtime --rulebook <absolute-rulebookPath>

@@ -27,6 +27,7 @@
  *    thing that makes it false must fail here first.
  */
 import { describe, it, expect } from 'vitest';
+import { START_COMMANDS } from '../src/site/pages.js';
 
 /** The landing pages below, keyed by path from the repo root with a leading `/`. */
 const PAGES = import.meta.glob<string>(['/README.md', '/docs/README.md', '/docs/getting-started.md'], {
@@ -55,18 +56,16 @@ const LANDING_PAGES: Array<{ path: string; docsPrefix: string }> = [
  */
 const pitch = (docsPrefix: string) => `## The path from an idea to players
 
-BoardSmith is one install and three commands away from a game you can play.
-Install BoardSmith, then \`boardsmith init my-game --without-rulebook\`
-scaffolds the project with the whole game in one rules file, and \`npm install\`
-pulls in the engine.
-\`boardsmith dev\` hosts real multiplayer on your own machine with no server,
-database or service to provision, \`boardsmith test\` drives the same rules
+One command, \`boardsmith init\`, makes a game you can play: a project with the
+whole game in one rules file. \`npm install\` in it pulls in the engine.
+\`npx boardsmith dev\` hosts real multiplayer on your own machine with no server,
+database or service to provision, \`npx boardsmith test\` drives the same rules
 headlessly and checks them for leaked hidden information, and when the game is
-ready, \`boardsmith publish\` sends the bundle to ShufflewickPub, where a single
+ready, \`npx boardsmith publish\` sends the bundle to ShufflewickPub, where a single
 account supplies the networking, the hosting and the social platform around it.
 A persistent world is written the same way, with \`worldRulesFor\` and \`rules.world\`
-in place of \`rulesFor\` and \`rules.game\`, and \`boardsmith dev\` runs it on your laptop
-with no network at all.
+in place of \`rulesFor\` and \`rules.game\`, and \`npx boardsmith dev\` runs it on your
+laptop with no network at all.
 See [Persistent worlds](${docsPrefix}persistent-worlds.md) for what a world is and how one is
 written.`;
 
@@ -87,8 +86,8 @@ const FLAT_PITCH = PITCH.replace(/\s+/g, ' ');
  */
 const WORLDS_CLAIM =
   'A persistent world is written the same way, with `worldRulesFor` and `rules.world`\n' +
-  'in place of `rulesFor` and `rules.game`, and `boardsmith dev` runs it on your laptop\n' +
-  'with no network at all.';
+  'in place of `rulesFor` and `rules.game`, and `npx boardsmith dev` runs it on your\n' +
+  'laptop with no network at all.';
 
 describe('#168: the product path is written down where an author lands', () => {
   it.each(LANDING_PAGES)('$path states it', ({ path, docsPrefix }) => {
@@ -101,10 +100,10 @@ describe('#168: the product path is written down where an author lands', () => {
 
   it('names every step of the path, so no step can quietly fall out', () => {
     for (const step of [
-      'Install BoardSmith, then `boardsmith init my-game --without-rulebook`',
+      'One command, `boardsmith init`',
       'npm install',
-      '`boardsmith dev`',
-      '`boardsmith publish`',
+      '`npx boardsmith dev`',
+      '`npx boardsmith publish`',
       'ShufflewickPub',
       'a single account',
       'networking',
@@ -115,20 +114,16 @@ describe('#168: the product path is written down where an author lands', () => {
     }
   });
 
-  it('does not tell a new author to fetch BoardSmith with npx (#1191)', () => {
-    expect(
-      PITCH,
-      'No `boardsmith` package is published on npm, so `npx boardsmith init` with nothing ' +
-        'installed fails or runs whoever claims the name, and init refuses to run from ' +
-        "npm's _npx cache (#1007). The pitch says to install first.",
-    ).not.toContain('npx boardsmith');
+  it.each(['README.md', 'docs/getting-started.md'])("%s starts a game with the home page's command (#2234)", (path) => {
+    const [start] = START_COMMANDS;
+    expect(read(path)).toContain(`\n${start!.replace(/my-game$/, '')}`);
   });
 
-  it.each(LANDING_PAGES)('$path runs no command through npx boardsmith (#1306)', ({ path }) => {
+  it.each(LANDING_PAGES)('$path never starts a game with `npx boardsmith init` (#1191)', ({ path }) => {
     expect(
       read(path),
-      `${path} says to install BoardSmith and then run \`boardsmith\`, so its commands must not go back to npx.`,
-    ).not.toContain('npx boardsmith');
+      'Outside a game, `npx boardsmith` fetches whatever npmjs.com has under the name `boardsmith`, which is not this package.',
+    ).not.toContain('npx boardsmith init');
   });
 
   it('does not promise infrastructure the author has to stand up', () => {

@@ -9,18 +9,16 @@ host that plays it on your machine or on ShufflewickPub.
 
 ## The path from an idea to players
 
-BoardSmith is one install and three commands away from a game you can play.
-Install BoardSmith, then `boardsmith init my-game --without-rulebook`
-scaffolds the project with the whole game in one rules file, and `npm install`
-pulls in the engine.
-`boardsmith dev` hosts real multiplayer on your own machine with no server,
-database or service to provision, `boardsmith test` drives the same rules
+One command, `boardsmith init`, makes a game you can play: a project with the
+whole game in one rules file. `npm install` in it pulls in the engine.
+`npx boardsmith dev` hosts real multiplayer on your own machine with no server,
+database or service to provision, `npx boardsmith test` drives the same rules
 headlessly and checks them for leaked hidden information, and when the game is
-ready, `boardsmith publish` sends the bundle to ShufflewickPub, where a single
+ready, `npx boardsmith publish` sends the bundle to ShufflewickPub, where a single
 account supplies the networking, the hosting and the social platform around it.
 A persistent world is written the same way, with `worldRulesFor` and `rules.world`
-in place of `rulesFor` and `rules.game`, and `boardsmith dev` runs it on your laptop
-with no network at all.
+in place of `rulesFor` and `rules.game`, and `npx boardsmith dev` runs it on your
+laptop with no network at all.
 See [Persistent worlds](./docs/persistent-worlds.md) for what a world is and how one is
 written.
 
@@ -29,18 +27,18 @@ written.
 
 Requires Node.js 22.22.2 or newer on 22, 24.15 or newer on 24, or 26 or newer.
 
-BoardSmith is not published on npm. Clone it, run `npm install` and then
-`npm run setup` in the clone, which links the `boardsmith` command. A new game
-links to the BoardSmith that ran `init`.
-
 ```bash
-boardsmith init my-game --without-rulebook
+npx --@boardsmith:registry=https://boardsmith.dev -p @boardsmith/engine boardsmith init my-game
 cd my-game
 npm install
-boardsmith dev
+npx boardsmith dev
 ```
 
-`boardsmith dev` serves the game on http://localhost:5173 and opens one tab,
+BoardSmith's releases are at boardsmith.dev, not on npmjs.com, which is why the first
+command names a registry. The game it makes remembers it. Add `--world` for a
+persistent world, or `--realtime` for a real-time game.
+
+`npx boardsmith dev` serves the game on http://localhost:5173 and opens one tab,
 which plays whichever seat the game awaits, so one person can play every seat.
 
 ## Documentation
@@ -57,6 +55,12 @@ The game-building skills for Claude Code, Codex and Antigravity (`boardsmith ski
 installs them) run
 their checks through a second command, `boardsmith-pipeline`, that an author does
 not need.
+
+## Working on BoardSmith itself
+
+Clone this repository, then run `npm install` and `npm run setup` in the clone,
+which links the `boardsmith` command to it. A game made with that command links to
+the clone instead of installing a release.
 
 ## License
 

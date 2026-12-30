@@ -24,34 +24,19 @@ This page assumes you have built a game from [Getting started](./getting-started
 
 ## Start a world project
 
-There is no scaffold for a world. Start from a game project and change three files:
-
 ```bash
-boardsmith init lanterns --without-rulebook
+npx --@boardsmith:registry=https://boardsmith.dev -p @boardsmith/engine boardsmith init lanterns --world
 cd lanterns
 npm install
 ```
 
-1. In `boardsmith.json`, set `"backend"` to `"world"`:
+That makes a small world you can play: a dark village where each seat walks between places and lights
+lamps that burn out a minute later. Its rules are `src/rules/index.ts` and its tests are
+`tests/game.test.ts`. To follow this page, replace the rules with the world below, and the tests with
+the ones under [Testing](#testing).
 
-   ```json
-   {
-     "name": "lanterns",
-     "backend": "world",
-     "description": "Wander a village with others and light its lanterns.",
-     "audience": "casual",
-     "tags": ["exploration"],
-     "playtime": { "min": 5, "max": 60 },
-     "cooperative": true
-   }
-   ```
-
-2. Replace `src/rules/index.ts` with a world: `rules.world(...)` exported as `game` (below).
-3. Replace `tests/game.test.ts`, which tests the scaffold's take-away game, with tests of the world
-   (see [Testing](#testing)).
-
-The build checks that the two agree: `"backend": "world"` needs `rules.world`, and `"table"` needs
-`rules.game`.
+`boardsmith.json` says `"backend": "world"`, and the build checks that the rules agree: `"world"` needs
+`rules.world`, and `"table"` needs `rules.game`.
 
 ## A world
 
@@ -513,7 +498,7 @@ says derivable from what its audience sees.
 ## Dev
 
 ```bash
-boardsmith dev
+npx boardsmith dev
 ```
 
 Dev opens one tab for a world, on seat 1; the bar's seat menu switches between the seats. A world awaits no seat in turn, so the tab does not follow whose turn it is.
@@ -644,7 +629,6 @@ running. The platform keeps the latest 500 lines of a world's log.
 
 ## Limits
 
-- There is no `boardsmith init` scaffold for a world; set one up by hand as above.
 - A world has no options, seat options, scenarios, carry, timers, platform-run work, bot, tutorial
   or result. `rules.world` refuses them when the rules load, and `boardsmith dev --tutorial` refuses
   a world.

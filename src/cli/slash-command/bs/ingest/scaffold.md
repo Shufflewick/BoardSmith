@@ -46,9 +46,9 @@ Name (kebab-case) as `<name>` in every command below.
 `<name>` is a NAME and never a path. It is simultaneously the new directory, the package name in
 package.json and the game's identifier in boardsmith.json, so it must be kebab-case: lowercase letters, digits and single hyphens, starting with a letter. A
 path-shaped `<name>` (`../thing`, `/tmp/thing`, `@me/thing`) is refused outright — `cd` to the
-parent directory first, as the command line below already does. It also errors if neither `--rulebook` nor `--without-rulebook` is
-given; there is no bare `init`. The flag is written into every occurrence of this command line in
-this file on purpose: the first occurrence is the one that gets copied.
+parent directory first, as the command line below already does. `--rulebook` is written into every
+occurrence of this command line in this file on purpose: the first occurrence is the one that gets copied,
+and without it `init` archives nothing and does not say so.
 There is no "use the current directory if it's empty" mode. Scaffolding in place happens only
 when you pass `--into-existing`, described below; without it `init` never touches an existing
 directory.
@@ -96,9 +96,6 @@ provenance header lines, empty `## Slices` and `## Term → Slice` tables for St
 `npx --no-install boardsmith-pipeline ingest-gaps` / `npx --no-install boardsmith-pipeline ingest-check`. Add `--edition "<edition>"` too if the edition is already known;
 without it the header records an explicit `not stated in the rulebook` value rather than a blank.
 
-**`init` refuses to run without an explicit rulebook decision** — it exits with an error naming
-both options.
-
 **When the rules live in more than one document, pass each other one with
 `--additional-source <path>`** on the same line (it takes several paths). That covers a
 companion document the rulebook incorporates by reference ("battles follow MECHCORE_REFERENCE.md")
@@ -120,7 +117,7 @@ If the second document only turns up after `init`, run
 `npx --no-install boardsmith-pipeline ingest-archive <rulebookPath> --additional-source <path>` from inside the project;
 the primary is left as it is.
 
-When no rulebook path exists, pass `--without-rulebook` instead (`npx boardsmith init <name> --without-rulebook`). Drop `--rulebook` only when no
+When no rulebook path exists, run `npx boardsmith init <name>` with no flag. Drop `--rulebook` only when no
 path exists at this point: the designer has no rulebook (the
 interview path writes the header values itself, per `ingest/interview-fallback.md`), or they will
 supply a path later at Step 2 — in which case run `npx --no-install boardsmith-pipeline ingest-archive <path>` from

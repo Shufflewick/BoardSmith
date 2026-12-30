@@ -22,7 +22,7 @@ writeFileSync(
   join(root, 'game.tsconfig.json'),
   gameTsConfig(['docs/**/*.ts', 'docs/**/*.vue', 'src/cli/**/*.ts', 'src/cli/slash-command/aspects/**/*.vue']),
 );
-// Loaded here, not in the test, so a busy machine's slow import meets no test timeout (#1069).
+// Dynamic import: the docs' files exist only once written above, and every call is at the top of this file, where no test timeout applies (#1069).
 const rulesOf = <Rules>(doc: string): Promise<Rules> => import(join(root, doc, 'src/rules/index.ts'));
 const { game } = await rulesOf<{ game: GameRules<unknown> }>('docs/getting-started');
 const { game: tableExample } = await rulesOf<{ game: GameRules<unknown> }>('src/cli/new-game/table');
