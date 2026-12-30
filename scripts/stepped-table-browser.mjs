@@ -202,6 +202,7 @@ async function assertTokensRead(page, selector) {
       const { fill, stroke } = getComputedStyle(shape);
       const drawn = (color) => over(color, behind, opacity(shape));
       const ring = token.querySelector('.ring');
+      if (ring && ring.getAnimations().length !== 1) throw new Error(`seat ${seat.dataset.seat}'s ring has ${ring.getAnimations().length} animations, not its one pulse`);
       const faintest = ring && ring.getAnimations().map((throb) => {
         const { delay, duration } = throb.effect.getTiming();
         throb.pause();
@@ -212,8 +213,13 @@ async function assertTokensRead(page, selector) {
         throb.play();
         return Math.min(...strengths);
       })[0];
+      // How far the ring's stroke reaches past the token, against where a game's stats start under it.
+      const box = token.getBoundingClientRect();
+      const under = [...token.parentElement.children].filter((part) => !part.matches('.bs-sr-only')).map((part) => part.getBoundingClientRect().top).filter((top) => top > box.top + box.height / 2);
+      const reach = ring && box.bottom + (parseFloat(getComputedStyle(ring.querySelector('path')).strokeWidth) / 2 - parseFloat(getComputedStyle(ring).top)) * (box.width / token.offsetWidth);
       return {
         seat: seat.dataset.seat,
+        overStats: ring ? under.some((top) => top < reach) : false,
         letter: contrast(drawn(getComputedStyle(token.querySelector('.ini')).color), drawn(fill)),
         shape: Math.max(contrast(drawn(fill), behind), contrast(drawn(stroke), behind)),
         ...(ring ? { ring: contrast(over(getComputedStyle(ring.querySelector('path')).stroke, behind, faintest), behind) } : {}),
@@ -225,6 +231,7 @@ async function assertTokensRead(page, selector) {
   assert(seen.length === 2 && waited.length === 1, `${selector} draws ${JSON.stringify(seen)}, not two tokens with one ringed`);
   for (const { seat, letter, shape } of seen) assert(letter >= 4.5 && shape >= 3, `seat ${seat}'s letter reads at ${letter.toFixed(2)} and its shape at ${shape.toFixed(2)}, under 4.5 and 3`);
   assert(waited[0].ring >= 3, `the ring fades to ${waited[0].ring.toFixed(2)}, under 3`);
+  assert(!waited[0].overStats, `the ring of seat ${waited[0].seat} is drawn over what is under its token`);
   assert(waited[0].width > 1.1 * seen.find(({ ring }) => ring === undefined).width, `the waited token is no larger than the other: ${JSON.stringify(seen)}`);
 }
 const cards = (page) => tableOf(page).locator('.side-scroll .player-card').evaluateAll((all) => all.map((card) => card.querySelector('.player-name').textContent + (card.querySelector('.you-badge') ? ' (You)' : '')));

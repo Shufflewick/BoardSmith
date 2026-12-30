@@ -145,7 +145,7 @@ const CROSS = 'M20 20 80 80M80 20 20 80';
   stroke: var(--tok-halo);
   stroke-width: 6px;
 }
-/* The ring alone says who is waited on, so even at its faintest it keeps 3:1 against the panel (#2252). */
+/* The ring alone says who is waited on, so even at its faintest it keeps 3:1 against the default themes' panels (#2252). */
 @keyframes tok-throb {
   0%, 100% { transform: scale(1); opacity: 1; }
   50% { transform: scale(0.92); opacity: 0.75; }

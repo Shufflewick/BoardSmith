@@ -351,7 +351,8 @@ defineSlots<{
 .strip-tokens .pt {
   display: grid;
   place-items: center;
-  gap: 4px;
+  /* Clear of a waited seat's ring, which reaches 7px under its token. */
+  gap: 7px 4px;
 }
 
 .players-overflow {
