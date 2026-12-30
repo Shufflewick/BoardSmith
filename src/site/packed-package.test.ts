@@ -21,6 +21,8 @@ import.meta.glob(['/src/**/*', '/docs/**/*.md', '/bin/*', '/README.md', '/LICENS
 // Only BoardSmith's owner releases, from a Mac.
 const WINDOWS = process.platform === 'win32';
 
+const EXAMPLES = 'src/stepped/examples/';
+
 // A copy, since packing writes to the folder it packs and this checkout's dist/ may be stale.
 async function packThisPackage() {
   const copy = tempTree('bs-real-package-');
@@ -37,14 +39,18 @@ async function packThisPackage() {
   linkGameModules(installed);
   const { stdout: help } = await promisify(execFile)(process.execPath, [join(installed, 'bin', 'boardsmith.js'), '--help']);
 
+  const examples = release.files.map(({ path }) => path).filter((path) => path.startsWith(EXAMPLES));
+  // Fails when an example imports a file the package leaves out.
+  await build({ entryPoints: examples.map((path) => join(installed, path)), bundle: true, platform: 'node', format: 'esm', write: false, outdir: installed });
+
   const releases = tempTree('bs-real-releases-');
   await addRelease(release, addToFolder(releases));
   const refusal = await rejectionMessage(requireStartCommands(releases, folderReleases(releases)));
-  return { files: release.files, help, refusal };
+  return { files: release.files, examples, help, refusal };
 }
 
 // npm takes seconds, so it runs here, where no test timeout applies.
-const { files, help, refusal } = WINDOWS ? ({} as Awaited<ReturnType<typeof packThisPackage>>) : await packThisPackage();
+const { files, examples, help, refusal } = WINDOWS ? ({} as Awaited<ReturnType<typeof packThisPackage>>) : await packThisPackage();
 
 describe.skipIf(WINDOWS)('the package as it would ship', () => {
   it('holds nothing a release refuses', () => {
@@ -56,6 +62,12 @@ describe.skipIf(WINDOWS)('the package as it would ship', () => {
     expect(help).not.toMatch(/^ {2}(release|site) /m);
     const holding = files.filter(({ path, content }) => path.startsWith('src/site/') || /AWS4-HMAC-SHA256|Secret Access Key|Deploy token/.test(String(content)));
     expect(holding.map(({ path }) => path)).toEqual([]);
+  });
+
+  it("ships the examples ShufflewickPub's games tests build from, and no other", () => {
+    expect(examples.map((path) => path.slice(EXAMPLES.length))).toEqual([
+      'campfire.ts', 'checkers.recorded.json', 'checkers.ts', 'cribbage.ts', 'frontier.ts', 'hall.ts', 'notes.ts', 'season.ts', 'skirmish.ts',
+    ]);
   });
 
   it('cannot be deployed until the home page\'s command makes a game with it (#2234)', () => {
