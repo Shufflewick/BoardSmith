@@ -45,7 +45,12 @@ const BoardBoundary = defineComponent((_, { slots }) => {
 
 const colourOf = useSeatColors();
 const waited = computed(() => (props.marksWaiting ? props.frame.awaiting : []));
-const players = computed<Player[]>(() => (props.frame.roster?.players ?? []).map(({ seat: number, name }) => ({ seat: number, name, color: colourOf(number), waited: waited.value.includes(number) })));
+const players = computed<Player[]>(() => {
+  const roster = props.frame.roster?.players ?? [];
+  // Two guests can share a name, so each is told apart by seat wherever the page names them.
+  const shared = (name: string): boolean => roster.filter((player) => player.name === name).length > 1;
+  return roster.map(({ seat: number, name }) => ({ seat: number, name: shared(name) ? `${name} (seat ${number})` : name, color: colourOf(number), waited: waited.value.includes(number) }));
+});
 // The shell marks a viewer who holds no seat with -1.
 const viewerSeat = computed(() => {
   const viewer = props.frame.roster?.viewer;
@@ -56,7 +61,7 @@ const panelToken = computed(() => players.value.find((player) => player.seat ===
 function viewHolds(shown: number): boolean {
   const sentUnder = props.frame.viewRoster;
   if (seat.view === null || sentUnder === null || sentUnder.viewer !== props.frame.roster?.viewer) return false;
-  return sentUnder.players.some((listed) => listed.seat === shown);
+  return sentUnder.players.some((player) => player.seat === shown);
 }
 
 // What the game draws for one seat: its stats or its details. One that threw while drawing says so in its place and draws again with the next view; the rest of the page stays.
@@ -86,16 +91,11 @@ const SeatPart = defineComponent({
 const mayAct = computed(() => seat.moves.some((offer) => offer.available));
 
 const names = (number: number): string => players.value.find((player) => player.seat === number)?.name ?? `Seat ${number}`;
-// Two guests can share a name, so a winner whose name another player has is told apart by seat.
-const winnerName = (number: number): string => {
-  const name = names(number);
-  return players.value.some((player) => player.seat !== number && player.name === name) ? `${name} (seat ${number})` : name;
-};
 const ending = computed(() => {
   const ended = props.frame.ending;
   if (ended === null) return null;
   const winners = ended.winners ?? [];
-  return winners.length === 0 ? 'The game is over.' : `The game is over. ${listed(winners.map(winnerName))} won.`;
+  return winners.length === 0 ? 'The game is over.' : `The game is over. ${listed(winners.map(names))} won.`;
 });
 
 const handled = computed(() => new Set(props.ui.handles ?? []));

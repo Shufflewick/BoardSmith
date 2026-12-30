@@ -124,6 +124,14 @@ describe("the table page's players, as the host names them", () => {
     expect(wrapper.get('.bs-stepped-page__notice--ending').text()).toBe(`The game is over.${said && ` ${said}`}`);
   });
 
+  it('tells players who share a name apart by seat, in the cards as in the ending line (#2253)', async () => {
+    const host = hostPage();
+    const wrapper = table(host);
+    host.roster(4, [sam, ben, sam4]);
+    await flushPromises();
+    expect(cards(wrapper)).toEqual(['Sam (seat 1)', 'Ben', 'Sam (seat 4)(You)']);
+  });
+
   it('takes a new roster in place of the last, as a world sends when seats come and go', async () => {
     const host = hostPage();
     const wrapper = table(host);
