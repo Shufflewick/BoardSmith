@@ -1,8 +1,9 @@
-(({ el, text, box, suit, card, cardHeight, put, g }) => {
-  const HAND = ['9h', '7c', '2d', 'Ks'];
+(({ el, text, box, card, cardHeight, put, g }) => {
+  const HAND = ['9h', '7c', '2s', 'Ks'];
   const PILES = [['7h', 'Left pile'], ['2c', 'Right pile']];
+  const SUITS = { h: 'hearts', c: 'clubs', s: 'spades' };
   // What may be chosen next, by the card picked so far. A card goes on a pile of its suit or rank, so the king goes nowhere.
-  const NEXT = { none: { cards: ['9h', '7c', '2d'], piles: [] }, '7c': { cards: [], piles: [0, 1] }, '9h': { cards: [], piles: [0] } };
+  const NEXT = { none: { cards: ['9h', '7c', '2s'], piles: [] }, '7c': { cards: [], piles: [0, 1] }, '9h': { cards: [], piles: [0] } };
 
   const wide = {
     name: [14, 24, 17], card: 46, small: 40, edge: 3.5, label: 15,
@@ -10,7 +11,7 @@
     move: { x: 290, y: 58, w: 120, h: 130 }, moveName: [60, 23, 16, 'The move', 'strong', 'middle'], slots: [[321, 142], [379, 142]], slotName: [0, -36, 'middle'],
     joins: 'M270 123H290M410 123H430',
     panel: { x: 430, y: 2, w: 268, h: 262 }, making: [444, 64, 19], prompt: [444, 90, 17, 'start'],
-    option: (i) => ({ x: 444 + i * 84, y: 106, w: 74, h: 46 }), pileButton: (k) => ({ x: 444 + k * 126, y: 106, w: 116, h: 46 }), back: { x: 444, y: 206, w: 80, h: 40 }, cancel: { x: 534, y: 206, w: 90, h: 40 }, button: 16,
+    option: (i) => ({ x: [444, 529, 609][i], y: 106, w: [79, 74, 81][i], h: 46 }), optionSize: 12.6, pileButton: (k) => ({ x: 444 + k * 126, y: 106, w: 116, h: 46 }), back: { x: 444, y: 206, w: 80, h: 40 }, cancel: { x: 534, y: 206, w: 90, h: 40 }, button: 16,
     beats: {
       lit: { tip: { x: 270, y: 60 }, side: 'right', wrap: 150, mark: { x: 188, y: 55 } },
       same: { tip: { x: 430, y: 84 }, side: 'left', wrap: 140, mark: { x: 565, y: 22 } },
@@ -28,7 +29,7 @@
     move: { x: 2, y: 134, w: 354, h: 50 }, moveName: [10, 30, 15, 'The move', 'strong', 'start'], slots: [[184, 159], [290, 159]], slotName: [-20, 5, 'end'],
     joins: 'M179 124V134M179 184V194',
     panel: { x: 2, y: 194, w: 354, h: 108 }, making: [12, 246, 15], prompt: [346, 246, 14.5, 'end'],
-    option: (i) => ({ x: 12 + i * 114, y: 256, w: 106, h: 36 }), pileButton: (k) => ({ x: 12 + k * 171, y: 256, w: 163, h: 36 }), back: { x: 212, y: 201, w: 62, h: 28 }, cancel: { x: 280, y: 201, w: 66, h: 28 }, button: 14,
+    option: (i) => ({ x: 12 + i * 114, y: 256, w: 106, h: 36 }), optionSize: 14, pileButton: (k) => ({ x: 12 + k * 171, y: 256, w: 163, h: 36 }), back: { x: 212, y: 201, w: 62, h: 28 }, cancel: { x: 280, y: 201, w: 66, h: 28 }, button: 14,
     beats: {
       lit: { tip: { x: 90, y: 124 }, side: 'below', wrap: 200, mark: { x: 302, y: 109 } },
       same: { tip: { x: 120, y: 194 }, side: 'above', wrap: 180, mark: { x: 124, y: 209 } },
@@ -49,7 +50,7 @@
     };
     const sheet = ({ x, y, w, h }, ...inside) => art.append(put(x, y, box(0, 0, w, h, 9, { class: 'sheet', 'stroke-width': 2 }), ...inside));
     const button = ({ x, y, w, h }, ...inside) => put(x, y, box(0, 0, w, h, 6, { class: 'sheet', 'stroke-width': 2 }), ...inside);
-    const wordButton = (spot, words) => button(spot, text(spot.w / 2, spot.h / 2 + at.button * 0.35, at.button, words, 'strong', 'middle'));
+    const wordButton = (spot, words, size = at.button) => button(spot, text(spot.w / 2, spot.h / 2 + size * 0.35, size, words, 'strong', 'middle'));
 
     art.append(el('path', { class: 'ink-line', d: at.joins, style: 'stroke-width:2' }));
     sheet(at.board, text(...at.name, 'Board', 'strong'));
@@ -78,8 +79,7 @@
       art.append(text(x, y + at.pileName, at.label, called, 'strong', 'middle'));
       return lying(name, { x, y }, 0, 1);
     });
-    const face = (name, spot) => [text(spot.w / 2 - 10, spot.h / 2 + 6, 17, name[0], 'strong', 'middle'), suit(name[1], spot.w / 2 + 10, spot.h / 2, 16, name[1] === 'c' ? 'var(--ink)' : undefined)];
-    const options = first.map((name, i) => [name, lay(g(button(at.option(i), ...face(name, at.option(i)))))]);
+    const options = first.map((name, i) => [name, lay(g(wordButton(at.option(i), `${name[0]} of ${SUITS[name[1]]}`, at.optionSize)))]);
     const pileButtons = PILES.map(([, called], k) => lay(g(wordButton(at.pileButton(k), called)), { o: 0 }));
     const [x, y, size, side] = at.prompt;
     const prompts = ['Choose a card', 'Choose a pile'].map((words, i) => lay(text(x, y, size, words, 'quiet', side), { o: i === 0 ? 1 : 0 }));
