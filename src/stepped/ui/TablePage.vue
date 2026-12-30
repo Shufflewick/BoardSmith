@@ -15,6 +15,7 @@ import MessageLog from './MessageLog.vue';
 import ViewFields from './ViewFields.vue';
 import { provideSeat } from './seat.js';
 import type { Frame } from './frame.js';
+import { listed } from '../words.js';
 import '../../ui/components/sr-only.css';
 
 const props = withDefaults(defineProps<{
@@ -40,14 +41,6 @@ const BoardBoundary = defineComponent((_, { slots }) => {
     return false;
   });
   return () => slots.default?.();
-});
-
-const ending = computed(() => {
-  const ended = props.frame.ending;
-  if (ended === null) return null;
-  const winners = ended.winners ?? [];
-  if (winners.length === 0) return 'The game is over.';
-  return `The game is over. ${winners.length === 1 ? 'Seat' : 'Seats'} ${winners.join(' and ')} won.`;
 });
 
 const colourOf = useSeatColors();
@@ -93,6 +86,17 @@ const SeatPart = defineComponent({
 const mayAct = computed(() => seat.moves.some((offer) => offer.available));
 
 const names = (number: number): string => players.value.find((player) => player.seat === number)?.name ?? `Seat ${number}`;
+// Two guests can share a name, so a winner whose name another player has is told apart by seat.
+const winnerName = (number: number): string => {
+  const name = names(number);
+  return players.value.some((player) => player.seat !== number && player.name === name) ? `${name} (seat ${number})` : name;
+};
+const ending = computed(() => {
+  const ended = props.frame.ending;
+  if (ended === null) return null;
+  const winners = ended.winners ?? [];
+  return winners.length === 0 ? 'The game is over.' : `The game is over. ${listed(winners.map(winnerName))} won.`;
+});
 
 const handled = computed(() => new Set(props.ui.handles ?? []));
 // A move a playback closes keeps the panel open on its reason while the board does not make it.
@@ -214,6 +218,7 @@ const logUnread = computed(() => (seenLog.value === null ? 0 : props.frame.log.l
   margin: 0;
   padding: var(--bsg-s2) var(--bsg-s4);
   background: var(--bsg-surface);
+  overflow-wrap: anywhere;
 }
 
 .bs-stepped-page__notice--connection:empty {

@@ -589,7 +589,7 @@ It follows the same rules as the stats: nothing is drawn until a view for the cu
 
 ## Game over
 
-The game is over once its rules call `end` (see "How a game ends" in [Writing rules](./rules.md#how-a-game-ends)). Then every seat only watches: the panel lists no moves and shows no Undo, and the page shows "The game is over." over the board. The page names the winners ("Seat 2 won.") the host sends, which `boardsmith dev` and the platform take from what the rules gave `end`; a draw, or a loss for everyone, names none. Show more of the outcome, such as the scores, on the board yourself, from state the rules keep. While the board plays back the last moves (see [Playing a move back](#playing-a-move-back)), the line waits until the playback ends.
+The game is over once its rules call `end` (see "How a game ends" in [Writing rules](./rules.md#how-a-game-ends)). Then every seat only watches: the panel lists no moves and shows no Undo, and the page shows "The game is over." over the board. The page then names the winners the host sends, which `boardsmith dev` and the platform take from what the rules gave `end`, by the names on their player cards ("Ana and Ben won."). Where two players share a name, the seat tells them apart ("Sam (seat 2) won."), and a winner the host lists no name for is "Seat 2". A draw, or a loss for everyone, names none. Show more of the outcome, such as the scores, on the board yourself, from state the rules keep. While the board plays back the last moves (see [Playing a move back](#playing-a-move-back)), the line waits until the playback ends.
 
 ## Animations
 
