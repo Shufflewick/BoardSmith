@@ -21,7 +21,8 @@ import {
   findUntypedTestFiles,
   hasBlockingFailure,
   validateRequiredFiles,
-  successGuidance,
+  nextSteps,
+  passedLine,
   typeScriptFailureDetails,
   validateProject,
   listVitestFiles,
@@ -787,8 +788,7 @@ describe('only a failed check that is not a warning blocks', () => {
 
 describe("#196: what validation tells an author to do next", () => {
   // styleText may or may not colour, depending on where the suite runs.
-  const plain = (backend: 'stepped' | 'realtime', warnings = 0): string =>
-    successGuidance(backend, warnings).join('\n').replace(/\u001B\[[0-9;]*m/g, '');
+  const plain = (backend: 'stepped' | 'realtime'): string => nextSteps(backend).join('\n').replace(/\u001B\[[0-9;]*m/g, '');
 
   it('a table or world game is told to play it, test it and publish it', () => {
     const text = plain('stepped');
@@ -804,7 +804,7 @@ describe("#196: what validation tells an author to do next", () => {
   });
 
   it('a run with warnings says so instead of claiming every check passed', () => {
-    const text = plain('stepped', 2);
+    const text = passedLine(2).replace(/\u001B\[[0-9;]*m/g, '');
     expect(text).not.toContain('All validation checks passed!');
     expect(text).toContain('2 warning(s)');
   });

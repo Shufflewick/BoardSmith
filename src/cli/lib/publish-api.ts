@@ -28,7 +28,7 @@ export interface PublishError {
 }
 
 function errorMessageFrom(body: Record<string, unknown>, fallback: string): string {
-  for (const field of ['message', 'error', 'statusMessage']) {
+  for (const field of ['message', 'error_description', 'error', 'statusMessage']) {
     const value = body[field];
     if (typeof value === 'string' && value.length > 0) return value;
   }
@@ -90,6 +90,8 @@ export interface InitiateRequest {
   gameId?: string;
   publisherSlug?: string;
   publisherId?: string;
+  // Skipped the full verify: the platform shares it by link and never makes it a public game's version.
+  preview?: true;
 }
 
 export async function initiatePublish(
@@ -112,9 +114,6 @@ export async function initiatePublish(
   );
 
   if (!res.ok) {
-    if (res.status === 401) {
-      throw { kind: 'SERVER', message: 'Invalid or revoked API key.', statusCode: 401 } satisfies PublishError;
-    }
     await throwResponseError(res, res.statusText, {
       '409:VERSION_EXISTS': 'VERSION_EXISTS',
       '403:NO_ACCESS': 'NO_ACCESS',
@@ -123,6 +122,40 @@ export async function initiatePublish(
   }
 
   return res.json() as Promise<InitiateResponse>;
+}
+
+export interface SignedIn {
+  key: string;
+  publisher: { slug: string; name: string };
+}
+
+// RFC 6749's token request, with RFC 7636's verifier.
+export async function redeemSignInCode(
+  platformUrl: string,
+  { code, codeVerifier, redirectUri }: { code: string; codeVerifier: string; redirectUri: string },
+): Promise<SignedIn> {
+  const res = await fetchOrNetworkError(
+    `${platformUrl}/api/cli/token`,
+    {
+      method: 'POST',
+      body: new URLSearchParams({
+        grant_type: 'authorization_code',
+        client_id: 'boardsmith',
+        code,
+        code_verifier: codeVerifier,
+        redirect_uri: redirectUri,
+      }),
+    },
+    (detail) => `Failed to connect to ${platformUrl}: ${detail}`,
+  );
+  if (!res.ok) await throwResponseError(res, `Sign-in returned HTTP ${res.status}`);
+
+  const body = await res.json().catch(() => null) as { access_token?: unknown; publisher?: { slug?: unknown; name?: unknown } } | null;
+  const { access_token: key, publisher } = body ?? {};
+  if (typeof key !== 'string' || typeof publisher?.slug !== 'string' || typeof publisher.name !== 'string') {
+    throw { kind: 'SERVER', message: `${platformUrl} approved the sign-in but did not send a key.` } satisfies PublishError;
+  }
+  return { key, publisher: { slug: publisher.slug, name: publisher.name } };
 }
 
 export async function uploadBundle(
@@ -146,11 +179,17 @@ export async function uploadBundle(
   if (!res.ok) await throwResponseError(res, `Upload returned HTTP ${res.status}`);
 }
 
+interface PublishedGame {
+  gameUrl: string;
+  // The platform's own sentence. One from before ShufflewickPub #1168 sends none.
+  whoCanOpen?: string;
+}
+
 export async function completePublish(
   platformUrl: string,
   apiKey: string,
   versionId: string,
-): Promise<{ gameUrl: string }> {
+): Promise<PublishedGame> {
   const url = `${platformUrl}/api/publish/complete`;
   const res = await fetchOrNetworkError(
     url,
@@ -167,7 +206,7 @@ export async function completePublish(
 
   if (!res.ok) await throwResponseError(res, `Complete returned HTTP ${res.status}`);
 
-  return res.json() as Promise<{ gameUrl: string }>;
+  return res.json() as Promise<PublishedGame>;
 }
 
 export async function checkVersionAvailable(

@@ -8,12 +8,12 @@ function configDir(): string {
   return join(homedir(), '.boardsmith');
 }
 
-function configFile(): string {
+export function configFile(): string {
   return join(configDir(), 'config.json');
 }
 
 interface GlobalConfig {
-  // Keyed by target because dev, test and prod have separate key stores, so a saved key must never be sent to another target.
+  // Keyed by target because dev and prod have separate key stores, so a saved key must never be sent to another target.
   apiKeys?: Partial<Record<PlatformTarget, string>>;
 }
 
@@ -25,7 +25,7 @@ function readGlobalConfig(): GlobalConfig {
     return JSON.parse(text) as GlobalConfig;
   } catch {
     throw new Error(
-      `${file} is not valid JSON. Fix the typo in it, or delete it and save your keys again with boardsmith publish --api-key.`
+      `${file} is not valid JSON. Fix the typo in it, or delete it and sign in again with \`boardsmith login\`.`
     );
   }
 }

@@ -1,8 +1,9 @@
 import { writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { styleText } from 'node:util';
 import ora from 'ora';
 import { getApiKey, saveApiKey } from '../lib/config.js';
-import { createZip, formatBytes } from '../lib/zip.js';
+import { createZip, formatBytes, readDistDir } from '../lib/zip.js';
 import {
   getPlatformUrl,
   initiatePublish,
@@ -24,11 +25,27 @@ import {
   type PlatformIds,
 } from '../lib/game-project.js';
 import { publishGate } from '../lib/publish-gate.js';
+import { buildProject } from './build.js';
+import { validateProject } from './validate.js';
 
 // Never returns, so the caller cannot carry on with a half-published version.
-function reportPublishFailure(err: unknown): never {
+function reportPublishFailure(err: unknown, nextSteps: readonly string[]): never {
   console.error(styleText('red', isPublishError(err) ? err.message : String(err)));
+  for (const line of nextSteps) console.error(styleText('dim', line));
   process.exit(1);
+}
+
+// Beside the platform's own sentence, never in place of it: only the platform knows why it refused.
+function refusalNextSteps(err: unknown, target: PlatformTarget, publisher: string, savedPublisher: boolean): string[] {
+  if (!isPublishError(err)) return [];
+  if (err.statusCode === 401) return [`Run: npx boardsmith login --${target}`];
+  if (err.kind === 'VERSION_EXISTS') return ['Bump the version in package.json past it and try again.'];
+  if (err.kind === 'SCOPE_VIOLATION') return [`This API key is for a different publisher than \`${publisher}\`. To publish there, run: npx boardsmith login --${target}`];
+  if (err.kind !== 'NO_ACCESS') return [];
+  return [
+    `Publishing this game under \`${publisher}\` needs develop access there, which an owner or manager can grant.`,
+    ...(savedPublisher ? [staleIdsHint(target)] : []),
+  ];
 }
 
 interface PublishOptions {
@@ -37,6 +54,7 @@ interface PublishOptions {
   dev?: boolean;
   prod?: boolean;
   dryRun?: boolean;
+  preview?: boolean;
 }
 
 export class PublishTargetError extends Error {
@@ -137,6 +155,40 @@ function forgetPlatformIds(config: GameProjectConfig): boolean {
   return true;
 }
 
+function keyFor(target: PlatformTarget, given: string | undefined): string {
+  if (given !== undefined) {
+    if (!given.startsWith('spk_')) {
+      console.error(styleText('red', 'API key must start with spk_'));
+      process.exit(1);
+    }
+    saveApiKey(target, given);
+    console.log(styleText('green', `API key saved for ${target}.`));
+    return given;
+  }
+  const saved = getApiKey(target);
+  if (!saved) {
+    console.error(styleText('red', `No API key configured for the ${target} platform.`));
+    console.error(styleText('dim', `Run: npx boardsmith login --${target}`));
+    process.exit(1);
+  }
+  return saved;
+}
+
+async function verifiedBundle(cwd: string): Promise<Map<string, Uint8Array>> {
+  const verified = await publishGate(cwd);
+  if ('problem' in verified) {
+    console.error(styleText('red', verified.problem));
+    process.exit(1);
+  }
+  return verified.files;
+}
+
+async function previewBundle(cwd: string): Promise<Map<string, Uint8Array>> {
+  await buildProject(cwd, {});
+  await validateProject(cwd, 'boardsmith publish --preview');
+  return readDistDir(join(cwd, 'dist'));
+}
+
 const SLUG_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
 export async function publishCommand(options: PublishOptions): Promise<void> {
@@ -153,31 +205,13 @@ export async function publishCommand(options: PublishOptions): Promise<void> {
   const { configPath, config, pkg } = requireGameProjectManifests(cwd);
   const saved = savedPlatformIds(config, target);
   requireProjectUi(cwd, config);
-  const verified = await publishGate(cwd);
-  if ('problem' in verified) {
-    console.error(styleText('red', verified.problem));
-    process.exit(1);
-  }
+  const verified = options.preview ? undefined : await verifiedBundle(cwd);
+  const apiKey = keyFor(target, options.apiKey);
+  // After the key, so nobody waits for a build they cannot publish.
+  const fileMap = verified ?? await previewBundle(cwd);
 
-  let apiKey = options.apiKey;
 
-  if (apiKey) {
-    if (!apiKey.startsWith('spk_')) {
-      console.error(styleText('red', 'API key must start with spk_'));
-      process.exit(1);
-    }
-    saveApiKey(target, apiKey);
-    console.log(styleText('green', `API key saved for ${target}.`));
-  } else {
-    apiKey = getApiKey(target);
-    if (!apiKey) {
-      console.error(styleText('red', `No API key configured for the ${target} platform.`));
-      console.error(styleText('dim', `Run: boardsmith publish --${target} --api-key spk_YOUR_KEY`));
-      process.exit(1);
-    }
-  }
-
-  const manifest = JSON.parse(new TextDecoder().decode(verified.files.get('boardsmith.json')));
+  const manifest = JSON.parse(new TextDecoder().decode(fileMap.get('boardsmith.json')));
   const displayName = manifest.displayName || config.name || 'Unknown';
   const platformUrl = getPlatformUrl(target);
   const gameSlug = toSlug(config.name || pkg.name || 'game');
@@ -186,10 +220,13 @@ export async function publishCommand(options: PublishOptions): Promise<void> {
   const release = stepped
     ? steppedRelease(displayName, options.publisher ?? config.publisher, gameSlug, manifest)
     : realtimeRelease(displayName, options.publisher, saved, gameSlug, manifest, pkg.version);
-  const { request, version } = release;
+  const { version } = release;
+  // Said whenever the full verify was skipped, which the platform then keeps from being a public game's version.
+  const request: InitiateRequest = options.preview ? { ...release.request, preview: true } : release.request;
   const effectiveSlug = request.publisherSlug ?? config.publisher ?? request.publisherId ?? '(unknown)';
+  const fail: (err: unknown) => never = (err) => reportPublishFailure(err, refusalNextSteps(err, target, effectiveSlug, request.publisherId !== undefined));
 
-  console.log(styleText('cyan', `\nPublishing ${displayName}${version === undefined ? '' : ` v${version}`}\n`));
+  console.log(styleText('cyan', `\nPublishing ${options.preview ? 'a preview of ' : ''}${displayName}${version === undefined ? '' : ` v${version}`}\n`));
   console.log(styleText('dim', `  Platform:  ${platformUrl}`));
   console.log(styleText('dim', `  API Key:   ${apiKey.slice(0, 12)}...`));
   console.log('');
@@ -198,16 +235,11 @@ export async function publishCommand(options: PublishOptions): Promise<void> {
     try {
       await checkVersionAvailable(platformUrl, apiKey, request.gameId ?? gameSlug, version);
     } catch (err: unknown) {
-      if (isPublishError(err) && err.kind === 'VERSION_EXISTS') {
-        console.error(styleText('red', err.message));
-        console.error(styleText('dim', 'Bump the version in package.json past it and try again.'));
-        process.exit(1);
-      }
+      if (isPublishError(err) && err.kind === 'VERSION_EXISTS') fail(err);
     }
   }
 
   const spinner = ora('Packaging build...').start();
-  const fileMap = verified.files;
   const zip = createZip(fileMap);
   spinner.succeed(`Packaged ${fileMap.size} files (${formatBytes(zip.length)})`);
 
@@ -230,37 +262,15 @@ export async function publishCommand(options: PublishOptions): Promise<void> {
   try {
     initResult = await initiatePublish(platformUrl, apiKey, request);
   } catch (err: unknown) {
-    if (isPublishError(err) && err.kind === 'VERSION_EXISTS' && version !== undefined) {
-      spinner.fail('Publish failed');
-      console.error(styleText('red', err.message));
-      console.error(styleText('dim', 'Bump the version in package.json past it and try again.'));
-      process.exit(1);
-    }
-    if (isPublishError(err) && err.kind === 'NO_ACCESS') {
-      spinner.fail('Publish failed');
-      console.error(styleText('red',
-        `You don't have develop access to this game under publisher \`${effectiveSlug}\`. `
-        + 'Ask an owner or manager to grant you develop access, then try again.',
-      ));
-      if (request.publisherId) console.error(styleText('dim', staleIdsHint(target)));
-      process.exit(1);
-    }
-    if (isPublishError(err) && err.kind === 'SCOPE_VIOLATION') {
-      spinner.fail('Publish failed');
-      console.error(styleText('red',
-        `This API key is scoped to a different publisher and can't publish to \`${effectiveSlug}\`.`,
-      ));
-      process.exit(1);
-    }
     spinner.fail('Publish failed');
-    reportPublishFailure(err);
+    fail(err);
   }
 
   const published = version ?? initResult.version;
   if (published === undefined) {
     spinner.fail('Publish failed');
     await abortInFlightPublish(platformUrl, apiKey, initResult.versionId);
-    reportPublishFailure(`The platform at ${platformUrl} did not number this version, so it cannot publish a @boardsmith/engine/stepped game yet. Update the platform and publish again.`);
+    fail(`The platform at ${platformUrl} did not number this version, so it cannot publish a @boardsmith/engine/stepped game yet. Update the platform and publish again.`);
   }
 
   let configDirty = stepped
@@ -280,7 +290,8 @@ export async function publishCommand(options: PublishOptions): Promise<void> {
   } catch (err: unknown) {
     spinner.fail('Upload failed');
     await abortInFlightPublish(platformUrl, apiKey, initResult.versionId);
-    reportPublishFailure(err);
+    // No next steps: the upload has a one-use code of its own, so a 401 here says nothing about the key.
+    reportPublishFailure(err, []);
   }
 
   spinner.text = 'Finalizing...';
@@ -290,11 +301,12 @@ export async function publishCommand(options: PublishOptions): Promise<void> {
     console.log('');
     console.log(styleText('green', `  ${displayName} v${published}`));
     console.log(styleText('green', `  ${result.gameUrl}`));
+    console.log(`  ${result.whoCanOpen ?? 'The platform did not say who can open it. Check the game there before you share the link.'}`);
     console.log('');
   } catch (err: unknown) {
     spinner.fail('Finalize failed');
     await abortInFlightPublish(platformUrl, apiKey, initResult.versionId);
-    reportPublishFailure(err);
+    fail(err);
   }
 }
 

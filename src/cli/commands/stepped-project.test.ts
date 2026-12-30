@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { steppedGameChecks, projectSteppedGame } from '../lib/stepped-game.js';
 import { buildProject } from './build.js';
 import { steppedProject } from './stepped-project.test-helper.js';
-import { validateProject } from './validate.js';
+import { validateCommand, validateProject } from './validate.js';
 import { VERIFY_CHECKS } from './verify.js';
 
 // The project bundles @boardsmith/engine/stepped by path; this links the tests to it, loading nothing (#1415).
@@ -39,7 +39,10 @@ const game = await projectSteppedGame(project, 'test');
 
 const worldProject = steppedProject({}, 'world');
 const worldBuilt = await quietly(() => buildProject(worldProject, {}));
-const worldValidated = await quietly(() => validateProject(worldProject, 'boardsmith validate'));
+// The command itself, which adds the next steps for its kind of game.
+const cwd = vi.spyOn(process, 'cwd').mockReturnValue(worldProject);
+const worldValidated = await quietly(validateCommand);
+cwd.mockRestore();
 
 describe('the game `boardsmith init` writes', () => {
   it('builds rules and a table page, with a manifest the platform reads as the new engine', () => {

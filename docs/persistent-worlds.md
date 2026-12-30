@@ -627,8 +627,9 @@ recordings in `tests/recordings/`.
 
 ## Publishing
 
-A world is published like a game: `boardsmith verify`, then `boardsmith publish`
-([Getting started](./getting-started.md)). `boardsmith build` writes the page as `dist/world.html`
+A world is published like a game: `boardsmith verify`, then `boardsmith publish`, or
+`boardsmith publish --prod --preview` to share it with friends first
+([Getting started](./getting-started.md#share-it-with-friends)). `boardsmith build` writes the page as `dist/world.html`
 (the same page a game gets, with your board if you have one, see [UI](./ui.md)) and
 writes `"world": { "maxPlayers": <seats> }` into the manifest.
 

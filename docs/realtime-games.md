@@ -281,6 +281,8 @@ uploads `dist/` as it is:
 | `index.html` and `assets/` | the page, with the simulation bundled in |
 | everything else | the `public/` files at the root, and cover art at the path `boardsmith.json` names |
 
+Each publish, a `--preview` one too, needs a higher `version` in `package.json` than the last.
+
 There is no `rules.js`. A table or world upload has one at the root.
 `readDistDir` in `src/cli/lib/zip.ts` refuses an incomplete one, and
 `boardsmith verify` hashes exactly these files.

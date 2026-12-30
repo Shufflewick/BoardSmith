@@ -300,7 +300,12 @@ async function findSteppedGame(cwd: string, rulesPath: string, context: 'monorep
 }
 
 export async function buildCommand(options: BuildOptions): Promise<void> {
-  await buildProject(process.cwd(), options);
+  const cwd = process.cwd();
+  await buildProject(cwd, options);
+  if (getProjectContext(cwd) === 'monorepo') return;
+  console.log(styleText('cyan', 'Next steps:'));
+  console.log(styleText('dim', '  boardsmith validate                  - Run pre-publish checks'));
+  console.log(styleText('dim', '  boardsmith publish --prod --preview  - Share a link to try the game\n'));
 }
 
 // Restores process.env because Vite sets NODE_ENV and copies .env keys into it and never puts them back (#532).
@@ -366,11 +371,6 @@ async function buildProjectIn(projectDir: string, options: BuildOptions): Promis
     console.log(styleText('dim', `  Output: ${outDir}/`));
     for (const line of layout) console.log(styleText('dim', `    ${line}`));
     console.log(styleText('dim', '    boardsmith.json - Game metadata\n'));
-
-    console.log(styleText('cyan', 'Next steps:'));
-    console.log(styleText('dim', '  boardsmith validate  - Run pre-publish checks'));
-    console.log(styleText('dim', '  boardsmith publish   - Publish to shufflewick.pub\n'));
-
   } catch (error) {
     spinner.fail('Build failed');
     throw new Error(
