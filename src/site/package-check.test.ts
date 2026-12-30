@@ -1,4 +1,4 @@
-import { userInfo } from 'node:os';
+import { homedir, userInfo } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { packageProblems } from './package-check.js';
@@ -14,8 +14,8 @@ describe('what a release may contain', () => {
     expect(packageProblems([file(path)])).toEqual([expect.stringContaining(path)]);
   });
 
-  it('refuses a path on the machine that built it', () => {
-    expect(packageProblems([file('dist/cli.js', `// ${join(userInfo().homedir, 'BoardSmith', 'src')}`)])).toEqual([expect.stringMatching(/dist\/cli\.js.*home folder/)]);
+  it.each([['HOME names', homedir()], ['the account has', userInfo().homedir]])('refuses a path in the home folder %s', (_, home) => {
+    expect(packageProblems([file('dist/cli.js', `// ${join(home, 'BoardSmith', 'src')}`)])).toEqual([expect.stringMatching(/dist\/cli\.js.*home folder/)]);
   });
 
   it.each(['Run `agent-policy verify`.', '.agent-policy.json', 'import policy from "agentPolicy";'])("refuses %s, a tool only BoardSmith's own repositories have (#2235)", (text) => {

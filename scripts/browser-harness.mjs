@@ -35,8 +35,8 @@ export const browserScripts = () =>
     .filter((name) => name.endsWith('-browser.mjs'))
     .sort();
 
-export async function runUntilHung(args, { hung, stopGraceMs }) {
-  const child = spawn(process.execPath, args, { cwd: join(SCRIPTS, '..') });
+export async function runUntilHung(args, { hung, stopGraceMs, env = process.env }) {
+  const child = spawn(process.execPath, args, { cwd: join(SCRIPTS, '..'), env });
   let output = '';
   for (const stream of [child.stdout, child.stderr]) {
     stream.setEncoding('utf8');
@@ -162,7 +162,8 @@ async function loadFixtures(script) {
   try {
     await import('tsx');
     const { withBuiltStepped, withFixtureRealtime, withFixtureStepped, withMotionGraphics, withSite } = await import('../src/cli/commands/fixture-table.test-helper.ts');
-    return { withFixtureRealtime, withFixtureStepped, withBuiltStepped, withMotionGraphics, withSite };
+    const { withCleanupAfter } = await import('../src/cli/lib/command-build-dir.ts');
+    return { withCleanupAfter, withFixtureRealtime, withFixtureStepped, withBuiltStepped, withMotionGraphics, withSite };
   } catch (thrown) {
     console.error(
       'BoardSmith\'s packages cannot be found from this checkout, so the fixture game cannot be served.\n' +
@@ -224,7 +225,7 @@ export async function runBrowserRegression(run, body) {
   const launchers = await launchersFor(run);
   let code = 0;
   const { restore } = useTestHome();
-  try {
+  await fixtures.withCleanupAfter(restore, async () => {
     for (const [engine, launch] of Object.entries(launchers)) {
       results.length = 0;
       engineName = engine;
@@ -232,9 +233,7 @@ export async function runBrowserRegression(run, body) {
       const launchAs = run.actionPanel === 'never chosen' ? launch : withTheActionPanelOn(launch);
       code = Math.max(code, await serve(fixtures, ({ hostUrl, fixture }) => body({ launch: launchAs, engine, hostUrl, fixture })));
     }
-  } finally {
-    restore();
-  }
+  });
   process.exit(code);
 }
 

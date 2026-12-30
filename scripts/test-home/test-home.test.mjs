@@ -3,7 +3,7 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, readdirSync, symlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { tempTree } from '../../src/testing/temp-tree.test-helper.ts';
+import { VITEST_PERMISSIONS, fixtureSandbox } from '../../src/testing/fixture-sandbox.test-helper.ts';
 import vitestConfig from '../../vitest.config.ts';
 import browserConfig from '../../vitest.browser.config.ts';
 import { playwrightBrowsers } from './test-home.mjs';
@@ -17,39 +17,48 @@ const GLOBAL_SETUP = 'scripts/test-home/global-setup.mjs';
 const REFUSAL = 'scripts/test-home/refuse-real-home.mjs';
 const SAVED = JSON.stringify({ apiKeys: { dev: 'spk_the-developers-own-key' } });
 
-// A home folder standing in for the developer's, with a key saved in it.
-function standInHome() {
-  const home = tempTree('bs-stand-in-home-');
+// Runs a test file from a home folder standing in for the developer's, with a key saved in it.
+function runVitest({ globalSetup, body }) {
+  const { root, env } = fixtureSandbox('bs-test-home-run-', { tools: ['git', 'npm'] });
+  const home = env.HOME;
+  const project = join(root, 'project');
   mkdirSync(join(home, '.boardsmith'));
+  mkdirSync(join(home, '.config', 'git'), { recursive: true });
+  mkdirSync(project);
   writeFileSync(join(home, '.boardsmith', 'config.json'), SAVED);
-  return home;
-}
-
-function runVitest(home, { globalSetup, body }) {
-  const root = tempTree('bs-test-home-run-');
-  symlinkSync(join(REPO, 'node_modules'), join(root, 'node_modules'), 'junction');
-  writeFileSync(join(root, 'package.json'), '{ "private": true }\n');
+  writeFileSync(join(home, '.config', 'git', 'ignore'), 'ignored-everywhere\n');
+  writeFileSync(join(home, '.gitconfig'), '[user]\n\tname = The Developer\n[safe]\n\tdirectory = /a/shared/checkout\n');
+  symlinkSync(join(REPO, 'node_modules'), join(project, 'node_modules'), 'junction');
+  writeFileSync(join(project, 'package.json'), '{ "private": true }\n');
   writeFileSync(
-    join(root, 'vitest.config.mjs'),
+    join(project, 'vitest.config.mjs'),
     `export default { test: { include: ['*.test.mjs'], globalSetup: ${JSON.stringify(globalSetup)}, ` +
       `setupFiles: [${JSON.stringify(join(REPO, REFUSAL))}] } };\n`,
   );
-  writeFileSync(join(root, 'saves.test.mjs'), body);
+  writeFileSync(join(project, 'saves.test.mjs'), body);
   const run = spawnSync(process.execPath, [join(REPO, 'node_modules', 'vitest', 'vitest.mjs'), 'run'], {
-    cwd: root,
+    cwd: project,
     encoding: 'utf8',
     env: {
-      ...process.env,
+      ...env,
+      NODE_OPTIONS: env.NODE_OPTIONS + VITEST_PERMISSIONS,
       NO_COLOR: '1',
-      HOME: home,
-      USERPROFILE: home,
       CODEX_HOME: join(home, '.codex'),
       XDG_CONFIG_HOME: join(home, '.config'),
       NPM_CONFIG_CACHE: join(home, '.npm'),
+      NPM_CONFIG_PREFIX: join(home, '.npm-global'),
       npm_config_userconfig: join(home, '.npmrc'),
     },
   });
-  return { root, status: run.status, output: run.stdout + run.stderr };
+  return {
+    status: run.status,
+    output: run.stdout + run.stderr,
+    savedKey: readFileSync(join(home, '.boardsmith', 'config.json'), 'utf8'),
+    // Not the whole folder: vitest keeps a token of its own there, written before any setup runs.
+    leftInHome: readdirSync(home).filter((name) => /^\.(npm|codex)/.test(name)),
+    leftInTemp: readdirSync(join(root, 'tmp')).filter((name) => name.startsWith('bs-test-home-')),
+    ran: existsSync(join(project, 'ran.txt')),
+  };
 }
 
 const IMPORTS = [
@@ -79,37 +88,45 @@ const SAVES_KEYS = [
   '});',
   "it('keeps npm in the same folder, and lets git commit', () => {",
   "  const npm = (name) => execFileSync('npm', ['config', 'get', name], { encoding: 'utf8', shell: process.platform === 'win32' }).trim();",
-  "  expect(npm('cache')).toContain(homedir());",
-  "  expect(npm('userconfig')).toContain(homedir());",
+  "  for (const name of ['cache', 'globalconfig', 'prefix', 'userconfig']) expect(npm(name), name).toContain(homedir());",
   "  mkdirSync('repo');",
   "  execFileSync('git', ['init', '-q'], { cwd: 'repo' });",
   "  execFileSync('git', ['commit', '-q', '--allow-empty', '-m', 'x'], { cwd: 'repo' });",
   '});',
-  "it('says where home was', () => writeFileSync('home.txt', homedir()));",
+  "it('keeps what the developer told git to trust and ignore', () => {",
+  "  const git = (...args) => execFileSync('git', args, { cwd: 'repo', encoding: 'utf8' }).trim();",
+  "  expect(git('config', '--get-all', 'safe.directory')).toBe('/a/shared/checkout');",
+  "  writeFileSync('repo/ignored-everywhere', '');",
+  "  expect(git('status', '--porcelain')).toBe('');",
+  '});',
+  "it('ran', () => writeFileSync('ran.txt', ''));",
 ].join('\n');
 
 describe('no test can write to the real home folder (#2256)', () => {
   it('saves keys, from the test and from a CLI process, in a home folder the run makes and deletes', () => {
-    const home = standInHome();
-    const run = runVitest(home, { globalSetup: [join(REPO, GLOBAL_SETUP)], body: SAVES_KEYS });
+    const run = runVitest({ globalSetup: [join(REPO, GLOBAL_SETUP)], body: SAVES_KEYS });
 
-    expect(readFileSync(join(home, '.boardsmith', 'config.json'), 'utf8')).toBe(SAVED);
-    // Not the whole folder: vitest keeps a token of its own there, written before any setup runs.
-    expect(readdirSync(home).filter((name) => /^\.(npm|codex|gitconfig)/.test(name))).toEqual([]);
+    expect(run.savedKey).toBe(SAVED);
     expect(run.status, run.output).toBe(0);
-    const used = readFileSync(join(run.root, 'home.txt'), 'utf8');
-    expect(used).not.toBe(home);
-    expect(existsSync(used), `${used} is still there after the run`).toBe(false);
+    expect(run.leftInHome).toEqual([]);
+    expect(run.leftInTemp).toEqual([]);
+  }, 120_000);
+
+  it('deletes the home folder when another global setup fails the run as it ends', () => {
+    const failing = `data:text/javascript,${encodeURIComponent("export const teardown = () => { throw new Error('a guard failed the run'); };")}`;
+    const run = runVitest({ globalSetup: [join(REPO, GLOBAL_SETUP), failing], body: SAVES_KEYS });
+
+    expect(run.output).toContain('a guard failed the run');
+    expect(run.leftInTemp).toEqual([]);
   }, 120_000);
 
   it('runs no test when the config leaves the global setup out', () => {
-    const home = standInHome();
-    const run = runVitest(home, { globalSetup: [], body: SAVES_KEYS });
+    const run = runVitest({ globalSetup: [], body: SAVES_KEYS });
 
-    expect(readFileSync(join(home, '.boardsmith', 'config.json'), 'utf8')).toBe(SAVED);
+    expect(run.savedKey).toBe(SAVED);
     expect(run.status, run.output).not.toBe(0);
     expect(run.output).toContain(GLOBAL_SETUP);
-    expect(existsSync(join(run.root, 'home.txt'))).toBe(false);
+    expect(run.ran).toBe(false);
   }, 120_000);
 
   it.each([
