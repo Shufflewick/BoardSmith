@@ -225,15 +225,20 @@ export async function runBrowserRegression(run, body) {
   const launchers = await launchersFor(run);
   let code = 0;
   const { restore } = useTestHome();
-  await fixtures.withCleanupAfter(restore, async () => {
+  let served;
+  const driveEach = async () => {
     for (const [engine, launch] of Object.entries(launchers)) {
       results.length = 0;
       engineName = engine;
       console.log(`\n${engine}:`);
       const launchAs = run.actionPanel === 'never chosen' ? launch : withTheActionPanelOn(launch);
-      code = Math.max(code, await serve(fixtures, ({ hostUrl, fixture }) => body({ launch: launchAs, engine, hostUrl, fixture })));
+      served = serve(fixtures, ({ hostUrl, fixture }) => body({ launch: launchAs, engine, hostUrl, fixture }));
+      code = Math.max(code, await served);
     }
-  });
+  };
+  // On a signal, a game's fixture stops its host and settles, and the host may write to its home until then. The others never settle.
+  const hostStopped = () => ((run.stepped ?? run.realtime) === undefined ? undefined : served?.catch(() => {}));
+  await fixtures.withCleanupAfter(restore, driveEach, hostStopped);
   process.exit(code);
 }
 

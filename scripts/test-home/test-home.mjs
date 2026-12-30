@@ -3,8 +3,8 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-// Each can name a place in the real home; without it, the program that reads it looks under HOME.
-const NAMES_A_PLACE = /^(CODEX_HOME|GIT_CONFIG_GLOBAL|XDG_(CACHE|CONFIG|DATA|STATE)_HOME|npm_config_(cache|globalconfig|init_module|logs_dir|prefix|userconfig))$/i;
+// Each can name a place in the real home, as many of npm's settings can; without it, the program that reads it looks under HOME.
+const NAMES_A_PLACE = /^(CODEX_HOME|GIT_CONFIG_GLOBAL|XDG_(CACHE|CONFIG|DATA|STATE)_HOME|npm_config_.*)$/i;
 
 // Where Playwright keeps its browsers when PLAYWRIGHT_BROWSERS_PATH does not say.
 export function playwrightBrowsers() {
@@ -17,10 +17,11 @@ export function playwrightBrowsers() {
 
 // What git needs from the developer's settings to work in this checkout: the folders it trusts and the files it ignores.
 function gitSettings() {
-  const read = (...args) => (spawnSync('git', ['config', '--global', '--includes', '--type=path', '--null', ...args], { encoding: 'utf8' }).stdout ?? '').split('\0').filter(Boolean);
+  const read = (...args) => (spawnSync('git', ['config', '--global', '--includes', '--type=path', '--null', ...args], { encoding: 'utf8' }).stdout ?? '').split('\0').slice(0, -1);
   const [excludesFile = join(process.env.XDG_CONFIG_HOME || join(homedir(), '.config'), 'git', 'ignore')] = read('--get', 'core.excludesFile');
   return [
     ['core.excludesFile', excludesFile],
+    // An empty one takes back the trust given above it, so order and empties are kept.
     ...read('--get-all', 'safe.directory').map((folder) => ['safe.directory', folder]),
     // Git refuses to commit for nobody, and tests commit.
     ['user.name', 'BoardSmith Tests'],
@@ -28,7 +29,7 @@ function gitSettings() {
   ];
 }
 
-/** Points this process, and every process it starts, at an empty home folder of its own until `restore()`. */
+/** Points this process, and every process it starts, at an empty home folder of its own until `restore()` or the process exits. */
 export function useTestHome() {
   const git = gitSettings();
   const home = realpathSync.native(mkdtempSync(join(tmpdir(), 'bs-test-home-')));
@@ -50,13 +51,14 @@ export function useTestHome() {
 
   const before = Object.fromEntries(Object.keys(variables).map((name) => [name, process.env[name]]));
   setVariables(variables);
-  return {
-    home,
-    restore() {
-      setVariables(before);
-      rmSync(home, { recursive: true, force: true, maxRetries: 15, retryDelay: 200 });
-    },
+  const restore = () => {
+    process.off('exit', restore);
+    setVariables(before);
+    rmSync(home, { recursive: true, force: true, maxRetries: 15, retryDelay: 200 });
   };
+  // For a run that never gets to restore(): vitest skips the teardowns left once one throws, which is how the guards fail a run.
+  process.once('exit', restore);
+  return { home, restore };
 }
 
 function setVariables(variables) {
