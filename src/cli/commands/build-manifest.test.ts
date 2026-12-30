@@ -163,15 +163,15 @@ describe('parseBuildManifest', () => {
 
   it('extracts multiple paths from a single comma-joined first cell', () => {
     const chunk = tableChunk(
-      '| tests/game.test.ts, tests/block.test.ts, tests/punch.test.ts, tests/rest.test.ts, tests/a11y.test.ts | written |',
+      '| tests/game.test.ts, tests/mason.test.ts, tests/attack.test.ts, tests/forage.test.ts, tests/a11y.test.ts | written |',
     );
     const parsed = parseBuildManifest(chunk);
     expect(parsed.tabular).toBe(true);
     expect(parsed.entries.map((e) => e.path)).toEqual([
       'tests/game.test.ts',
-      'tests/block.test.ts',
-      'tests/punch.test.ts',
-      'tests/rest.test.ts',
+      'tests/mason.test.ts',
+      'tests/attack.test.ts',
+      'tests/forage.test.ts',
       'tests/a11y.test.ts',
     ]);
   });
@@ -317,7 +317,7 @@ describe('parseBuildManifest', () => {
         '| tests/other.test.ts | written |',
         '| src/rules/game.ts | edited (test step, Decision 55) |',
         '| src/rules/block.ts | extended |',
-        '| src/rules/punch.ts | rewritten |',
+        '| src/rules/attack.ts | rewritten |',
         '| src/rules/rest.ts | tightened |',
         '| src/rules/mixed.ts | edited, then NEW again |',
       ].join('\n'),
@@ -328,7 +328,7 @@ describe('parseBuildManifest', () => {
     expect(byPath['tests/other.test.ts']).toBe(true);
     expect(byPath['src/rules/game.ts']).toBe(false);
     expect(byPath['src/rules/block.ts']).toBe(false);
-    expect(byPath['src/rules/punch.ts']).toBe(false);
+    expect(byPath['src/rules/attack.ts']).toBe(false);
     expect(byPath['src/rules/rest.ts']).toBe(false);
     expect(byPath['src/rules/mixed.ts']).toBe(false);
   });
@@ -558,11 +558,11 @@ describe('parseRulings', () => {
       '',
       '### Ruling 14',
       '',
-      'Decision: the card is shaped like a diamond.',
+      'Decision: the token is drawn as a leaf.',
       '',
       '### Ruling 21',
       '',
-      "Decision: supersedes Ruling 14's card-shaped presentation with a square token.",
+      "Decision: supersedes Ruling 14's leaf-shaped token with a round one.",
       '',
       '### Ruling 22',
       '',
@@ -666,18 +666,17 @@ describe('parseRulings', () => {
     const text = [
       '### Ruling 3',
       '',
-      '- Decision: Mess exhaustion is treated as unreachable — no reshuffle rule is implemented, ' +
-        'and no code path may handle an empty mess by silently degrading.',
-      '- Citation interpreted or overridden: n/a — the rulebook is entirely silent on the mess ' +
-        'running out.',
-      '- Rationale: Designer ruling at ingest, grounded in arithmetic: the deck is 119 cards ' +
-        '(112 numbered + 7 bonus) and the maximum possible draw is 7 players x 10 cards = 70. The ' +
-        'mess cannot empty. Per the no-fallbacks rule this is asserted as an invariant with a ' +
-        'test, NOT defended with a fallback branch that would mask a real bug if the invariant ' +
-        'were ever violated.',
+      '- Decision: The deck running out is treated as impossible — there is no rule for it in the game, ' +
+        'and taking a card from an empty deck throws.',
+      '- Citation interpreted or overridden: n/a — neither page says what happens when the deck ' +
+        'runs out.',
+      '- Rationale: The designer decided this at ingest, on a count of the cards: the deck has 117 ' +
+        '(108 numbered + 9 bonus) and 5 players x 12 cards = 60 is all that can leave it. A test ' +
+        'checks that count, so a mistake in it fails loudly and is not hidden behind a ' +
+        'reshuffle nobody asked for.',
       '- **⚠ RATIONALE SUPERSEDED BY RULING 9 (the DECISION stands; the ARITHMETIC behind it was ' +
-        'false).** The "7 players x 10 cards = 70" figure counts only the cards players KEEP. ' +
-        'See Ruling 9 for the corrected arithmetic and the real margin.',
+        'false).** The "5 players x 12 cards = 60" sum leaves out the cards laid down in each row. ' +
+        'Ruling 9 has the right sum.',
       '',
       '### Ruling 9',
       '',
@@ -688,7 +687,7 @@ describe('parseRulings', () => {
     const ruling3 = parsed.find((r) => r.id === '3')!;
     expect(ruling3.supersededBy).toBe('9');
     expect(ruling3.body).toContain('RATIONALE SUPERSEDED BY RULING 9');
-    expect(ruling3.body).toContain('Mess exhaustion is treated as unreachable');
+    expect(ruling3.body).toContain('The deck running out is treated as impossible');
   });
 
   it('the last ruling in the file has a body that runs to end-of-file, past its final Rationale line', () => {
@@ -767,7 +766,7 @@ describe('resolveManifestPath', () => {
   it('resolves a manifest row naming a design ledger into design/, not the project root', () => {
     expect(resolveManifestPath(project, 'DECISIONS.md')).toBe(resolve('/tmp/proj/design/DECISIONS.md'));
     expect(resolveManifestPath(project, 'RULINGS.md')).toBe(resolve('/tmp/proj/design/RULINGS.md'));
-    expect(resolveManifestPath(project, 'chunks/jab/CHUNK.md')).toBe(resolve('/tmp/proj/design/chunks/jab/CHUNK.md'));
+    expect(resolveManifestPath(project, 'chunks/horn/CHUNK.md')).toBe(resolve('/tmp/proj/design/chunks/horn/CHUNK.md'));
     expect(resolveManifestPath(project, 'rulebook/01-x.md')).toBe(resolve('/tmp/proj/design/rulebook/01-x.md'));
     expect(resolveManifestPath(project, 'src/rules/game.ts')).toBe(resolve('/tmp/proj/src/rules/game.ts'));
   });

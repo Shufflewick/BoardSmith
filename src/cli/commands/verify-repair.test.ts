@@ -97,7 +97,7 @@ describe('staged-slice resolution — resolveStagedSlicePaths, over the real com
     await fs.mkdir(project, { recursive: true });
   });
 
-  async function copyFixture(game: 'seven' | 'one-two-punch'): Promise<void> {
+  async function copyFixture(game: 'larkspur' | 'hollow-keep'): Promise<void> {
     const src = join(FIXTURE_ROOT, game);
     const dest = join(project, DESIGN_DIR, 'rulebook', '.verify', runId);
     await fs.mkdir(dest, { recursive: true });
@@ -112,8 +112,8 @@ describe('staged-slice resolution — resolveStagedSlicePaths, over the real com
     return classifications;
   }
 
-  it("real m:n fan-out: seven's one pairId (3 live rule slices) resolves to exactly its 6 staged filenames from the fixture", async () => {
-    await copyFixture('seven');
+  it("m:n fan-out: Larkspur's one pairId (3 live rule slices) resolves to exactly its 6 staged filenames from the fixture", async () => {
+    await copyFixture('larkspur');
     const classifications = await loadClassifications();
     expect(classifications).toHaveLength(1);
     expect(classifications[0].liveSlices).toHaveLength(3);
@@ -126,12 +126,12 @@ describe('staged-slice resolution — resolveStagedSlicePaths, over the real com
     expect(result.scopeLimited).toBe(false);
     if (result.scopeLimited) throw new Error('unreachable');
 
-    const fixtureSlices = (await fs.readdir(join(FIXTURE_ROOT, 'seven', 'slices'))).sort();
+    const fixtureSlices = (await fs.readdir(join(FIXTURE_ROOT, 'larkspur', 'slices'))).sort();
     expect(result.paths.map((p) => basename(p)).sort()).toEqual(fixtureSlices);
   });
 
   it('an unmatched pairId yields the scope-limited arm naming that pairId, and the success arm is not returned', async () => {
-    await copyFixture('seven');
+    await copyFixture('larkspur');
     const classifications = await loadClassifications();
     const stagedDir = stagingSlicesDir(project, runId);
 
@@ -146,7 +146,7 @@ describe('staged-slice resolution — resolveStagedSlicePaths, over the real com
   });
 
   it('every resolved path contains /.verify/ and none matches live-slice shape /(^|\\/)rulebook\\/\\d/', async () => {
-    await copyFixture('seven');
+    await copyFixture('larkspur');
     const classifications = await loadClassifications();
     const stagedDir = stagingSlicesDir(project, runId);
     const entry = { slug: 'test-chunk', pairIds: [classifications[0].pairId] };
@@ -161,13 +161,13 @@ describe('staged-slice resolution — resolveStagedSlicePaths, over the real com
     }
   });
 
-  it("one-two-punch's staged resolution also resolves correctly (second real game, distinct m:n)", async () => {
-    await copyFixture('one-two-punch');
+  it("Hollow Keep's staged resolution also resolves correctly (a second game, distinct m:n)", async () => {
+    await copyFixture('hollow-keep');
     const classifications = await loadClassifications();
     expect(classifications.length).toBeGreaterThan(0);
     const stagedDir = stagingSlicesDir(project, runId);
     const record = classifications[0];
-    const entry = { slug: 'otp-chunk', pairIds: [record.pairId] };
+    const entry = { slug: 'hollow-keep-chunk', pairIds: [record.pairId] };
     const result = resolveStagedSlicePaths(entry, classifications, stagedDir);
 
     expect(result.scopeLimited).toBe(false);
@@ -177,17 +177,17 @@ describe('staged-slice resolution — resolveStagedSlicePaths, over the real com
 
   it('originals byte-identical: the fixture on disk is never mutated by this test suite', async () => {
     const before = await fixtureSha256Tree(FIXTURE_ROOT);
-    await copyFixture('seven');
+    await copyFixture('larkspur');
     await loadClassifications();
     const after = await fixtureSha256Tree(FIXTURE_ROOT);
     expect(after).toEqual(before);
   });
 });
 
-const TABLE_AND_DRAW_ROUND_3 =
+const DASH_NOTE_ROUND_3 =
   '### Audit Round 3 (final round — `state-machine.md` "Repair Loop Bound": max 3)';
-const BLOCK_ROUND_3 = '### Audit Round 3 (FINAL — the round bound is 3; state-machine.md "Repair Loop Bound")';
-const JAB_ROUND_3 = '### Audit Round 3 (the last permitted — round bound is 3)';
+const SEMICOLON_NOTE_ROUND_3 = '### Audit Round 3 (FINAL — the round bound is 3; state-machine.md "Repair Loop Bound")';
+const PLAIN_NOTE_ROUND_3 = '### Audit Round 3 (the last permitted — round bound is 3)';
 
 function threeBuildRoundChunkMd(headingRound3: string): string {
   return (
@@ -200,22 +200,22 @@ function threeBuildRoundChunkMd(headingRound3: string): string {
   );
 }
 
-describe('episode — parseAuditRounds finds all three real heading precedents plus a zero-round chunk', () => {
-  it('finds 3 rounds with trailing parentheticals in a table-and-draw-shaped fixture', () => {
-    const md = threeBuildRoundChunkMd(TABLE_AND_DRAW_ROUND_3);
+describe('episode — parseAuditRounds finds all three ways a last round has been headed plus a zero-round chunk', () => {
+  it('finds 3 rounds when the last heading carries a parenthetical with a dash and a file name', () => {
+    const md = threeBuildRoundChunkMd(DASH_NOTE_ROUND_3);
     const rounds = parseAuditRounds(md);
     expect(rounds.map((r) => r.absolute)).toEqual([1, 2, 3]);
     expect(rounds[2].parenthetical).toBe('final round — `state-machine.md` "Repair Loop Bound": max 3');
   });
 
-  it('finds 3 rounds in a block-shaped fixture', () => {
-    const rounds = parseAuditRounds(threeBuildRoundChunkMd(BLOCK_ROUND_3));
+  it('finds 3 rounds when its parenthetical carries a semicolon and quotes', () => {
+    const rounds = parseAuditRounds(threeBuildRoundChunkMd(SEMICOLON_NOTE_ROUND_3));
     expect(rounds).toHaveLength(3);
     expect(rounds[2].parenthetical).toBe('FINAL — the round bound is 3; state-machine.md "Repair Loop Bound"');
   });
 
-  it('finds 3 rounds in a jab-shaped fixture', () => {
-    const rounds = parseAuditRounds(threeBuildRoundChunkMd(JAB_ROUND_3));
+  it('finds 3 rounds when its parenthetical is plain words', () => {
+    const rounds = parseAuditRounds(threeBuildRoundChunkMd(PLAIN_NOTE_ROUND_3));
     expect(rounds).toHaveLength(3);
     expect(rounds[2].parenthetical).toBe('the last permitted — round bound is 3');
   });
@@ -237,7 +237,7 @@ function roundWithFindings(md: string, run: string): string {
 
 describe('round — planVerifyRunRound keys each round to its verify run (#1302)', () => {
   it("a 3-build-round chunk's first verify round is absolute 4, round 1 of 3 of this run", () => {
-    const md = threeBuildRoundChunkMd(TABLE_AND_DRAW_ROUND_3);
+    const md = threeBuildRoundChunkMd(DASH_NOTE_ROUND_3);
     const plan = planVerifyRunRound(md, RUN);
     expect(plan.disposition).toBe('round');
     if (plan.disposition !== 'round') throw new Error('unreachable');
@@ -249,7 +249,7 @@ describe('round — planVerifyRunRound keys each round to its verify run (#1302)
   });
 
   it('a run that has used its 3 rounds is triaged, however many times it is asked: a resumed session gets no fresh budget', () => {
-    let md = threeBuildRoundChunkMd(TABLE_AND_DRAW_ROUND_3);
+    let md = threeBuildRoundChunkMd(DASH_NOTE_ROUND_3);
     for (let i = 0; i < VERIFY_RUN_ROUND_BUDGET; i++) md = roundWithFindings(md, RUN);
     for (let ask = 0; ask < 2; ask++) {
       const plan = planVerifyRunRound(md, RUN);
@@ -259,7 +259,7 @@ describe('round — planVerifyRunRound keys each round to its verify run (#1302)
   });
 
   it('a new run gets its own 3 rounds, whatever an earlier run used, more or fewer', () => {
-    let md = threeBuildRoundChunkMd(TABLE_AND_DRAW_ROUND_3);
+    let md = threeBuildRoundChunkMd(DASH_NOTE_ROUND_3);
     md = roundWithFindings(md, EARLIER_RUN);
     const afterOne = planVerifyRunRound(md, RUN);
     if (afterOne.disposition !== 'round') throw new Error('unreachable');
@@ -272,7 +272,7 @@ describe('round — planVerifyRunRound keys each round to its verify run (#1302)
   });
 
   it("reports this run's latest round again, already open, while nothing has been written under it", () => {
-    const md = threeBuildRoundChunkMd(TABLE_AND_DRAW_ROUND_3);
+    const md = threeBuildRoundChunkMd(DASH_NOTE_ROUND_3);
     const first = planVerifyRunRound(md, RUN);
     if (first.disposition !== 'round') throw new Error('unreachable');
     const opened = appendAuditRoundHeading(md, first.heading);
@@ -282,7 +282,7 @@ describe('round — planVerifyRunRound keys each round to its verify run (#1302)
   });
 
   it("opens the next round once the open one has findings, and does not take another run's empty round for this run's", () => {
-    let md = threeBuildRoundChunkMd(TABLE_AND_DRAW_ROUND_3);
+    let md = threeBuildRoundChunkMd(DASH_NOTE_ROUND_3);
     md = roundWithFindings(md, RUN);
     const second = planVerifyRunRound(md, RUN);
     if (second.disposition !== 'round') throw new Error('unreachable');
@@ -305,13 +305,13 @@ describe('round — planVerifyRunRound keys each round to its verify run (#1302)
   });
 
   it('append-only: output.startsWith(input.trimEnd()), and every original heading string survives exactly once', () => {
-    const md = threeBuildRoundChunkMd(TABLE_AND_DRAW_ROUND_3);
+    const md = threeBuildRoundChunkMd(DASH_NOTE_ROUND_3);
     const plan = planVerifyRunRound(md, RUN);
     if (plan.disposition !== 'round') throw new Error('unreachable');
     const output = appendAuditRoundHeading(md, plan.heading);
 
     expect(output.startsWith(md.trimEnd())).toBe(true);
-    for (const original of ['### Audit Round 1', '### Audit Round 2', TABLE_AND_DRAW_ROUND_3]) {
+    for (const original of ['### Audit Round 1', '### Audit Round 2', DASH_NOTE_ROUND_3]) {
       const count = output.split(original).length - 1;
       expect(count).toBe(1);
     }
@@ -321,7 +321,7 @@ describe('round — planVerifyRunRound keys each round to its verify run (#1302)
   it('inserts BEFORE a trailing section, never after the document end (176-06-discovered bug fix — a real CHUNK.md has sections after ## Findings Ledger; a naive EOF append would detach the new heading from it)', () => {
     const md =
       `# Chunk: test-chunk\n\nStatus: verified\n\n## Findings Ledger\n\n` +
-      `${TABLE_AND_DRAW_ROUND_3}\n\n| ID | ... |\n|---|---|\n| F1 | ... |\n\n` +
+      `${DASH_NOTE_ROUND_3}\n\n| ID | ... |\n|---|---|\n| F1 | ... |\n\n` +
       `## Revision Rounds\n\nSome revision text.\n\n` +
       `## Build Manifest\n\n| File | Status |\n|---|---|\n| a.ts | NEW |\n\n` +
       `## Verified Commit Hash\n\nabc123\n`;
@@ -341,12 +341,12 @@ describe('round — planVerifyRunRound keys each round to its verify run (#1302)
     expect(output).toContain('Some revision text.');
     expect(output).toContain('| a.ts | NEW |');
     expect(output.trimEnd().endsWith('abc123')).toBe(true);
-    expect(output.split(TABLE_AND_DRAW_ROUND_3).length - 1).toBe(1);
+    expect(output.split(DASH_NOTE_ROUND_3).length - 1).toBe(1);
     expect(planVerifyRunRound(output, RUN)).toEqual({ ...plan, alreadyOpen: true });
   });
 
   it('appends at the end when ## Findings Ledger is the last section', () => {
-    const md = threeBuildRoundChunkMd(TABLE_AND_DRAW_ROUND_3);
+    const md = threeBuildRoundChunkMd(DASH_NOTE_ROUND_3);
     const plan = planVerifyRunRound(md, RUN);
     if (plan.disposition !== 'round') throw new Error('unreachable');
     const output = appendAuditRoundHeading(md, plan.heading);
@@ -369,7 +369,7 @@ describe('episode — writeAppendedAuditRound routes through atomicWriteFile onl
 
   it('writes the appended heading to disk and returns the same content it wrote', async () => {
     const chunkMdPath = join(root, 'CHUNK.md');
-    const original = threeBuildRoundChunkMd(TABLE_AND_DRAW_ROUND_3);
+    const original = threeBuildRoundChunkMd(DASH_NOTE_ROUND_3);
     await fs.writeFile(chunkMdPath, original, 'utf-8');
 
     const plan = planVerifyRunRound(original, RUN);
@@ -388,7 +388,7 @@ describe('verify-repair-round — refuses a path before it reads anything', () =
     const root = tempTree('bs-verify-repair-round-');
     // `../..` resolves chunkMdPath to <project>/CHUNK.md, so plant one there to catch a write.
     const outside = join(root, 'CHUNK.md');
-    await fs.writeFile(outside, threeBuildRoundChunkMd(TABLE_AND_DRAW_ROUND_3), 'utf-8');
+    await fs.writeFile(outside, threeBuildRoundChunkMd(DASH_NOTE_ROUND_3), 'utf-8');
     expect(chunkMdPath(root, '../..')).toBe(outside);
     const before = await fs.readFile(outside, 'utf-8');
 

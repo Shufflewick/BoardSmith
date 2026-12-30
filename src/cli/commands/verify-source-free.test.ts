@@ -476,13 +476,13 @@ describe('PROV-02 data flow — source-free project', () => {
       [
         '# Rulebook Index — game',
         '',
-        'Edition: none stated in the rulebook — © 2020 Alright Games (transcribed from `rules.pdf`, 2 pages)',
+        'Edition: none stated in the rulebook — © 2031 Two Herons Press (transcribed from `rules.pdf`, 2 pages)',
         '',
         'Term → slice cross-reference. Built from the `citedTerms[]` returned by the transcription pass.',
         '',
         '| Term | Slice |',
         '|---|---|',
-        '| Jab | [01-setup.md](01-setup.md) |',
+        '| Horn | [01-setup.md](01-setup.md) |',
         '',
       ].join('\n'),
     );

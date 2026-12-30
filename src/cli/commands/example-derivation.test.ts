@@ -26,117 +26,117 @@ import { skillMarkdown } from '../slash-command/skill-markdown.test-helper.js';
 // Links the files this check reads, so vitest run --changed runs it; nothing loads (#1504).
 import.meta.glob('/src/**/*.ts');
 
-const SEVEN_FIXTURE = [
-  '# Definitions and Distribution of Cards',
+const SETS_AND_RUNS_FIXTURE = [
+  '# Words and the Deck',
   '',
-  'p.1, Definitions:',
-  '"Hand: The cards each player holds. Each starts with 3 and ends the game with 10."',
-  '"Set: 2+ cards with matching numbers."',
-  '"example: 5, 5, 5"',
+  'p.1, Words you will need:',
+  '"Hand: what you are holding. It is 4 cards at the start and 12 at the end."',
+  '"Set: three or more cards of one number."',
+  '"example: 4, 4, 4"',
   '',
-  'Visual (p.1): The Set example is illustrated by three card images side by side: a green 5, a red 5, and a purple 5.',
+  'Visual (p.1): Three small cards stand beside the Set example: a white 4, an orange 4, and a black 4.',
   '',
-  'p.1, Definitions:',
-  '"Run: 3+ cards in numeric order."',
-  '"example: 5, 6, 7"',
+  'p.1, Words you will need:',
+  '"Run: three or more cards whose numbers follow on."',
+  '"example: 4, 5, 6"',
   '',
-  'Visual (p.1): The Run example is illustrated by three card images side by side: a red 1, a blue 2, and a red 3 (the printed example text reads 5, 6, 7 while the accompanying card images show 1, 2, 3).',
+  'Visual (p.1): Three small cards stand beside the Run example: a white 7, an orange 8, and a white 9 (the words beside them say 4, 5, 6 but the pictures show 7, 8, 9).',
 ].join('\n');
 
-const ONE_TWO_PUNCH_FIXTURE = [
-  '## Punch Examples',
+const ATTACK_EXAMPLES_FIXTURE = [
+  '## Attack Examples',
   '',
-  'p.2, Punch Examples (italic):',
-  '"If you are punched and have one ready and two exhausted Guards, you would lose one exhausted Guard."',
+  'p.2, Attack Examples (slanted):',
+  '"Example: your Towers are UP, DOWN, DOWN and you are attacked. Afterwards all three are DOWN."',
   '',
-  'Visual (p.2): Diagram: three Guard cards shown before the punch, each a boxer-portrait card labeled beneath "READY", "EXHAUSTED", "EXHAUSTED". An arrow points right to the after-state: two Guard cards labeled "READY" and "EXHAUSTED" (one exhausted Guard has been removed).',
+  'Visual (p.2): Diagram: a row of three Tower cards above the words "UP", "DOWN", "DOWN". Below it, after a curved arrow, the same three cards all lie on their sides above the word "DOWN".',
   '',
-  'p.2, Punch Examples (italic):',
-  '"If instead, you have three ready and no exhausted Guards, you would simply exhaust one card, leaving you with one exhausted and two ready."',
+  'p.2, Attack Examples (slanted):',
+  '"Example: your Towers are UP, UP, UP and you are attacked. Afterwards two are UP and one is DOWN."',
   '',
-  'Visual (p.2): Diagram: three Guard cards before the punch, all labeled "READY". An arrow points right to the after-state: three Guard cards labeled "READY", "READY", "EXHAUSTED".',
+  'Visual (p.2): Diagram: a row of three upright Tower cards, each above the word "UP". Below it, after a curved arrow, the last of the three lies on its side above the word "DOWN".',
 ].join('\n');
 
-const DOOM_MACHINE_PART1_FIXTURE = [
-  '# Destroying a Machine Part',
+const RIBBON_FIXTURE = [
+  '# Filling an Order',
   '',
-  'p.1 (panel -7-), DESTROYING A MACHINE PART:',
-  '"If you successfully destroy a machine part by reducing its HP die to zero, remove the card from play and add that part\'s die to your permanent dice pool (set it aside with your other spent dice until the start of the next turn)."',
-  '"Note: you can never have more than 10 dice (5 black and 5 yellow) in your permanent pool."',
-  '"Then, shift any remaining machine part cards in play to close the gap."',
+  'p.1 (panel -4-), FILLING AN ORDER:',
+  '"Once the baking dice on an order add up to its price, hand the order over the counter and put those dice back in the flour bin. They are too hot to use again until tomorrow."',
+  '"Note: the flour bin has room for 8 dice (4 brown and 4 white). A ninth one rolls under the oven and is gone."',
+  '"Then, let everyone behind that customer step forward."',
   '',
-  'p.1 (panel -7-), DESTROYED CARD EFFECTS:',
-  '"Some machine part cards have a yellow X icon and effect on them. These effects are triggered and resolved immediately when that part is destroyed."',
+  'p.1 (panel -4-), ORDERS WITH A RIBBON:',
+  '"A red ribbon on an order is a thank-you. Read it out and do what it says as the order goes over the counter."',
   '',
-  'Diagram description (p.1, panel -7-): a yellow banner with a circled-X icon reading "DEAL 1 DMG TO ALL PARTS IN PLAY", with an arrow pointing to a sample teal machine part card that shows the same yellow destroy-effect banner across its lower area. The sample card also shows its title bar, a cycle track column of icons down the left, and yellow roll-condition tiles on its right side.',
+  'Diagram description (p.1, panel -4-): a red ribbon with a small loaf at one end reading "WARM UP EVERY COLD LOAF", with a dotted line to a cream-colored order card that has the same ribbon tied round its middle. The card also has a price in a circle, a candle down one edge, and a drawing of the customer.',
   '',
-  'Worked example content (p.1, panel -7-, verbatim from card art):',
-  '"DEAL 1 DMG TO ALL PARTS IN PLAY"',
+  'Worked example content (p.1, panel -4-, verbatim from card art):',
+  '"WARM UP EVERY COLD LOAF"',
 ].join('\n');
 
-const DOOM_MACHINE_PART2_FIXTURE = [
-  'p.2 (panel -8-), PHASE II: THE MACHINE PHASE:',
-  '"At the start of the machine phase, go from left to right down the row of machine parts in play, cycling each card\'s track and resolving its abilities as follows:"',
-  '"1) Move a machine part card\'s yellow die 1 space down its cycle track. If that dice lands on an icon, immediately trigger that icon\'s corresponding ability."',
+const QUEUE_FIXTURE = [
+  'p.2 (panel -5-), PART TWO: THE QUEUE:',
+  '"When the oven is shut, serve the queue from the door to the counter. For each customer in it, do this:"',
+  '"1) Slide the white die on their order one notch along the candle. If there is a picture beside the new notch, do what the picture says at once."',
   '',
-  'p.2 (panel -8-), EXAMPLE:',
-  '"The HP die for Soul Harvester will cycle one space down the track, triggering its [damage icon] ability, which will deal 5 damage to the player. If they don\'t have enough shields to prevent some or all of that damage. Unblocked damage carries over and reduces HP directly."',
+  'p.2 (panel -5-), EXAMPLE:',
+  '"The white die on Grandmother Thistle slides one notch along the candle and stops at the [broken cup picture], so 3 cups fall off the shelf. Unless you have a tray to catch some or all of them. A cup that is not caught is swept up and leaves your shelf for good."',
   '',
-  'p.2 (panel -8-), Note:',
-  '"Note: If moving the die places it on a dead space (darkened square), then move that die back to the starting position on the track."',
+  'p.2 (panel -5-), Note:',
+  '"Note: If the candle has burned down (a blackened notch), put the die back on the first notch and light a new one."',
   '',
-  'Diagram description (p.2, panel -8-, the EXAMPLE image): a teal machine part card titled "SOUL HARVESTER" with a skull-and-gears illustration. Down its left side runs a vertical cycle track of square spaces; a yellow die sits on one space with a white downward arrow showing it moving one space to the next space, which bears a green/teal damage icon. To the right of the track are yellow roll-condition tiles: a "? - ? - ?" style three-die condition row, and below it two labeled yellow strips reading "DEAL 5 DMG" and "TAKE 1 DMG" (the card\'s icon effects). The card\'s HP/health value and additional small icons appear along the bottom edge.',
+  'Diagram description (p.2, panel -5-, the EXAMPLE image): an order card titled "GRANDMOTHER THISTLE" with a drawing of a customer in a shawl. A tall candle with notches runs down one edge; a white die sits at one notch and a curved arrow shows it sliding to the next, where there is a picture of a broken cup. Under the drawing are two paper labels, "3 CUPS FALL" and "WARM 1 LOAF". The price of the order is in a circle in the corner.',
 ].join('\n');
 
 describe('workedExampleId', () => {
   it('composes deterministically from slicePath + lineNumber only', () => {
-    const id = workedExampleId({ slicePath: 'rulebook/02-action-cards.md', lineNumber: 86 });
-    expect(id).toBe(workedExampleId({ slicePath: 'rulebook/02-action-cards.md', lineNumber: 86 }));
-    expect(id).not.toBe(workedExampleId({ slicePath: 'rulebook/02-action-cards.md', lineNumber: 91 }));
+    const id = workedExampleId({ slicePath: 'rulebook/02-order-cards.md', lineNumber: 86 });
+    expect(id).toBe(workedExampleId({ slicePath: 'rulebook/02-order-cards.md', lineNumber: 86 }));
+    expect(id).not.toBe(workedExampleId({ slicePath: 'rulebook/02-order-cards.md', lineNumber: 91 }));
   });
 });
 
 describe('createWorkedExampleSpec (Task 1 — the choke point)', () => {
-  const oneTwoPunchSliceText = ONE_TWO_PUNCH_FIXTURE;
+  const attackSliceText = ATTACK_EXAMPLES_FIXTURE;
 
   function baseTransitionReturned() {
     return {
-      slicePath: 'rulebook/02-action-cards-and-resolution.md',
+      slicePath: 'rulebook/02-order-cards-and-nightfall.md',
       lineNumber: 4,
       pageCitation: 'p.2',
       kind: 'transition',
       sourceText:
-        'If you are punched and have one ready and two exhausted Guards, you would lose one exhausted Guard.',
-      setup: 'Punching player has one ready and two exhausted Guards.',
-      action: 'The punched player is punched.',
-      expected: 'The punched player has one exhausted Guard removed, leaving one ready and one exhausted.',
-      supportingQuoteLines: [oneTwoPunchSliceText.split('\n')[3]],
+        'Example: your Towers are UP, DOWN, DOWN and you are attacked. Afterwards all three are DOWN.',
+      setup: 'The attacked captain has one UP Tower and two DOWN Towers.',
+      action: 'The captain is attacked.',
+      expected: 'The last UP Tower turns DOWN, so all three are DOWN.',
+      supportingQuoteLines: [attackSliceText.split('\n')[3]],
     };
   }
 
   it('constructs a valid transition spec', () => {
     const spec = createWorkedExampleSpec({
-      id: workedExampleId({ slicePath: 'rulebook/02-action-cards-and-resolution.md', lineNumber: 4 }),
-      sliceText: oneTwoPunchSliceText,
+      id: workedExampleId({ slicePath: 'rulebook/02-order-cards-and-nightfall.md', lineNumber: 4 }),
+      sliceText: attackSliceText,
       returned: baseTransitionReturned(),
     });
     expect(spec.kind).toBe('transition');
-    expect(spec.action).toBe('The punched player is punched.');
+    expect(spec.action).toBe('The captain is attacked.');
     expect(Object.isFrozen(spec)).toBe(true);
   });
 
   it('constructs a valid predicate spec with no action', () => {
     const spec = createWorkedExampleSpec({
-      id: workedExampleId({ slicePath: 'rulebook/01-definitions-and-components.md', lineNumber: 12 }),
-      sliceText: SEVEN_FIXTURE,
+      id: workedExampleId({ slicePath: 'rulebook/01-terms-and-deck.md', lineNumber: 12 }),
+      sliceText: SETS_AND_RUNS_FIXTURE,
       returned: {
-        slicePath: 'rulebook/01-definitions-and-components.md',
+        slicePath: 'rulebook/01-terms-and-deck.md',
         lineNumber: 12,
         pageCitation: 'p.1',
         kind: 'predicate',
-        sourceText: '"example: 5, 6, 7"',
-        setup: 'The three cards 5, 6, 7.',
-        expected: 'isRun([5, 6, 7]) is true.',
+        sourceText: '"example: 4, 5, 6"',
+        setup: 'The three cards 4, 5, 6.',
+        expected: 'isRun([4, 5, 6]) is true.',
       },
     });
     expect(spec.kind).toBe('predicate');
@@ -147,7 +147,7 @@ describe('createWorkedExampleSpec (Task 1 — the choke point)', () => {
     expect(() =>
       createWorkedExampleSpec({
         id: 'x',
-        sliceText: oneTwoPunchSliceText,
+        sliceText: attackSliceText,
         returned: { ...baseTransitionReturned(), kind: 'observation' },
       }),
     ).toThrow(/Invalid kind "observation"/);
@@ -157,7 +157,7 @@ describe('createWorkedExampleSpec (Task 1 — the choke point)', () => {
     expect(() =>
       createWorkedExampleSpec({
         id: 'x',
-        sliceText: oneTwoPunchSliceText,
+        sliceText: attackSliceText,
         returned: { ...baseTransitionReturned(), setup: '   ' },
       }),
     ).toThrow(/empty "setup" field/);
@@ -167,7 +167,7 @@ describe('createWorkedExampleSpec (Task 1 — the choke point)', () => {
     expect(() =>
       createWorkedExampleSpec({
         id: 'x',
-        sliceText: oneTwoPunchSliceText,
+        sliceText: attackSliceText,
         returned: { ...baseTransitionReturned(), expected: `hi ${DERIVE_CHECK_LEDGER_BEGIN} bye` },
       }),
     ).toThrow(/ledger fence marker/);
@@ -177,7 +177,7 @@ describe('createWorkedExampleSpec (Task 1 — the choke point)', () => {
     expect(() =>
       createWorkedExampleSpec({
         id: 'x',
-        sliceText: oneTwoPunchSliceText,
+        sliceText: attackSliceText,
         returned: { ...baseTransitionReturned(), sourceText: 'this sentence does not appear anywhere' },
       }),
     ).toThrow(/this sentence does not appear anywhere/);
@@ -188,7 +188,7 @@ describe('createWorkedExampleSpec (Task 1 — the choke point)', () => {
     expect(() =>
       createWorkedExampleSpec({
         id: 'x',
-        sliceText: oneTwoPunchSliceText,
+        sliceText: attackSliceText,
         returned: withoutAction,
       }),
     ).toThrow(/kind "transition" but no "action"/);
@@ -198,7 +198,7 @@ describe('createWorkedExampleSpec (Task 1 — the choke point)', () => {
     expect(() =>
       createWorkedExampleSpec({
         id: 'x',
-        sliceText: oneTwoPunchSliceText,
+        sliceText: attackSliceText,
         returned: { ...baseTransitionReturned(), kind: 'predicate' },
       }),
     ).toThrow(/kind "predicate" but supplies an "action"/);
@@ -207,12 +207,12 @@ describe('createWorkedExampleSpec (Task 1 — the choke point)', () => {
 
 describe('collectWorkedExampleSpecs — fail-closed collision (Task 1)', () => {
   function specWith(overrides: Partial<{ slicePath: string; lineNumber: number; sourceText: string }>) {
-    const slicePath = overrides.slicePath ?? 'rulebook/02-action-cards-and-resolution.md';
+    const slicePath = overrides.slicePath ?? 'rulebook/02-order-cards-and-nightfall.md';
     const lineNumber = overrides.lineNumber ?? 4;
     const sourceText =
       overrides.sourceText ??
-      'If you are punched and have one ready and two exhausted Guards, you would lose one exhausted Guard.';
-    const sliceText = `p.2, Punch Examples (italic):\n"${sourceText}"\n`;
+      'Example: your Towers are UP, DOWN, DOWN and you are attacked. Afterwards all three are DOWN.';
+    const sliceText = `p.2, Attack Examples (slanted):\n"${sourceText}"\n`;
     return createWorkedExampleSpec({
       id: workedExampleId({ slicePath, lineNumber }),
       sliceText,
@@ -245,74 +245,74 @@ describe('collectWorkedExampleSpecs — fail-closed collision (Task 1)', () => {
 });
 
 describe('buildExampleExtractionPayload — extraction (Task 2)', () => {
-  it('seven: the payload carries the Visual line recording the printed-text-vs-card-art contradiction', () => {
+  it('the payload carries the Visual line recording that the printed text and the pictures disagree', () => {
     const { payload } = buildExampleExtractionPayload({
-      path: 'rulebook/01-definitions-and-components.md',
-      text: SEVEN_FIXTURE,
+      path: 'rulebook/01-terms-and-deck.md',
+      text: SETS_AND_RUNS_FIXTURE,
     });
-    expect(payload).toContain('the accompanying card images show 1, 2, 3');
-    expect(payload).toContain('"example: 5, 6, 7"');
+    expect(payload).toContain('the pictures show 7, 8, 9');
+    expect(payload).toContain('"example: 4, 5, 6"');
     expect(payload).toContain(EXAMPLE_EXTRACTION_TOKEN);
   });
 
-  it('one-two-punch: the payload carries both Punch Examples citation headers, both quoted sentences, and both Visual lines', () => {
+  it('the payload carries both identical Attack Examples citation headers, both quoted sentences, and both Visual lines', () => {
     const { payload } = buildExampleExtractionPayload({
-      path: 'rulebook/02-action-cards-and-resolution.md',
-      text: ONE_TWO_PUNCH_FIXTURE,
+      path: 'rulebook/02-order-cards-and-nightfall.md',
+      text: ATTACK_EXAMPLES_FIXTURE,
     });
-    expect(payload).toContain('one ready and two exhausted Guards');
-    expect(payload).toContain('three ready and no exhausted Guards');
-    const citationHeaderCount = payload.split('p.2, Punch Examples (italic):').length - 1;
+    expect(payload).toContain('your Towers are UP, DOWN, DOWN');
+    expect(payload).toContain('your Towers are UP, UP, UP');
+    const citationHeaderCount = payload.split('p.2, Attack Examples (slanted):').length - 1;
     expect(citationHeaderCount).toBe(2);
     const visualCount = payload.split('Visual (p.2):').length - 1;
     expect(visualCount).toBe(2);
   });
 
-  it('doom-machine part 1: the payload carries the "Worked example content (" header and its quoted card-art text', () => {
+  it('the payload carries the "Worked example content (" header and its quoted card-art text', () => {
     const { payload } = buildExampleExtractionPayload({
-      path: 'rulebook/01-destroying-a-machine-part.md',
-      text: DOOM_MACHINE_PART1_FIXTURE,
+      path: 'rulebook/01-filling-an-order.md',
+      text: RIBBON_FIXTURE,
     });
-    expect(payload).toContain('Worked example content (p.1, panel -7-, verbatim from card art):');
-    expect(payload).toContain('"DEAL 1 DMG TO ALL PARTS IN PLAY"');
+    expect(payload).toContain('Worked example content (p.1, panel -4-, verbatim from card art):');
+    expect(payload).toContain('"WARM UP EVERY COLD LOAF"');
     expect(payload).toContain(
-      'Diagram description (p.1, panel -7-): a yellow banner with a circled-X icon',
+      'Diagram description (p.1, panel -4-): a red ribbon with a small loaf',
     );
   });
 
-  it('doom-machine part 2: the SOUL HARVESTER example is carried ONLY via its "Diagram description (" header, exactly as it exists in the real slice', () => {
+  it('the GRANDMOTHER THISTLE card title is carried ONLY via its "Diagram description (" header', () => {
     const { payload } = buildExampleExtractionPayload({
-      path: 'rulebook/02-machine-phase.md',
-      text: DOOM_MACHINE_PART2_FIXTURE,
+      path: 'rulebook/02-the-queue.md',
+      text: QUEUE_FIXTURE,
     });
-    expect(payload).toContain('Diagram description (p.2, panel -8-, the EXAMPLE image):');
-    expect(payload).toContain('SOUL HARVESTER');
-    expect(payload).toContain('p.2 (panel -8-), EXAMPLE:');
+    expect(payload).toContain('Diagram description (p.2, panel -5-, the EXAMPLE image):');
+    expect(payload).toContain('GRANDMOTHER THISTLE');
+    expect(payload).toContain('p.2 (panel -5-), EXAMPLE:');
   });
 
   it('a Derived (p.N): reference embedded inside otherwise-retained content is a construction-site backstop THROW, not a filter that silently drops', () => {
     // Allow-list rules match line starts only, so the backstop must use a Derived reference mid-line.
     const text = [
-      'p.1, Definitions:',
-      '"Set: 2+ cards with matching numbers. See Derived (p.1): the count is computed from this."',
+      'p.1, Words you will need:',
+      '"Set: three or more cards of one number. See Derived (p.1): the count is computed from this."',
     ].join('\n');
     expect(() =>
-      buildExampleExtractionPayload({ path: 'rulebook/01-definitions.md', text }),
+      buildExampleExtractionPayload({ path: 'rulebook/01-terms.md', text }),
     ).toThrow(/line 2/);
     expect(() =>
-      buildExampleExtractionPayload({ path: 'rulebook/01-definitions.md', text }),
+      buildExampleExtractionPayload({ path: 'rulebook/01-terms.md', text }),
     ).toThrow(/Derived \(p\.N\)/);
   });
 
   it('every returned line carries a lineNumber matching the 1-based position in the input text', () => {
     const { lines } = buildExampleExtractionPayload({
-      path: 'rulebook/01-definitions-and-components.md',
-      text: SEVEN_FIXTURE,
+      path: 'rulebook/01-terms-and-deck.md',
+      text: SETS_AND_RUNS_FIXTURE,
     });
     const bySourceLine = new Map(lines.map((l) => [l.lineNumber, l.text]));
-    expect(bySourceLine.get(3)).toBe('p.1, Definitions:');
-    expect(bySourceLine.get(6)).toBe('"example: 5, 5, 5"');
-    expect(bySourceLine.get(14)).toContain('the accompanying card images show 1, 2, 3');
+    expect(bySourceLine.get(3)).toBe('p.1, Words you will need:');
+    expect(bySourceLine.get(6)).toBe('"example: 4, 4, 4"');
+    expect(bySourceLine.get(14)).toContain('the pictures show 7, 8, 9');
   });
 });
 
@@ -334,7 +334,7 @@ async function writeFixtureProject(root: string): Promise<string> {
   await fs.writeFile(
     join(rules, 'index.ts'),
     [
-      "export * from './guards.js';",
+      "export * from './towers.js';",
       "export { numberCardsOf, RANKS } from './cards.js';",
       'export function legalScoringPatterns(): string[] {',
       '  return [];',
@@ -344,9 +344,9 @@ async function writeFixtureProject(root: string): Promise<string> {
   );
 
   await fs.writeFile(
-    join(rules, 'guards.ts'),
+    join(rules, 'towers.ts'),
     [
-      'export function readyGuards(): boolean {',
+      'export function upTowers(): boolean {',
       '  return true;',
       '}',
       'export function computeResolutionOrder(): number[] {',
@@ -369,10 +369,10 @@ async function writeFixtureProject(root: string): Promise<string> {
   );
 
   await fs.writeFile(
-    join(rules, 'punch.ts'),
+    join(rules, 'assault.ts'),
     [
-      'export function resolvePunch(): void {}',
-      'export function exhaustCorneredPuncher(): void {}',
+      'export function resolveAssault(): void {}',
+      'export function lowerLastTower(): void {}',
       '',
     ].join('\n'),
   );
@@ -399,7 +399,7 @@ describe('collectGameApiSurface — translation (Task 3)', () => {
 
     expect(names).toContain('legalScoringPatterns');
     expect(names).toContain('numberCardsOf');
-    expect(names).toContain('readyGuards');
+    expect(names).toContain('upTowers');
 
     expect(surface.exportedSymbols.find((s) => s.name === 'legalScoringPatterns')?.kind).toBe(
       'function',
@@ -424,8 +424,8 @@ describe('collectGameApiSurface — translation (Task 3)', () => {
     const surface = await collectGameApiSurface(projectDir);
     const names = surface.exportedSymbols.map((s) => s.name);
 
-    expect(names).not.toContain('resolvePunch');
-    expect(names).not.toContain('exhaustCorneredPuncher');
+    expect(names).not.toContain('resolveAssault');
+    expect(names).not.toContain('lowerLastTower');
     expect(names).not.toContain('neverReExported');
   });
 
@@ -819,8 +819,8 @@ async function writeDeclarationsFixtureProject(root: string): Promise<string> {
       "export * as movement from './sim/movement.js';",
     ],
     'elements.ts': [
-      "export type UnitType = 'Crawler' | 'Scuttler';",
-      // A one-member alias, as Windup Warfare's UnitType is: the checker keeps no alias on its type.
+      "export type UnitType = 'Heron' | 'Otter';",
+      // A one-member alias: the checker keeps no alias on its type.
       "export type Terrain = 'Mud';",
       'export enum Facing { North, East = 5 }',
       'export interface UnitStats { hp: number; facing: Facing; armor: Armor; late: Late }',
@@ -842,7 +842,7 @@ async function writeDeclarationsFixtureProject(root: string): Promise<string> {
       "import { makeSpare } from './spares.js';",
       '/** Points a surviving unit is worth. */',
       'export function survivorValue(unitType: UnitType): number {',
-      "  return unitType === 'Crawler' ? 4 : 1; // SURVIVOR_BODY_SENTINEL",
+      "  return unitType === 'Heron' ? 4 : 1; // SURVIVOR_BODY_SENTINEL",
       '}',
       'export function facingOf(stats: UnitStats): Facing {',
       '  return stats.facing;',
@@ -870,15 +870,15 @@ function symbolNamed(surface: GameApiSurface, name: string): GameApiSurface['exp
 
 const DECLARATIONS_SPEC: WorkedExampleSpec = createWorkedExampleSpec({
   id: workedExampleId({ slicePath: 'rulebook/02-damage.md', lineNumber: 1 }),
-  sliceText: '"A surviving Crawler deals 4 damage."',
+  sliceText: '"A Heron still standing is worth 4 points."',
   returned: {
     slicePath: 'rulebook/02-damage.md',
     lineNumber: 1,
     pageCitation: 'p.2',
     kind: 'predicate',
-    sourceText: '"A surviving Crawler deals 4 damage."',
-    setup: 'One surviving Crawler.',
-    expected: 'It deals 4 damage.',
+    sourceText: '"A Heron still standing is worth 4 points."',
+    setup: 'One Heron still standing.',
+    expected: 'It is worth 4 points.',
   },
 });
 
@@ -901,7 +901,7 @@ describe('collectGameApiSurface — carries the declarations a translator needs 
       kind: 'type',
       module: 'src/rules/elements.ts',
       exported: true,
-      declaration: { text: "export type UnitType = 'Crawler' | 'Scuttler';" },
+      declaration: { text: "export type UnitType = 'Heron' | 'Otter';" },
     });
 
     const payload = buildExampleTranslationPayload(DECLARATIONS_SPEC, surface);
@@ -910,7 +910,7 @@ describe('collectGameApiSurface — carries the declarations a translator needs 
         '    export declare function survivorValue(unitType: UnitType): number;',
     );
     expect(payload).toContain(
-      "- UnitType (type, src/rules/elements.ts)\n    export type UnitType = 'Crawler' | 'Scuttler';",
+      "- UnitType (type, src/rules/elements.ts)\n    export type UnitType = 'Heron' | 'Otter';",
     );
   });
 
@@ -1066,32 +1066,32 @@ const SYNTHETIC_PROJECT_DIR = join('/tmp', 'bs-synthetic-project');
 
 describe('buildExampleTranslationPayload — translation (Task 3)', () => {
   const predicateSpec: WorkedExampleSpec = createWorkedExampleSpec({
-    id: workedExampleId({ slicePath: 'rulebook/01-definitions-and-components.md', lineNumber: 12 }),
-    sliceText: SEVEN_FIXTURE,
+    id: workedExampleId({ slicePath: 'rulebook/01-terms-and-deck.md', lineNumber: 12 }),
+    sliceText: SETS_AND_RUNS_FIXTURE,
     returned: {
-      slicePath: 'rulebook/01-definitions-and-components.md',
+      slicePath: 'rulebook/01-terms-and-deck.md',
       lineNumber: 12,
       pageCitation: 'p.1',
       kind: 'predicate',
-      sourceText: '"example: 5, 6, 7"',
-      setup: 'The three cards 5, 6, 7.',
-      expected: 'isRun([5, 6, 7]) is true.',
+      sourceText: '"example: 4, 5, 6"',
+      setup: 'The three cards 4, 5, 6.',
+      expected: 'isRun([4, 5, 6]) is true.',
     },
   });
 
   const transitionSpec: WorkedExampleSpec = createWorkedExampleSpec({
-    id: workedExampleId({ slicePath: 'rulebook/02-action-cards-and-resolution.md', lineNumber: 4 }),
-    sliceText: ONE_TWO_PUNCH_FIXTURE,
+    id: workedExampleId({ slicePath: 'rulebook/02-order-cards-and-nightfall.md', lineNumber: 4 }),
+    sliceText: ATTACK_EXAMPLES_FIXTURE,
     returned: {
-      slicePath: 'rulebook/02-action-cards-and-resolution.md',
+      slicePath: 'rulebook/02-order-cards-and-nightfall.md',
       lineNumber: 4,
       pageCitation: 'p.2',
       kind: 'transition',
       sourceText:
-        'If you are punched and have one ready and two exhausted Guards, you would lose one exhausted Guard.',
-      setup: 'Punching player has one ready and two exhausted Guards.',
-      action: 'The punched player is punched.',
-      expected: 'One exhausted Guard is removed, leaving one ready and one exhausted.',
+        'Example: your Towers are UP, DOWN, DOWN and you are attacked. Afterwards all three are DOWN.',
+      setup: 'The attacked captain has one UP Tower and two DOWN Towers.',
+      action: 'The captain is attacked.',
+      expected: 'The last UP Tower turns DOWN, so all three are DOWN.',
     },
   });
 
@@ -1112,7 +1112,7 @@ describe('buildExampleTranslationPayload — translation (Task 3)', () => {
     const api: GameApiSurface = {
       projectDir: SYNTHETIC_PROJECT_DIR,
       testDir: join(SYNTHETIC_PROJECT_DIR, 'tests'),
-      exportedSymbols: [{ name: 'readyGuards', kind: 'function', module: 'src/rules/guards.ts', declaration: { text: 'export declare function readyGuards(): void;' } }],
+      exportedSymbols: [{ name: 'upTowers', kind: 'function', module: 'src/rules/towers.ts', declaration: { text: 'export declare function upTowers(): void;' } }],
       referencedTypes: [],
     };
     const payload = buildExampleTranslationPayload(transitionSpec, api);
@@ -1136,7 +1136,7 @@ describe('buildExampleTranslationPayload — translation (Task 3)', () => {
     const api: GameApiSurface = {
       projectDir: SYNTHETIC_PROJECT_DIR,
       testDir: join(SYNTHETIC_PROJECT_DIR, 'tests'),
-      exportedSymbols: [{ name: 'readyGuards', kind: 'function', module: 'src/rules/guards.ts', declaration: { text: 'export declare function readyGuards(): void;' } }],
+      exportedSymbols: [{ name: 'upTowers', kind: 'function', module: 'src/rules/towers.ts', declaration: { text: 'export declare function upTowers(): void;' } }],
       referencedTypes: [],
     };
     const payload = buildExampleTranslationPayload(transitionSpec, api);
@@ -1392,28 +1392,28 @@ describe('resolveCitedSliceScope (#2079)', () => {
   const SLICE = [
     '# Gameplay',
     '',
-    '## Turn Sequence',
+    '## Order of Play',
     'Draw two cards.',
-    '### Reveal Step',
-    'Reveal one.',
+    '### Showing a Card',
+    'Show one.',
     '',
-    '## Opening Crates',
-    'Draw rotated 180.',
+    '## Upside-down Cards',
+    'Turn it round.',
     '',
   ].join('\n');
 
   it('resolves chained §"Section" citations to heading line ranges, keeping nested subheadings inside', () => {
     const scope = resolveCitedSliceScope(
-      ['Citations: rulebook/01-gameplay.md §"Turn Sequence" §"Opening Crates"'],
+      ['Citations: rulebook/01-gameplay.md §"Order of Play" §"Upside-down Cards"'],
       'rulebook/01-gameplay.md',
       SLICE,
     );
     expect(scope).toEqual({
       wholeSlice: false,
-      citations: ['§"Turn Sequence"', '§"Opening Crates"'],
+      citations: ['§"Order of Play"', '§"Upside-down Cards"'],
       lineRanges: [
-        { section: 'Turn Sequence', startLine: 3, endLine: 7 },
-        { section: 'Opening Crates', startLine: 8, endLine: 10 },
+        { section: 'Order of Play', startLine: 3, endLine: 7 },
+        { section: 'Upside-down Cards', startLine: 8, endLine: 10 },
       ],
       allCitationsResolved: true,
     });

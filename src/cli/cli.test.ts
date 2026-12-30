@@ -54,7 +54,7 @@ describe('verify-example-replay — end to end (CHECK-06)', () => {
     await fs.mkdir(join(project, DESIGN_DIR, 'rulebook'), { recursive: true });
     await fs.writeFile(
       join(project, DESIGN_DIR, 'rulebook', '01-x.md'),
-      'p.1, Punch Examples:\n"If you are punched while READY, you become EXHAUSTED."\n',
+      'p.1, Attack Examples:\n"If you are attacked while your Tower is UP, it turns DOWN."\n',
     );
 
     const result = await spawnPipelineCli(['verify-example-replay', '--project', project, '--json']);
@@ -142,13 +142,13 @@ describe('verify-example-translate — end to end (CHECK-06, the second dispatch
     await fs.mkdir(join(project, DESIGN_DIR, 'rulebook'), { recursive: true });
     await fs.mkdir(join(project, 'src', 'rules'), { recursive: true });
     await fs.writeFile(
-      join(project, DESIGN_DIR, 'rulebook', '02-punch.md'),
-      'p.2, Punch Examples:\n"If you are punched while READY, you become EXHAUSTED."\n',
+      join(project, DESIGN_DIR, 'rulebook', '02-towers.md'),
+      'p.2, Attack Examples:\n"If you are attacked while your Tower is UP, it turns DOWN."\n',
     );
     await fs.writeFile(
       join(project, 'src', 'rules', 'index.ts'),
-      'export function checkPunch(input: { ready: boolean }): boolean {\n' +
-        '  return input.ready;\n' +
+      'export function checkAttack(input: { up: boolean }): boolean {\n' +
+        '  return input.up;\n' +
         '}\n',
     );
     await fs.writeFile(join(project, 'tsconfig.json'), gameTsConfig());
@@ -156,13 +156,13 @@ describe('verify-example-translate — end to end (CHECK-06, the second dispatch
       examples: [
         {
           lineNumber: 2,
-          pageCitation: 'p.2, Punch Examples',
+          pageCitation: 'p.2, Attack Examples',
           kind: 'transition',
-          sourceText: 'If you are punched while READY, you become EXHAUSTED.',
-          setup: 'Guard is READY.',
-          action: 'Guard is punched.',
-          expected: 'Guard becomes EXHAUSTED.',
-          supportingQuoteLines: ['If you are punched while READY, you become EXHAUSTED.'],
+          sourceText: 'If you are attacked while your Tower is UP, it turns DOWN.',
+          setup: 'Tower is UP.',
+          action: 'Tower is attacked.',
+          expected: 'Tower turns DOWN.',
+          supportingQuoteLines: ['If you are attacked while your Tower is UP, it turns DOWN.'],
         },
       ],
     };
@@ -174,7 +174,7 @@ describe('verify-example-translate — end to end (CHECK-06, the second dispatch
       '--project',
       project,
       '--slice-path',
-      'rulebook/02-punch.md',
+      'rulebook/02-towers.md',
       '--extraction',
       extractionPath,
       '--json',

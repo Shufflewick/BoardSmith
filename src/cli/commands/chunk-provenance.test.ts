@@ -58,15 +58,15 @@ async function makeProject(
     await fs.writeFile(
       join(rulebookDir, 'INDEX.md'),
       [
-        '# Rulebook Index — 1-2 Punch',
+        '# Rulebook Index — Hollow Keep',
         '',
-        'Edition: none stated in the rulebook — © 2020 Alright Games (transcribed from `rules.pdf`, 2 pages)',
+        'Edition: none stated in the rulebook — © 2031 Two Herons Press (transcribed from `rules.pdf`, 2 pages)',
         '',
         'Term → slice cross-reference. Built from the `citedTerms[]` returned by the transcription pass.',
         '',
         '| Term | Slice |',
         '|---|---|',
-        '| Jab | [01-setup-and-round-structure.md](01-setup-and-round-structure.md) |',
+        '| Horn | [01-setup-and-day-structure.md](01-setup-and-day-structure.md) |',
         '',
       ].join('\n'),
     );
@@ -180,7 +180,7 @@ describe('computeVerificationScope — scope', () => {
 });
 
 async function archiveRulesWithReference(referenceBytes: Buffer): Promise<string> {
-  const project = join(dir, 'windup');
+  const project = join(dir, 'larkspur');
   await fs.mkdir(project, { recursive: true });
   const rules = join(dir, 'RULES.md');
   const reference = join(dir, 'REFERENCE.md');
@@ -351,104 +351,104 @@ describe('chunk-check — scope narrows to the documents a chunk\'s slices came 
 });
 
 describe('cited slices — resolveCitedSlices', () => {
-  const ONE_TWO_PUNCH_SLICES = [
+  const HOLLOW_KEEP_SLICES = [
     '00-visual-survey.md',
-    '01-setup-and-round-structure.md',
-    '02-action-cards-and-resolution.md',
+    '01-setup-and-day-structure.md',
+    '02-order-cards-and-nightfall.md',
   ];
-  const SEVEN_SLICES = [
+  const LARKSPUR_SLICES = [
     '00-visual-survey.md',
-    '01-definitions-and-components.md',
-    '01-overview-setup-and-play.md',
-    '02-solo-variant.md',
+    '01-terms-and-deck.md',
+    '01-overview-and-rounds.md',
+    '02-playing-alone.md',
   ];
 
   it('a full-filename citation matching a file in rulebook/ resolves to that path', () => {
     const text =
-      '— cites RULINGS.md Ruling 6; rulebook/01-setup-and-round-structure.md, "Starting a New Game" steps 2–3 (p.1); rulebook/02-action-cards-and-resolution.md, JAB (p.2).';
-    const { resolved, unresolved } = resolveCitedSlices(text, ONE_TWO_PUNCH_SLICES);
-    expect(resolved).toContain('rulebook/01-setup-and-round-structure.md');
-    expect(resolved).toContain('rulebook/02-action-cards-and-resolution.md');
+      '— cites RULINGS.md Ruling 6; rulebook/01-setup-and-day-structure.md, "Laying the table" steps 2–3 (p.1); rulebook/02-order-cards-and-nightfall.md, HORN (p.2).';
+    const { resolved, unresolved } = resolveCitedSlices(text, HOLLOW_KEEP_SLICES);
+    expect(resolved).toContain('rulebook/01-setup-and-day-structure.md');
+    expect(resolved).toContain('rulebook/02-order-cards-and-nightfall.md');
     expect(unresolved).toEqual([]);
   });
 
   it('rulebook/02 p.4 shorthand resolves to the unique 02--prefixed slice', () => {
     const text =
-      'resting on the printed Tip "You should never have both rest cards in your hand at the same time." (rulebook/02, Tips bullet 1, p.2)';
-    const { resolved } = resolveCitedSlices(text, ONE_TWO_PUNCH_SLICES);
-    expect(resolved).toEqual(['rulebook/02-action-cards-and-resolution.md']);
+      'resting on the printed Advice "From the third Dawn on you should be holding four Orders." (rulebook/02, Advice bullet 1, p.2)';
+    const { resolved } = resolveCitedSlices(text, HOLLOW_KEEP_SLICES);
+    expect(resolved).toEqual(['rulebook/02-order-cards-and-nightfall.md']);
   });
 
   it('trailing punctuation variants (** } . possessive) all resolve to the same slice', () => {
     const boldedFilename =
-      '- **rulebook/02-action-cards-and-resolution.md** (p.2) — surfaced by INDEX.md on the terms `timing`.';
+      '- **rulebook/02-order-cards-and-nightfall.md** (p.2) — surfaced by INDEX.md on the terms `bells`.';
     const bracedFilename =
-      'No slice outside {rulebook/01-setup-and-round-structure.md, rulebook/02-action-cards-and-resolution.md} was surfaced.';
+      'No slice outside {rulebook/01-setup-and-day-structure.md, rulebook/02-order-cards-and-nightfall.md} was surfaced.';
     const trailingPeriod =
-      "The chunk's cited slice was rulebook/02-action-cards-and-resolution.md. INDEX.md searches for this chunk's key terms surfaced the following additional slices, now cited above:";
+      "The chunk's cited slice was rulebook/02-order-cards-and-nightfall.md. INDEX.md searches for this chunk's key terms surfaced the following additional slices, now cited above:";
     const trailingShorthandPeriod =
       'The chunk previously cited only rulebook/01.';
     const possessive =
       'branches from rulebook/02\'s printed text.';
 
-    expect(resolveCitedSlices(boldedFilename, ONE_TWO_PUNCH_SLICES).resolved).toEqual([
-      'rulebook/02-action-cards-and-resolution.md',
+    expect(resolveCitedSlices(boldedFilename, HOLLOW_KEEP_SLICES).resolved).toEqual([
+      'rulebook/02-order-cards-and-nightfall.md',
     ]);
-    expect(resolveCitedSlices(bracedFilename, ONE_TWO_PUNCH_SLICES).resolved.sort()).toEqual(
-      ['rulebook/01-setup-and-round-structure.md', 'rulebook/02-action-cards-and-resolution.md'].sort(),
+    expect(resolveCitedSlices(bracedFilename, HOLLOW_KEEP_SLICES).resolved.sort()).toEqual(
+      ['rulebook/01-setup-and-day-structure.md', 'rulebook/02-order-cards-and-nightfall.md'].sort(),
     );
-    expect(resolveCitedSlices(trailingPeriod, ONE_TWO_PUNCH_SLICES).resolved).toEqual([
-      'rulebook/02-action-cards-and-resolution.md',
+    expect(resolveCitedSlices(trailingPeriod, HOLLOW_KEEP_SLICES).resolved).toEqual([
+      'rulebook/02-order-cards-and-nightfall.md',
     ]);
-    expect(resolveCitedSlices(trailingShorthandPeriod, ONE_TWO_PUNCH_SLICES).resolved).toEqual([
-      'rulebook/01-setup-and-round-structure.md',
+    expect(resolveCitedSlices(trailingShorthandPeriod, HOLLOW_KEEP_SLICES).resolved).toEqual([
+      'rulebook/01-setup-and-day-structure.md',
     ]);
-    expect(resolveCitedSlices(possessive, ONE_TWO_PUNCH_SLICES).resolved).toEqual([
-      'rulebook/02-action-cards-and-resolution.md',
+    expect(resolveCitedSlices(possessive, HOLLOW_KEEP_SLICES).resolved).toEqual([
+      'rulebook/02-order-cards-and-nightfall.md',
     ]);
   });
 
   it('rulebook/00-visual-survey.md resolves — it is a real slice file', () => {
     const text =
-      '- **rulebook/00-visual-survey.md** — the durable record of the p.1 Setup diagram: three dashed ring areas.';
-    const { resolved } = resolveCitedSlices(text, ONE_TWO_PUNCH_SLICES);
+      '- **rulebook/00-visual-survey.md** — the durable record of the p.1 table drawing: two facing lines of Towers.';
+    const { resolved } = resolveCitedSlices(text, HOLLOW_KEEP_SLICES);
     expect(resolved).toEqual(['rulebook/00-visual-survey.md']);
   });
 
   it('DESIGN.md / RULINGS.md / SKETCH.md / src/... citations produce no entries — no rulebook/ prefix', () => {
     const text =
-      '— cites src/rules/elements.ts (`PlanSlot`, per-slot `contentsVisibleToOwner()`); DECISIONS.md Decision 41 (pile is PUBLIC) and Decision 22. — cites RULINGS.md Ruling 6; DESIGN.md Section 4; SKETCH.md, Ordered Chunk List (scope boundary, not a rules claim). — cites src/rules/game.ts:695-720.';
-    const { resolved, unresolved } = resolveCitedSlices(text, ONE_TWO_PUNCH_SLICES);
+      '— cites src/rules/elements.ts (`PlanSlot`, per-slot `contentsVisibleToOwner()`); DECISIONS.md Decision 41 (row is PUBLIC) and Decision 22. — cites RULINGS.md Ruling 6; DESIGN.md Section 4; SKETCH.md, Ordered Chunk List (scope boundary, not a rules claim). — cites src/rules/game.ts:695-720.';
+    const { resolved, unresolved } = resolveCitedSlices(text, HOLLOW_KEEP_SLICES);
     expect(resolved).toEqual([]);
     expect(unresolved).toEqual([]);
   });
 
-  it('an ambiguous shorthand (seven\'s two 01- slices) is UNRESOLVED, recorded verbatim, never guessed', () => {
-    // Two seven slices begin `01-`, so `rulebook/01` is ambiguous.
+  it('an ambiguous shorthand (a rulebook with two 01- slices) is UNRESOLVED, recorded verbatim, never guessed', () => {
+    // Two slices begin `01-`, so `rulebook/01` is ambiguous.
     const text = 'This mechanic is defined per rulebook/01, Setup section.';
-    const { resolved, unresolved } = resolveCitedSlices(text, SEVEN_SLICES);
+    const { resolved, unresolved } = resolveCitedSlices(text, LARKSPUR_SLICES);
     expect(unresolved).toContain('rulebook/01');
-    expect(resolved).not.toContain('rulebook/01-definitions-and-components.md');
-    expect(resolved).not.toContain('rulebook/01-overview-setup-and-play.md');
+    expect(resolved).not.toContain('rulebook/01-terms-and-deck.md');
+    expect(resolved).not.toContain('rulebook/01-overview-and-rounds.md');
     expect(resolved).toEqual([]);
   });
 
   it('a citation naming a slice that does not exist is UNRESOLVED, recorded verbatim', () => {
     const text = 'See rulebook/09-does-not-exist.md for the missing rule.';
-    const { resolved, unresolved } = resolveCitedSlices(text, ONE_TWO_PUNCH_SLICES);
+    const { resolved, unresolved } = resolveCitedSlices(text, HOLLOW_KEEP_SLICES);
     expect(resolved).toEqual([]);
     expect(unresolved).toEqual(['rulebook/09-does-not-exist.md']);
   });
 
   it('resolved output is de-duplicated and sorted — 40 citations of the same slice yield one entry', () => {
     const text = Array(40).fill('cites rulebook/02, p.2').join('. ');
-    const { resolved } = resolveCitedSlices(text, ONE_TWO_PUNCH_SLICES);
-    expect(resolved).toEqual(['rulebook/02-action-cards-and-resolution.md']);
+    const { resolved } = resolveCitedSlices(text, HOLLOW_KEEP_SLICES);
+    expect(resolved).toEqual(['rulebook/02-order-cards-and-nightfall.md']);
   });
 
   it('a chunk citing nothing at all yields empty resolved AND empty unresolved', () => {
     const text = 'This chunk implements the discard phase. No external citations here.';
-    const { resolved, unresolved } = resolveCitedSlices(text, ONE_TWO_PUNCH_SLICES);
+    const { resolved, unresolved } = resolveCitedSlices(text, HOLLOW_KEEP_SLICES);
     expect(resolved).toEqual([]);
     expect(unresolved).toEqual([]);
   });
@@ -486,9 +486,9 @@ describe('chunk-check', () => {
     await fs.mkdir(join(project, DESIGN_DIR, 'rulebook', 'source'), { recursive: true });
     await fs.writeFile(join(project, DESIGN_DIR, relArchivedPath), sourceBuf);
 
-    const sliceBuf = Buffer.from('# Setup and Round Structure\n\nReal slice content for hashing.\n');
+    const sliceBuf = Buffer.from('# Setup and Day Structure\n\nReal slice content for hashing.\n');
     const sliceHash = createHash('sha256').update(sliceBuf).digest('hex');
-    await fs.writeFile(join(rulebookDir, '01-setup-and-round-structure.md'), sliceBuf);
+    await fs.writeFile(join(rulebookDir, '01-setup-and-day-structure.md'), sliceBuf);
     await fs.writeFile(join(rulebookDir, '02-unrelated-slice.md'), '# Unrelated\n');
 
     return { project, sliceHash };
@@ -498,12 +498,12 @@ describe('chunk-check', () => {
     return writeChunk(project, slug, withInterpretation(await readChunkTemplate(), interpretation));
   }
 
-  const JAB_CITES =
-    '1. Jab is a basic strike — cites rulebook/01-setup-and-round-structure.md';
+  const HORN_CITES =
+    '1. A Horn goes before every other Order — cites rulebook/01-setup-and-day-structure.md';
 
   it('finds the section by LINE, not by first substring — a prose mention above it must not truncate citations', async () => {
     const { project, sliceHash } = await makeCheckProject();
-    const chunkPath = await makeChunk(project, 'prose-mention', JAB_CITES);
+    const chunkPath = await makeChunk(project, 'prose-mention', HORN_CITES);
     const text = await fs.readFile(chunkPath, 'utf-8');
     await fs.writeFile(
       chunkPath,
@@ -513,16 +513,16 @@ describe('chunk-check', () => {
     await chunkCheckCommand('prose-mention', { project, json: true }).catch(() => {});
 
     const after = await fs.readFile(chunkPath, 'utf-8');
-    expect(after).toContain(`| rulebook/01-setup-and-round-structure.md | ${sliceHash} |`);
+    expect(after).toContain(`| rulebook/01-setup-and-day-structure.md | ${sliceHash} |`);
   });
 
   it('refuses a CHUNK.md whose sections appear twice, and writes nothing (#1784)', async () => {
     const { project } = await makeCheckProject();
-    const chunkPath = await makeChunk(project, 'jab', JAB_CITES);
+    const chunkPath = await makeChunk(project, 'horn', HORN_CITES);
     const doubled = (await fs.readFile(chunkPath, 'utf-8')).repeat(2);
     await fs.writeFile(chunkPath, doubled);
 
-    await expect(chunkCheckCommand('jab', { project, json: true })).rejects.toThrow(
+    await expect(chunkCheckCommand('horn', { project, json: true })).rejects.toThrow(
       /"## Step Checklist" appears 2 times/,
     );
     expect(await fs.readFile(chunkPath, 'utf-8')).toBe(doubled);
@@ -530,7 +530,7 @@ describe('chunk-check', () => {
 
   it('refuses a heading or checklist line inside an HTML comment, naming its line (#1784)', async () => {
     const { project } = await makeCheckProject();
-    const chunkPath = await makeChunk(project, 'jab', JAB_CITES);
+    const chunkPath = await makeChunk(project, 'horn', HORN_CITES);
     const text = await fs.readFile(chunkPath, 'utf-8');
     const hidden = text.replace(
       /^## Redteam Rounds\n<!--/m,
@@ -540,7 +540,7 @@ describe('chunk-check', () => {
     await fs.writeFile(chunkPath, hidden);
     const line = hidden.split('\n').indexOf('### Redteam Round 2') + 1;
 
-    await expect(chunkCheckCommand('jab', { project, json: true })).rejects.toThrow(
+    await expect(chunkCheckCommand('horn', { project, json: true })).rejects.toThrow(
       new RegExp(`Line ${line} .*inside an HTML comment.*### Redteam Round 2`),
     );
     expect(await fs.readFile(chunkPath, 'utf-8')).toBe(hidden);
@@ -548,7 +548,7 @@ describe('chunk-check', () => {
 
   it('accepts a heading in a code fence and `<!--` in a code span (#1784)', async () => {
     const { project } = await makeCheckProject();
-    const chunkPath = await makeChunk(project, 'jab', JAB_CITES);
+    const chunkPath = await makeChunk(project, 'horn', HORN_CITES);
     const text = await fs.readFile(chunkPath, 'utf-8');
     await fs.writeFile(
       chunkPath,
@@ -558,15 +558,15 @@ describe('chunk-check', () => {
       ),
     );
 
-    await expect(chunkCheckCommand('jab', { project, json: true })).resolves.toBeUndefined();
+    await expect(chunkCheckCommand('horn', { project, json: true })).resolves.toBeUndefined();
   });
 
   it('writes the whole fenced section when none exists, and exits non-zero', async () => {
     const { project } = await makeCheckProject();
-    await makeChunk(project, 'jab', JAB_CITES);
-    await chunkCheckCommand('jab', { project, json: true });
+    await makeChunk(project, 'horn', HORN_CITES);
+    await chunkCheckCommand('horn', { project, json: true });
     expect(process.exitCode).toBe(1);
-    const text = await fs.readFile(join(project, DESIGN_DIR, 'chunks', 'jab', 'CHUNK.md'), 'utf-8');
+    const text = await fs.readFile(join(project, DESIGN_DIR, 'chunks', 'horn', 'CHUNK.md'), 'utf-8');
     expect(text).toContain(VERIFIED_AGAINST_HEADING);
     expect(text).toContain(VERIFIED_AGAINST_BEGIN);
     expect(text).toContain(VERIFIED_AGAINST_END);
@@ -574,21 +574,21 @@ describe('chunk-check', () => {
 
   it('running again with nothing changed leaves the file byte-identical, exitCode undefined', async () => {
     const { project } = await makeCheckProject();
-    await makeChunk(project, 'jab', JAB_CITES);
-    await chunkCheckCommand('jab', { project, json: true });
-    const after1 = await fs.readFile(join(project, DESIGN_DIR, 'chunks', 'jab', 'CHUNK.md'), 'utf-8');
+    await makeChunk(project, 'horn', HORN_CITES);
+    await chunkCheckCommand('horn', { project, json: true });
+    const after1 = await fs.readFile(join(project, DESIGN_DIR, 'chunks', 'horn', 'CHUNK.md'), 'utf-8');
 
     process.exitCode = undefined;
-    await chunkCheckCommand('jab', { project, json: true });
+    await chunkCheckCommand('horn', { project, json: true });
     expect(process.exitCode).toBeUndefined();
-    const after2 = await fs.readFile(join(project, DESIGN_DIR, 'chunks', 'jab', 'CHUNK.md'), 'utf-8');
+    const after2 = await fs.readFile(join(project, DESIGN_DIR, 'chunks', 'horn', 'CHUNK.md'), 'utf-8');
     expect(after2).toBe(after1);
   });
 
   async function checkJab(project: string, json = false): Promise<string> {
     process.exitCode = undefined;
     const log = vi.spyOn(console, 'log').mockImplementation(() => {});
-    await chunkCheckCommand('jab', { project, json });
+    await chunkCheckCommand('horn', { project, json });
     const out = log.mock.calls.map((c) => c.join(' ')).join('\n');
     log.mockRestore();
     return out;
@@ -602,14 +602,14 @@ describe('chunk-check', () => {
       await fs.writeFile(join(skillsRoot(project), 'bs-build-chunk', 'SKILL.md'), text);
       await fs.writeFile(join(skillsRoot(project), 'bs-shared', 'SOURCE-HASH'), sha256Hex(text));
     }
-    const chunkPath = (project: string) => join(project, DESIGN_DIR, 'chunks', 'jab', 'CHUNK.md');
+    const chunkPath = (project: string) => join(project, DESIGN_DIR, 'chunks', 'horn', 'CHUNK.md');
     const skillsLine = (text: string) => /^Skills tree hash: (.*)$/m.exec(text)?.[1];
 
     it('keeps a closed chunk current, and its recorded skills hash, after the skills are reinstalled', async () => {
       const { project } = await makeCheckProject();
-      await makeChunk(project, 'jab', JAB_CITES);
+      await makeChunk(project, 'horn', HORN_CITES);
       await install(project, 'skill text v1\n');
-      await chunkCheckCommand('jab', { project, json: true });
+      await chunkCheckCommand('horn', { project, json: true });
       const closed = await fs.readFile(chunkPath(project), 'utf-8');
       const recorded = skillsLine(closed);
 
@@ -618,7 +618,7 @@ describe('chunk-check', () => {
 
       expect(process.exitCode).toBeUndefined();
       expect(await fs.readFile(chunkPath(project), 'utf-8')).toBe(closed);
-      expect(await verifiedAgainstIsCurrent(project, 'jab')).toBe(true);
+      expect(await verifiedAgainstIsCurrent(project, 'horn')).toBe(true);
       expect(json.changed).toBe(false);
       expect(json.skillsTreeChanged.recorded).toBe(recorded);
       expect(json.skillsTreeChanged.installed).not.toBe(recorded);
@@ -626,26 +626,26 @@ describe('chunk-check', () => {
 
     it('says in plain words that the skills changed since the chunk was verified, and passes', async () => {
       const { project } = await makeCheckProject();
-      await makeChunk(project, 'jab', JAB_CITES);
+      await makeChunk(project, 'horn', HORN_CITES);
       await install(project, 'skill text v1\n');
-      await chunkCheckCommand('jab', { project });
+      await chunkCheckCommand('horn', { project });
       await install(project, 'skill text v2\n');
       const out = await checkJab(project);
       expect(process.exitCode).toBeUndefined();
       expect(out).toMatch(/up to date/);
-      expect(out).toMatch(/skills have been reinstalled since jab was verified/i);
+      expect(out).toMatch(/skills have been reinstalled since horn was verified/i);
     });
 
     it('still makes the chunk stale when a cited rules slice changes, and records the skills installed now', async () => {
       const { project } = await makeCheckProject();
-      await makeChunk(project, 'jab', JAB_CITES);
+      await makeChunk(project, 'horn', HORN_CITES);
       await install(project, 'skill text v1\n');
-      await chunkCheckCommand('jab', { project, json: true });
+      await chunkCheckCommand('horn', { project, json: true });
       const v1 = skillsLine(await fs.readFile(chunkPath(project), 'utf-8'));
       await install(project, 'skill text v2\n');
-      await fs.writeFile(join(project, DESIGN_DIR, 'rulebook', '01-setup-and-round-structure.md'), '# Setup\n\nChanged.\n');
+      await fs.writeFile(join(project, DESIGN_DIR, 'rulebook', '01-setup-and-day-structure.md'), '# Setup\n\nChanged.\n');
 
-      expect(await verifiedAgainstIsCurrent(project, 'jab')).toBe(false);
+      expect(await verifiedAgainstIsCurrent(project, 'horn')).toBe(false);
       await checkJab(project, true);
       expect(process.exitCode).toBe(1);
       const repaired = skillsLine(await fs.readFile(chunkPath(project), 'utf-8'));
@@ -656,11 +656,11 @@ describe('chunk-check', () => {
   });
 
   describe('the engine a chunk was verified against (#440)', () => {
-    const chunkPath = (project: string) => join(project, DESIGN_DIR, 'chunks', 'jab', 'CHUNK.md');
+    const chunkPath = (project: string) => join(project, DESIGN_DIR, 'chunks', 'horn', 'CHUNK.md');
     const engineLine = (text: string) => /^Engine revision: (.*)$/m.exec(text)?.[1];
     async function closedJab(): Promise<{ project: string; text: string }> {
       const { project } = await makeCheckProject();
-      await makeChunk(project, 'jab', JAB_CITES);
+      await makeChunk(project, 'horn', HORN_CITES);
       await checkJab(project, true);
       return { project, text: await fs.readFile(chunkPath(project), 'utf-8') };
     }
@@ -671,7 +671,7 @@ describe('chunk-check', () => {
       expect(text).not.toContain('BoardSmith version:');
 
       await fs.writeFile(chunkPath(project), text.replace(/^Engine revision: .*$/m, `Engine revision: ${ENGINE_REVISION - 1}`));
-      expect(await verifiedAgainstIsCurrent(project, 'jab')).toBe(false);
+      expect(await verifiedAgainstIsCurrent(project, 'horn')).toBe(false);
       await checkJab(project, true);
       expect(process.exitCode).toBe(1);
       expect(engineLine(await fs.readFile(chunkPath(project), 'utf-8'))).toBe(String(ENGINE_REVISION));
@@ -682,32 +682,32 @@ describe('chunk-check', () => {
       const old = current.replace(/^Engine revision: .*$/m, 'BoardSmith version: 0.0.1');
       await fs.writeFile(chunkPath(project), old);
 
-      expect(await verifiedAgainstIsCurrent(project, 'jab')).toBe(true);
+      expect(await verifiedAgainstIsCurrent(project, 'horn')).toBe(true);
       const out = await checkJab(project);
 
       expect(process.exitCode).toBeUndefined();
       expect(await fs.readFile(chunkPath(project), 'utf-8')).toBe(current);
       expect(out).toMatch(/up to date/);
       expect(out).toContain(
-        `jab was verified before its Verified Against block recorded the engine. It now records engine ` +
+        `horn was verified before its Verified Against block recorded the engine. It now records engine ` +
           `revision ${ENGINE_REVISION}, the one installed; that does not make the chunk stale. Commit ` +
-          `design/chunks/jab/CHUNK.md.`,
+          `design/chunks/horn/CHUNK.md.`,
       );
     });
 
     it('still makes a block from before #440 stale when what it was verified against changed', async () => {
       const { project, text } = await closedJab();
       await fs.writeFile(chunkPath(project), text.replace(/^Engine revision: .*$/m, 'BoardSmith version: 0.0.1'));
-      await fs.writeFile(join(project, DESIGN_DIR, 'rulebook', '01-setup-and-round-structure.md'), '# Setup\n\nChanged.\n');
-      expect(await verifiedAgainstIsCurrent(project, 'jab')).toBe(false);
+      await fs.writeFile(join(project, DESIGN_DIR, 'rulebook', '01-setup-and-day-structure.md'), '# Setup\n\nChanged.\n');
+      expect(await verifiedAgainstIsCurrent(project, 'horn')).toBe(false);
     });
   });
 
   it('the written body contains Scope/Rulebook edition/Rulebook source hash/Engine revision/Skills tree hash lines and a cited-slice hash row', async () => {
     const { project, sliceHash } = await makeCheckProject();
-    await makeChunk(project, 'jab', JAB_CITES);
-    await chunkCheckCommand('jab', { project, json: true });
-    const text = await fs.readFile(join(project, DESIGN_DIR, 'chunks', 'jab', 'CHUNK.md'), 'utf-8');
+    await makeChunk(project, 'horn', HORN_CITES);
+    await chunkCheckCommand('horn', { project, json: true });
+    const text = await fs.readFile(join(project, DESIGN_DIR, 'chunks', 'horn', 'CHUNK.md'), 'utf-8');
 
     for (const label of [
       'Scope:',
@@ -719,64 +719,64 @@ describe('chunk-check', () => {
       expect(VERIFIED_AGAINST_LABELS).toContain(label);
       expect(text).toContain(label);
     }
-    expect(text).toContain(`| rulebook/01-setup-and-round-structure.md | ${sliceHash} |`);
+    expect(text).toContain(`| rulebook/01-setup-and-day-structure.md | ${sliceHash} |`);
   });
 
   it('code-conformance-only scope writes a Reason: line carrying an enumerated code; full scope writes no Reason: line', async () => {
     const { project } = await makeCheckProject();
-    await makeChunk(project, 'jab', JAB_CITES);
-    await chunkCheckCommand('jab', { project, json: true });
-    const fullText = await fs.readFile(join(project, DESIGN_DIR, 'chunks', 'jab', 'CHUNK.md'), 'utf-8');
+    await makeChunk(project, 'horn', HORN_CITES);
+    await chunkCheckCommand('horn', { project, json: true });
+    const fullText = await fs.readFile(join(project, DESIGN_DIR, 'chunks', 'horn', 'CHUNK.md'), 'utf-8');
     expect(fullText).not.toContain('Reason:');
 
     await fs.rm(join(project, DESIGN_DIR, 'rulebook', 'source', 'rules.pdf'));
     process.exitCode = undefined;
-    await chunkCheckCommand('jab', { project, json: true });
-    const reducedText = await fs.readFile(join(project, DESIGN_DIR, 'chunks', 'jab', 'CHUNK.md'), 'utf-8');
+    await chunkCheckCommand('horn', { project, json: true });
+    const reducedText = await fs.readFile(join(project, DESIGN_DIR, 'chunks', 'horn', 'CHUNK.md'), 'utf-8');
     expect(reducedText).toContain('Reason: source-missing');
     expect(SCOPE_REASONS).toContain('source-missing');
   });
 
   it("the recorded slice hash equals the SHA-256 of that slice file's actual bytes, computed independently", async () => {
     const { project } = await makeCheckProject();
-    await makeChunk(project, 'jab', JAB_CITES);
-    await chunkCheckCommand('jab', { project, json: true });
-    const text = await fs.readFile(join(project, DESIGN_DIR, 'chunks', 'jab', 'CHUNK.md'), 'utf-8');
+    await makeChunk(project, 'horn', HORN_CITES);
+    await chunkCheckCommand('horn', { project, json: true });
+    const text = await fs.readFile(join(project, DESIGN_DIR, 'chunks', 'horn', 'CHUNK.md'), 'utf-8');
 
-    const sliceBytes = await fs.readFile(join(project, DESIGN_DIR, 'rulebook', '01-setup-and-round-structure.md'));
+    const sliceBytes = await fs.readFile(join(project, DESIGN_DIR, 'rulebook', '01-setup-and-day-structure.md'));
     const independentHash = createHash('sha256').update(sliceBytes).digest('hex');
-    expect(text).toContain(`| rulebook/01-setup-and-round-structure.md | ${independentHash} |`);
+    expect(text).toContain(`| rulebook/01-setup-and-day-structure.md | ${independentHash} |`);
   });
 
   it("editing a slice file and re-running rewrites that row's hash and exits 1", async () => {
     const { project } = await makeCheckProject();
-    await makeChunk(project, 'jab', JAB_CITES);
-    await chunkCheckCommand('jab', { project, json: true });
+    await makeChunk(project, 'horn', HORN_CITES);
+    await chunkCheckCommand('horn', { project, json: true });
 
     process.exitCode = undefined;
-    await fs.appendFile(join(project, DESIGN_DIR, 'rulebook', '01-setup-and-round-structure.md'), '\nAn added rule.\n');
-    const newBytes = await fs.readFile(join(project, DESIGN_DIR, 'rulebook', '01-setup-and-round-structure.md'));
+    await fs.appendFile(join(project, DESIGN_DIR, 'rulebook', '01-setup-and-day-structure.md'), '\nAn added rule.\n');
+    const newBytes = await fs.readFile(join(project, DESIGN_DIR, 'rulebook', '01-setup-and-day-structure.md'));
     const newHash = createHash('sha256').update(newBytes).digest('hex');
 
-    await chunkCheckCommand('jab', { project, json: true });
+    await chunkCheckCommand('horn', { project, json: true });
     expect(process.exitCode).toBe(1);
-    const text = await fs.readFile(join(project, DESIGN_DIR, 'chunks', 'jab', 'CHUNK.md'), 'utf-8');
-    expect(text).toContain(`| rulebook/01-setup-and-round-structure.md | ${newHash} |`);
+    const text = await fs.readFile(join(project, DESIGN_DIR, 'chunks', 'horn', 'CHUNK.md'), 'utf-8');
+    expect(text).toContain(`| rulebook/01-setup-and-day-structure.md | ${newHash} |`);
   });
 
   it('unresolved citations are recorded verbatim under Unresolved citations:; a chunk with none omits the list', async () => {
     const { project } = await makeCheckProject();
     await makeChunk(
       project,
-      'jab',
-      '1. Jab is a basic strike — cites rulebook/09-does-not-exist.md',
+      'horn',
+      '1. A Horn goes before every other Order — cites rulebook/09-does-not-exist.md',
     );
-    await chunkCheckCommand('jab', { project, json: true });
-    const text = await fs.readFile(join(project, DESIGN_DIR, 'chunks', 'jab', 'CHUNK.md'), 'utf-8');
+    await chunkCheckCommand('horn', { project, json: true });
+    const text = await fs.readFile(join(project, DESIGN_DIR, 'chunks', 'horn', 'CHUNK.md'), 'utf-8');
     expect(text).toContain('Unresolved citations:');
     expect(text).toContain('rulebook/09-does-not-exist.md');
 
-    await makeChunk(project, 'cross', JAB_CITES);
+    await makeChunk(project, 'cross', HORN_CITES);
     process.exitCode = undefined;
     await chunkCheckCommand('cross', { project, json: true });
     const crossText = await fs.readFile(join(project, DESIGN_DIR, 'chunks', 'cross', 'CHUNK.md'), 'utf-8');
@@ -786,35 +786,35 @@ describe('chunk-check', () => {
   describe('files git checked out with CRLF line endings (#2118)', () => {
     const toCrlf = async (path: string): Promise<void> =>
       fs.writeFile(path, (await fs.readFile(path, 'utf-8')).replaceAll('\n', '\r\n'));
-    const chunkPath = (project: string): string => join(project, DESIGN_DIR, 'chunks', 'jab', 'CHUNK.md');
+    const chunkPath = (project: string): string => join(project, DESIGN_DIR, 'chunks', 'horn', 'CHUNK.md');
 
     it('a block recorded with LF is still current once the CHUNK.md is CRLF', async () => {
       const { project } = await makeCheckProject();
-      await makeChunk(project, 'jab', JAB_CITES);
-      await chunkCheckCommand('jab', { project, json: true });
+      await makeChunk(project, 'horn', HORN_CITES);
+      await chunkCheckCommand('horn', { project, json: true });
       await toCrlf(chunkPath(project));
-      expect(await verifiedAgainstIsCurrent(project, 'jab')).toBe(true);
+      expect(await verifiedAgainstIsCurrent(project, 'horn')).toBe(true);
     });
 
     it('a cited slice recorded with LF is still current once it is CRLF', async () => {
       const { project } = await makeCheckProject();
-      await makeChunk(project, 'jab', JAB_CITES);
-      await chunkCheckCommand('jab', { project, json: true });
-      await toCrlf(join(project, DESIGN_DIR, 'rulebook', '01-setup-and-round-structure.md'));
-      expect(await verifiedAgainstIsCurrent(project, 'jab')).toBe(true);
+      await makeChunk(project, 'horn', HORN_CITES);
+      await chunkCheckCommand('horn', { project, json: true });
+      await toCrlf(join(project, DESIGN_DIR, 'rulebook', '01-setup-and-day-structure.md'));
+      expect(await verifiedAgainstIsCurrent(project, 'horn')).toBe(true);
     });
 
     it('a CRLF block parses to the same cited slices and unresolved citations', async () => {
       const { project } = await makeCheckProject();
       await makeChunk(
         project,
-        'jab',
-        `${JAB_CITES}\n2. Hook — cites rulebook/09-does-not-exist.md`,
+        'horn',
+        `${HORN_CITES}\n2. Hook — cites rulebook/09-does-not-exist.md`,
       );
-      await chunkCheckCommand('jab', { project, json: true });
+      await chunkCheckCommand('horn', { project, json: true });
       const lf = await fs.readFile(chunkPath(project), 'utf-8');
       const parsed = parseVerifiedAgainst(lf);
-      expect(parsed.citedSlices).toEqual(['rulebook/01-setup-and-round-structure.md']);
+      expect(parsed.citedSlices).toEqual(['rulebook/01-setup-and-day-structure.md']);
       expect(parsed.unresolved).toEqual(['rulebook/09-does-not-exist.md']);
       expect(parseVerifiedAgainst(lf.replaceAll('\n', '\r\n'))).toEqual(parsed);
     });
@@ -822,21 +822,21 @@ describe('chunk-check', () => {
 
   it('a fence-less "## Verified Against" section throws an actionable error naming both markers, and does NOT modify the file', async () => {
     const { project } = await makeCheckProject();
-    await makeChunk(project, 'jab', JAB_CITES);
-    await chunkCheckCommand('jab', { project, json: true });
+    await makeChunk(project, 'horn', HORN_CITES);
+    await chunkCheckCommand('horn', { project, json: true });
     process.exitCode = undefined;
 
-    const chunkPath = join(project, DESIGN_DIR, 'chunks', 'jab', 'CHUNK.md');
+    const chunkPath = join(project, DESIGN_DIR, 'chunks', 'horn', 'CHUNK.md');
     const withBlock = await fs.readFile(chunkPath, 'utf-8');
     const strippedFences = withBlock
       .replace(VERIFIED_AGAINST_BEGIN, '')
       .replace(VERIFIED_AGAINST_END, '');
     await fs.writeFile(chunkPath, strippedFences);
 
-    await expect(chunkCheckCommand('jab', { project, json: true })).rejects.toThrow(
+    await expect(chunkCheckCommand('horn', { project, json: true })).rejects.toThrow(
       /machine-owned fences/i,
     );
-    await expect(chunkCheckCommand('jab', { project, json: true })).rejects.toThrow(
+    await expect(chunkCheckCommand('horn', { project, json: true })).rejects.toThrow(
       /chunk-check/,
     );
     const after = await fs.readFile(chunkPath, 'utf-8');
@@ -845,17 +845,17 @@ describe('chunk-check', () => {
 
   it('content OUTSIDE the fences (## Interpretation etc.) is byte-identical before and after a repair run', async () => {
     const { project } = await makeCheckProject();
-    await makeChunk(project, 'jab', JAB_CITES);
-    await chunkCheckCommand('jab', { project, json: true });
+    await makeChunk(project, 'horn', HORN_CITES);
+    await chunkCheckCommand('horn', { project, json: true });
     process.exitCode = undefined;
 
-    const chunkPath = join(project, DESIGN_DIR, 'chunks', 'jab', 'CHUNK.md');
+    const chunkPath = join(project, DESIGN_DIR, 'chunks', 'horn', 'CHUNK.md');
     const beforeSecondRun = await fs.readFile(chunkPath, 'utf-8');
     const beforeHeadingIdx = beforeSecondRun.indexOf(VERIFIED_AGAINST_HEADING);
     const outsideBefore = beforeSecondRun.slice(0, beforeHeadingIdx);
 
-    await fs.appendFile(join(project, DESIGN_DIR, 'rulebook', '01-setup-and-round-structure.md'), '\nAdditional line.\n');
-    await chunkCheckCommand('jab', { project, json: true });
+    await fs.appendFile(join(project, DESIGN_DIR, 'rulebook', '01-setup-and-day-structure.md'), '\nAdditional line.\n');
+    await chunkCheckCommand('horn', { project, json: true });
     expect(process.exitCode).toBe(1);
 
     const after = await fs.readFile(chunkPath, 'utf-8');
@@ -872,17 +872,17 @@ describe('chunk-check', () => {
 
   it('--json emits { slug, scope, reason, changed, citedSlices, unresolved } and prints no human decoration', async () => {
     const { project } = await makeCheckProject();
-    await makeChunk(project, 'jab', JAB_CITES);
+    await makeChunk(project, 'horn', HORN_CITES);
     const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
     const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
 
-    await chunkCheckCommand('jab', { project, json: true });
+    await chunkCheckCommand('horn', { project, json: true });
 
     expect(errSpy).not.toHaveBeenCalled();
     expect(logSpy).toHaveBeenCalledTimes(1);
     const parsed = JSON.parse(logSpy.mock.calls[0][0] as string);
-    expect(parsed).toMatchObject({ slug: 'jab', scope: SCOPE_FULL, changed: true });
-    expect(parsed.citedSlices).toEqual(['rulebook/01-setup-and-round-structure.md']);
+    expect(parsed).toMatchObject({ slug: 'horn', scope: SCOPE_FULL, changed: true });
+    expect(parsed.citedSlices).toEqual(['rulebook/01-setup-and-day-structure.md']);
     expect(parsed.unresolved).toEqual([]);
 
     logSpy.mockRestore();
@@ -891,14 +891,14 @@ describe('chunk-check', () => {
 
   it('refuses a path-shaped slug rather than writing outside the project (#240)', async () => {
     const { project } = await makeCheckProject();
-    await makeChunk(project, 'jab', JAB_CITES);
+    await makeChunk(project, 'horn', HORN_CITES);
 
     const neighbour = join(dir, 'other-game');
-    const neighbourChunk = await makeChunk(neighbour, 'jab', JAB_CITES);
+    const neighbourChunk = await makeChunk(neighbour, 'horn', HORN_CITES);
     const before = await fs.readFile(neighbourChunk, 'utf-8');
 
     await expect(
-      chunkCheckCommand(`../../../other-game/${DESIGN_DIR}/chunks/jab`, { project, json: true }),
+      chunkCheckCommand(`../../../other-game/${DESIGN_DIR}/chunks/horn`, { project, json: true }),
     ).rejects.toThrow(/<slug> .* is a path, not a name/);
 
     expect(await fs.readFile(neighbourChunk, 'utf-8')).toBe(before);
@@ -911,12 +911,12 @@ describe('chunk-check', () => {
 
     it('sets no exit code and prints nothing, unlike chunkCheckCommand', async () => {
       const { project } = await makeCheckProject();
-      await makeChunk(project, 'jab', JAB_CITES);
+      await makeChunk(project, 'horn', HORN_CITES);
       const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
       const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
       process.exitCode = undefined;
 
-      const result = await recordVerifiedAgainst('jab', { project });
+      const result = await recordVerifiedAgainst('horn', { project });
 
       expect(process.exitCode).toBeUndefined();
       expect(logSpy).not.toHaveBeenCalled();
@@ -930,14 +930,14 @@ describe('chunk-check', () => {
 
     it('two consecutive calls with nothing changed: the second returns changed: false and the file SHA-256 is identical', async () => {
       const { project } = await makeCheckProject();
-      await makeChunk(project, 'jab', JAB_CITES);
-      const chunkPath = join(project, DESIGN_DIR, 'chunks', 'jab', 'CHUNK.md');
+      await makeChunk(project, 'horn', HORN_CITES);
+      const chunkPath = join(project, DESIGN_DIR, 'chunks', 'horn', 'CHUNK.md');
 
-      const first = await recordVerifiedAgainst('jab', { project });
+      const first = await recordVerifiedAgainst('horn', { project });
       expect(first.changed).toBe(true);
       const hashAfterFirst = await sha256File(chunkPath);
 
-      const second = await recordVerifiedAgainst('jab', { project });
+      const second = await recordVerifiedAgainst('horn', { project });
       expect(second.changed).toBe(false);
       const hashAfterSecond = await sha256File(chunkPath);
 
@@ -946,10 +946,10 @@ describe('chunk-check', () => {
 
     it('a CHUNK.md whose heading exists but whose fences are missing THROWS the named fence-refusal error and leaves the file SHA-256 unchanged', async () => {
       const { project } = await makeCheckProject();
-      await makeChunk(project, 'jab', JAB_CITES);
-      await recordVerifiedAgainst('jab', { project });
+      await makeChunk(project, 'horn', HORN_CITES);
+      await recordVerifiedAgainst('horn', { project });
 
-      const chunkPath = join(project, DESIGN_DIR, 'chunks', 'jab', 'CHUNK.md');
+      const chunkPath = join(project, DESIGN_DIR, 'chunks', 'horn', 'CHUNK.md');
       const withBlock = await fs.readFile(chunkPath, 'utf-8');
       const strippedFences = withBlock
         .replace(VERIFIED_AGAINST_BEGIN, '')
@@ -957,7 +957,7 @@ describe('chunk-check', () => {
       await fs.writeFile(chunkPath, strippedFences);
       const hashBeforeThrow = await sha256File(chunkPath);
 
-      await expect(recordVerifiedAgainst('jab', { project })).rejects.toThrow(
+      await expect(recordVerifiedAgainst('horn', { project })).rejects.toThrow(
         /machine-owned fences/i,
       );
 
@@ -967,17 +967,17 @@ describe('chunk-check', () => {
 
     it('designer prose above and below the section is byte-identical after a write that DID change the block', async () => {
       const { project } = await makeCheckProject();
-      const chunkPath = await makeChunk(project, 'jab', JAB_CITES);
+      const chunkPath = await makeChunk(project, 'horn', HORN_CITES);
       const withProse = `# Designer prose above\n\nSome hand-authored notes.\n\n${await fs.readFile(
         chunkPath,
         'utf-8',
       )}\n<!-- Designer prose below, after everything -->\n`;
       await fs.writeFile(chunkPath, withProse);
 
-      await recordVerifiedAgainst('jab', { project });
+      await recordVerifiedAgainst('horn', { project });
 
-      await fs.appendFile(join(project, DESIGN_DIR, 'rulebook', '01-setup-and-round-structure.md'), '\nMore.\n');
-      const second = await recordVerifiedAgainst('jab', { project });
+      await fs.appendFile(join(project, DESIGN_DIR, 'rulebook', '01-setup-and-day-structure.md'), '\nMore.\n');
+      const second = await recordVerifiedAgainst('horn', { project });
       expect(second.changed).toBe(true);
 
       const after = await fs.readFile(chunkPath, 'utf-8');
@@ -994,14 +994,14 @@ describe('chunk-check', () => {
 
     it('chunkCheckCommand still exits 1 on stale, 0/undefined when current, and prints the same human bullets, calling this writer underneath', async () => {
       const { project } = await makeCheckProject();
-      await makeChunk(project, 'jab', JAB_CITES);
+      await makeChunk(project, 'horn', HORN_CITES);
 
       process.exitCode = undefined;
-      await chunkCheckCommand('jab', { project });
+      await chunkCheckCommand('horn', { project });
       expect(process.exitCode).toBe(1);
 
       process.exitCode = undefined;
-      await chunkCheckCommand('jab', { project });
+      await chunkCheckCommand('horn', { project });
       expect(process.exitCode).toBeUndefined();
     });
   });
@@ -1040,8 +1040,8 @@ describe('chunk-provenance-status', () => {
     await fs.mkdir(join(project, DESIGN_DIR, 'rulebook', 'source'), { recursive: true });
     await fs.writeFile(join(project, DESIGN_DIR, relArchivedPath), sourceBuf);
     await fs.writeFile(
-      join(rulebookDir, '01-setup-and-round-structure.md'),
-      '# Setup and Round Structure\n\nReal slice content for hashing.\n',
+      join(rulebookDir, '01-setup-and-day-structure.md'),
+      '# Setup and Day Structure\n\nReal slice content for hashing.\n',
     );
     return { project };
   }
@@ -1077,30 +1077,30 @@ describe('chunk-provenance-status', () => {
 
   it('names a CHUNK.md it cannot read instead of skipping the chunk (#1174)', async () => {
     const { project } = await makeStatusProject();
-    await fs.mkdir(join(project, DESIGN_DIR, 'chunks', 'jab', 'CHUNK.md'), { recursive: true });
+    await fs.mkdir(join(project, DESIGN_DIR, 'chunks', 'horn', 'CHUNK.md'), { recursive: true });
     await expect(chunkProvenanceStatusCommand({ project, quiet: true })).rejects.toThrow(
-      `Could not read ${join(project, DESIGN_DIR, 'chunks', 'jab', 'CHUNK.md')} (EISDIR)`,
+      `Could not read ${join(project, DESIGN_DIR, 'chunks', 'horn', 'CHUNK.md')} (EISDIR)`,
     );
   });
 
   it('a well-formed full block reports state full', async () => {
     const { project } = await makeStatusProject();
-    await addChunk(project, 'jab', 'verified', 'rulebook/01-setup-and-round-structure.md');
-    await chunkCheckCommand('jab', { project, json: true });
+    await addChunk(project, 'horn', 'verified', 'rulebook/01-setup-and-day-structure.md');
+    await chunkCheckCommand('horn', { project, json: true });
 
     const result = await chunkProvenanceStatusCommand({ project, json: false });
-    const entry = result.chunks.find((c) => c.slug === 'jab')!;
+    const entry = result.chunks.find((c) => c.slug === 'horn')!;
     expect(entry.state).toBe(SCOPE_FULL);
   });
 
   it('a well-formed code-conformance-only block reports that state AND its reason code', async () => {
     const { project } = await makeStatusProject();
-    await addChunk(project, 'jab', 'verified', 'rulebook/01-setup-and-round-structure.md');
+    await addChunk(project, 'horn', 'verified', 'rulebook/01-setup-and-day-structure.md');
     await fs.rm(join(project, DESIGN_DIR, 'rulebook', 'source', 'rules.pdf'));
-    await chunkCheckCommand('jab', { project, json: true });
+    await chunkCheckCommand('horn', { project, json: true });
 
     const result = await chunkProvenanceStatusCommand({ project, json: false });
-    const entry = result.chunks.find((c) => c.slug === 'jab')!;
+    const entry = result.chunks.find((c) => c.slug === 'horn')!;
     expect(entry.state).toBe(SCOPE_CODE_ONLY);
     expect(entry.reason).toBe('source-missing');
     expect(SCOPE_REASONS).toContain(entry.reason);
@@ -1108,10 +1108,10 @@ describe('chunk-provenance-status', () => {
 
   it('a chunk with no "## Verified Against" heading at all reports unknown — asserted distinct from BOTH other states', async () => {
     const { project } = await makeStatusProject();
-    await addChunk(project, 'jab', 'verified');
+    await addChunk(project, 'horn', 'verified');
 
     const result = await chunkProvenanceStatusCommand({ project, json: false });
-    const entry = result.chunks.find((c) => c.slug === 'jab')!;
+    const entry = result.chunks.find((c) => c.slug === 'horn')!;
     expect(entry.state).toBe(PROVENANCE_UNKNOWN);
     expect(entry.state).not.toBe(SCOPE_FULL);
     expect(entry.state).not.toBe(SCOPE_CODE_ONLY);
@@ -1119,13 +1119,13 @@ describe('chunk-provenance-status', () => {
 
   it('a chunk whose block body is still VERIFIED_AGAINST_EMPTY reports unknown', async () => {
     const { project } = await makeStatusProject();
-    const chunkPath = await addChunk(project, 'jab', 'proposed');
+    const chunkPath = await addChunk(project, 'horn', 'proposed');
     const text = await fs.readFile(chunkPath, 'utf-8');
     const scaffolded = `${text}\n${VERIFIED_AGAINST_HEADING}\n\n${VERIFIED_AGAINST_BEGIN}\n${VERIFIED_AGAINST_EMPTY}\n${VERIFIED_AGAINST_END}\n`;
     await fs.writeFile(chunkPath, scaffolded);
 
     const result = await chunkProvenanceStatusCommand({ project, json: false });
-    const entry = result.chunks.find((c) => c.slug === 'jab')!;
+    const entry = result.chunks.find((c) => c.slug === 'horn')!;
     expect(entry.state).toBe(PROVENANCE_UNKNOWN);
   });
 
@@ -1133,89 +1133,89 @@ describe('chunk-provenance-status', () => {
     const { project } = await makeStatusProject();
     const chunkPath = await addChunk(
       project,
-      'jab',
+      'horn',
       'verified',
-      'rulebook/01-setup-and-round-structure.md',
+      'rulebook/01-setup-and-day-structure.md',
     );
-    await chunkCheckCommand('jab', { project, json: true });
+    await chunkCheckCommand('horn', { project, json: true });
     const text = await fs.readFile(chunkPath, 'utf-8');
     await fs.writeFile(chunkPath, text.replace(/^Engine revision:.*$/m, ''));
 
     const result = await chunkProvenanceStatusCommand({ project, json: false });
-    const entry = result.chunks.find((c) => c.slug === 'jab')!;
+    const entry = result.chunks.find((c) => c.slug === 'horn')!;
     expect(entry.state).toBe(PROVENANCE_UNKNOWN);
     expect(entry.blockMalformed).toBe(true);
   });
 
   it('groups chunks by engine revision in chunk-provenance-status, a block from before #440 as unknown', async () => {
     const { project } = await makeStatusProject();
-    await addChunk(project, 'jab', 'verified', 'rulebook/01-setup-and-round-structure.md');
-    const oldPath = await addChunk(project, 'hook', 'verified', 'rulebook/01-setup-and-round-structure.md');
-    await chunkCheckCommand('jab', { project, json: true });
+    await addChunk(project, 'horn', 'verified', 'rulebook/01-setup-and-day-structure.md');
+    const oldPath = await addChunk(project, 'hook', 'verified', 'rulebook/01-setup-and-day-structure.md');
+    await chunkCheckCommand('horn', { project, json: true });
     await chunkCheckCommand('hook', { project, json: true });
     const text = await fs.readFile(oldPath, 'utf-8');
     await fs.writeFile(oldPath, text.replace(/^Engine revision: .*$/m, 'BoardSmith version: 0.0.1'));
 
     const result = await chunkProvenanceStatusCommand({ project, json: false });
-    expect(result.byEngineRevision).toEqual({ [String(ENGINE_REVISION)]: ['jab'], unknown: ['hook'] });
+    expect(result.byEngineRevision).toEqual({ [String(ENGINE_REVISION)]: ['horn'], unknown: ['hook'] });
     expect(result.chunks.find((c) => c.slug === 'hook')).toMatchObject({ engineRevision: undefined, blockMalformed: false });
-    expect(result.chunks.find((c) => c.slug === 'jab')?.engineRevision).toBe(ENGINE_REVISION);
+    expect(result.chunks.find((c) => c.slug === 'horn')?.engineRevision).toBe(ENGINE_REVISION);
   });
 
   it('a chunk whose block exists but has a fence deleted reports unknown with blockMalformed: true', async () => {
     const { project } = await makeStatusProject();
     const chunkPath = await addChunk(
       project,
-      'jab',
+      'horn',
       'verified',
-      'rulebook/01-setup-and-round-structure.md',
+      'rulebook/01-setup-and-day-structure.md',
     );
-    await chunkCheckCommand('jab', { project, json: true });
+    await chunkCheckCommand('horn', { project, json: true });
     const text = await fs.readFile(chunkPath, 'utf-8');
     await fs.writeFile(chunkPath, text.replace(VERIFIED_AGAINST_END, ''));
 
     const result = await chunkProvenanceStatusCommand({ project, json: false });
-    const entry = result.chunks.find((c) => c.slug === 'jab')!;
+    const entry = result.chunks.find((c) => c.slug === 'horn')!;
     expect(entry.state).toBe(PROVENANCE_UNKNOWN);
     expect(entry.blockMalformed).toBe(true);
   });
 
   it('Status verified + state unknown appears in verifiedWithoutProvenance', async () => {
     const { project } = await makeStatusProject();
-    await addChunk(project, 'jab', 'verified');
+    await addChunk(project, 'horn', 'verified');
     const result = await chunkProvenanceStatusCommand({ project, json: false });
-    expect(result.verifiedWithoutProvenance).toContain('jab');
+    expect(result.verifiedWithoutProvenance).toContain('horn');
   });
 
   it('Status "verified (user-waived)" + state unknown ALSO appears in verifiedWithoutProvenance — a waived verification is still a claim', async () => {
     const { project } = await makeStatusProject();
-    await addChunk(project, 'jab', 'verified (user-waived)');
+    await addChunk(project, 'horn', 'verified (user-waived)');
     const result = await chunkProvenanceStatusCommand({ project, json: false });
-    expect(result.verifiedWithoutProvenance).toContain('jab');
+    expect(result.verifiedWithoutProvenance).toContain('horn');
   });
 
   it('Status built + state unknown does NOT appear in verifiedWithoutProvenance — it never claimed verification', async () => {
     const { project } = await makeStatusProject();
-    await addChunk(project, 'jab', 'built');
+    await addChunk(project, 'horn', 'built');
     const result = await chunkProvenanceStatusCommand({ project, json: false });
-    expect(result.verifiedWithoutProvenance).not.toContain('jab');
+    expect(result.verifiedWithoutProvenance).not.toContain('horn');
   });
 
   it('two chunks recorded with different raw edition free text that both normalise to EDITION_UNKNOWN group into ONE edition bucket', async () => {
     const { project } = await makeStatusProject();
     const chunkA = await addChunk(
       project,
-      'jab',
+      'horn',
       'verified',
-      'rulebook/01-setup-and-round-structure.md',
+      'rulebook/01-setup-and-day-structure.md',
     );
-    await chunkCheckCommand('jab', { project, json: true });
+    await chunkCheckCommand('horn', { project, json: true });
     process.exitCode = undefined;
     const chunkB = await addChunk(
       project,
       'cross',
       'verified',
-      'rulebook/01-setup-and-round-structure.md',
+      'rulebook/01-setup-and-day-structure.md',
     );
     await chunkCheckCommand('cross', { project, json: true });
 
@@ -1232,19 +1232,19 @@ describe('chunk-provenance-status', () => {
 
     const result = await chunkProvenanceStatusCommand({ project, json: false });
     expect(Object.keys(result.byEdition)).toEqual([EDITION_UNKNOWN]);
-    expect(result.byEdition[EDITION_UNKNOWN].sort()).toEqual(['cross', 'jab']);
+    expect(result.byEdition[EDITION_UNKNOWN].sort()).toEqual(['cross', 'horn']);
   });
 
   it('two chunks recorded against different skills-tree hashes group into two buckets, and the report names the drift', async () => {
     const { project } = await makeStatusProject();
-    await addChunk(project, 'jab', 'verified', 'rulebook/01-setup-and-round-structure.md');
-    await chunkCheckCommand('jab', { project, json: true });
+    await addChunk(project, 'horn', 'verified', 'rulebook/01-setup-and-day-structure.md');
+    await chunkCheckCommand('horn', { project, json: true });
     process.exitCode = undefined;
     const chunkB = await addChunk(
       project,
       'cross',
       'verified',
-      'rulebook/01-setup-and-round-structure.md',
+      'rulebook/01-setup-and-day-structure.md',
     );
     await chunkCheckCommand('cross', { project, json: true });
 
@@ -1268,8 +1268,8 @@ describe('chunk-provenance-status', () => {
 
   it('--json emits a stable documented shape', async () => {
     const { project } = await makeStatusProject();
-    await addChunk(project, 'jab', 'verified', 'rulebook/01-setup-and-round-structure.md');
-    await chunkCheckCommand('jab', { project, json: true });
+    await addChunk(project, 'horn', 'verified', 'rulebook/01-setup-and-day-structure.md');
+    await chunkCheckCommand('horn', { project, json: true });
     process.exitCode = undefined;
     await addChunk(project, 'legacy', 'verified');
 
@@ -1280,7 +1280,7 @@ describe('chunk-provenance-status', () => {
     logSpy.mockRestore();
 
     expect(parsed).toEqual(result);
-    expect(parsed.chunks.map((c: { slug: string }) => c.slug).sort()).toEqual(['jab', 'legacy']);
+    expect(parsed.chunks.map((c: { slug: string }) => c.slug).sort()).toEqual(['horn', 'legacy']);
     expect(parsed.counts).toEqual({ full: 1, codeConformanceOnly: 0, unknown: 1 });
     expect(parsed.verifiedWithoutProvenance).toEqual(['legacy']);
     expect(Array.isArray(parsed.chunks)).toBe(true);
@@ -1291,8 +1291,8 @@ describe('chunk-provenance-status', () => {
 
   it('the human output prints one row per chunk plus the group summaries', async () => {
     const { project } = await makeStatusProject();
-    await addChunk(project, 'jab', 'verified', 'rulebook/01-setup-and-round-structure.md');
-    await chunkCheckCommand('jab', { project, json: true });
+    await addChunk(project, 'horn', 'verified', 'rulebook/01-setup-and-day-structure.md');
+    await chunkCheckCommand('horn', { project, json: true });
     process.exitCode = undefined;
     await addChunk(project, 'legacy', 'verified');
 
@@ -1301,7 +1301,7 @@ describe('chunk-provenance-status', () => {
     const output = logSpy.mock.calls.map((c) => String(c[0])).join('\n');
     logSpy.mockRestore();
 
-    expect(output).toContain('jab');
+    expect(output).toContain('horn');
     expect(output).toContain('legacy');
     expect(output).toMatch(/full/);
     expect(output).toMatch(/unknown/i);
@@ -1310,8 +1310,8 @@ describe('chunk-provenance-status', () => {
 
   it('the command writes nothing: every file byte-identical before and after', async () => {
     const { project } = await makeStatusProject();
-    await addChunk(project, 'jab', 'verified', 'rulebook/01-setup-and-round-structure.md');
-    await chunkCheckCommand('jab', { project, json: true });
+    await addChunk(project, 'horn', 'verified', 'rulebook/01-setup-and-day-structure.md');
+    await chunkCheckCommand('horn', { project, json: true });
     process.exitCode = undefined;
     await addChunk(project, 'legacy', 'verified');
 
@@ -1342,9 +1342,9 @@ describe('chunk-provenance-status', () => {
 
     it('a real recorded block still parses to full — unmodified from the pre-existing contract', async () => {
       const { project } = await makeStatusProject();
-      await addChunk(project, 'jab', 'verified', 'rulebook/01-setup-and-round-structure.md');
-      await chunkCheckCommand('jab', { project, json: true });
-      const chunkText = await fs.readFile(join(project, DESIGN_DIR, 'chunks', 'jab', 'CHUNK.md'), 'utf-8');
+      await addChunk(project, 'horn', 'verified', 'rulebook/01-setup-and-day-structure.md');
+      await chunkCheckCommand('horn', { project, json: true });
+      const chunkText = await fs.readFile(join(project, DESIGN_DIR, 'chunks', 'horn', 'CHUNK.md'), 'utf-8');
       const parsed = parseVerifiedAgainst(chunkText);
       expect(parsed.state).toBe(SCOPE_FULL);
       expect(parsed.blockMalformed).toBe(false);
@@ -1514,9 +1514,9 @@ describe('## Verified Against — additional source hashes (#305)', () => {
 describe('chunk-check: an unreadable CHUNK.md (#1110)', () => {
   it('names the file rather than calling it missing', async () => {
     const project = tempTree('bs-chunk-provenance-unreadable-');
-    const chunk = join(project, DESIGN_DIR, 'chunks', 'punch', 'CHUNK.md');
+    const chunk = join(project, DESIGN_DIR, 'chunks', 'attack', 'CHUNK.md');
     await fs.mkdir(chunk, { recursive: true });
-    await expect(recordVerifiedAgainst('punch', { project })).rejects.toThrow(`Could not read ${chunk} (EISDIR)`);
+    await expect(recordVerifiedAgainst('attack', { project })).rejects.toThrow(`Could not read ${chunk} (EISDIR)`);
   });
 });
 
@@ -1554,11 +1554,11 @@ describe('chunk provenance names what it cannot read instead of calling it missi
   // Windows chmod sets only the read-only flag, which a folder ignores, so it cannot make one unreadable.
   it.skipIf(process.platform === 'win32')('a rulebook/ it cannot list when recording provenance, rather than one with no slices', async () => {
     const project = await makeProject('full');
-    await writeChunk(project, 'punch', await readChunkTemplate());
+    await writeChunk(project, 'attack', await readChunkTemplate());
     const rulebookDir = join(project, DESIGN_DIR, 'rulebook');
     await fs.chmod(rulebookDir, 0o300);
     try {
-      await expect(recordVerifiedAgainst('punch', { project })).rejects.toThrow(`Could not read ${rulebookDir} (EACCES)`);
+      await expect(recordVerifiedAgainst('attack', { project })).rejects.toThrow(`Could not read ${rulebookDir} (EACCES)`);
     } finally {
       await fs.chmod(rulebookDir, 0o755);
     }

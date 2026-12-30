@@ -6,54 +6,54 @@ const DECISIONS = [
   '',
   'Source: rulebook/source/REQUIREMENTS.md',
   '',
-  'p.2, Designer Decisions > Battlefield:',
-  '- The board is 60 by 30 spaces.',
+  'p.2, Designer Decisions > Riverbank:',
+  '- The board is 9 by 14 spaces.',
   '',
-  'Derived (p.2): No player deploys in the strip.',
+  'Derived (p.2): Nobody may build in the river itself.',
   '',
   'p.2, Designer Decisions > Economy:',
-  '- Income goes up by 200 each round.',
+  '- Everyone earns 3 shells a round.',
   '',
-  '## Unit Schedules',
+  '## Animal Cards',
   '',
-  '### Crawler',
-  '| 263 | 79 |',
+  '### Heron',
+  '| 12 | 4 |',
 ].join('\n');
 
 describe('sliceSections', () => {
   it('divides a slice at headings and at each change of citation prefix', () => {
     expect(sliceSections(DECISIONS).map((s) => [s.name, s.from, s.to])).toEqual([
       ['Designer Decisions (p.2)', 1, 4],
-      ['Designer Decisions > Battlefield', 5, 9],
+      ['Designer Decisions > Riverbank', 5, 9],
       ['Designer Decisions > Economy', 10, 12],
-      ['Unit Schedules', 13, 14],
-      ['Crawler', 15, 16],
+      ['Animal Cards', 13, 14],
+      ['Heron', 15, 16],
     ]);
   });
 
   it('keeps a run of inline-prefixed quote lines under one name as one section', () => {
     const text = [
-      '# Units (p.8)',
-      'p.8, Units > Crawler: Role: fastest ground swarm.',
-      'p.8, Units > Crawler: Stats: 100 cost.',
-      'p.8, Units > Fang: Role: cheap ranged chaff.',
-      'p.1, Match End: Best of 7 Games:',
+      '# Animals (p.8)',
+      'p.8, Animals > Heron: Food: fish from the shallows.',
+      'p.8, Animals > Heron: Steps: 3 each turn.',
+      'p.8, Animals > Otter: Food: anything under a bridge.',
+      'p.1, Season End: The Last of 5 Days:',
     ].join('\n');
     expect(sliceSections(text).map((s) => [s.name, s.from, s.to])).toEqual([
-      ['Units (p.8)', 1, 1],
-      ['Units > Crawler', 2, 3],
-      ['Units > Fang', 4, 4],
-      ['Match End: Best of 7 Games', 5, 5],
+      ['Animals (p.8)', 1, 1],
+      ['Animals > Heron', 2, 3],
+      ['Animals > Otter', 4, 4],
+      ['Season End: The Last of 5 Days', 5, 5],
     ]);
   });
 
   it('starts a new section at a prefix after a heading even when it repeats an earlier prefix', () => {
-    const text = ['# Battlefield (p.5)', 'p.5, Battlefield:', 'intro', '## Towers', 'p.5, Battlefield:', 'two towers'].join('\n');
+    const text = ['# Riverbank (p.5)', 'p.5, Riverbank:', 'intro', '## Jetties', 'p.5, Riverbank:', 'two jetties'].join('\n');
     expect(sliceSections(text).map((s) => [s.name, s.from, s.to])).toEqual([
-      ['Battlefield (p.5)', 1, 1],
-      ['Battlefield', 2, 3],
-      ['Towers', 4, 4],
-      ['Battlefield', 5, 6],
+      ['Riverbank (p.5)', 1, 1],
+      ['Riverbank', 2, 3],
+      ['Jetties', 4, 4],
+      ['Riverbank', 5, 6],
     ]);
   });
 
@@ -73,7 +73,7 @@ describe('sectionsNamed', () => {
   });
 
   it('names a heading section together with every section under that heading', () => {
-    expect(sectionsNamed(sections, 'Unit Schedules').map((s) => s.name)).toEqual(['Unit Schedules', 'Crawler']);
+    expect(sectionsNamed(sections, 'Animal Cards').map((s) => s.name)).toEqual(['Animal Cards', 'Heron']);
     expect(sectionsNamed(sections, 'Designer Decisions (p.2)')).toHaveLength(5);
   });
 

@@ -784,7 +784,7 @@ it('claim 2 — pass', () => { passTurn(game); });
     expect(result.findings.map((f) => [f.kind, f.subject])).toEqual([['verb-not-dispatched', 'pass']]);
   });
 
-  it('follows a world game\'s test harness, and still catches the move it never plays (sotf#36)', async () => {
+  it('follows a world game\'s test harness, and still catches the move it never plays', async () => {
     await build(
       {
         'src/rules/auction.ts': 'export const game = rules.world({ moves: { auctionOffItem, bidOnItem } });\n',
@@ -1600,8 +1600,8 @@ it('claim 2 — every value is there', () => { expect(Object.keys(values)).toHav
 describe('test-step-check: an unreadable CHUNK.md (#1110)', () => {
   it('names the file rather than calling it missing', async () => {
     const project = tempTree('bs-test-step-unreadable-');
-    const chunk = join(project, 'design', 'chunks', 'punch', 'CHUNK.md');
+    const chunk = join(project, 'design', 'chunks', 'attack', 'CHUNK.md');
     await fs.mkdir(chunk, { recursive: true });
-    await expect(checkTestStep(project, 'punch')).rejects.toThrow(`Could not read ${chunk} (EISDIR)`);
+    await expect(checkTestStep(project, 'attack')).rejects.toThrow(`Could not read ${chunk} (EISDIR)`);
   });
 });

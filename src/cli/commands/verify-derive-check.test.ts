@@ -58,8 +58,8 @@ describe('annotationBody', () => {
 
 describe('quoteLinesOnly', () => {
   it('retains bare citation headers and quoted rulebook prose beneath them', () => {
-    const quotes = quoteLinesOnly('p.1, Distribution of Cards:\n"There are 112 cards total."');
-    expect(quotes).toEqual(['p.1, Distribution of Cards:', '"There are 112 cards total."']);
+    const quotes = quoteLinesOnly('p.1, The deck:\n"There are 108 cards in the deck."');
+    expect(quotes).toEqual(['p.1, The deck:', '"There are 108 cards in the deck."']);
   });
 
   it('strips Visual (p. and Derived (p. lines entirely', () => {
@@ -77,25 +77,25 @@ describe('quoteLinesOnly', () => {
   });
 
   it('strips Example (p.N): lines entirely (178-01, closing WR-07 by Option B)', () => {
-    const dropped = quoteLinesOnly('Example (p.1): three READY guards become two');
+    const dropped = quoteLinesOnly('Example (p.1): three UP Towers become two');
     expect(dropped).toEqual([]);
   });
 
   it('strips a multi-page Example (p.N, continues on p.M): citation body entirely', () => {
     const dropped = quoteLinesOnly(
-      'Example (p.1, continues on p.2): three READY guards become two',
+      'Example (p.1, continues on p.2): three UP Towers become two',
     );
     expect(dropped).toEqual([]);
   });
 
-  it('RETAINS seven\'s real quote line "example: 5, 5, 5" — it is not an Example (p.N): annotation', () => {
-    const retained = quoteLinesOnly('"example: 5, 5, 5"');
-    expect(retained).toEqual(['"example: 5, 5, 5"']);
+  it('RETAINS a quote line that says "example: 4, 4, 4" — it is not an Example (p.N): annotation', () => {
+    const retained = quoteLinesOnly('"example: 4, 4, 4"');
+    expect(retained).toEqual(['"example: 4, 4, 4"']);
   });
 
-  it('RETAINS seven\'s real quote line "example: 5, 6, 7" — it is not an Example (p.N): annotation', () => {
-    const retained = quoteLinesOnly('"example: 5, 6, 7"');
-    expect(retained).toEqual(['"example: 5, 6, 7"']);
+  it('RETAINS a quote line that says "example: 4, 5, 6" — it is not an Example (p.N): annotation', () => {
+    const retained = quoteLinesOnly('"example: 4, 5, 6"');
+    expect(retained).toEqual(['"example: 4, 5, 6"']);
   });
 
   it('output is byte-identical on an Example-free slice before/after the Example exclusion (178-01 Task 3 behavior spec)', () => {
@@ -115,17 +115,17 @@ describe('quoteLinesOnly', () => {
 
 describe('EXAMPLE_LINE_RE (178-01 Task 3)', () => {
   it('matches Example (p.1): ... and asserts via EXAMPLE_LINE_RE directly', () => {
-    expect(EXAMPLE_LINE_RE.test('Example (p.1): three READY guards become two')).toBe(true);
+    expect(EXAMPLE_LINE_RE.test('Example (p.1): three UP Towers become two')).toBe(true);
   });
 
   it('matches a multi-page Example citation body', () => {
     expect(
-      EXAMPLE_LINE_RE.test('Example (p.1, continues on p.2): three READY guards become two'),
+      EXAMPLE_LINE_RE.test('Example (p.1, continues on p.2): three UP Towers become two'),
     ).toBe(true);
   });
 
-  it('does not match seven\'s real quote line "example: 5, 5, 5"', () => {
-    expect(EXAMPLE_LINE_RE.test('"example: 5, 5, 5"')).toBe(false);
+  it('does not match a quote line that says "example: 4, 4, 4"', () => {
+    expect(EXAMPLE_LINE_RE.test('"example: 4, 4, 4"')).toBe(false);
   });
 });
 
@@ -244,8 +244,8 @@ describe('createDeriveCheckRecord', () => {
         groundedQuotes: [
           {
             statement: 'x',
-            quotedFromA: `112 cards. ${DERIVE_CHECK_LEDGER_BEGIN}`,
-            quotedFromB: '112 cards.',
+            quotedFromA: `108 cards. ${DERIVE_CHECK_LEDGER_BEGIN}`,
+            quotedFromB: '108 cards.',
           },
         ],
       }),
@@ -305,12 +305,12 @@ describe('createDeriveCheckRecord', () => {
     const record = createDeriveCheckRecord({
       slicePath: 'rulebook/01-x.md',
       lineNumber: 5,
-      derivedLineText: 'Derived (p.1): 112 cards.',
+      derivedLineText: 'Derived (p.1): 108 cards.',
       verdict: 'corroborated',
       reason: 'Every cited fact passed grounding validation.',
       citedFactIds: ['fact-1'],
       groundedQuotes: [
-        { statement: '112 cards.', quotedFromA: '112 cards total.', quotedFromB: '112 cards.' },
+        { statement: '108 cards.', quotedFromA: '108 cards total.', quotedFromB: '108 cards.' },
       ],
     });
     expect(record.verdict).toBe('corroborated');
@@ -379,12 +379,12 @@ describe('createDeriveCheckRecord', () => {
     const record = createDeriveCheckRecord({
       slicePath: 'rulebook/01-x.md',
       lineNumber: 5,
-      derivedLineText: 'Derived (p.1): 112 cards.',
+      derivedLineText: 'Derived (p.1): 108 cards.',
       verdict: 'corroborated',
       reason: 'Every cited fact passed grounding validation.',
       citedFactIds: ['fact-1'],
       groundedQuotes: [
-        { statement: '112 cards.', quotedFromA: '112 cards total.', quotedFromB: '112 cards.' },
+        { statement: '108 cards.', quotedFromA: '108 cards total.', quotedFromB: '108 cards.' },
       ],
     });
     const roundTripped = JSON.parse(JSON.stringify(record));
@@ -443,7 +443,7 @@ function sampleUncorroboratedRecord(): DeriveCheckRecord {
   return createDeriveCheckRecord({
     slicePath: 'rulebook/01-x.md',
     lineNumber: 7,
-    derivedLineText: 'Derived (p.1): The box contains 112 cards.',
+    derivedLineText: 'Derived (p.1): The box contains 108 cards.',
     verdict: 'uncorroborated',
     reason: 'Neither enumerator found a matching fact.',
   });
@@ -453,15 +453,15 @@ function sampleContradictedRecord(): DeriveCheckRecord {
   return createDeriveCheckRecord({
     slicePath: 'rulebook/01-x.md',
     lineNumber: 12,
-    derivedLineText: 'Derived (p.1): Each player has 8 Action Cards.',
+    derivedLineText: 'Derived (p.1): Each player has 8 Order cards.',
     verdict: 'contradicted',
     reason: 'The quote lines say 7, not 8.',
     citedFactIds: ['fact-7'],
     groundedQuotes: [
       {
-        statement: 'Each player has 7 Action Cards.',
-        quotedFromA: 'Each player has 7 Action Cards (16 total across two colors).',
-        quotedFromB: 'Each player has 7 Action Cards.',
+        statement: 'Each player has 7 Order cards.',
+        quotedFromA: 'Each player has 7 Order cards (14 in the tin, half in each color).',
+        quotedFromB: 'Each player has 7 Order cards.',
       },
     ],
   });
@@ -598,7 +598,7 @@ describe('replaceDeriveCheckVerdicts / recordDeriveCheckVerdicts / readDeriveChe
 
   it('recording changes no file outside rulebook/.derive-check/', async () => {
     await fs.mkdir(join(dir, DESIGN_DIR, 'rulebook', 'source'), { recursive: true });
-    await fs.writeFile(join(dir, DESIGN_DIR, 'rulebook', '01-x.md'), 'p.1, X:\n"112 cards total."');
+    await fs.writeFile(join(dir, DESIGN_DIR, 'rulebook', '01-x.md'), 'p.1, X:\n"108 cards total."');
     await fs.writeFile(join(dir, DESIGN_DIR, 'rulebook', 'source', 'rules.pdf'), 'not a real pdf, but bytes');
     const snapshot = async (current: string, acc = new Map<string, string>()): Promise<Map<string, string>> => {
       for (const entry of await fs.readdir(current, { withFileTypes: true })) {
@@ -699,29 +699,29 @@ describe('readDeriveCheckVerdicts — revalidation through createDeriveCheckReco
   });
 });
 
-const FIXTURES_DIR = join(__dirname, '__fixtures__', '177-22-run1-seven');
+const FIXTURES_DIR = join(__dirname, '__fixtures__', '177-22-run1-larkspur');
 // These tests read the fixtures by their paths; this links them to the fixtures, loading nothing (#1416).
-import.meta.glob('./__fixtures__/177-22-run1-seven/*.json');
+import.meta.glob('./__fixtures__/177-22-run1-larkspur/*.json');
 
 function loadFixtureJson<T>(name: string): T {
   return JSON.parse(readFileSync(join(FIXTURES_DIR, name), 'utf-8')) as T;
 }
 
 describe('reconcileSlice', () => {
-  it('reproduces analysis-run1.json exactly for seven__01-definitions-and-components (groundedBothCount 9, rejectedCount 0, line 21 corroborated-by-composition)', () => {
+  it('reproduces the recorded analysis exactly for larkspur__01-terms-and-deck (groundedBothCount 9, rejectedCount 0, line 21 corroborated-by-composition)', () => {
     const enumeratorA = loadFixtureJson<EnumeratorReturn>(
-      'seven__01-definitions-and-components.A.json',
+      'larkspur__01-terms-and-deck.A.json',
     );
     const enumeratorB = loadFixtureJson<EnumeratorReturn>(
-      'seven__01-definitions-and-components.B.json',
+      'larkspur__01-terms-and-deck.B.json',
     );
     const reconciler = loadFixtureJson<ReconcilerReturn>(
-      'seven__01-definitions-and-components.reconcile.json',
+      'larkspur__01-terms-and-deck.reconcile.json',
     );
 
     const result = reconcileSlice({
       projectDir: '/does-not-matter-for-this-pure-call',
-      slicePath: 'rulebook/01-definitions-and-components.md',
+      slicePath: 'rulebook/01-terms-and-deck.md',
       sliceText: '',
       enumeratorA,
       enumeratorB,
@@ -736,24 +736,24 @@ describe('reconcileSlice', () => {
     expect(result.classifications[0].classification).toBe('corroborated-by-composition');
 
     expect(result.composed).toHaveLength(1);
-    expect(result.composed[0].id).toBe('ccb54c72d6b176e1');
-    expect(result.composed[0].value).toEqual({ magnitude: 112, unit: 'numbered cards', approximate: false });
+    expect(result.composed[0].id).toBe('f505f4d9dc837446');
+    expect(result.composed[0].value).toEqual({ magnitude: 108, unit: 'numbered cards', approximate: false });
   });
 
-  it('reproduces analysis-run1.json exactly for seven__01-overview-setup-and-play (groundedBothCount 19, rejectedCount 0, [36 corroborated-by-composition, 38 corroborated])', () => {
+  it('reproduces the recorded analysis exactly for larkspur__01-overview-and-rounds (groundedBothCount 19, rejectedCount 0, [36 corroborated-by-composition, 38 corroborated])', () => {
     const enumeratorA = loadFixtureJson<EnumeratorReturn>(
-      'seven__01-overview-setup-and-play.A.json',
+      'larkspur__01-overview-and-rounds.A.json',
     );
     const enumeratorB = loadFixtureJson<EnumeratorReturn>(
-      'seven__01-overview-setup-and-play.B.json',
+      'larkspur__01-overview-and-rounds.B.json',
     );
     const reconciler = loadFixtureJson<ReconcilerReturn>(
-      'seven__01-overview-setup-and-play.reconcile.json',
+      'larkspur__01-overview-and-rounds.reconcile.json',
     );
 
     const result = reconcileSlice({
       projectDir: '/does-not-matter-for-this-pure-call',
-      slicePath: 'rulebook/01-overview-setup-and-play.md',
+      slicePath: 'rulebook/01-overview-and-rounds.md',
       sliceText: '',
       enumeratorA,
       enumeratorB,
@@ -774,8 +774,8 @@ describe('reconcileSlice', () => {
     });
 
     expect(result.composed).toHaveLength(1);
-    expect(result.composed[0].id).toBe('580cab72645565db');
-    expect(result.composed[0].value).toEqual({ magnitude: 7, unit: 'rounds', approximate: false });
+    expect(result.composed[0].id).toBe('634c67fb75fe1c1c');
+    expect(result.composed[0].value).toEqual({ magnitude: 4, unit: 'rounds', approximate: false });
   });
 
   it('a "both" claim whose quotedFromA matches neither enumerator list is rejected, never grounded, naming quotedFromA', () => {
@@ -1740,44 +1740,44 @@ describe('verifyDeriveCheckCommand', () => {
     expect(result.slices[0].payloadError).toContain(slicePath);
   });
 
-  describe('no payloadError on fixture slices copied from the three reference games (178-01 Task 3)', () => {
-    it('seven — line 6\'s real quote line ("example: 5, 5, 5") never throws and is retained in the payload', async () => {
-      const sevenFixture = [
+  describe('no payloadError on slices shaped like three different games (178-01 Task 3)', () => {
+    it('an unquoted definition with "example: 4, 4, 4" on line 6 never throws and is retained in the payload', async () => {
+      const setsAndRunsFixture = [
         'p.1, Sets and Runs:',
-        'A set is three or more cards of the same number.',
+        'A set is three or more cards of one number.',
         '',
-        'Derived (p.1): isSet([5, 5, 5]) is true.',
+        'Derived (p.1): isSet([4, 4, 4]) is true.',
         '',
-        '"example: 5, 5, 5"',
+        '"example: 4, 4, 4"',
         '',
-        'A run is three or more cards in consecutive order.',
+        'A run is three or more cards whose numbers follow on.',
         '',
-        'Derived (p.1): isRun([5, 6, 7]) is true.',
+        'Derived (p.1): isRun([4, 5, 6]) is true.',
         '',
-        '"example: 5, 6, 7"',
+        '"example: 4, 5, 6"',
       ].join('\n');
       const project = await makeProject({
-        'rulebook/01-definitions-and-components.md': sevenFixture,
+        'rulebook/01-terms-and-deck.md': setsAndRunsFixture,
       });
 
       const result = await verifyDeriveCheckCommand({ project });
 
       const slice = result.slices[0];
       expect(slice.payloadError).toBeUndefined();
-      expect(slice.enumeratorPayload).toContain('"example: 5, 5, 5"');
-      expect(slice.enumeratorPayload).toContain('"example: 5, 6, 7"');
+      expect(slice.enumeratorPayload).toContain('"example: 4, 4, 4"');
+      expect(slice.enumeratorPayload).toContain('"example: 4, 5, 6"');
       expect(slice.enumeratorPayload).not.toMatch(/Derived \(p\./i);
     });
 
-    it('one-two-punch — a Punch Examples citation header with an Example (p.N): line never throws', async () => {
-      const oneTwoPunchFixture = [
-        'p.2, Punch Examples (italic):',
-        'Example (p.2): Three Guards, READY/EXHAUSTED/EXHAUSTED, become READY/READY/EXHAUSTED after a punch.',
-        '"Punching a Guard exhausts it and readies your other exhausted Guards."',
-        'Derived (p.2): A punch changes the state of every Guard on the row.',
+    it('a slanted Attack Examples citation header with an Example (p.N): line never throws', async () => {
+      const attackExamplesFixture = [
+        'p.2, Attack Examples (slanted):',
+        'Example (p.2): Three Towers, UP/DOWN/DOWN, become DOWN/DOWN/DOWN after an attack.',
+        '"An attacked captain turns one UP Tower DOWN and leaves the others as they are."',
+        'Derived (p.2): An attack never touches more than one Tower.',
       ].join('\n');
       const project = await makeProject({
-        'rulebook/02-action-cards-and-resolution.md': oneTwoPunchFixture,
+        'rulebook/02-order-cards-and-nightfall.md': attackExamplesFixture,
       });
 
       const result = await verifyDeriveCheckCommand({ project });
@@ -1786,19 +1786,19 @@ describe('verifyDeriveCheckCommand', () => {
       expect(slice.payloadError).toBeUndefined();
       expect(slice.enumeratorPayload).not.toMatch(/Example \(p\./i);
       expect(slice.enumeratorPayload).toContain(
-        '"Punching a Guard exhausts it and readies your other exhausted Guards."',
+        '"An attacked captain turns one UP Tower DOWN and leaves the others as they are."',
       );
     });
 
-    it('doom-machine — a Visual-recorded worked-example line never throws', async () => {
-      const doomMachineFixture = [
-        'p.1, Destroying a Machine Part:',
-        'Visual (p.1): Worked example content (panel -7-, verbatim from card art): the SOUL HARVESTER loses its final part and is destroyed.',
-        '"A machine part with zero remaining hit points is destroyed."',
-        'Derived (p.1): A machine part is destroyed exactly when its hit points reach zero.',
+    it('a Visual line that records a worked example never throws', async () => {
+      const ribbonFixture = [
+        'p.1, Filling an Order:',
+        'Visual (p.1): Worked example content (panel -4-, verbatim from card art): GRANDMOTHER THISTLE takes her last loaf and leaves the queue.',
+        '"An order whose price is met goes over the counter."',
+        'Derived (p.1): A customer leaves the queue exactly when the price of the order is met.',
       ].join('\n');
       const project = await makeProject({
-        'rulebook/01-destroying-a-machine-part.md': doomMachineFixture,
+        'rulebook/01-filling-an-order.md': ribbonFixture,
       });
 
       const result = await verifyDeriveCheckCommand({ project });
@@ -1807,7 +1807,7 @@ describe('verifyDeriveCheckCommand', () => {
       expect(slice.payloadError).toBeUndefined();
       expect(slice.enumeratorPayload).not.toMatch(/Visual \(p\./i);
       expect(slice.enumeratorPayload).toContain(
-        '"A machine part with zero remaining hit points is destroyed."',
+        '"An order whose price is met goes over the counter."',
       );
     });
   });

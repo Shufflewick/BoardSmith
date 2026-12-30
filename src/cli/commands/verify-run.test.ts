@@ -726,8 +726,8 @@ describe('173-08 Task 2 — dispatch-plan manifest + range-level resume determin
     const manifest = ['1-1', '2-2'];
     const ranges = { [RULES]: manifest };
     const planByRange: Record<string, string[]> = {
-      '1-1': ['01-overview-and-setup', '01-starting-a-new-round'],
-      '2-2': ['02-action-cards', '02-punch-examples-discard-and-end-of-game'],
+      '1-1': ['01-overview-and-table', '01-shape-of-a-day'],
+      '2-2': ['02-order-cards', '02-attack-examples-night-and-fall-of-a-keep'],
     };
 
     const cleanProject = await liveProject('clean-game');

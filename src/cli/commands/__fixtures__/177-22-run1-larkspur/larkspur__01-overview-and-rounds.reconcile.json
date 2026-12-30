@@ -1,0 +1,182 @@
+{
+  "both": [
+    {
+      "statement": "Larkspur is a card game of sets and runs",
+      "quotedFromA": "Larkspur is a card game about collecting sets and runs.",
+      "quotedFromB": "Larkspur is a card game of sets and runs"
+    },
+    {
+      "statement": "Between 1 and 5 players can take part",
+      "quotedFromA": "One person is enough to play.",
+      "quotedFromB": "Between 1 and 5 players can take part"
+    },
+    {
+      "statement": "One game lasts about 15 minutes",
+      "quotedFromA": "A game should take roughly 15 minutes.",
+      "quotedFromB": "One game lasts about 15 minutes"
+    },
+    {
+      "statement": "Anyone aged 8 or older can join in",
+      "quotedFromA": "Players should be at least 8 years old.",
+      "quotedFromB": "Anyone aged 8 or older can join in"
+    },
+    {
+      "statement": "Everyone gets a Petal Chart while getting ready",
+      "quotedFromA": "Before the deal every player is handed one \"Petal Chart\".",
+      "quotedFromB": "Everyone gets a Petal Chart while getting ready"
+    },
+    {
+      "statement": "The deck is shuffled and placed face down on the table",
+      "quotedFromA": "The shuffled deck stands face down within reach of all the players.",
+      "quotedFromB": "The deck is shuffled and placed face down on the table"
+    },
+    {
+      "statement": "4 cards are dealt to each player from the deck as an opening hand",
+      "quotedFromA": "Each player is dealt a starting hand of 4 cards.",
+      "quotedFromB": "4 cards are dealt to each player from the deck as an opening hand"
+    },
+    {
+      "statement": "Everybody plays the round at once",
+      "quotedFromA": "All players carry out a round at the same time instead of taking turns.",
+      "quotedFromB": "Everybody plays the round at once"
+    },
+    {
+      "statement": "Each player takes 3 cards during every round",
+      "quotedFromA": "Every player takes 3 cards from the deck in each round.",
+      "quotedFromB": "Each player takes 3 cards during every round"
+    },
+    {
+      "statement": "Each player lays 1 card face up in their own row during every round",
+      "quotedFromA": "Every player lays down 1 card from their hand in each round, face up in a row of their own.",
+      "quotedFromB": "Each player lays 1 card face up in their own row during every round"
+    },
+    {
+      "statement": "Each row holds 4 cards once the game ends",
+      "quotedFromA": "A finished row is 4 cards long.",
+      "quotedFromB": "Each row holds 4 cards once the game ends"
+    },
+    {
+      "statement": "Rows are open information",
+      "quotedFromA": "Every row is open for all the players to see.",
+      "quotedFromB": "Rows are open information"
+    },
+    {
+      "statement": "The game ends when all hands hold 12 cards",
+      "quotedFromA": "The game is over when every hand holds 12 cards.",
+      "quotedFromB": "The game ends when all hands hold 12 cards"
+    },
+    {
+      "statement": "Players score their best 8-card bouquet, and bonus cards score as well",
+      "quotedFromA": "A player scores the best bouquet of 8 cards from their hand.",
+      "quotedFromB": "Players score their best 8-card bouquet, and bonus cards score as well"
+    },
+    {
+      "statement": "A season is 5 games long",
+      "quotedFromA": "Five games make up a season.",
+      "quotedFromB": "A season is 5 games long"
+    },
+    {
+      "statement": "Points are kept on paper across all the games of a season",
+      "quotedFromA": "The score of each player is written down after every game of the season.",
+      "quotedFromB": "Points are kept on paper across all the games of a season"
+    },
+    {
+      "statement": "The player with the most points at the end of the season wins it",
+      "quotedFromA": "The season is won by the player with the most points written down after the fifth game.",
+      "quotedFromB": "The player with the most points at the end of the season wins it"
+    },
+    {
+      "statement": "A season can be shortened to 2 games",
+      "quotedFromA": "A short season of 2 games is allowed.",
+      "quotedFromB": "A season can be shortened to 2 games"
+    },
+    {
+      "statement": "A season can be stretched to 9 games",
+      "quotedFromA": "A long season of 9 games is allowed.",
+      "quotedFromB": "A season can be stretched to 9 games"
+    }
+  ],
+  "aOnly": [
+    {
+      "statement": "The length of your own row tells you how many rounds have been played.",
+      "sourceSentence": "Not sure how far along you are? Look at your row: it is 4 cards long when the last round is done."
+    },
+    {
+      "statement": "A season of the usual length fills an evening.",
+      "sourceSentence": "Five games fill an evening."
+    }
+  ],
+  "bOnly": [],
+  "derivedLineProposals": [
+    {
+      "lineNumber": 36,
+      "derivedLineText": "Derived (p.1): Every round is take 3 / lay down 1, so a hand grows by 2 cards; from 4 cards to 12 cards is 8 more, which takes 4 rounds and leaves the 4 cards in each row that the rules describe.",
+      "proposedClassification": "corroborated-by-composition",
+      "citedBothStatements": [
+        "4 cards are dealt to each player from the deck as an opening hand",
+        "Each player takes 3 cards during every round",
+        "Each player lays 1 card face up in their own row during every round",
+        "The game ends when all hands hold 12 cards",
+        "Each row holds 4 cards once the game ends"
+      ],
+      "arithmeticNote": "A hand grows by take 3 minus lay down 1 = 2 cards a round. It has to grow from 4 cards to 12, which is 8. 8 divided by 2 is 4 rounds, the same as the stated length of a finished row (4).",
+      "arithmeticSpec": {
+        "kind": "chain",
+        "steps": [
+          {
+            "operation": "subtract",
+            "operandRefs": [
+              {
+                "kind": "fact",
+                "statement": "Each player takes 3 cards during every round"
+              },
+              {
+                "kind": "fact",
+                "statement": "Each player lays 1 card face up in their own row during every round"
+              }
+            ]
+          },
+          {
+            "operation": "subtract",
+            "operandRefs": [
+              {
+                "kind": "fact",
+                "statement": "The game ends when all hands hold 12 cards"
+              },
+              {
+                "kind": "fact",
+                "statement": "4 cards are dealt to each player from the deck as an opening hand"
+              }
+            ]
+          },
+          {
+            "operation": "divide",
+            "operandRefs": [
+              {
+                "kind": "stepResult",
+                "index": 1
+              },
+              {
+                "kind": "stepResult",
+                "index": 0
+              }
+            ]
+          }
+        ],
+        "claimedResult": {
+          "magnitude": 4,
+          "unit": "rounds",
+          "approximate": false
+        }
+      }
+    },
+    {
+      "lineNumber": 38,
+      "derivedLineText": "Derived (p.1): Everyone plays a round at the same moment; nobody waits for a turn.",
+      "proposedClassification": "corroborated",
+      "citedBothStatements": [
+        "Everybody plays the round at once"
+      ]
+    }
+  ]
+}

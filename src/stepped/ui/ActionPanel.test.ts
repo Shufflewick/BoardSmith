@@ -61,7 +61,7 @@ const hiking = trail.game({
   },
 });
 
-// A strike on any of a large board's spaces, as Windup Warfare's may land on thousands.
+// A strike on any of a large board's spaces, which can run to thousands.
 const SPACES = Array.from({ length: 100 }, (_, i) => `s${i}`);
 const battle = rulesFor(defineSchema({ open: value<string[]>(), struck: value<string>(), marked: value<string[]>() }));
 const war = battle.game({

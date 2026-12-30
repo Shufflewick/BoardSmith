@@ -131,21 +131,21 @@ const DECISIONS = [
   '',
   'Source: rulebook/source/REQUIREMENTS.md',
   '',
-  'p.2, Designer Decisions > Battlefield:',
-  '- The board is 60 by 30 spaces.',
-  '- Two towers per player.',
+  'p.2, Designer Decisions > Riverbank:',
+  '- The board is 9 by 14 spaces.',
+  '- Two jetties per player.',
   '',
   'p.2, Designer Decisions > Economy:',
-  '- Income goes up by 200 each round.',
-  '- A player may buy 2 packs a round.',
+  '- Everyone earns 3 shells a round.',
+  '- A player may buy 1 boat a round.',
   '',
-  'p.2, Designer Decisions > Battle:',
-  '- Draw: each player loses 10 percent.',
+  'p.2, Designer Decisions > Ties:',
+  '- A tie: both players give back 1 shell.',
   '',
-  '## Unit Schedules',
+  '## Animal Cards',
   '',
-  '### Crawler',
-  '| 263 | 79 |',
+  '### Heron',
+  '| 12 | 4 |',
   '',
 ].join('\n');
 
@@ -191,7 +191,7 @@ function interpretation(slug: string, body: string[]): string {
 describe('checkParallel by section (#415)', () => {
   it('allows two chunks that cite different named sections of one page', async () => {
     const dir = await sectionProject([
-      ['board', 'rulebook/02-designer-decisions.md §"Designer Decisions > Battlefield"'],
+      ['board', 'rulebook/02-designer-decisions.md §"Designer Decisions > Riverbank"'],
       ['economy', 'rulebook/02-designer-decisions.md §"Designer Decisions > Economy"'],
     ]);
     expect(await checkParallel(dir, ['board', 'economy'])).toEqual([]);
@@ -199,13 +199,13 @@ describe('checkParallel by section (#415)', () => {
 
   it('refuses two chunks that cite the same section, naming the section and not only the page', async () => {
     const dir = await sectionProject([
-      ['board', 'rulebook/02-designer-decisions.md §"Designer Decisions > Battlefield"'],
-      ['towers', 'rulebook/02-designer-decisions.md §"Designer Decisions > Economy" §"Designer Decisions > Battlefield"'],
+      ['board', 'rulebook/02-designer-decisions.md §"Designer Decisions > Riverbank"'],
+      ['jetties', 'rulebook/02-designer-decisions.md §"Designer Decisions > Economy" §"Designer Decisions > Riverbank"'],
     ]);
-    const refusals = await checkParallel(dir, ['board', 'towers']);
+    const refusals = await checkParallel(dir, ['board', 'jetties']);
     expect(refusals).toHaveLength(1);
     expect(refusals[0]).toMatch(
-      /board and towers both cite rulebook\/02-designer-decisions\.md §"Designer Decisions > Battlefield" \(lines 5-8\)/,
+      /board and jetties both cite rulebook\/02-designer-decisions\.md §"Designer Decisions > Riverbank" \(lines 5-8\)/,
     );
     expect(refusals[0]).not.toMatch(/Economy/);
   });
@@ -217,7 +217,7 @@ describe('checkParallel by section (#415)', () => {
       [
         ['draw', 'rulebook/01-turns.md'],
         ['income', 'rulebook/01-turns.md'],
-        ['board', 'rulebook/02-designer-decisions.md §"Designer Decisions > Battlefield"'],
+        ['board', 'rulebook/02-designer-decisions.md §"Designer Decisions > Riverbank"'],
       ],
       { draw: claims('14-14'), income: claims('10-11'), board: interpretation('board', []) },
     );
@@ -225,27 +225,27 @@ describe('checkParallel by section (#415)', () => {
     expect(await checkParallel(dir, ['income', 'board'])).toEqual([]);
     const dir2 = await sectionProject(
       [
-        ['draw', 'rulebook/02-designer-decisions.md §"Designer Decisions > Battle"'],
-        ['board', 'rulebook/02-designer-decisions.md §"Designer Decisions > Battlefield"'],
+        ['draw', 'rulebook/02-designer-decisions.md §"Designer Decisions > Ties"'],
+        ['board', 'rulebook/02-designer-decisions.md §"Designer Decisions > Riverbank"'],
       ],
       { board: claims('13-14') },
     );
     expect((await checkParallel(dir2, ['draw', 'board'])).join('\n')).toMatch(
-      /both cite rulebook\/02-designer-decisions\.md §"Designer Decisions > Battle" \(lines 13-15\)/,
+      /both cite rulebook\/02-designer-decisions\.md §"Designer Decisions > Ties" \(lines 13-15\)/,
     );
   });
 
   it('counts a heading citation as every section under that heading', async () => {
     const dir = await sectionProject([
-      ['stats', 'rulebook/02-designer-decisions.md §"Unit Schedules"'],
-      ['crawler', 'rulebook/02-designer-decisions.md:19'],
+      ['stats', 'rulebook/02-designer-decisions.md §"Animal Cards"'],
+      ['heron', 'rulebook/02-designer-decisions.md:19'],
     ]);
-    expect((await checkParallel(dir, ['stats', 'crawler'])).join('\n')).toMatch(/both cite rulebook\/02-designer-decisions\.md §"Crawler" \(lines 18-19\)/);
+    expect((await checkParallel(dir, ['stats', 'heron'])).join('\n')).toMatch(/both cite rulebook\/02-designer-decisions\.md §"Heron" \(lines 18-19\)/);
   });
 
   it('counts a citation of the bare page as every section of it, and says how to narrow it', async () => {
     const dir = await sectionProject([
-      ['board', 'rulebook/02-designer-decisions.md (p.2, Battlefield)'],
+      ['board', 'rulebook/02-designer-decisions.md (p.2, Riverbank)'],
       ['economy', 'rulebook/02-designer-decisions.md §"Designer Decisions > Economy"'],
     ]);
     const [only, ...more] = await checkParallel(dir, ['board', 'economy']);
@@ -258,12 +258,12 @@ describe('checkParallel by section (#415)', () => {
 
   it('refuses a section name the slice does not have, listing the sections it does', async () => {
     const dir = await sectionProject([
-      ['board', 'rulebook/02-designer-decisions.md §"Battlefield"'],
+      ['board', 'rulebook/02-designer-decisions.md §"Riverbank"'],
       ['economy', 'rulebook/02-designer-decisions.md §"Designer Decisions > Economy"'],
     ]);
     const refusals = (await checkParallel(dir, ['board', 'economy'])).join('\n');
-    expect(refusals).toMatch(/board cites rulebook\/02-designer-decisions\.md §"Battlefield", which names no section of it/);
-    expect(refusals).toMatch(/"Designer Decisions > Battlefield"/);
+    expect(refusals).toMatch(/board cites rulebook\/02-designer-decisions\.md §"Riverbank", which names no section of it/);
+    expect(refusals).toMatch(/"Designer Decisions > Riverbank"/);
   });
 
   it('refuses a cited line past the end of the slice', async () => {
@@ -279,17 +279,17 @@ describe('checkParallel by section (#415)', () => {
   it('does not count what a superseded claim cited', async () => {
     const dir = await sectionProject(
       [
-        ['draw', 'rulebook/02-designer-decisions.md §"Designer Decisions > Battle"'],
+        ['draw', 'rulebook/02-designer-decisions.md §"Designer Decisions > Ties"'],
         ['income', 'rulebook/02-designer-decisions.md §"Designer Decisions > Economy"'],
       ],
       {
         draw: interpretation('draw', [
-          '1. **Draws cost income.**',
-          '   > Income goes up by 200 each round.',
+          '1. **Ties cost income.**',
+          '   > Everyone earns 3 shells a round.',
           '   Source: rulebook/02-designer-decisions.md:10',
           '',
-          '2. **Draws cost 10 percent.** This supersedes claim 1 in full.',
-          '   > Draw: each player loses 10 percent.',
+          '2. **Ties cost 1 shell.** This supersedes claim 1 in full.',
+          '   > A tie: both players give back 1 shell.',
           '   Source: rulebook/02-designer-decisions.md:14',
         ]),
       },

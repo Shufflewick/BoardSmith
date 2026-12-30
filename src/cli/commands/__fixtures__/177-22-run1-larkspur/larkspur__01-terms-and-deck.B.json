@@ -1,0 +1,80 @@
+{
+  "facts": [
+    {
+      "statement": "A hand is what you are holding.",
+      "sourceSentence": "Hand: what you are holding."
+    },
+    {
+      "statement": "A hand has 4 cards at the start of the game.",
+      "sourceSentence": "It is 4 cards at the start and 12 at the end.",
+      "numericValue": {
+        "magnitude": 4,
+        "unit": "cards",
+        "approximate": false
+      }
+    },
+    {
+      "statement": "A hand has 12 cards at the end of the game.",
+      "sourceSentence": "It is 4 cards at the start and 12 at the end.",
+      "numericValue": {
+        "magnitude": 12,
+        "unit": "cards",
+        "approximate": false
+      }
+    },
+    {
+      "statement": "A Set is three or more cards of one number.",
+      "sourceSentence": "Set: three or more cards of one number.",
+      "numericValue": {
+        "magnitude": 3,
+        "unit": "cards",
+        "approximate": false
+      }
+    },
+    {
+      "statement": "A Run is three or more cards whose numbers follow on.",
+      "sourceSentence": "Run: three or more cards whose numbers follow on.",
+      "numericValue": {
+        "magnitude": 3,
+        "unit": "cards",
+        "approximate": false
+      }
+    },
+    {
+      "statement": "Cards are numbered from 1 to 9.",
+      "sourceSentence": "Each of the 3 colors has the numbers 1 to 9, and every card is in the deck 4 times.",
+      "numericValue": {
+        "magnitude": 9,
+        "unit": "numbers",
+        "approximate": false
+      }
+    },
+    {
+      "statement": "Cards are printed in 3 colors.",
+      "sourceSentence": "Each of the 3 colors has the numbers 1 to 9, and every card is in the deck 4 times.",
+      "numericValue": {
+        "magnitude": 3,
+        "unit": "colors",
+        "approximate": false
+      }
+    },
+    {
+      "statement": "There are 4 copies of each number and color.",
+      "sourceSentence": "Each of the 3 colors has the numbers 1 to 9, and every card is in the deck 4 times.",
+      "numericValue": {
+        "magnitude": 4,
+        "unit": "copies",
+        "approximate": false
+      }
+    },
+    {
+      "statement": "The deck includes 9 bonus cards.",
+      "sourceSentence": "Shuffle in the 9 bonus cards as well.",
+      "numericValue": {
+        "magnitude": 9,
+        "unit": "bonus cards",
+        "approximate": false
+      }
+    }
+  ]
+}

@@ -18,7 +18,7 @@ import { tempTree } from '../../testing/temp-tree.test-helper.js';
 
 const __dirname = fileURLToPath(new URL('.', import.meta.url));
 
-const FIXTURE_SUPERSEDED_DIR = join(__dirname, '__fixtures__/verify-contradictory-staged/one-two-punch/slices');
+const FIXTURE_SUPERSEDED_DIR = join(__dirname, '__fixtures__/verify-contradictory-staged/hollow-keep/slices');
 // These tests read the fixture from disk; importing it links them to it (#1370).
 import.meta.glob('./__fixtures__/verify-contradictory-staged/**/*.md', { query: '?raw', eager: true });
 
@@ -71,15 +71,15 @@ describe('createRulingVerdictRecord', () => {
 });
 
 describe('enumerateRulingsForRecheck', () => {
-  function sevenRuling3And9(): string {
+  function larkspurRuling3And9(): string {
     return [
       '### Ruling 3',
       '',
-      '- Decision: Mess exhaustion is treated as unreachable — no reshuffle rule is implemented, ' +
-        'and no code path may handle an empty mess by silently degrading.',
-      '- Citation interpreted or overridden: n/a — the rulebook is entirely silent on the mess ' +
-        'running out.',
-      '- Rationale: Designer ruling at ingest, grounded in arithmetic.',
+      '- Decision: The deck running out is treated as impossible — there is no rule for it in the game, ' +
+        'and taking a card from an empty deck throws.',
+      '- Citation interpreted or overridden: n/a — neither page says what happens when the deck ' +
+        'runs out.',
+      '- Rationale: The designer decided this at ingest, on a count of the cards.',
       '- **⚠ RATIONALE SUPERSEDED BY RULING 9 (the DECISION stands; the ARITHMETIC behind it was ' +
         'false).**',
       '',
@@ -91,18 +91,18 @@ describe('enumerateRulingsForRecheck', () => {
   }
 
   it('a ruling superseded (either direction) is excluded from enumerated and present in skipped', () => {
-    const result = enumerateRulingsForRecheck(sevenRuling3And9());
+    const result = enumerateRulingsForRecheck(larkspurRuling3And9());
     expect(result.enumerated.map((r) => r.number)).toEqual([9]);
     expect(result.skipped).toEqual([{ number: 3, supersededBy: 9 }]);
   });
 
   it('refuses a provisional ruling, which only a chunk branch holds, naming it (#436)', () => {
-    const text = sevenRuling3And9() + '\n### Ruling @ranged-units.1\n- Decision: x.\n';
+    const text = larkspurRuling3And9() + '\n### Ruling @ranged-units.1\n- Decision: x.\n';
     expect(() => enumerateRulingsForRecheck(text)).toThrow(/Ruling @ranged-units\.1 is a provisional id.*chunk-merge/s);
   });
 
   it('enumerated entries carry the ruling body text', () => {
-    const result = enumerateRulingsForRecheck(sevenRuling3And9());
+    const result = enumerateRulingsForRecheck(larkspurRuling3And9());
     const ruling9 = result.enumerated.find((r) => r.number === 9)!;
     expect(ruling9.body).toContain('the corrected arithmetic stands');
   });

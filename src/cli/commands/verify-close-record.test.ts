@@ -92,7 +92,7 @@ async function sha256File(path: string): Promise<string> {
 describe('verify-close-record — the durable Close write (SC-3, PROV-02)', () => {
   it('source-free fixture: each written CHUNK.md carries Scope: code-conformance-only and a Reason: line, read FROM DISK', async () => {
     const { project, headSha } = await makeRulebookProject('game-source-free', 'source-free');
-    const pathA = await makeChunk(project, 'jab', { headSha, cite: 'rulebook/01-setup.md' });
+    const pathA = await makeChunk(project, 'horn', { headSha, cite: 'rulebook/01-setup.md' });
     const pathB = await makeChunk(project, 'cross', { headSha, cite: 'rulebook/01-setup.md' });
     await gitCommitAll(project, 'chunks');
 
@@ -113,7 +113,7 @@ describe('verify-close-record — the durable Close write (SC-3, PROV-02)', () =
 
   it('full-scope fixture: each written block carries Scope: full and NO Reason: line', async () => {
     const { project, headSha } = await makeRulebookProject('game-full-scope', 'full');
-    const pathA = await makeChunk(project, 'jab', { headSha, cite: 'rulebook/01-setup.md' });
+    const pathA = await makeChunk(project, 'horn', { headSha, cite: 'rulebook/01-setup.md' });
     await gitCommitAll(project, 'chunks');
 
     const result = await verifyCloseRecordCommand({ project });
@@ -130,14 +130,14 @@ describe('verify-close-record — the durable Close write (SC-3, PROV-02)', () =
 
   it('two consecutive invocations: the second returns every changed: false, and each CHUNK.md SHA-256 is identical across both calls', async () => {
     const { project, headSha } = await makeRulebookProject('game-idempotent', 'full');
-    const pathA = await makeChunk(project, 'jab', { headSha, cite: 'rulebook/01-setup.md' });
+    const pathA = await makeChunk(project, 'horn', { headSha, cite: 'rulebook/01-setup.md' });
     const pathB = await makeChunk(project, 'cross', { headSha, cite: 'rulebook/01-setup.md' });
     await gitCommitAll(project, 'chunks');
 
     const first = await verifyCloseRecordCommand({ project });
     expect(first.recorded.some((r) => r.changed)).toBe(true);
     const hashesAfterFirst = new Map([
-      ['jab', await sha256File(pathA)],
+      ['horn', await sha256File(pathA)],
       ['cross', await sha256File(pathB)],
     ]);
 
@@ -145,13 +145,13 @@ describe('verify-close-record — the durable Close write (SC-3, PROV-02)', () =
     for (const r of second.recorded) {
       expect(r.changed).toBe(false);
     }
-    expect(await sha256File(pathA)).toBe(hashesAfterFirst.get('jab'));
+    expect(await sha256File(pathA)).toBe(hashesAfterFirst.get('horn'));
     expect(await sha256File(pathB)).toBe(hashesAfterFirst.get('cross'));
   });
 
   it('designer prose outside the fences is byte-identical after the write', async () => {
     const { project, headSha } = await makeRulebookProject('game-designer-prose', 'full');
-    const chunkPath = await makeChunk(project, 'jab', {
+    const chunkPath = await makeChunk(project, 'horn', {
       headSha,
       cite: 'rulebook/01-setup.md',
       designerProse: true,
@@ -168,17 +168,17 @@ describe('verify-close-record — the durable Close write (SC-3, PROV-02)', () =
 
   it('a chunk directory with no CHUNK.md is absent from recorded[] and no file is written for it', async () => {
     const { project, headSha } = await makeRulebookProject('game-missing-chunk-md', 'full');
-    await makeChunk(project, 'jab', { headSha, cite: 'rulebook/01-setup.md' });
+    await makeChunk(project, 'horn', { headSha, cite: 'rulebook/01-setup.md' });
     await makeChunk(project, 'cross', { headSha, cite: 'rulebook/01-setup.md' });
     await fs.mkdir(join(project, DESIGN_DIR, 'chunks', 'no-chunk-md'), { recursive: true });
     await gitCommitAll(project, 'chunks');
 
     const touched = await computeTouchedChunks(project);
-    expect(touched.sort()).toEqual(['cross', 'jab']);
+    expect(touched.sort()).toEqual(['cross', 'horn']);
 
     const result = await verifyCloseRecordCommand({ project });
     const recordedSlugs = result.recorded.map((r) => r.slug).sort();
-    expect(recordedSlugs).toEqual(['cross', 'jab']);
+    expect(recordedSlugs).toEqual(['cross', 'horn']);
     expect(recordedSlugs).not.toContain('no-chunk-md');
     expect(
       await fs
@@ -190,7 +190,7 @@ describe('verify-close-record — the durable Close write (SC-3, PROV-02)', () =
 
   it('a fence-stripped CHUNK.md lands in errors[] naming its slug; the healthy chunks are still recorded; no non-zero exit code is set', async () => {
     const { project, headSha } = await makeRulebookProject('game-fence-stripped', 'full');
-    const healthyPath = await makeChunk(project, 'jab', { headSha, cite: 'rulebook/01-setup.md' });
+    const healthyPath = await makeChunk(project, 'horn', { headSha, cite: 'rulebook/01-setup.md' });
     const brokenPath = await makeChunk(project, 'broken', { headSha, cite: 'rulebook/01-setup.md' });
     const brokenText = await fs.readFile(brokenPath, 'utf-8');
     await fs.writeFile(
@@ -204,7 +204,7 @@ describe('verify-close-record — the durable Close write (SC-3, PROV-02)', () =
     expect(process.exitCode).toBe(before);
     expect(process.exitCode).not.toBe(1);
 
-    expect(result.recorded.map((r) => r.slug)).toContain('jab');
+    expect(result.recorded.map((r) => r.slug)).toContain('horn');
     expect(result.errors).toHaveLength(1);
     expect(result.errors[0].slug).toBe('broken');
     expect(result.errors[0].message).toMatch(/machine-owned fences/i);
@@ -236,7 +236,7 @@ describe('verify-close-record — the durable Close write (SC-3, PROV-02)', () =
 
   it('cross-surface: the scope/reason written into the block equal computeSourceFreeReport for the same fixture', async () => {
     const { project, headSha } = await makeRulebookProject('game-cross-surface', 'source-free');
-    const chunkPath = await makeChunk(project, 'jab', { headSha, cite: 'rulebook/01-setup.md' });
+    const chunkPath = await makeChunk(project, 'horn', { headSha, cite: 'rulebook/01-setup.md' });
     await gitCommitAll(project, 'chunks');
 
     const report = await computeSourceFreeReport(project);

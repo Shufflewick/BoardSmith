@@ -1,0 +1,135 @@
+{
+  "facts": [
+    {
+      "statement": "Larkspur is a card game of sets and runs",
+      "sourceSentence": "Larkspur is a card game of sets and runs for 1 to 5 players."
+    },
+    {
+      "statement": "Between 1 and 5 players can take part",
+      "sourceSentence": "for 1 to 5 players"
+    },
+    {
+      "statement": "One game lasts about 15 minutes",
+      "sourceSentence": "lasts about 15 minutes",
+      "numericValue": {
+        "magnitude": 15,
+        "unit": "minutes",
+        "approximate": true
+      }
+    },
+    {
+      "statement": "Anyone aged 8 or older can join in",
+      "sourceSentence": "anyone of 8 or older can join in",
+      "numericValue": {
+        "magnitude": 8,
+        "unit": "age",
+        "approximate": false
+      }
+    },
+    {
+      "statement": "Everyone gets a Petal Chart while getting ready",
+      "sourceSentence": "Give everyone a \"Petal Chart\" to keep beside them."
+    },
+    {
+      "statement": "The deck is shuffled and placed face down on the table",
+      "sourceSentence": "Shuffle the deck and stand it face down where all of you can reach."
+    },
+    {
+      "statement": "4 cards are dealt to each player from the deck as an opening hand",
+      "sourceSentence": "Deal 4 cards to each player.",
+      "numericValue": {
+        "magnitude": 4,
+        "unit": "cards",
+        "approximate": false
+      }
+    },
+    {
+      "statement": "Everybody plays the round at once",
+      "sourceSentence": "A round (all together):"
+    },
+    {
+      "statement": "Each player takes 3 cards during every round",
+      "sourceSentence": "Everyone takes 3 cards from the deck.",
+      "numericValue": {
+        "magnitude": 3,
+        "unit": "cards",
+        "approximate": false
+      }
+    },
+    {
+      "statement": "Each player lays 1 card face up in their own row during every round",
+      "sourceSentence": "Everyone then lays 1 card from their hand face up in a row of their own.",
+      "numericValue": {
+        "magnitude": 1,
+        "unit": "card",
+        "approximate": false
+      }
+    },
+    {
+      "statement": "Each row holds 4 cards once the game ends",
+      "sourceSentence": "it is 4 cards long when the last round is done",
+      "numericValue": {
+        "magnitude": 4,
+        "unit": "cards",
+        "approximate": false
+      }
+    },
+    {
+      "statement": "Rows are open information",
+      "sourceSentence": "Your row is there for all to see."
+    },
+    {
+      "statement": "The game ends when all hands hold 12 cards",
+      "sourceSentence": "With 12 cards in every hand, the game is over.",
+      "numericValue": {
+        "magnitude": 12,
+        "unit": "cards",
+        "approximate": false
+      }
+    },
+    {
+      "statement": "Players score their best 8-card bouquet, and bonus cards score as well",
+      "sourceSentence": "Choose the 8 cards from your hand that make your best bouquet and score them on the Petal Chart. Bonus cards in your hand score as well, whether they are in the bouquet or not.",
+      "numericValue": {
+        "magnitude": 8,
+        "unit": "cards",
+        "approximate": false
+      }
+    },
+    {
+      "statement": "A season is 5 games long",
+      "sourceSentence": "A season is 5 games.",
+      "numericValue": {
+        "magnitude": 5,
+        "unit": "games",
+        "approximate": false
+      }
+    },
+    {
+      "statement": "Points are kept on paper across all the games of a season",
+      "sourceSentence": "Write down what each player scored after every game."
+    },
+    {
+      "statement": "The player with the most points at the end of the season wins it",
+      "sourceSentence": "Whoever has the most points on paper after the fifth game wins the season."
+    },
+    {
+      "statement": "A season can be shortened to 2 games",
+      "sourceSentence": "play a season of 2 games",
+      "numericValue": {
+        "magnitude": 2,
+        "unit": "games",
+        "approximate": false
+      }
+    },
+    {
+      "statement": "A season can be stretched to 9 games",
+      "sourceSentence": "on a wet Sunday play 9",
+      "numericValue": {
+        "magnitude": 9,
+        "unit": "games",
+        "approximate": false
+      }
+    }
+  ]
+}
