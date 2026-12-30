@@ -41,12 +41,15 @@ async function run(dir: string, options: { to?: string; answers?: string[] } = {
 
 const endpoint = 'https://0123456789abcdef0123456789abcdef.r2.cloudflarestorage.com';
 const plain = packageWith('plain');
-const [released, toFolder, stopped, wrongEndpoint, withPicture] = await Promise.all([
+const [released, toFolder, stopped, noKeyId, noSecret, wrongEndpoint, withPicture, withIgnored] = await Promise.all([
   run(packageWith('released'), { answers: [endpoint, 'key-id', 'hidden-secret'] }),
   run(packageWith('folder'), { to: join(root, 'copy') }),
   run(packageWith('stopped'), { answers: [''] }),
+  run(packageWith('no-key-id'), { answers: [endpoint, ''] }),
+  run(packageWith('no-secret'), { answers: [endpoint, 'key-id', ''] }),
   run(packageWith('endpoint'), { answers: ['http://example.com', 'key-id', 'hidden-secret'] }),
   run(packageWith('picture', { 'card.png': 'png' }), { answers: [endpoint, 'key-id', 'hidden-secret'] }),
+  run(packageWith('ignored', { 'package.json': JSON.stringify({ name: '@boardsmith/engine', version: '0.2.0', files: ['*.js'] }), 'scratch.js': '', '.gitignore': 'scratch.js\n' }), { answers: [endpoint, 'key-id', 'hidden-secret'] }),
 ]);
 
 describe('boardsmith release', () => {
@@ -64,13 +67,18 @@ describe('boardsmith release', () => {
     expect(released.said).not.toContain('hidden-secret');
   });
 
-  it('releases nothing when the owner gives no key, or an address that is not the bucket\'s', () => {
-    expect(stopped).toMatchObject({ added: [], keys: [], error: expect.stringMatching(/Nothing was released/) });
+  it('releases nothing when any part of the key is empty, or its address is not the bucket\'s', () => {
+    for (const run of [stopped, noKeyId, noSecret]) expect(run).toMatchObject({ added: [], keys: [], error: expect.stringMatching(/empty.*Nothing was released/) });
     expect(wrongEndpoint).toMatchObject({ added: [], keys: [], error: expect.stringMatching(/r2\.cloudflarestorage\.com/) });
   });
 
   it('refuses a package with a file it should not ship, before it asks for the key', () => {
     expect(withPicture).toMatchObject({ added: [], asked: [], error: expect.stringMatching(/card\.png/) });
+  });
+
+  it('refuses a file git ignores, which nobody reviewed, before it asks for the key', () => {
+    expect(withIgnored).toMatchObject({ added: [], asked: [], error: expect.stringMatching(/scratch\.js is ignored by git/) });
+    expect(withIgnored.error).not.toMatch(/index\.js/);
   });
 
   it('releases to a folder without a key, for a private copy of the site', () => {

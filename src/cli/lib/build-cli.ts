@@ -11,14 +11,18 @@ export const PIPELINE_CLI_ENTRY = 'src/cli/pipeline-cli.ts';
 // vitest loads its reporter as a file of its own, so it is built beside dist/cli.js (#429).
 export const VITEST_REPORTER_ENTRY = 'src/cli/lib/test-progress-reporter.ts';
 
+const ENTRIES = [CLI_ENTRY, PIPELINE_CLI_ENTRY, VITEST_REPORTER_ENTRY];
+
 function outputName(entry: string): string {
   return basename(entry, extname(entry));
 }
 
+export const CLI_OUTFILES = ENTRIES.map((entry) => `${dirname(CLI_OUTFILE)}/${outputName(entry)}.js`);
+
 export function cliBuildOptions(repoRoot: string): BuildOptions {
   return {
     entryPoints: Object.fromEntries(
-      [CLI_ENTRY, PIPELINE_CLI_ENTRY, VITEST_REPORTER_ENTRY].map((entry) => [outputName(entry), join(repoRoot, entry)]),
+      ENTRIES.map((entry) => [outputName(entry), join(repoRoot, entry)]),
     ),
     absWorkingDir: repoRoot,
     bundle: true,
