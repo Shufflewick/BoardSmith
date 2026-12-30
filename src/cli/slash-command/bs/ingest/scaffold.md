@@ -214,7 +214,7 @@ says when it is made), make these small edits directly on that branch and commit
 ## Required Reading Pointer
 
 A fresh session about to touch the scaffolded project's output should still read the base
-BoardSmith docs before generating any code: `node_modules/@boardsmith/engine/docs/getting-started.md`,
+BoardSmith docs before generating any code: `node_modules/@boardsmith/engine/docs/project.md`,
 `node_modules/@boardsmith/engine/docs/rules.md`, `node_modules/@boardsmith/engine/docs/kit.md`,
 `node_modules/@boardsmith/engine/docs/ui.md` and `node_modules/@boardsmith/engine/docs/testing.md`. The game is
 written with `@boardsmith/engine/stepped`: its rules are `src/rules/index.ts` (and any modules it imports),

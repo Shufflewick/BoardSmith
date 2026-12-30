@@ -2057,7 +2057,7 @@ describe('the build skills teach @boardsmith/engine/stepped (#2059)', () => {
 
   it('build/investigate.md names the five docs every chunk reads, and the three read when the chunk is about them', () => {
     const investigate = read('build/investigate.md');
-    for (const doc of ['getting-started', 'rules', 'kit', 'ui', 'testing', 'bots', 'tutorials', 'persistent-worlds']) {
+    for (const doc of ['project', 'rules', 'kit', 'ui', 'testing', 'bots', 'tutorials', 'persistent-worlds']) {
       expect(investigate).toContain(`node_modules/@boardsmith/engine/docs/${doc}.md`);
     }
     expect(investigate.replace(/\s+/g, ' ')).toMatch(/`node_modules\/@boardsmith\/engine\/docs\/testing\.md` — always/);

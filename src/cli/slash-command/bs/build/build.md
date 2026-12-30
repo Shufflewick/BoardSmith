@@ -7,7 +7,7 @@ BoardSmith source for this one chunk, and nothing beyond it.
 
 ## Where the Code Goes
 
-The game is written with `@boardsmith/engine/stepped` only (`node_modules/@boardsmith/engine/docs/getting-started.md`,
+The game is written with `@boardsmith/engine/stepped` only (`node_modules/@boardsmith/engine/docs/project.md`,
 `rules.md`, `kit.md`, `ui.md`, `testing.md`):
 
 - **Rules** live in `src/rules/index.ts`, which exports `game` from `rules.game({ ... })`. Other

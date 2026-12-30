@@ -783,7 +783,7 @@ describe('CLI string claims in scaffold.md match the CLI source (WR-07)', () => 
 
   it('points code-writing sessions at the @boardsmith/engine/stepped docs', () => {
     const scaffold = read('ingest/scaffold.md');
-    for (const doc of ['getting-started', 'rules', 'kit', 'ui', 'testing']) {
+    for (const doc of ['project', 'rules', 'kit', 'ui', 'testing']) {
       expect(scaffold).toContain(`node_modules/@boardsmith/engine/docs/${doc}.md`);
     }
   });
