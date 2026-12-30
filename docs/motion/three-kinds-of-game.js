@@ -20,7 +20,7 @@
   const wide = {
     rules: { x: 2, y: 2, w: 696, h: 36, words: 'The rules you write' }, lines: 'M114 38V54M350 38V54M586 38V54', name: 17, label: 14,
     panel: (i) => ({ x: 2 + i * 236, y: 54, w: 224, h: 200 }), counter: { x: 212, y: 23, anchor: 'end' },
-    cell: { x: 12, y: 34, w: 62, h: 46, gap: 7 }, piece: 0.95, seat: (k) => ({ x: 52 + k * 60, y: 185 }), pawn: 0.95, over: { w: 112, h: 32 },
+    cell: { x: 12, y: 34, w: 62, h: 46, gap: 7 }, piece: 0.95, seat: (k) => ({ x: 52 + k * 60, y: 185 }), pawn: 0.95, over: { w: 150, h: 32, size: 15 },
     house: { x: 40, y: 82 }, trees: [{ x: 112, y: 82 }, { x: 184, y: 82 }], grown: 1.05, path: [134, 186],
     arena: { x: 12, y: 34, w: 200, h: 154 }, runner: 0.9, ball: 8,
     beats: {
@@ -36,7 +36,7 @@
   const narrow = {
     rules: { x: 2, y: 2, w: 354, h: 30, words: 'Your rules' }, lines: 'M9 32V326M9 98H22M9 212H22M9 326H22', name: 14.4, label: 13,
     panel: (i) => ({ x: 22, y: 46 + i * 114, w: 334, h: 106 }), counter: { x: 10, y: 40, anchor: 'start' },
-    cell: { x: 138, y: 10, w: 57, h: 40, gap: 7 }, piece: 0.8, seat: (k) => ({ x: 24 + k * 37, y: 94 }), pawn: 0.68, over: { w: 100, h: 30 },
+    cell: { x: 138, y: 10, w: 57, h: 40, gap: 7 }, piece: 0.8, seat: (k) => ({ x: 24 + k * 37, y: 94 }), pawn: 0.68, over: { w: 140, h: 30, size: 14 },
     house: { x: 166, y: 48 }, trees: [{ x: 230, y: 48 }, { x: 294, y: 48 }], grown: 0.92, path: [73, 100],
     arena: { x: 138, y: 9, w: 185, h: 88 }, runner: 0.58, ball: 6,
     beats: {
@@ -79,7 +79,7 @@
       const start = { x, y: y - at.pawn * 20, s: 0.3, o: 0 };
       return { start, face: table.lay(g(token(shape, at.piece, SEATS[i % 3])), start), home: { x: spaces[i].x + cell.w / 2, y: spaces[i].y + cell.h - 4, s: 1 } };
     });
-    const ending = table.lay(g(box(-over.w / 2, -over.h / 2, over.w, over.h, 6, { class: 'inked' }), text(0, at.name * 0.36, at.name, 'Game over', 'strong reverse', 'middle')), { x: cell.x + cell.w * 1.5 + cell.gap, y: cell.y + cell.h + cell.gap / 2, o: 0, s: 0.7 });
+    const ending = table.lay(g(box(-over.w / 2, -over.h / 2, over.w, over.h, 6, { class: 'inked' }), text(0, over.size * 0.36, over.size, 'The game is over.', 'strong reverse', 'middle')), { x: cell.x + cell.w * 1.5 + cell.gap, y: cell.y + cell.h + cell.gap / 2, o: 0, s: 0.7 });
     const takeTurn = (go, i) => {
       turn(go, i);
       go.move(marker, 140, at.seat(i % 3));

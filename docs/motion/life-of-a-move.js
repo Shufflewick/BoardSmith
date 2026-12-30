@@ -102,7 +102,7 @@
       pass(go, PICKS);
     }, (go) => go.together(() => goHome(go), ...steps.map(({ passed }) => () => go.move(passed, 200, { o: 0 }, 'even'))));
     onStep(CHECK, 'Check stops the move there.', (go) => { enter(go, second, CHECK, true); go.move(steps[CHECK].stopped, 180, { o: 1 }, 'even'); });
-    beat(at.told, 'Seat\u00a02 is told “Choose two cards of the same rank.”', (go) => go.together(
+    beat(at.told, 'Seat\u00a02 is told “Choose two cards of the same rank”.', (go) => go.together(
       () => go.move(second.pawn, 700, seats[2].pawn),
       ...second.picked.map((one, i) => () => go.move(one, 700, { ...seats[2].card(i), s: 1 })),
     ), at.words.told);

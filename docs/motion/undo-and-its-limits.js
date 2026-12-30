@@ -24,13 +24,14 @@
     );
   }
 
+  // The page shows Undo only to a seat that may take its last move back. Until then, and after, its place is empty.
   function undoButton(thing, { x, y, w, h, size }) {
     const face = (sheet, look) => g(box(-w / 2, -h / 2, w, h, 6, { class: sheet, 'stroke-width': 2 }), text(0, size * 0.36, size, 'Undo', `strong ${look}`, 'middle'));
     const [up, down] = [face('sheet', ''), face('inked', 'reverse')];
-    const off = g(box(-w / 2, -h / 2, w, h, 6, { class: 'ghost' }), text(0, size * 0.36, size, 'Undo', 'quiet', 'middle'), el('path', { class: 'ghost', style: 'stroke-dasharray:none', d: `M${-w * 0.32} 1H${w * 0.32}` }));
+    const off = g(box(-w / 2, -h / 2, w, h, 6, { class: 'ghost' }));
     const node = g(up, down, off);
     const whole = thing(node, { x, y });
-    const [upper, pressed, gone] = [thing(up), thing(down, { o: 0 }), thing(off, { o: 0 })];
+    const [upper, pressed, gone] = [thing(up, { o: 0 }), thing(down, { o: 0 }), thing(off)];
     return {
       node,
       target: { x: x - w / 2, y: y - h / 2, w, h },
@@ -69,10 +70,10 @@
       words: {
         plans1: { side: 'left', wrap: 230, mark: { x: 88.5, y: 120 } },
         plans2: { side: 'left', wrap: 300, mark: { x: 188, y: 262 } },
-        takesBack: { side: 'left', wrap: 260, mark: { x: 566, y: 22 } },
+        takesBack: { side: 'left', wrap: 300, mark: { x: 566, y: 22 } },
         stays: { side: 'left', wrap: 160, mark: { x: 280, y: 262 } },
         die: { side: 'below', gap: 18, shift: -20, wrap: 140, mark: { x: 331, y: 64 } },
-        refusal: { side: 'below', wrap: 220 },
+        gone: { side: 'below', wrap: 220 },
       },
     };
   }
@@ -96,15 +97,15 @@
       hop: { s: 1.12 },
       fence: { posts: [350, 42, 15, [0.42, 0.8]], shut: { x: 4, y: 230 }, open: { x: -366, y: 230 }, thud: { x: 3 }, settle: 'land', knock: { y: 4 } },
       againstFence: (from) => ({ x: from.x, y: 229 }),
-      // The words about taking back lie over what stands still, so they point at the edge of the button instead of the name.
-      name1: { x: 76, y: 358 }, name2: { x: 198, y: 358 }, takesBack: { x: 161, y: 342 }, stays: { x: -19, y: -12 },
+      // The words about seat 1 lie over what stands still, so they point at the edge of its button instead of its name.
+      name1: { x: 161, y: 342 }, name2: { x: 198, y: 358 }, takesBack: { x: 161, y: 342 }, stays: { x: -19, y: -12 },
       words: {
-        plans1: { side: 'right', wrap: 230, mark: { x: 122, y: 36 } },
+        plans1: { side: 'above', gap: 55, shift: 200, wrap: 250, mark: { x: 122, y: 36 } },
         plans2: { side: 'left', wrap: 100, mark: { x: 242, y: 142 } },
         takesBack: { side: 'above', gap: 55, shift: 200, wrap: 250, mark: { x: 56, y: 284 } },
         stays: { side: 'left', wrap: 160, mark: { x: 310, y: 142 } },
         die: { side: 'above', gap: 14, wrap: 140, mark: { x: 114, y: 190 } },
-        refusal: { side: 'above', wrap: 310 },
+        gone: { side: 'above', wrap: 310 },
       },
     };
   }
@@ -167,7 +168,6 @@
     const spin = thing(roller);
     const shown = faces.map((face, i) => thing(face, { o: i === 0 ? 1 : 0 }));
     const show = (go, from, to) => { go.cut(shown[from], { o: 0 }); go.cut(shown[to], { o: 1 }); };
-    const wasHouse = trace(1, 0, 'house');
     const wasTower = trace(1, 1, 'tower');
 
     const barrier = g(fence(...at.fence.posts));
@@ -175,35 +175,31 @@
     art.append(swing);
     const drop = thing(swing, at.fence.open);
     const shake = thing(barrier);
-    // An undo pulls the piece back towards its seat. It gets as far as the fence, and the fence sends it back.
+    // A piece on its way back to its seat gets as far as the fence, and the fence sends it back.
     const bump = (one, seat, turn, width) => (go) => {
       const from = spot(seat, turn);
       one.slide(go, 650, at.againstFence(from, width), 'fall');
       go.together(
         () => { go.move(shake, 70, at.fence.knock, 'lift'); go.move(shake, 280, { x: 0, y: 0 }, 'land'); },
         () => one.slide(go, 650, from, 'land'),
-        () => undo[seat].close(go),
       );
     };
 
-    beat(at.name1, 'Seat\u00a01 plans two moves.', (go) => go.stagger(700, () => house1.hop(go, spot(1, 0)), () => tower1.hop(go, spot(1, 1))), words.plans1);
+    beat(at.name1, 'Seat\u00a01 plans two moves.', (go) => go.stagger(700, () => { house1.hop(go, spot(1, 0)); undo[1].open(go); }, () => tower1.hop(go, spot(1, 1))), words.plans1);
 
     const planned = spot(2, 2);
-    beat(at.name2, 'Seat\u00a02 plans one at the same time.', (go) => tree2.hop(go, planned), words.plans2);
+    beat(at.name2, 'Seat\u00a02 plans one at the same time.', (go) => { tree2.hop(go, planned); undo[2].open(go); }, words.plans2);
 
-    beat(at.takesBack, 'Seat\u00a01 takes back both moves.', (go) => {
+    beat(at.takesBack, 'Undo takes back seat\u00a01’s last move.', (go) => {
       undo[1].press(go);
       go.cut(wasTower, { o: 1 });
       tower1.hop(go, home(1, 1));
-      undo[1].press(go);
-      go.cut(wasHouse, { o: 1 });
-      house1.hop(go, home(1, 0));
     }, words.takesBack);
 
     beat({ x: planned.x + at.stays.x, y: planned.y + at.stays.y }, 'Seat\u00a02’s move stays put.', (go) => tree2.nod(go), words.stays);
 
     const rolled = spot(1, 3);
-    beat({ x: rolled.x - dieSize / 2, y: rolled.y - dieSize, w: dieSize, h: dieSize }, 'A die roll cannot be taken back.', (go) => {
+    beat({ x: rolled.x - dieSize / 2, y: rolled.y - dieSize, w: dieSize, h: dieSize }, 'Nobody can take back a die roll.', (go) => {
       go.together(
         () => roll.hop(go, rolled, 1150),
         () => go.move(spin, 1250, { r: 720 }),
@@ -213,17 +209,16 @@
       go.move(drop, 450, at.fence.shut, 'fall');
       go.move(shake, 80, at.fence.thud, 'lift');
       go.move(shake, 200, { x: 0, y: 0 }, at.fence.settle);
+      go.together(() => undo[1].close(go), () => undo[2].close(go));
     }, words.die);
 
-    // The engine's own words, which come up at the button that was pressed.
-    const refusal = (seat) => ({ cue: (go) => undo[seat].press(go), ...words.refusal });
-    beat(undo[1].target, '“Your last move led to a random draw, so it cannot be taken back.”', bump(roll, 1, 3, dieSize), refusal(1));
-    beat(undo[2].target, '“A move since then cannot be taken back, so neither can your earlier ones.”', bump(tree2, 2, 2, 36 * size), refusal(2));
+    beat(undo[1].target, 'So Undo is gone, for the roll and for the house.', bump(roll, 1, 3, dieSize), words.gone);
+    beat(undo[2].target, 'Seat\u00a02’s Undo is gone too, because its tree came before the roll.', bump(tree2, 2, 2, 36 * size), words.gone);
 
     reset((go) => {
       go.move(drop, 400, at.fence.open);
-      go.together(() => undo[1].open(go), () => undo[2].open(go), () => go.move(wasHouse, 250, { o: 0 }, 'even'), () => go.move(wasTower, 250, { o: 0 }, 'even'));
-      go.together(() => roll.back(go), () => tree2.back(go), () => { go.wait(300); show(go, 3, 0); go.cut(spin, { r: 0 }); });
+      go.move(wasTower, 250, { o: 0 }, 'even');
+      go.together(() => house1.back(go), () => roll.back(go), () => tree2.back(go), () => { go.wait(300); show(go, 3, 0); go.cut(spin, { r: 0 }); });
     });
   }
 

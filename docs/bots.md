@@ -7,8 +7,8 @@ functions, and BoardSmith searches the game's own moves with them:
 - `score` says how good a position is for a seat, from 0 (lost) to 1 (won).
 
 The search tries the seat's moves, plays random moves for every seat after each one, and scores
-where it ends up. The move whose playouts score best for the bot's seat is the one it makes. Because
-the search only ever plays the moves your rules offer, a bot never makes an illegal move, and a rule
+where it ends up. Moves that score well for the bot's seat are tried more often, and the one tried most is the one it
+makes. Because the search only ever plays the moves your rules offer, a bot never makes an illegal move, and a rule
 change needs no bot change.
 
 This page assumes you have a game from [Getting started](./getting-started.md) and know how moves

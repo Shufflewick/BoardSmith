@@ -100,19 +100,16 @@
       node.append(el('path', { class: 'rule', d: [-1, 1].map((side) => `M${(side * spot.w) / 6} 1V${spot.h - 1}`).join('') }));
       return PIECES.map(([shape, fill], i) => later(node, g(token(shape, (spot.h - 14) / 40, fill)), { x: ((i - 1) * spot.w) / 3, y: spot.h - 6, s: 0.4 }, { s: 1 }));
     };
-    // The page BoardSmith builds: a player and the moves, as buttons.
+    // The table BoardSmith draws: what is shared in the middle, and a hand under it with a ring on each card that may be played.
     const table = (parent, spot) => {
       const node = frame(parent, spot);
-      const [seat, ...moves] = [
-        later(node, g(token('pawn', (spot.h - 14) / 40, 'var(--seat-1)')), { x: -spot.w * 0.27, y: spot.h - 6 }),
-        ...[0.32, 0.68].map((down) => later(node, g(box(-spot.w * 0.24, -5.5, spot.w * 0.48, 11, 3, { class: 'inked' })), { x: spot.w * 0.16, y: spot.h * down })),
-      ];
-      const press = (go, i) => {
-        go.move(moves[i].face, 130, { s: 0.85 }, 'lift');
-        go.move(moves[i].face, 130, { s: 1 }, 'land');
-        hop(go, seat);
-      };
-      return { all: [seat, ...moves], press };
+      const [w, h] = [12, spot.h * 0.34];
+      const plain = (...rest) => g(box(-w / 2, -h / 2, w, h, 2, { class: 'sheet', 'stroke-width': 1.5 }), box(-3, -1, 6, 2, 1, { class: 'inked' }), ...rest);
+      const ring = () => box(-w / 2 - 1.5, -h / 2 - 1.5, w + 3, h + 3, 3, { style: 'fill:none;stroke:var(--back);stroke-width:2.5' });
+      const [shared, own] = [spot.h * 0.27, spot.h * 0.73];
+      const middle = later(node, g(box(-spot.w * 0.4, -h / 2 - 3, spot.w * 0.8, h + 6, 4, { class: 'rule', style: 'stroke-width:1.5' }), ...[-9, 9].map((x) => put(x, 0, plain()))), { x: 0, y: shared });
+      const hand = [0, 1, 2, 3].map((i) => later(node, plain(...(i % 2 ? [] : [ring()])), { x: (i - 1.5) * 20, y: own }));
+      return { all: [middle, ...hand], press: (go, i) => hop(go, hand[i * 2]) };
     };
     const [byHand, helped] = PATHS.map(({ name, steps }, k) => {
       const node = panel(at.path(k));

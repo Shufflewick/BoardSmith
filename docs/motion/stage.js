@@ -87,7 +87,8 @@ const bsm = (() => {
   const token = (shape, size, fill) => el('path', { class: 'piece', d: SHAPES[shape], transform: `scale(${size})`, 'stroke-width': 2 / size, style: `fill:${fill}` });
   const ghost = (shape, size) => el('path', { class: 'ghost', d: SHAPES[shape], transform: `scale(${size})`, style: `stroke-width:${2 / size};stroke-dasharray:${4 / size} ${5 / size}` });
 
-  const NARROW_BELOW = 600;
+  // Narrower than this, the wide picture would shrink its smallest words below 12px.
+  const NARROW_BELOW = 680;
   // Pacing, in milliseconds. A film says how long its movements take. It never says when words come or go.
   const PACE = { swap: 120, lead: 1000, settle: 400, base: 1000, perWord: 250, finale: 1400, restart: 500 };
   // What the engine says is quoted whole, so words with a quote may be longer than the rest.

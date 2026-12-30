@@ -1,4 +1,4 @@
-(({ el, g, text, box, suit, card, cardHeight, token }) => {
+(({ el, g, text, box, card, cardHeight, token }) => {
   // The pile shows the seven of hearts, so the nine and the seven may be played, and the eight once eights are free.
   const PILE = '7h';
   const HAND = ['9h', '7c', '8c', 'Ks', '2d'];
@@ -70,12 +70,12 @@
       const w = at.w - at.head.x * 2;
       const size = narrow ? 14 : 17;
       const [top, tall] = narrow ? [28, 31] : [37, 37];
-      const [each, high, y] = narrow ? [46, 34, 84] : [61, 46, 110];
+      // Two to a row, called by name as the panel calls them.
+      const [each, high, y, down, small] = narrow ? [75, 21, 74, 24, 12.4] : [100, 28, 96, 33, 14];
       place(inside, at.head.x, top, box(0, 0, w, tall, 6, { class: 'inked' }), text(w / 2, tall / 2 + size * 0.35, size, 'Play a card', 'strong reverse', 'middle'));
-      return CHOICES.map((name, i) => arrival(place(inside, at.head.x + each / 2 + (i * (w - each)) / 2, y,
+      return CHOICES.map((name, i) => arrival(place(inside, at.head.x + each / 2 + (i % 2) * (w - each), y + Math.floor(i / 2) * down,
         box(-each / 2, -high / 2, each, high, 6, { class: 'sheet', 'stroke-width': 2 }),
-        text(narrow ? -8 : -10, size * 0.36, size, name[0], 'strong', 'middle'),
-        suit(name[1], narrow ? 8 : 10, 0, narrow ? 13 : 16, name[1] === 'h' ? undefined : 'var(--ink)')), { s: 0.6 }));
+        text(0, small * 0.36, small, `${name[0]} of ${name[1] === 'h' ? 'hearts' : 'clubs'}`, 'strong', 'middle')), { s: 0.6 }));
     })();
 
     // Board: the same cards stand up out of the hand.
@@ -149,7 +149,7 @@
       go.stagger(300, ...board.slice(0, 2).map((one) => () => one.raise(go)));
     }, { side: 'below', ...(narrow ? { gap: 20, shift: 44 } : { gap: 26, shift: 27 }), mark: onName(1) });
 
-    beat(sheetBox(2), 'A bot plays out each one and picks the best.', (go) => {
+    beat(sheetBox(2), 'A bot plays each one out before it picks.', (go) => {
       go.stagger(600, ...bot.tries.slice(0, 2).map((one) => () => one(go)));
       bot.pick(go);
     }, { side: 'above', mark: onName(2) });
