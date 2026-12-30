@@ -173,8 +173,60 @@ async function assertDetailsSpanCard(page) {
   assert(drawn.details.top >= drawn.above, `the details start at ${drawn.details.top}px, above the end of the token, name and stats at ${drawn.above}px`);
   assert(Math.abs(empty.inner.bottom - empty.above) < 1, `a card with no details keeps ${empty.inner.bottom - empty.above}px for them`);
 }
-// Which seats a list of players marks as waited on, ringed or dimmed, in seat order.
-const waitMarks = (page, selector) => tableOf(page).locator(selector).evaluateAll((all) => all.map((seat) => ({ waited: seat.classList.contains('is-waited'), idle: seat.classList.contains('is-idle'), ring: seat.querySelector('.tok .ring') !== null })));
+// Which seats a list of players marks as waited on, in seat order.
+const waitMarks = (page, selector) => tableOf(page).locator(selector).evaluateAll((all) => all.map((seat) => ({ waited: seat.classList.contains('is-waited'), ring: seat.querySelector('.tok .ring') !== null })));
+// Every token in a list of players as it is drawn, its opacity included: its letter and its shape need WCAG's contrast, and so does a waited seat's ring at the faintest point of its pulse (#2252).
+async function assertTokensRead(page, selector) {
+  const seen = await tableOf(page).locator(selector).evaluateAll((all) => {
+    const context = Object.assign(document.createElement('canvas'), { width: 1, height: 1 }).getContext('2d', { willReadFrequently: true });
+    const over = (color, under, alpha = 1) => {
+      context.globalAlpha = 1;
+      context.fillStyle = `rgb(${under.join(' ')})`;
+      context.fillRect(0, 0, 1, 1);
+      context.globalAlpha = alpha;
+      context.fillStyle = color;
+      context.fillRect(0, 0, 1, 1);
+      return [...context.getImageData(0, 0, 1, 1).data.slice(0, 3)];
+    };
+    const ancestors = (node) => (node ? [node, ...ancestors(node.parentElement)] : []);
+    const opacity = (node) => ancestors(node).reduce((product, at) => product * Number(getComputedStyle(at).opacity), 1);
+    const luminance = (rgb) => rgb.map((c) => c / 255).map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)).reduce((sum, c, i) => sum + c * [0.2126, 0.7152, 0.0722][i], 0);
+    const contrast = (a, b) => {
+      const [dark, light] = [luminance(a), luminance(b)].sort((x, y) => x - y);
+      return (light + 0.05) / (dark + 0.05);
+    };
+    return all.map((seat) => {
+      const token = seat.querySelector('.seat-token');
+      const behind = ancestors(token).reverse().reduce((under, node) => over(getComputedStyle(node).backgroundColor, under), [255, 255, 255]);
+      const shape = token.querySelector('.shape path');
+      const { fill, stroke } = getComputedStyle(shape);
+      const drawn = (color) => over(color, behind, opacity(shape));
+      const ring = token.querySelector('.ring');
+      const faintest = ring && ring.getAnimations().map((throb) => {
+        const { delay, duration } = throb.effect.getTiming();
+        throb.pause();
+        const strengths = [0, 0.25, 0.5, 0.75].map((part) => {
+          throb.currentTime = delay + part * duration;
+          return opacity(ring);
+        });
+        throb.play();
+        return Math.min(...strengths);
+      })[0];
+      return {
+        seat: seat.dataset.seat,
+        letter: contrast(drawn(getComputedStyle(token.querySelector('.ini')).color), drawn(fill)),
+        shape: Math.max(contrast(drawn(fill), behind), contrast(drawn(stroke), behind)),
+        ...(ring ? { ring: contrast(over(getComputedStyle(ring.querySelector('path')).stroke, behind, faintest), behind) } : {}),
+        width: token.getBoundingClientRect().width,
+      };
+    });
+  });
+  const waited = seen.filter(({ ring }) => ring !== undefined);
+  assert(seen.length === 2 && waited.length === 1, `${selector} draws ${JSON.stringify(seen)}, not two tokens with one ringed`);
+  for (const { seat, letter, shape } of seen) assert(letter >= 4.5 && shape >= 3, `seat ${seat}'s letter reads at ${letter.toFixed(2)} and its shape at ${shape.toFixed(2)}, under 4.5 and 3`);
+  assert(waited[0].ring >= 3, `the ring fades to ${waited[0].ring.toFixed(2)}, under 3`);
+  assert(waited[0].width > 1.1 * seen.find(({ ring }) => ring === undefined).width, `the waited token is no larger than the other: ${JSON.stringify(seen)}`);
+}
 const cards = (page) => tableOf(page).locator('.side-scroll .player-card').evaluateAll((all) => all.map((card) => card.querySelector('.player-name').textContent + (card.querySelector('.you-badge') ? ' (You)' : '')));
 
 await runBrowserRegression({ script: 'stepped-table-browser.mjs', stepped: { files: { 'src/rules/index.ts': RULES, 'src/ui/Board.vue': BOARD, 'src/ui/Stats.vue': STATS, 'src/ui/Details.vue': DETAILS, 'src/ui/index.ts': UI, 'src/ui/preferences.ts': PREFERENCES, 'boardsmith.json': CONFIG } }, actionPanel: 'never chosen', engines: ['chromium', 'webkit'] }, async ({ launch, hostUrl }) => {
@@ -185,10 +237,23 @@ await runBrowserRegression({ script: 'stepped-table-browser.mjs', stepped: { fil
       const named = await waitUntil(() => cards(desktop), (seen) => seen.length === 2);
       assert(JSON.stringify(named) === JSON.stringify(['Seat 1 (You)', 'Seat 2']), `the cards read ${JSON.stringify(named)}`);
     });
-    await check('desktop: the seat the table waits on has a ringed token and the other a dimmed one (#2222)', async () => {
+    await check('desktop: only the seat the table waits on has a ringed token (#2222)', async () => {
       const marks = await waitUntil(() => waitMarks(desktop, '.side-scroll .player-card'), (seen) => seen.length === 2);
-      assert(JSON.stringify(marks) === JSON.stringify([{ waited: true, idle: false, ring: true }, { waited: false, idle: true, ring: false }]), `the cards are marked ${JSON.stringify(marks)}`);
+      assert(JSON.stringify(marks) === JSON.stringify([{ waited: true, ring: true }, { waited: false, ring: false }]), `the cards are marked ${JSON.stringify(marks)}`);
     });
+    for (const colorScheme of ['light', 'dark']) {
+      await check(`${colorScheme}: every player's token reads in the cards, the rail and the phone strip, whoever the table waits on (#2252)`, async () => {
+        const wide = await open(browser, hostUrl, 1, DESKTOP, false, colorScheme);
+        await assertTokensRead(wide, '.side-scroll .player-card');
+        await tableOf(wide).locator('.side-edge').click();
+        await tableOf(wide).locator('.side-scroll .seat-strip').waitFor();
+        await assertTokensRead(wide, '.side-scroll .strip-tokens .pt');
+        await wide.close();
+        const narrow = await open(browser, hostUrl, 1, PHONE, true, colorScheme);
+        await assertTokensRead(narrow, '.mobile-strip__players .pt');
+        await narrow.close();
+      });
+    }
     await check("desktop: a game's player details span the card below the token, name and stats, and take no room when they draw nothing (#2197)", () => assertDetailsSpanCard(desktop));
     await check("desktop: a board reads the time limit's deadline on its own clock, and the same one after its page reloads", async () => {
       const deadline = async (page) => Number(await waitUntil(() => tableOf(page).getByTestId('deadline').textContent(), (text) => text !== ''));
@@ -319,9 +384,9 @@ await runBrowserRegression({ script: 'stepped-table-browser.mjs', stepped: { fil
       await toggle.click();
       assert((await toggle.locator('[data-bs-unread]').count()) === 0, 'the menu button still counts lines the player has seen');
     });
-    await check("phone: once seat 1 has moved, the strip rings seat 2's token, the seat the table now waits on, and dims seat 1's (#2222)", async () => {
+    await check("phone: once seat 1 has moved, the strip rings seat 2's token, the seat the table now waits on, and no other (#2222)", async () => {
       const strip = await waitUntil(() => waitMarks(phone, '.mobile-strip__players .pt'), (seen) => seen[1]?.waited === true);
-      assert(JSON.stringify(strip) === JSON.stringify([{ waited: false, idle: true, ring: false }, { waited: true, idle: false, ring: true }]), `the strip is marked ${JSON.stringify(strip)}`);
+      assert(JSON.stringify(strip) === JSON.stringify([{ waited: false, ring: false }, { waited: true, ring: true }]), `the strip is marked ${JSON.stringify(strip)}`);
     });
     await check("phone: a game's player details span the open menu's card, and stay out of the strip (#2197)", async () => {
       const toggle = tableOf(phone).locator('[data-testid="bs-menu-toggle"]');

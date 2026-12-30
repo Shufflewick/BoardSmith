@@ -133,7 +133,7 @@ const CROSS = 'M20 20 80 80M80 20 20 80';
 .tok .ring path {
   fill: var(--bsg-accent);
   stroke: var(--bsg-accent);
-  stroke-width: 8px;
+  stroke-width: 10px;
 }
 .tok .out-cross path {
   fill: none;
@@ -145,15 +145,13 @@ const CROSS = 'M20 20 80 80M80 20 20 80';
   stroke: var(--tok-halo);
   stroke-width: 6px;
 }
+/* The ring alone says who is waited on, so even at its faintest it keeps 3:1 against the panel (#2252). */
 @keyframes tok-throb {
   0%, 100% { transform: scale(1); opacity: 1; }
-  50% { transform: scale(0.92); opacity: 0.35; }
+  50% { transform: scale(0.92); opacity: 0.75; }
 }
 .bs-reduce-motion .tok .ring {
   animation: none;
-}
-.bs-reduce-motion .tok .ring path {
-  stroke-width: 10px;
 }
 .tok .ini {
   position: absolute;
