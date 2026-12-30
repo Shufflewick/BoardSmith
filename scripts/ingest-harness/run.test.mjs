@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { spawnSync, execFileSync } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, realpathSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { fixtureSandbox } from '../../src/testing/fixture-sandbox.test-helper.ts';
@@ -32,28 +33,40 @@ function git(sandbox, args) {
   return execFileSync('git', args, { env: sandbox.env, encoding: 'utf8' });
 }
 
-// Names a rulebook that is not there, so a stage that accepts its folder stops before the copy.
+// A stage command with a clean repository holding the rulebook it names.
 function stageArgs(sandbox, ...workDir) {
-  return ['stage', ...workDir, '--source', path.join(sandbox.root, 'missing.pdf'), '--expect-hash', '0'.repeat(64), '--reference-repo', sandbox.root];
+  const reference = path.join(sandbox.root, 'reference');
+  const rulebook = path.join(reference, 'rules.pdf');
+  git(sandbox, ['init', '-q', reference]);
+  writeFileSync(rulebook, 'a rulebook');
+  git(sandbox, ['-C', reference, 'add', 'rules.pdf']);
+  git(sandbox, ['-C', reference, '-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '-q', '-m', 'rulebook']);
+  const hash = createHash('sha256').update('a rulebook').digest('hex');
+  return ['stage', ...workDir, '--source', rulebook, '--expect-hash', hash, '--reference-repo', reference];
 }
 
 describe('ingest harness work dir', () => {
-  it('refuses to stage without a rulebook, its hash and its repository, and leaves the folder untouched', () => {
-    const sandbox = fixtureSandbox('bs-harness-norulebook-');
+  it.each([
+    ['--source and --reference-repo are missing', (args) => args.filter((_, i) => ![3, 4, 7, 8].includes(i)), "'stage' needs --source, --reference-repo:"],
+    ['--source names no file', (args) => args.with(4, `${args[4]}x`), '--source does not exist'],
+    ['--expect-hash is not the hash of --source', (args) => args.with(6, '0'.repeat(64)), '--expect-hash mismatch'],
+    ['--reference-repo is not a repository', (args) => args.with(8, `${args[8]}x`), 'could not run git status'],
+  ])('refuses to stage when %s, and leaves the last run untouched', (_label, spoil, reason) => {
+    const sandbox = fixtureSandbox('bs-harness-badflag-', { tools: ['git'] });
     const workDir = path.join(sandbox.root, 'run');
     mkdirSync(workDir);
     writeStageMarker(workDir);
     writeFileSync(path.join(workDir, 'keep.txt'), 'from the last run');
 
-    const res = runHarness(sandbox, ['stage', '--work-dir', workDir, '--expect-hash', '0'.repeat(64)]);
+    const res = runHarness(sandbox, spoil(stageArgs(sandbox, '--work-dir', workDir)));
 
     expect(existsSync(path.join(workDir, 'keep.txt'))).toBe(true);
     expect(res.status).toBe(1);
-    expect(res.stderr).toContain("'stage' needs --source, --reference-repo:");
+    expect(res.stderr).toContain(reason);
   });
 
   it('refuses an existing --work-dir it did not stage, and leaves it untouched', () => {
-    const sandbox = fixtureSandbox('bs-harness-refuse-');
+    const sandbox = fixtureSandbox('bs-harness-refuse-', { tools: ['git'] });
     const victim = path.join(sandbox.root, 'victim');
     mkdirSync(victim);
     writeFileSync(path.join(victim, 'keep.txt'), 'mine');
@@ -66,7 +79,7 @@ describe('ingest harness work dir', () => {
   });
 
   it('recreates an existing --work-dir that an earlier stage made', () => {
-    const sandbox = fixtureSandbox('bs-harness-restage-');
+    const sandbox = fixtureSandbox('bs-harness-restage-', { tools: ['git'] });
     const workDir = path.join(sandbox.root, 'run');
     mkdirSync(workDir);
     writeStageMarker(workDir);
@@ -79,7 +92,7 @@ describe('ingest harness work dir', () => {
   });
 
   it('refuses a folder whose state file was copied from another staged folder, and leaves it untouched', () => {
-    const sandbox = fixtureSandbox('bs-harness-copied-');
+    const sandbox = fixtureSandbox('bs-harness-copied-', { tools: ['git'] });
     const staged = path.join(sandbox.root, 'staged');
     const victim = path.join(sandbox.root, 'victim');
     mkdirSync(staged);
@@ -95,7 +108,7 @@ describe('ingest harness work dir', () => {
   });
 
   it('refuses the home folder even when it holds a state file naming itself', () => {
-    const sandbox = fixtureSandbox('bs-harness-home-');
+    const sandbox = fixtureSandbox('bs-harness-home-', { tools: ['git'] });
     const home = sandbox.env.HOME;
     writeStageMarker(home);
     writeFileSync(path.join(home, 'keep.txt'), 'mine');
@@ -108,7 +121,7 @@ describe('ingest harness work dir', () => {
   });
 
   it('refuses the home folder named with its case changed on a case-insensitive disk', (ctx) => {
-    const sandbox = fixtureSandbox('bs-harness-homecase-');
+    const sandbox = fixtureSandbox('bs-harness-homecase-', { tools: ['git'] });
     const home = sandbox.env.HOME;
     const recased = home.toUpperCase();
     if (!existsSync(recased)) ctx.skip();
@@ -123,7 +136,7 @@ describe('ingest harness work dir', () => {
   });
 
   it('refuses a folder that holds the home folder, even with a state file naming itself', () => {
-    const sandbox = fixtureSandbox('bs-harness-homeparent-');
+    const sandbox = fixtureSandbox('bs-harness-homeparent-', { tools: ['git'] });
     const parent = path.dirname(sandbox.env.HOME);
     writeStageMarker(parent);
     writeFileSync(path.join(sandbox.env.HOME, 'keep.txt'), 'mine');
@@ -136,7 +149,7 @@ describe('ingest harness work dir', () => {
   });
 
   it('refuses a folder that holds the BoardSmith checkout', () => {
-    const sandbox = fixtureSandbox('bs-harness-repoparent-');
+    const sandbox = fixtureSandbox('bs-harness-repoparent-', { tools: ['git'] });
     const repoParent = path.resolve(path.dirname(RUN), '..', '..', '..');
     // On Windows the temp folder, and so the sandbox home, sits inside the user folder that holds the checkout.
     const home = path.parse(repoParent).root;
@@ -148,7 +161,7 @@ describe('ingest harness work dir', () => {
   });
 
   it('refuses the root folder, since it holds the home folder', () => {
-    const sandbox = fixtureSandbox('bs-harness-root-');
+    const sandbox = fixtureSandbox('bs-harness-root-', { tools: ['git'] });
 
     const res = runHarness(sandbox, stageArgs(sandbox, '--work-dir', '/'));
 
@@ -161,7 +174,7 @@ describe('ingest harness work dir', () => {
     ['JSON null', 'null', 'does not name the folder it was written for'],
     ['invalid JSON', '{not json', 'is not valid JSON'],
   ])('refuses a folder whose state file is %s, and leaves it untouched', (_label, contents, reason) => {
-    const sandbox = fixtureSandbox('bs-harness-badstate-');
+    const sandbox = fixtureSandbox('bs-harness-badstate-', { tools: ['git'] });
     const victim = path.join(sandbox.root, 'victim');
     mkdirSync(victim);
     writeFileSync(path.join(victim, '.harness-stage-state.json'), contents);
@@ -175,7 +188,7 @@ describe('ingest harness work dir', () => {
   });
 
   it('refuses a folder whose state file cannot be read, and leaves it untouched', () => {
-    const sandbox = fixtureSandbox('bs-harness-unreadable-');
+    const sandbox = fixtureSandbox('bs-harness-unreadable-', { tools: ['git'] });
     const victim = path.join(sandbox.root, 'victim');
     mkdirSync(path.join(victim, '.harness-stage-state.json'), { recursive: true });
     writeFileSync(path.join(victim, 'keep.txt'), 'mine');
@@ -188,7 +201,7 @@ describe('ingest harness work dir', () => {
   });
 
   it('refuses a folder with a .git at its top even when it holds a state file naming itself', () => {
-    const sandbox = fixtureSandbox('bs-harness-checkout-');
+    const sandbox = fixtureSandbox('bs-harness-checkout-', { tools: ['git'] });
     const checkout = path.join(sandbox.root, 'checkout');
     mkdirSync(path.join(checkout, '.git'), { recursive: true });
     writeStageMarker(checkout);
@@ -201,7 +214,7 @@ describe('ingest harness work dir', () => {
   });
 
   it('refuses the BoardSmith checkout it runs from', () => {
-    const sandbox = fixtureSandbox('bs-harness-repo-');
+    const sandbox = fixtureSandbox('bs-harness-repo-', { tools: ['git'] });
     const repoRoot = path.resolve(path.dirname(RUN), '..', '..');
 
     const res = runHarness(sandbox, stageArgs(sandbox, '--work-dir', repoRoot));
@@ -211,10 +224,11 @@ describe('ingest harness work dir', () => {
   });
 
   it('re-stages a --work-dir whose earlier stage failed partway, and drive says that stage did not finish', () => {
-    const sandbox = fixtureSandbox('bs-harness-failed-');
+    const sandbox = fixtureSandbox('bs-harness-failed-', { tools: ['git'] });
     const workDir = path.join(sandbox.root, 'run');
     const args = stageArgs(sandbox, '--work-dir', workDir);
 
+    // The sandbox forbids the worker threads the skill install starts, so stage fails after it makes its folder.
     const first = runHarness(sandbox, args);
     expect(first.status).toBe(1);
     const drive = runHarness(sandbox, ['drive', '--work-dir', workDir]);
@@ -227,7 +241,7 @@ describe('ingest harness work dir', () => {
   });
 
   it('stages into a fresh folder under the temp directory when no --work-dir is given', () => {
-    const sandbox = fixtureSandbox('bs-harness-default-');
+    const sandbox = fixtureSandbox('bs-harness-default-', { tools: ['git'] });
 
     const res = runHarness(sandbox, stageArgs(sandbox));
 

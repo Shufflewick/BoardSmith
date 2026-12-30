@@ -70,7 +70,7 @@ reference repo's baseline HEAD) rather than re-deriving it.
 ### `stage`
 
 Creates `{workDir}` (recreating it only if an earlier `stage` made it), installs this repo's **current working tree's** skill text
-into it project-locally (`node bin/boardsmith.js claude --local --force`), verifies the install
+into it project-locally (`node bin/boardsmith.js skills install --local --force`), verifies the install
 landed, asserts the operator's global `~/.claude/skills/` tree was untouched, verifies the
 reference repo's source hash and cleanliness, and copies the source rulebook into
 `{workDir}/source-under-test/`.

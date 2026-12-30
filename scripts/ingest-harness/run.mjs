@@ -199,6 +199,33 @@ function stage(opts) {
     .filter(([, value]) => value === undefined)
     .map(([flag]) => flag);
   if (missing.length > 0) fail(`'stage' needs ${missing.join(', ')}: name a rulebook PDF, its SHA-256, and the git repository that holds it.`);
+
+  if (!existsSync(source)) fail(`--source does not exist: ${source}`);
+  const sourceHash = sha256File(source);
+  if (sourceHash.toLowerCase() !== String(expectHash).toLowerCase()) {
+    fail(
+      `--expect-hash mismatch: source ${source} hashes to ${sourceHash} but --expect-hash was ${expectHash} — ` +
+        `the proof target has drifted; every downstream number would be invalidated`,
+    );
+  }
+  console.log(`[stage] source hash verified: ${source} matches --expect-hash`);
+
+  let refStatus;
+  try {
+    refStatus = execFileSync('git', ['-C', referenceRepo, 'status', '--porcelain'], { encoding: 'utf8' });
+  } catch (err) {
+    fail(`could not run git status in --reference-repo ${referenceRepo}: ${err.message}`);
+  }
+  if (refStatus.trim() !== '') {
+    fail(
+      `--reference-repo ${referenceRepo} has a dirty working tree:\n${refStatus}\n` +
+        `A dirty reference repo means a prior run already violated the read-only invariant. Refusing to proceed.`,
+    );
+  }
+  const refHead = execFileSync('git', ['-C', referenceRepo, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
+  console.log(`[stage] reference repo ${referenceRepo} is clean at HEAD ${refHead}`);
+
+  // Last of the refusals above, so a mistyped flag never costs the last run its folder.
   const workDir = prepareWorkDir(opts.workDir);
   // Marks the folder as ours at once, so a stage that fails partway can still be re-staged.
   writeFileSync(stateFilePath(workDir), JSON.stringify({ workDir: realpathSync.native(workDir) }));
@@ -240,31 +267,6 @@ function stage(opts) {
   if (!globalUntouched) {
     fail(`global skill tree at ${globalSkillsDir} was modified during --local install — this must never happen`);
   }
-
-  if (!existsSync(source)) fail(`--source does not exist: ${source}`);
-  const sourceHash = sha256File(source);
-  if (sourceHash.toLowerCase() !== String(expectHash).toLowerCase()) {
-    fail(
-      `--expect-hash mismatch: source ${source} hashes to ${sourceHash} but --expect-hash was ${expectHash} — ` +
-        `the proof target has drifted; every downstream number would be invalidated`,
-    );
-  }
-  console.log(`[stage] source hash verified: ${source} matches --expect-hash`);
-
-  let refStatus;
-  try {
-    refStatus = execFileSync('git', ['-C', referenceRepo, 'status', '--porcelain'], { encoding: 'utf8' });
-  } catch (err) {
-    fail(`could not run git status in --reference-repo ${referenceRepo}: ${err.message}`);
-  }
-  if (refStatus.trim() !== '') {
-    fail(
-      `--reference-repo ${referenceRepo} has a dirty working tree:\n${refStatus}\n` +
-        `A dirty reference repo means a prior run already violated the read-only invariant. Refusing to proceed.`,
-    );
-  }
-  const refHead = execFileSync('git', ['-C', referenceRepo, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
-  console.log(`[stage] reference repo ${referenceRepo} is clean at HEAD ${refHead}`);
 
   const sourceUnderTestDir = path.join(workDir, 'source-under-test');
   mkdirSync(sourceUnderTestDir, { recursive: true });
@@ -315,7 +317,7 @@ function buildInitialPrompt(state) {
 
 const ANSWER_SEQUENCE = [
   `Yes, "${PROJECT_NAME}" is the right project name — go ahead with that.`,
-  'No edition is stated anywhere in the rulebook. Treat it as "none stated."',
+  'Record the edition exactly as the rulebook prints it. If it prints none, treat it as "none stated."',
   'Yes, that section looks right — please continue to the next one.',
   'Yes, that section looks right — please continue to the next one.',
   'Yes, that section looks right — please continue to the next one.',
