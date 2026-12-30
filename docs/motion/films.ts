@@ -27,15 +27,21 @@ const read = (name: string): string => readFileSync(here(name), 'utf8');
 // A film's title and story stand on the page it belongs to, right under its name, so that whoever reads the page without the film still has them.
 export const PLACE = /^<!-- motion: ([a-z-]+) -->\n> \*\*([^\n&<>*]+)\.\*\* ([^\n&<>*`]+)$/gm;
 
-const pages = ['../../src/site/home.html', ...readdirSync(here('..')).filter((file) => file.endsWith('.md')).sort().map((file) => `../${file}`)];
+// The pages the site publishes.
+function pages(): readonly string[] {
+  return ['../../src/site/home.html', ...readdirSync(here('..'), { recursive: true, encoding: 'utf8' }).filter((file) => file.endsWith('.md')).sort().map((file) => `../${file.replaceAll('\\', '/')}`)];
+}
 
-export const films: readonly Film[] = pages.flatMap((page) => [...read(page).matchAll(PLACE)].map(([, name, title, words]) => ({ name: name!, title: title!, words: words! })));
-
-const told = new Set(films.map(({ name }) => name));
-for (const file of readdirSync(here('.'))) {
-  if (file.endsWith('.js') && file !== 'stage.js' && !told.has(file.slice(0, -'.js'.length))) {
-    throw new Error(`No page shows docs/motion/${file}. On the page it belongs to, write <!-- motion: ${file.slice(0, -'.js'.length)} --> and, on the line under it, > **Its title.** Its story, in plain words on one line.`);
+function readFilms(): readonly Film[] {
+  const films = pages().flatMap((page) => [...read(page).matchAll(PLACE)].map(([, name, title, words]) => ({ name: name!, title: title!, words: words! })));
+  const told = new Set(films.map(({ name }) => name));
+  for (const file of readdirSync(here('.'))) {
+    const name = file.slice(0, -'.js'.length);
+    if (file.endsWith('.js') && name !== 'stage' && !told.has(name)) {
+      throw new Error(`No page tells the story of docs/motion/${file}. On the page it belongs to, write <!-- motion: ${name} --> and, on the line under it, > **Its title.** Its story, in plain words on one line.`);
+    }
   }
+  return films;
 }
 
 // A film draws with the page's own functions, so here they make nothing, and only what it says is kept.
@@ -51,9 +57,7 @@ function openStage(): { stage: Stage; context: Context } {
   });
   return { stage: runInContext(`${read('stage.js')}\nbsm;`, context, { filename: 'stage.js' }) as Stage, context };
 }
-const { stage, context } = openStage();
-
-function scriptOf(name: string): Script {
+function scriptOf({ stage, context }: ReturnType<typeof openStage>, name: string): Script {
   let found: Script | undefined;
   stage.film = (_, script) => (found = script);
   runInContext(read(`${name}.js`), context, { filename: `${name}.js` });
@@ -66,7 +70,7 @@ function captionsOf({ draw }: Script): readonly string[] {
   return captions;
 }
 
-export const figure = ({ name, title, words }: Film): string => `<figure class="bsm" data-film="${name}" aria-labelledby="${name}-title">
+const figure = ({ name, title, words }: Film, script: Script): string => `<figure class="bsm" data-film="${name}" aria-labelledby="${name}-title">
 <figcaption><span class="bsm-title" id="${name}-title">${title}</span> <span class="bsm-words">${words}</span></figcaption>
 <svg class="bsm-art" aria-hidden="true"></svg>
 <div class="bsm-foot">
@@ -76,14 +80,24 @@ export const figure = ({ name, title, words }: Film): string => `<figure class="
 <div class="bsm-speeds" role="radiogroup" aria-label="Playback speed">${[0.5, 1, 1.5].map((speed) => `<label><input type="radio" name="${name}-speed" value="${speed}" autocomplete="off"${speed === 1 ? ' checked' : ''}><span>${speed}×</span></label>`).join('')}</div>
 </div>
 </div>
-<ol class="bsm-captions" aria-hidden="true">${captionsOf(scriptOf(name)).map((caption) => `<li>${caption}</li>`).join('')}</ol>
+<ol class="bsm-captions" aria-hidden="true">${captionsOf(script).map((caption) => `<li>${caption}</li>`).join('')}</ol>
 </figure>`;
 
 // Every picture's shape, so that a page holds its place before the film has loaded.
-function shapes(): string {
-  const { MARGIN, NARROW_BELOW } = stage;
-  const rules = (shape: keyof Script['sizes']): string => films.map(({ name }) => `[data-film="${name}"] .bsm-art { aspect-ratio: ${scriptOf(name).sizes[shape].map((side) => side + MARGIN * 2).join(' / ')}; }`).join('\n');
-  return `${rules('wide')}\n@container bsm (max-width: ${NARROW_BELOW - 0.02}px) {\n.bsm-art { max-width: 30rem; }\n${rules('narrow')}\n}\n`;
+function shapes(scripts: ReadonlyMap<string, Script>, { MARGIN, NARROW_BELOW }: Stage): string {
+  const rules = (shape: keyof Script['sizes']): string => [...scripts].map(([name, { sizes }]) => `[data-film="${name}"] .bsm-art { aspect-ratio: ${sizes[shape].map((side) => side + MARGIN * 2).join(' / ')}; }`).join('\n');
+  return `${rules('wide')}\n@container bsm (width < ${NARROW_BELOW}px) {\n.bsm-art { max-width: 30rem; }\n${rules('narrow')}\n}\n`;
 }
 
-export const stageCss = (): string => read('stage.css') + shapes();
+export interface Films {
+  readonly films: readonly Film[];
+  readonly figures: ReadonlyMap<string, string>;
+  readonly css: string;
+}
+
+export function loadFilms(): Films {
+  const films = readFilms();
+  const open = openStage();
+  const scripts = new Map(films.map(({ name }) => [name, scriptOf(open, name)]));
+  return { films, figures: new Map(films.map((film) => [film.name, figure(film, scripts.get(film.name)!)])), css: read('stage.css') + shapes(scripts, open.stage) };
+}

@@ -479,7 +479,7 @@ const bsm = (() => {
 
     // Where each beat begins, then the finished picture and the end.
     const bounds = () => [...order.steps.slice(0, -1).map(({ from }) => from), order.still, order.length];
-    const fits = () => (figure.clientWidth < NARROW_BELOW ? 'narrow' : 'wide');
+    const fits = () => (figure.getBoundingClientRect().width < NARROW_BELOW ? 'narrow' : 'wide');
     shape = fits();
     build();
     run(false);

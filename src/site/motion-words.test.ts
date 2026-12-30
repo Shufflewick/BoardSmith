@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { films as stories } from '../../docs/motion/films.js';
+import { loadFilms } from '../../docs/motion/films.js';
+
+// Links the pages that tell the stories, so `--changed` runs this when one alone changes.
+import.meta.glob(['/docs/**/*.md', './home.html'], { query: '?raw' });
 
 const raw = (files: Record<string, unknown>) => files as Record<string, string>;
 const films = raw(import.meta.glob('/docs/motion/*.js', { query: '?raw', import: 'default', eager: true }));
@@ -10,7 +13,7 @@ const says = (words: string) => [`'${words}'`, `\`${words.replace(/^Seat 1 /, 'S
 
 describe('the words in the motion graphics', () => {
   it('quotes a message only as the engine, or the example game in docs/rules.md, says it', () => {
-    const quotes = [...Object.entries(films), ...stories.map(({ name, words }) => [`the story of ${name}`, words] as const)].flatMap(([file, source]) => [...source.replaceAll('\\u00a0', ' ').matchAll(/“([^”]+ [^”]+)”/g)].map(([, words]) => ({ file, words: words! })));
+    const quotes = [...Object.entries(films), ...loadFilms().films.map(({ name, words }) => [`the story of ${name}`, words] as const)].flatMap(([file, source]) => [...source.replaceAll('\\u00a0', ' ').matchAll(/“([^”]+ [^”]+)”/g)].map(([, words]) => ({ file, words: words! })));
     expect(quotes.length).toBeGreaterThan(0);
     expect(quotes.filter(({ words }) => !says(words))).toEqual([]);
   });

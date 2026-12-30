@@ -101,6 +101,26 @@ async function checkReducedMotion(open, path, names) {
   await page.close();
 }
 
+// A figure a hair narrower than the wide picture needs, as browser zoom can leave one.
+async function checkBetweenPixels(open) {
+  await check('a picture is drawn for the very width its place is shaped for, whole pixels or not', async () => {
+    const { page } = await open('docs/rules');
+    await show(page, 0);
+    await waitUntil(() => started(page), (films) => films.length > 0);
+    for (const [width, shape] of [[679.6, 'narrow'], [680, 'wide']]) {
+      const seen = await waitUntil(() => page.evaluate((to) => {
+        const figure = [...document.querySelectorAll('.bsm')].find(({ film }) => film);
+        figure.style.width = `${to}px`;
+        const art = figure.querySelector('.bsm-art');
+        const [box, view] = [art.getBoundingClientRect(), art.viewBox.baseVal];
+        return { shape: art.dataset.shape, fits: Math.abs(box.width / box.height - view.width / view.height) < 0.01 };
+      }, width), (now) => now.shape === shape);
+      assert(seen.shape === shape && seen.fits, `at ${width}px the ${seen.shape} picture is drawn, and ${seen.fits ? 'fits' : 'does not fit'} its place`);
+    }
+    await page.close();
+  });
+}
+
 // What is on show of each film: its story, or its picture and controls.
 const onShow = (page) => page.locator('.bsm').evaluateAll((figures) => figures.map((figure) => ({ name: figure.dataset.film, story: figure.querySelector('.bsm-words').getBoundingClientRect().height > 20, picture: figure.querySelector('.bsm-art').getBoundingClientRect().height > 0, controls: figure.querySelector('.bsm-foot').getBoundingClientRect().height > 0 })));
 
@@ -146,6 +166,7 @@ await runBrowserRegression({ script: 'site-motion-browser.mjs', site: true, engi
   };
   try {
     await checkStories(opener(LOOKS[0]));
+    await checkBetweenPixels(opener(LOOKS[0]));
     for (const look of LOOKS) {
       console.log(` ${look.viewport.width}px wide, ${look.colorScheme}:`);
       const open = opener(look);
