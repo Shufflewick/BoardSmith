@@ -154,8 +154,8 @@ error, and what to fix) — never proceed past a failing step assuming it will "
    npx boardsmith typecheck
    ```
 
-   If `agents-check` refuses, stop, and tell the designer to run `npx boardsmith skills install` in
-   the game's folder, then start this skill again from that folder.
+   If `agents-check` names missing agents, stop: the designer installs them from the game's folder
+   and starts this skill again from there (`ingest-rules.md` Step 0, case 2).
 
    Never use plain `tsc`: it cannot type a `.vue` import, so once the game has a board
    (`src/ui/Board.vue`) it reports TS2307.

@@ -42,8 +42,7 @@ UI (`src/ui/index.ts`, whose `defineUi` takes the controls in
 touch D-pad and touch action button), starter tests (`tests/game.test.ts` plays input logs with
 `playRealtime`, `tests/controls.test.ts` checks the input the controls send, and
 `tests/board.test.ts` is the board's and the touch controls' component test), and the smoke spec (`tests/browser/smoke.spec.ts`). The scaffold's
-Verification Sequence runs unchanged: `npx boardsmith typecheck`, then `npx boardsmith dev --no-open`
-until it prints `Ready! Press Ctrl+C to stop.`, then kill it.
+Verification Sequence (`ingest/scaffold.md`) runs unchanged.
 
 Required reading for every real-time step that touches code, in place of the table docs
 (`rules.md`, `kit.md`, `ui.md`, `testing.md`): `node_modules/@boardsmith/engine/docs/realtime-games.md`,
