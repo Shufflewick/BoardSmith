@@ -211,11 +211,11 @@ describe('boardsmith build for a game written with @boardsmith/engine/stepped (#
   });
 
   it('refuses a solo.html of its own, which the built solo page would replace', () => {
-    expect(soloPagedFailure?.message).toMatch(/BoardSmith builds a game's pages itself, so \S*[\\/]solo\.html would never be shown\. Delete it:/);
+    expect(soloPagedFailure?.message).toMatch(/BoardSmith builds a game's pages itself, so \S*[\\/]solo\.html would never be shown\. .* then delete it:/);
   });
 
   it('refuses a tutorial.html of its own beside a tutorial, which the built tutorial page would replace', () => {
-    expect(tutorialPagedFailure?.message).toMatch(/BoardSmith builds a game's pages itself, so \S*[\\/]tutorial\.html would never be shown\. Delete it:/);
+    expect(tutorialPagedFailure?.message).toMatch(/BoardSmith builds a game's pages itself, so \S*[\\/]tutorial\.html would never be shown\. .* then delete it:/);
   });
 
   it('refuses a boardsmith.json that states what the game definition states', () => {
