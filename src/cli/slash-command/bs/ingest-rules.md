@@ -27,8 +27,9 @@ Which role does each piece of work, when review may start, and what happens when
 `${CLAUDE_SKILL_DIR}/../bs-shared/routing.md`, the one authority.
 When the designer's session writes directly and when it delegates: `${CLAUDE_SKILL_DIR}/../bs-shared/routing.md`
 "When to Delegate and When to Write Directly".
-On entry, run `npx --no-install boardsmith-pipeline agents-check` before this skill dispatches anything,
+Inside an existing game, on entry, run `npx --no-install boardsmith-pipeline agents-check` before this skill dispatches anything,
 and stop if it refuses (`${CLAUDE_SKILL_DIR}/../bs-shared/routing.md` "Before the First Dispatch").
+For a new game, Step 1 runs it right after `npm install`: before that, BoardSmith is not installed there.
 
 Its dispatches use the work package `ingest-rules`: reading and transcribing the rulebook is
 `judgement` work, and a bulk edit across the slices is `mechanical`. Each one is recorded directly
@@ -116,6 +117,10 @@ checks in the current directory, never `**/glob` patterns that search subfolders
    the project, skipping `init`, which already ran, and the `cd <name>` line, and continue at
    Step 2, with any archived rulebook as `{rulebookPath}`.
    Never proceed silently on either path.
+
+   With `design/` but none of `SKETCH.md`, `ASSETS.md` or slice files in it, ingest stopped while
+   scaffolding, and there is nothing to choose: run Step 1 from inside the project, skipping `init`
+   and the `cd <name>` line, and go on from there.
 3. **Existing bs- project** (`design/SKETCH.md` present) — this is a **re-run guard**:
    re-ingesting is destructive to sketch state (it would overwrite the ordered chunk list and
    rulebook slices). STOP and ask the user to explicitly confirm before proceeding. Do not treat
@@ -135,7 +140,7 @@ later step reads.
 
 Read `${CLAUDE_SKILL_DIR}/../bs-shared/ingest/scaffold.md` and follow it in this session (it is not a dispatch) for the whole scaffold-and-verify sequence: deriving
 the display and project names, running `boardsmith init`, verifying the empty skeleton compiles
-(`boardsmith typecheck`) and serves, and killing any server this skill starts before returning. Chunk 1
+(`npx boardsmith typecheck`) and serves, and killing any server this skill starts before returning. Chunk 1
 must start from a known-good, verified-compiling baseline.
 
 This step runs **before** transcription/interview because every artifact the later steps write

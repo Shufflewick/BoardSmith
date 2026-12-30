@@ -150,15 +150,19 @@ error, and what to fix) — never proceed past a failing step assuming it will "
    ```bash
    cd <name>   # skip this line after --into-existing: you are already in the project
    npm install
-   boardsmith typecheck
+   npx --no-install boardsmith-pipeline agents-check   # `routing.md` "Before the First Dispatch"
+   npx boardsmith typecheck
    ```
+
+   If `agents-check` refuses, stop, and tell the designer to run `npx boardsmith skills install` in
+   the game's folder, then start this skill again from that folder.
 
    Never use plain `tsc`: it cannot type a `.vue` import, so once the game has a board
    (`src/ui/Board.vue`) it reports TS2307.
 
    If errors occur, fix a one-line issue directly and commit, or for a larger compile error
    dispatch the `judgement` role's agent, `Work: scaffold fix`, handed the typecheck output
-   verbatim, to fix the specific issue and commit, then run `boardsmith typecheck` again here. A
+   verbatim, to fix the specific issue and commit, then run `npx boardsmith typecheck` again here. A
    second failure follows `routing.md` "When a Step Fails".
 
    Do not proceed to step 2 until this is clean.

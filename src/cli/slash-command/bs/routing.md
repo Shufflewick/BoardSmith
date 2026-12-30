@@ -96,15 +96,15 @@ agent that is not installed) says what to fix; fix it before dispatching anythin
 
 The skills run in Claude Code, Codex or Antigravity, and each role is dispatched as a named agent
 the harness must be able to start. So every skill that dispatches, on entry and before it
-dispatches anything, runs:
+dispatches anything, runs this in the game's folder (`bs-ingest-rules` runs it for a new game right
+after `npm install`, since BoardSmith is not installed before then):
 
 ```bash
 npx --no-install boardsmith-pipeline agents-check
 ```
 
 It looks, for the harness it runs in, for the agent file of every role the project dispatches as
-its `bs-` default, in the project and then in the home directory. It works before `boardsmith.json`
-exists, as at the start of `bs-ingest-rules`. A role `boardsmith.json` maps to another agent needs
+its `bs-` default, in the project and then in the home directory. A role `boardsmith.json` maps to another agent needs
 no file, since that may be one the harness has built in. When it refuses, it names the harness and
 the missing agents: stop, dispatch nothing, and tell the designer, in their terms, that
 BoardSmith's helpers are not installed for the tool they are using and that
