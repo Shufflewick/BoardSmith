@@ -10,8 +10,7 @@ import { requireMerged } from './release.js';
 
 const HOST = new URL(SITE).host;
 
-// wrangler.jsonc names the same folder.
-const builtSite = (root: string): string => join(root, '.boardsmith', 'site');
+export const builtSite = (root: string): string => join(root, '.boardsmith', 'site');
 
 export async function serveSiteCommand(options: { port: string; releases: string }): Promise<void> {
   const root = process.cwd();
@@ -39,7 +38,7 @@ export async function deploySite({ ask, say, build, upload }: DeployRun): Promis
 
 // The wrangler on this machine, since the site needs it only here and BoardSmith does not depend on it.
 async function wranglerDeploy(root: string): Promise<void> {
-  const wrangler = spawn('wrangler', ['deploy', '--config', join('src', 'site', 'wrangler.jsonc')], { cwd: root, stdio: 'inherit', shell: process.platform === 'win32' });
+  const wrangler = spawn('wrangler', ['deploy', '--config', join('src', 'site', 'wrangler.json')], { cwd: root, stdio: 'inherit', shell: process.platform === 'win32' });
   const [code] = await once(wrangler, 'close').catch((error: NodeJS.ErrnoException) => {
     throw new Error(error.code === 'ENOENT' ? 'Cloudflare\'s command, wrangler, is not installed on this machine. Install it, sign in with `wrangler login`, and run this again.' : `wrangler could not start: ${error.message}`);
   });

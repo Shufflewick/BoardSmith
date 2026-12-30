@@ -2,11 +2,9 @@
   "name": "boardsmith-dev",
   "main": "worker.ts",
   "compatibility_date": "2026-01-20",
-  // Reachable only at the domain, never at a workers.dev address.
   "workers_dev": false,
   "preview_urls": false,
   "routes": [{ "pattern": "boardsmith.dev", "custom_domain": true }],
-  // The worker runs only for what is not a page, so reading the docs costs nothing.
   "assets": { "directory": "../../.boardsmith/site", "binding": "ASSETS", "not_found_handling": "404-page" },
   "r2_buckets": [{ "binding": "RELEASES", "bucket_name": "boardsmith-releases" }]
 }

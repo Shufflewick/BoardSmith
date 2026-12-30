@@ -1,5 +1,10 @@
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { deploySite } from './site.js';
+import { SITE } from '../../site/pages.js';
+import { BUCKET } from '../../site/r2.js';
+import wrangler from '../../site/wrangler.json';
+import { boardsmithPackageRoot } from '../lib/boardsmith-version.js';
+import { builtSite, deploySite } from './site.js';
 import { spawnCli } from '../spawn-cli.test-helper.js';
 
 async function deploy(answer: string) {
@@ -22,6 +27,20 @@ describe('boardsmith site deploy', () => {
     expect(said).toMatch(/public/);
     expect(error).toBeUndefined();
     expect(ran).toEqual(['build', 'upload']);
+  });
+});
+
+describe('what wrangler is told to deploy', () => {
+  const root = boardsmithPackageRoot();
+
+  it('is the pages the command builds and the bucket a release goes to', () => {
+    expect(join(root, 'src', 'site', wrangler.assets.directory)).toBe(builtSite(root));
+    expect(wrangler.r2_buckets.map((bucket) => bucket.bucket_name)).toEqual([BUCKET]);
+  });
+
+  it('can be reached only at the site\'s own domain', () => {
+    expect(wrangler.routes).toEqual([{ pattern: new URL(SITE).host, custom_domain: true }]);
+    expect(wrangler).toMatchObject({ workers_dev: false, preview_urls: false });
   });
 });
 
