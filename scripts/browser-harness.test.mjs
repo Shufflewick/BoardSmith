@@ -22,7 +22,7 @@ import.meta.glob('./browser-regressions.browser-test.mjs');
 // Links the commands the import walk starts from, so `--changed` runs this file when one changes (#1425).
 import.meta.glob(['../src/cli/commands/init.ts', '../src/cli/commands/dev.ts', '../docs/motion/pages.mjs']);
 // Links the scripts and setup files the walk reads, for the same reason; nothing loads (#1425).
-import.meta.glob(['./*-browser.mjs', './untracked-guard/*.mjs', '!./untracked-guard/*.test.mjs']);
+import.meta.glob(['./*-browser.mjs', './untracked-guard/*.mjs', './test-home/*.mjs', '!./{untracked-guard,test-home}/*.test.mjs']);
 
 const SCRIPTS = dirname(fileURLToPath(import.meta.url));
 const REPO = join(SCRIPTS, '..');

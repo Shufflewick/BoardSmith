@@ -3,6 +3,7 @@ import { once } from 'node:events';
 import { existsSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { useTestHome } from './test-home/test-home.mjs';
 
 const SCRIPTS = dirname(fileURLToPath(import.meta.url));
 
@@ -220,13 +221,19 @@ export async function runBrowserRegression(run, body) {
   const serve = fixtureServer(run);
   sayWhereOnStop();
   const fixtures = await loadFixtures(run.script);
+  const launchers = await launchersFor(run);
   let code = 0;
-  for (const [engine, launch] of Object.entries(await launchersFor(run))) {
-    results.length = 0;
-    engineName = engine;
-    console.log(`\n${engine}:`);
-    const launchAs = run.actionPanel === 'never chosen' ? launch : withTheActionPanelOn(launch);
-    code = Math.max(code, await serve(fixtures, ({ hostUrl, fixture }) => body({ launch: launchAs, engine, hostUrl, fixture })));
+  const { restore } = useTestHome();
+  try {
+    for (const [engine, launch] of Object.entries(launchers)) {
+      results.length = 0;
+      engineName = engine;
+      console.log(`\n${engine}:`);
+      const launchAs = run.actionPanel === 'never chosen' ? launch : withTheActionPanelOn(launch);
+      code = Math.max(code, await serve(fixtures, ({ hostUrl, fixture }) => body({ launch: launchAs, engine, hostUrl, fixture })));
+    }
+  } finally {
+    restore();
   }
   process.exit(code);
 }

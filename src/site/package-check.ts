@@ -1,4 +1,4 @@
-import { homedir } from 'node:os';
+import { userInfo } from 'node:os';
 import type { PackedFile } from './release.js';
 
 // No pictures, fonts or sounds: each needs someone to say it may be shared, and adding its kind here is where they say so.
@@ -10,7 +10,8 @@ const SECRET = /-----BEGIN [A-Z ]*PRIVATE KEY-----|\b(?:gh[pousr]_|github_pat_|n
 const PRIVATE_TOOL = /agent[-_ ]?policy/i;
 
 export function packageProblems(files: readonly PackedFile[]): string[] {
-  const home = homedir();
+  // The account's own folder: a test run points HOME, which homedir() reads, somewhere else (#2256).
+  const home = userInfo().homedir;
   return files.flatMap(({ path, content }) => {
     const text = content.toString('utf8');
     return [
