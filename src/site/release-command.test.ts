@@ -2,10 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { release, requireMerged, type ReleaseRun } from './release.js';
-import type { ReleaseKey } from '../../site/r2.js';
-import { tempTree } from '../../testing/temp-tree.test-helper.js';
-import { rejectionMessage } from '../../testing/rejection.test-helper.js';
+import { release, requireMerged, type ReleaseRun } from './release-command.js';
+import type { ReleaseKey } from './r2.js';
+import { tempTree } from '../testing/temp-tree.test-helper.js';
+import { rejectionMessage } from '../testing/rejection.test-helper.js';
 
 const root = tempTree('bs-release-command-');
 const git = (cwd: string, ...args: string[]) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', ...args], { cwd, stdio: 'pipe' });
@@ -68,7 +68,7 @@ describe('boardsmith release', () => {
   });
 
   it('releases nothing when any part of the key is empty, or its address is not the bucket\'s', () => {
-    for (const run of [stopped, noKeyId, noSecret]) expect(run).toMatchObject({ added: [], keys: [], error: expect.stringMatching(/empty.*Nothing was released/) });
+    for (const run of [stopped, noKeyId, noSecret]) expect(run).toMatchObject({ added: [], keys: [], error: expect.stringMatching(/empty.*Nothing was made public/) });
     expect(wrongEndpoint).toMatchObject({ added: [], keys: [], error: expect.stringMatching(/r2\.cloudflarestorage\.com/) });
   });
 

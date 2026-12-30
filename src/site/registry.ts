@@ -23,7 +23,7 @@ function byVersion(a: string, b: string): number {
   return left[0] - right[0] || left[1] - right[1] || left[2] - right[2];
 }
 
-async function releasedVersions(releases: Releases): Promise<Map<string, Date>> {
+export async function releasedVersions(releases: Releases): Promise<Map<string, Date>> {
   const found = new Map<string, Date>();
   let cursor: string | undefined;
   do {

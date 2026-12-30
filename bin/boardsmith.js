@@ -16,7 +16,9 @@ if (isDevRepo) {
   // `boardsmith pack`; it is never what this repo executes.
   await import('tsx');
   const { runCli } = await import('../src/cli/cli.ts');
-  await runCli();
+  // With the commands only BoardSmith's owner needs, which no install has.
+  const { ownerProgram } = await import('../src/site/owner-program.ts');
+  await runCli(ownerProgram());
 } else {
   // Installed package: run the pre-compiled bundle.
   const { runCli } = await import('../dist/cli.js');

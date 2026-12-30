@@ -8,10 +8,9 @@ import type { Server } from 'node:http';
 
 import { addRelease, packRelease } from './release.js';
 import { registryResponse, type Releases } from './registry.js';
-import { addToFolder } from './folder-releases.js';
+import { addToFolder, folderReleases } from './folder-releases.js';
 import { PAGE_HEADERS } from './pages.js';
 import { siteServer } from './serve.js';
-import { npmCommand } from '../cli/lib/npm-command.js';
 import { tempTree } from '../testing/temp-tree.test-helper.js';
 import { rejectionMessage } from '../testing/rejection.test-helper.js';
 
@@ -40,7 +39,7 @@ const contents = (dir: string) => Object.fromEntries((readdirSync(dir, { recursi
 }));
 
 async function serve(folder: string): Promise<string> {
-  const server = siteServer(page, folder);
+  const server = siteServer(page, folderReleases(folder));
   servers.push(server);
   await new Promise<void>((ready) => server.listen(0, '127.0.0.1', ready));
   return `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
@@ -50,41 +49,48 @@ async function serve(folder: string): Promise<string> {
 function npm(cwd: string, args: string[], registry: string): Promise<{ code: number; output: string }> {
   mkdirSync(cwd, { recursive: true });
   writeFileSync(join(cwd, '.npmrc'), `@boardsmith:registry=${registry}\n`);
-  const command = npmCommand(['--cache=npm-cache', '--fetch-retries=0', ...args]);
   return new Promise((done) => {
-    execFile(command.command, command.args, { cwd, shell: command.shell }, (error, stdout, stderr) => done({ code: error ? 1 : 0, output: stdout + stderr }));
+    execFile('npm', ['--cache=npm-cache', '--fetch-retries=0', ...args], { cwd }, (error, stdout, stderr) => done({ code: error ? 1 : 0, output: stdout + stderr }));
   });
 }
 
-mkdirSync(page);
-writeFileSync(join(page, 'index.html'), 'home');
-mkdirSync(pkg);
-execFileSync('git', ['init', '-q'], { cwd: pkg });
+// Only BoardSmith's owner releases, from a Mac.
+const WINDOWS = process.platform === 'win32';
+
+async function releaseAndInstall() {
+  mkdirSync(page);
+  writeFileSync(join(page, 'index.html'), 'home');
+  mkdirSync(pkg);
+  execFileSync('git', ['init', '-q'], { cwd: pkg });
+
+  await release('1.9.0', 'one nine');
+  const afterFirst = contents(releases);
+  await release('1.9.0', 'one nine');
+  const afterRepeat = contents(releases);
+  const changed = await rejectionMessage(release('1.9.0', 'changed'));
+  const afterRefusal = contents(releases);
+  await release('1.10.0', 'one ten');
+  const afterSecond = contents(releases);
+
+  const registry = await serve(releases);
+  const latest = join(root, 'latest');
+  const older = join(root, 'older');
+  const tampered = join(root, 'tampered-releases');
+  cpSync(releases, tampered, { recursive: true });
+  writeFileSync(join(tampered, 'tarballs', 'engine-1.10.0.tgz'), readFileSync(join(releases, 'tarballs', 'engine-1.9.0.tgz')));
+  const [installed, installedOlder, refused, started] = await Promise.all([
+    npm(latest, ['install', '@boardsmith/engine'], registry),
+    npm(older, ['install', '@boardsmith/engine@1.9.0'], registry),
+    serve(tampered).then((address) => npm(join(root, 'tampered'), ['install', '@boardsmith/engine'], address)),
+    npm(join(root, 'started'), ['exec', '--yes', '--package=@boardsmith/engine', '--', 'boardsmith'], registry),
+  ]);
+  return { afterFirst, afterRepeat, changed, afterRefusal, afterSecond, registry, latest, older, installed, installedOlder, refused, started };
+}
 
 // npm takes seconds, so it all runs here, where no test timeout applies.
-await release('1.9.0', 'one nine');
-const afterFirst = contents(releases);
-await release('1.9.0', 'one nine');
-const afterRepeat = contents(releases);
-const changed = await rejectionMessage(release('1.9.0', 'changed'));
-const afterRefusal = contents(releases);
-await release('1.10.0', 'one ten');
-const afterSecond = contents(releases);
+const { afterFirst, afterRepeat, changed, afterRefusal, afterSecond, registry, latest, older, installed, installedOlder, refused, started } = WINDOWS ? ({} as Awaited<ReturnType<typeof releaseAndInstall>>) : await releaseAndInstall();
 
-const registry = await serve(releases);
-const latest = join(root, 'latest');
-const older = join(root, 'older');
-const tampered = join(root, 'tampered-releases');
-cpSync(releases, tampered, { recursive: true });
-writeFileSync(join(tampered, 'tarballs', 'engine-1.10.0.tgz'), readFileSync(join(releases, 'tarballs', 'engine-1.9.0.tgz')));
-const [installed, installedOlder, refused, started] = await Promise.all([
-  npm(latest, ['install', '@boardsmith/engine'], registry),
-  npm(older, ['install', '@boardsmith/engine@1.9.0'], registry),
-  serve(tampered).then((address) => npm(join(root, 'tampered'), ['install', '@boardsmith/engine'], address)),
-  npm(join(root, 'started'), ['exec', '--yes', '--package=@boardsmith/engine', '--', 'boardsmith'], registry),
-]);
-
-describe('a release', () => {
+describe.skipIf(WINDOWS)('a release', () => {
   it('can be repeated after an interruption, and changes nothing', () => {
     expect(Object.keys(afterFirst).sort()).toEqual(['/manifests/1.9.0.json', '/tarballs/engine-1.9.0.tgz']);
     expect(afterRepeat).toEqual(afterFirst);
@@ -102,7 +108,7 @@ describe('a release', () => {
   });
 });
 
-describe('a release to a folder', () => {
+describe.skipIf(WINDOWS)('a release to a folder', () => {
   it('stays as it was when an interrupted one left its working file linked to it', async () => {
     const folder = join(root, 'interrupted');
     await addToFolder(folder)('tarballs/engine-1.0.0.tgz', Buffer.from('one'));
@@ -113,7 +119,23 @@ describe('a release to a folder', () => {
   });
 });
 
-describe('npm and the registry', () => {
+describe.skipIf(WINDOWS)('what a release says it holds', () => {
+  it('is what the tarball holds, not what the checkout does', async () => {
+    const dir = join(root, 'compact');
+    mkdirSync(dir);
+    const compact = JSON.stringify({ name: '@boardsmith/engine', version: '4.0.0', scripts: { setup: 'npm link' }, devDependencies: { vitest: '5.1.2' } });
+    writeFileSync(join(dir, 'package.json'), compact);
+    execFileSync('git', ['init', '-q'], { cwd: dir });
+    const { files, tarball, manifest } = await packRelease(dir);
+    writeFileSync(join(dir, 'packed.tgz'), tarball);
+    const shipped = execFileSync('tar', ['-xzOf', 'packed.tgz', 'package/package.json'], { cwd: dir });
+    expect(shipped.length).not.toBe(compact.length);
+    expect(files).toEqual([{ path: 'package.json', content: shipped }]);
+    expect(JSON.parse(String(manifest))).toEqual({ name: '@boardsmith/engine', version: '4.0.0', dist: expect.objectContaining({ fileCount: 1, unpackedSize: shipped.length }) });
+  });
+});
+
+describe.skipIf(WINDOWS)('npm and the registry', () => {
   it('installs the highest version, by number and not by spelling, and its command runs', () => {
     expect(installed.output).not.toMatch(/npm error/);
     expect(execFileSync(process.execPath, [join(latest, 'node_modules', '@boardsmith', 'engine', 'cli.js')], { encoding: 'utf8' })).toBe('one ten\n');
@@ -139,14 +161,14 @@ describe('npm and the registry', () => {
   });
 });
 
-describe('the private copy of the site', () => {
+describe.skipIf(WINDOWS)('the private copy of the site', () => {
   it('sends the security headers the public one does, so what they block fails here first', async () => {
     const { headers } = await fetch(`${registry}/`);
     expect(Object.fromEntries(headers)).toMatchObject(Object.fromEntries(Object.entries(PAGE_HEADERS).map(([name, value]) => [name.toLowerCase(), value])));
   });
 });
 
-describe('the registry over HTTP', () => {
+describe.skipIf(WINDOWS)('the registry over HTTP', () => {
   it.each(['PUT', 'POST', 'DELETE'])('refuses %s, since it is read-only', async (method) => {
     const response = await fetch(`${registry}/@boardsmith%2fengine`, { method });
     expect(response.status).toBe(405);
@@ -157,6 +179,11 @@ describe('the registry over HTTP', () => {
     const half = join(root, 'half-released');
     await addToFolder(half)('tarballs/engine-3.0.0.tgz', Buffer.from('tarball'));
     expect((await fetch(`${await serve(half)}/@boardsmith/engine/-/engine-3.0.0.tgz`)).status).toBe(404);
+  });
+
+  it('answers whether a tarball is there without sending it', async () => {
+    const response = await fetch(`${registry}/@boardsmith/engine/-/engine-1.9.0.tgz`, { method: 'HEAD' });
+    expect({ status: response.status, body: await response.text() }).toEqual({ status: 200, body: '' });
   });
 
   it('says a package or version it does not have is not there', async () => {
@@ -179,7 +206,7 @@ describe('the registry over HTTP', () => {
   });
 });
 
-describe('a bucket too big to list at once', () => {
+describe.skipIf(WINDOWS)('a bucket too big to list at once', () => {
   it('still offers every version', async () => {
     const keys = ['manifests/1.0.0.json', 'manifests/1.1.0.json', 'manifests/notes.txt', 'manifests/1.2.0.json'];
     const paged: Releases = {

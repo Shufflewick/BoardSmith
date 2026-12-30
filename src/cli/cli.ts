@@ -15,8 +15,6 @@ import { verifyCommand } from './commands/verify.js';
 import { mutateCommand } from './commands/mutate.js';
 import { installBrowserCommand, smokeCommand } from './commands/smoke.js';
 import { packCommand } from './commands/pack.js';
-import { releaseCommand } from './commands/release.js';
-import { deploySiteCommand, serveSiteCommand } from './commands/site.js';
 import { catalogueCommand } from './commands/catalogue.js';
 
 function skillsTarget(options: { local?: boolean }): SkillsTarget {
@@ -87,28 +85,6 @@ export function createProgram(): Command {
     .description('Create a tarball of the BoardSmith package for local installation')
     .option('-o, --out-dir <dir>', 'Output directory for tarballs', '.boardsmith/tarballs')
     .action(packCommand);
-
-  program
-    .command('release')
-    .description("BoardSmith's own repository only: build this version of the package and, with the release key its owner pastes, release it on boardsmith.dev for good")
-    .option('--to <folder>', 'Release to this folder instead, for a private copy of the site (no key needed)')
-    .action(releaseCommand);
-
-  const siteCmd = program
-    .command('site')
-    .description("BoardSmith's own repository only: boardsmith.dev, which is its home page, the docs and the npm registry");
-
-  siteCmd
-    .command('serve')
-    .description('Build the site and serve a private copy of it on this machine')
-    .option('-p, --port <port>', 'Port to serve it on', '4280')
-    .option('--releases <folder>', 'The folder of releases its registry serves (from boardsmith release --to)', '.boardsmith/releases')
-    .action(serveSiteCommand);
-
-  siteCmd
-    .command('deploy')
-    .description('Make the site public, once its owner has typed its name at a terminal')
-    .action(deploySiteCommand);
 
   program
     .command('validate')
@@ -223,9 +199,9 @@ export function createProgram(): Command {
 }
 
 // parseAsync awaits async actions, so a thrown error is printed here as one line instead of a stack trace with internal paths.
-export async function runCli(): Promise<void> {
+export async function runCli(program: Command = createProgram()): Promise<void> {
   try {
-    await createProgram().parseAsync();
+    await program.parseAsync();
   } catch (err) {
     console.error(err instanceof Error ? err.message : String(err));
     process.exitCode = 1;

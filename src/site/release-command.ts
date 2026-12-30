@@ -1,13 +1,13 @@
-import { addToFolder } from '../../site/folder-releases.js';
-import { packageProblems } from '../../site/package-check.js';
-import { addToR2, BUCKET, type ReleaseKey } from '../../site/r2.js';
-import { addRelease, packRelease, type AddFile, type Release } from '../../site/release.js';
-import { askOwner, requireOwner, type Ask } from '../lib/ask-owner.js';
-import { buildCli, CLI_OUTFILES } from '../lib/build-cli.js';
-import { gitOutput, unignoredFiles } from '../lib/git-output.js';
-import { resolveUserPath } from '../lib/user-path.js';
-import { formatBytes } from '../lib/zip.js';
-import { validateRepoRoot } from './pack.js';
+import { addToFolder } from './folder-releases.js';
+import { packageProblems } from './package-check.js';
+import { addToR2, BUCKET, type ReleaseKey } from './r2.js';
+import { addRelease, packRelease, type AddFile, type Release } from './release.js';
+import { askForKeyPart, askOwner, requireOwner, type Ask } from './ask-owner.js';
+import { buildCli, CLI_OUTFILES } from '../cli/lib/build-cli.js';
+import { gitOutput, unignoredFiles } from '../cli/lib/git-output.js';
+import { resolveUserPath } from '../cli/lib/user-path.js';
+import { formatBytes } from '../cli/lib/zip.js';
+import { validateRepoRoot } from '../cli/commands/pack.js';
 
 export interface ReleaseRun {
   readonly ask: Ask;
@@ -29,16 +29,11 @@ function describe({ version, files, tarball }: Release): string {
 }
 
 async function askForKey(ask: Ask): Promise<ReleaseKey> {
-  const answer = async (...question: Parameters<Ask>): Promise<string> => {
-    const text = await ask(...question);
-    if (text === '') throw new Error('Part of the key was left empty. Nothing was released.');
-    return text;
-  };
-  const endpoint = await answer('S3 endpoint of the release key: ');
+  const endpoint = await askForKeyPart(ask, 'S3 endpoint of the release key: ');
   if (!/^https:\/\/[0-9a-f]{32}(?:\.[a-z]+)?\.r2\.cloudflarestorage\.com\/?$/.test(endpoint)) {
     throw new Error('That is not the address of an R2 account, which looks like https://<account id>.r2.cloudflarestorage.com. Nothing was released.');
   }
-  return { endpoint, keyId: await answer('Access Key ID: '), secret: await answer('Secret Access Key (not shown): ', { hidden: true }) };
+  return { endpoint, keyId: await askForKeyPart(ask, 'Access Key ID: '), secret: await askForKeyPart(ask, 'Secret Access Key (not shown): ', { hidden: true }) };
 }
 
 export async function release(root: string, to: string | undefined, { ask, say, bucket }: ReleaseRun): Promise<void> {

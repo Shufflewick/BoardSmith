@@ -27,3 +27,9 @@ export const askOwner: Ask = (question, { hidden = false } = {}) =>
       else answered(answer);
     });
   });
+
+export async function askForKeyPart(ask: Ask, ...question: Parameters<Ask>): Promise<string> {
+  const answer = await ask(...question);
+  if (answer === '') throw new Error('Part of the key was left empty. Nothing was made public.');
+  return answer;
+}
