@@ -54,8 +54,8 @@ npm install
 
 The first command fetches BoardSmith from boardsmith.dev, where its releases are, and makes
 the project. The project keeps the version that made it: `package.json` names that exact
-version, and `.npmrc` says where to get it. From here on, `npx boardsmith <command>` in the
-project's folder runs that version, once `npm install` has put it there.
+version, and `.npmrc` says where to get it. Once `npm install` has put it there, every command
+in the project's folder starts with `npx boardsmith`, which runs that version.
 
 `init` makes a table game. Add `--world` for a [persistent world](./persistent-worlds.md) or
 `--realtime` for a [real-time game](./realtime-games.md). `--rulebook <path>` archives a

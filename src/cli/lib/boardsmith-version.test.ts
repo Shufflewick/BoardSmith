@@ -1,9 +1,8 @@
 import { describe, it, expect, vi } from 'vitest';
-import { promises as fs, mkdirSync, writeFileSync } from 'node:fs';
+import { promises as fs } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { isRelease, readBoardsmithVersion } from './boardsmith-version.js';
-import { tempTree } from '../../testing/temp-tree.test-helper.js';
 
 // Links the files this test reads by path, so --changed runs it when one alone changes (#1418).
 import.meta.glob(['../cli.ts', '../pipeline-cli.ts']);
