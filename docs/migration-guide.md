@@ -2,6 +2,109 @@
 
 What changed in BoardSmith that a game or a build in progress has to act on, newest first.
 
+## Upgrading a game to `@boardsmith/engine`, step by step (#2232)
+
+The steps that took three games, two table games and a real-time one, from `boardsmith` to this version. The sections below this one say why each change was made.
+
+**1. Rename the package.** In `package.json`, then in every import and in `tsconfig.json` comments and `design/` citations you keep up to date:
+
+```diff
+-    "boardsmith": "file:../../BoardSmith"
++    "@boardsmith/engine": "file:../../BoardSmith"
+```
+
+```diff
+-import { rulesFor } from 'boardsmith/stepped';
++import { rulesFor } from '@boardsmith/engine/stepped';
+```
+
+Then run `npm install`, delete `dist/`, and run `npx --no-install boardsmith-pipeline doctor --fix`.
+
+**2. Call `end` where the game is over**, in place of `result` (table games). Where the last step of a turn decides it, call it there:
+
+```diff
+-  .apply(({ draft, seat, log }) => {
++  .apply(({ draft, seat, log, end }) => {
+     draft.moved = false;
+     startTurn(draft, nextSeat(seat, 2), log);
++    if (draft.outcome !== null) end(draft.outcome.kind === 'win' ? { winners: [draft.outcome.winner] } : { draw: true });
+   });
+```
+
+Where many moves can win, call it once, last in `after`:
+
+```diff
+-  after: (draft, { random, emit, log }) => {
++  after: (draft, { random, emit, log, end }) => {
+     settlePegging(draft, { emit, log });
++    if (draft.winner !== null) end({ winners: [draft.winner] });
+   },
+-  result: (state) => (state.winner === null ? { winners: [] } : { winners: [state.winner] }),
+```
+
+`who` then needs no case for a finished game:
+
+```diff
+-const toMove = (state: Board): number[] => (state.outcome === null ? [state.turn] : []);
++const toMove = (state: Board): number => state.turn;
+```
+
+**3. Declare the UI in `src/ui/index.ts`.** For a table game it replaces `coverage.ts` and the file names the page used to look for:
+
+```ts
+// defineUi is from '@boardsmith/engine/ui'
+export default defineUi<typeof game>({
+  board: Board,
+  handles: ['move', 'endTurn'], // the list coverage.ts exported
+  stats: PlayerStats,
+});
+```
+
+**4. Fix the tests.**
+
+- A test that hands a board its view gives it `choices(game, state)[seat]` in place of `offers(game, state)[seat]`.
+- A test that shows a finished game must reach it by playing the move that calls `end`. A state written by hand with a winner in it has not ended, so its board still offers moves.
+
+**5. A real-time game** moves what `src/ui/main.ts` gave `RealtimeShell` into `src/ui/index.ts`:
+
+```diff
+-createApp(() =>
+-  h(RealtimeShell, {
+-    game: realtimeGame,
+-    displayName: 'My game',
+-    controls: CONTROLS,
+-    input: pawnInput,
+-    board: PawnBoard,
+-    seatColors: ['#e4572e', '#2e86ab'],
+-  }, {
+-    'action-panel': (slot) => h(ActionPanel, slot),
+-    'touch-controls': (slot) => h(TouchControls, slot),
+-    'player-strip-extra': ({ player, current }) => stripScore(player.seat, current),
+-    'player-stats': ({ player, current }) => cardStats(player.seat, current),
+-  }),
+-).mount('#app');
++export default defineUi<typeof realtimeGame>({
++  controls: CONTROLS,
++  input: pawnInput,
++  board: PawnBoard,
++  actionPanel: ActionPanel,
++  touchControls: TouchControls,
++  stats: ({ seat, compact, current }) => (compact ? stripScore(seat, current) : cardStats(seat, current)),
++});
+```
+
+- Delete `index.html` and `src/ui/main.ts`. Styles in `index.html` go with it: move the ones the game needs, often a reset such as `* { margin: 0; box-sizing: border-box; }`, into a CSS file `src/ui/index.ts` imports. Without them a board can draw a few pixels off with no error.
+- `seatColors` is gone. The page draws each seat in the theme's `--bsg-seat-N`, as a table game's does, and follows a change of theme. Set those tokens in the game's stylesheet, for every seat past the sixth too, and draw the board in them:
+
+  ```css
+  :root { --bsg-seat-1: #e4572e; --bsg-seat-2: #2e86ab; }
+  ```
+
+- A test that replaced `RealtimeShell` with a stand-in uses `realtimePage` from `@boardsmith/engine/realtime/testing`, which draws the real page. See [Testing the page](./realtime-games.md#testing-the-page).
+- Run `npm install -D @playwright/test`, for `boardsmith smoke`.
+
+**6. Check and publish.** Run `npx boardsmith verify`, then `npx boardsmith test --sims`, and for a real-time game `npx boardsmith smoke`. Publish to dev and play one whole game there, at desktop and phone width, before you publish to production.
+
 ## The package is `@boardsmith/engine` (#2231)
 
 - In `package.json`, rename the `boardsmith` dependency to `@boardsmith/engine` and keep its value, such as `"@boardsmith/engine": "file:../BoardSmith"`, then run `npm install`. A pack is now named `boardsmith-engine-<version>.tgz`.

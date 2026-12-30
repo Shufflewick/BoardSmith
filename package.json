@@ -37,6 +37,10 @@
       "types": "./src/realtime/index.ts",
       "import": "./src/realtime/index.ts"
     },
+    "./realtime/testing": {
+      "types": "./src/ui/realtime/testing.ts",
+      "import": "./src/ui/realtime/testing.ts"
+    },
     "./stepped": {
       "types": "./src/stepped/index.ts",
       "import": "./src/stepped/index.ts"

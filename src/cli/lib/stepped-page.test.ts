@@ -134,6 +134,6 @@ describe('files a project holds that its page would never show (#2227)', () => {
     writeFileSync(join(cwd, UI_FILE), 'export default {};\n');
     expect(() => refuseStrayPage(cwd, game)).not.toThrow();
     writeFileSync(join(cwd, 'index.html'), '<!doctype html>\n');
-    expect(() => refuseStrayPage(cwd)).toThrow(`BoardSmith builds a game's pages itself, so ${join(cwd, 'index.html')} would never be shown. Delete it: the game's own UI is what src/ui/index.ts gives defineUi.`);
+    expect(() => refuseStrayPage(cwd)).toThrow(`BoardSmith builds a game's pages itself, so ${join(cwd, 'index.html')} would never be shown. Move any styles it holds into a CSS file src/ui/index.ts imports, then delete it: the game's own UI is what src/ui/index.ts gives defineUi.`);
   });
 });

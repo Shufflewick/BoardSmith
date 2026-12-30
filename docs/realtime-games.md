@@ -118,13 +118,15 @@ A real-time game must give `board`, `controls` and `input`; the rest is optional
   all hold through this one input state, so the panel, the board and the input
   sent never disagree.
 
+Each seat's row and tokens are drawn in its theme token, `--bsg-seat-N`. Draw the
+board in the same tokens, so the two agree, and set them in the game's stylesheet
+for colours of its own (see [Seat colours](./ui.md#seat-colours)). A game for more
+than six seats sets the rest.
+
+A CSS file `src/ui/index.ts` imports styles the whole page: put a reset or a font there.
+
 ### Options
 
-- `seatColors`: each seat's colour, seat 1 first, on its row, its token and the
-  action bar's token. Default: BoardSmith's seat palette. A game that draws
-  seats in its own colours passes the same list its board uses, so the board
-  and the panel agree. It needs a colour for every seat up to the game's
-  `seats.max`, or the page says so and does not join the match.
 - `playerColorMarks`: `'stripe'` and `'name'` mark each seat card in its colour.
 - `playerOrder`: `'seat'` (the default) or an explicit seat list, seats left
   out following in seat order. There is no `'turn'`, since a real-time game
@@ -210,6 +212,30 @@ board says why. Once the match has ended, the line names the winners:
 also lets go when its touch is cancelled, its button loses focus, or the page
 loses focus. When the game stops, the page says why in text and in a toast.
 
+### Testing the page
+
+`realtimePage` from `@boardsmith/engine/realtime/testing` draws the page in a test,
+with the game's own parts in it and joined to no match. The test, which starts with
+`// @vitest-environment jsdom`, says what it shows. `ui` is what `src/ui/index.ts` exports:
+
+```ts
+const page = realtimePage(realtimeGame, ui, { seats: 2 });
+await page.show({ current: playRealtime(realtimeGame, { seed: 'a', seats: 2, steps: [] }) });
+expect(page.token(1).textContent).toContain('0');
+window.dispatchEvent(new KeyboardEvent('keydown', { code: 'ArrowUp' }));
+expect(page.input()).toEqual({ move: ['up'] });
+page.close();
+```
+
+- `show(view)` draws one moment. Only `current` is needed; the rest of a `RealtimeView`
+  is seat 1 playing at the end of a step, with the game's own outcome, unless given.
+- `input()` is what the page would send for the next step.
+- `card(seat)` is a seat's open card and `token(seat)` its token in the phone strip.
+- `element` is the whole page.
+
+It proves what is on the page and what a control does, not how it looks: play the game
+in a browser for that.
+
 ## The dev host
 
 `boardsmith dev` serves the dev host at `/`: a bar above the game page, which
@@ -234,12 +260,14 @@ seat 1 on a phone-sized touch screen and the next on a desktop inside a host's
 frame, which answers its relay requests as a platform does. It presses each
 control on seat 1's page in order and fails unless the page sent an input, both
 pages played it, both hold the state `playRealtime` gives for the steps the
-relay sent, and that state differs from the one the same steps give without
-the press. Any page error fails it too. It runs in the game's own
-`@playwright/test`, which `boardsmith init --realtime` lists in `devDependencies`,
-and the Chromium `boardsmith install-browser` downloads for it. List every
+relay sent, and the press changed the state in some step, if only while it was
+held. It presses a control again, up to 20 times, while the press changes
+nothing, so a game may open with a briefing that takes no input. Any page error
+fails it too. It runs in the game's own `@playwright/test`, which
+`boardsmith init --realtime` lists in `devDependencies`, and the Chromium
+`boardsmith install-browser` downloads for it. List every
 control a player has, each way it can be pressed, in an order where each press
-changes the state.
+can change the state.
 
 ## What a real-time upload contains
 

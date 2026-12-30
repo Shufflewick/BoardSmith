@@ -11,7 +11,7 @@ import { shove, type ShoveInput, type ShoveState } from '../../realtime/shove.te
 import { INPUT_DELAY_STEPS, REALTIME_PROTOCOL_VERSION } from '../../realtime/protocol.js';
 import type { RealtimeGame, RealtimeView } from '../../realtime/index.js';
 import type { RealtimeUi } from '../define-ui.js';
-import { DEFAULT_COLOR_PALETTE } from '../seat-defaults.js';
+import { SEAT_PALETTE } from '../theme.js';
 import { useHideChrome } from '../composables/hideChrome.js';
 import { useMenuCommands } from '../composables/menuCommands.js';
 import { useHandedness } from '../composables/handedness.js';
@@ -534,30 +534,16 @@ describe('RealtimeShell takes the shared shell options (#1933)', () => {
     expect(shell.find('[data-testid="bs-seats"]').exists()).toBe(true);
   });
 
-  it('colours each seat from the default palette, on its rows and the action-bar token', async () => {
+  it('colours each seat with the theme token the board draws it in, and follows a change of theme', async () => {
     const shell = await joined(2);
-    expect(tokenColors(shell, '.side-scroll .tok')).toEqual([DEFAULT_COLOR_PALETTE[0], DEFAULT_COLOR_PALETTE[1]]);
-    expect(tokenColors(shell, '[data-testid="bs-actionbar"] .turn-token')).toEqual([DEFAULT_COLOR_PALETTE[1]]);
-  });
-
-  it('colours each seat with the colours the game draws its board in', async () => {
-    const shell = await joined(1, { ui: { seatColors: ['#111111', '#222222', '#333333', '#444444'] } });
-    expect(tokenColors(shell, '.side-scroll .tok')).toEqual(['#111111', '#222222']);
-    expect(tokenColors(shell, '[data-testid="bs-actionbar"] .turn-token')).toEqual(['#111111']);
-  });
-
-  it('stops before joining, saying why, when the seat colours leave a seat the game allows without one', async () => {
-    const opened = FakeSocket.opened.length;
-    const shell = mount(RealtimeShell, {
-      props: { game: shove, displayName: 'Shove', ui: { controls: CONTROLS, input, board: Board, seatColors: ['#111111', '#222222'] } },
-      attachTo: document.body,
-    });
-    shells.push(shell);
-    expect(FakeSocket.opened.length).toBe(opened);
+    const everywhere = () => ['.side-scroll .tok', '.mobile-strip .tok', '[data-testid="bs-actionbar"] .turn-token'].map((selector) => tokenColors(shell, selector));
+    expect(everywhere()).toEqual([[SEAT_PALETTE[0], SEAT_PALETTE[1]], [SEAT_PALETTE[0], SEAT_PALETTE[1]], [SEAT_PALETTE[1]]]);
+    document.documentElement.style.setProperty('--bsg-seat-2', '#123456');
+    // The page hears of a changed style in a microtask, then redraws.
     await nextTick();
-    expect(shell.get('[role="alert"]').text()).toBe(
-      'The game stopped: seatColors has 2 colours, but this game seats up to 4 players. Give defineUi one colour for every seat.',
-    );
+    await nextTick();
+    document.documentElement.style.removeProperty('--bsg-seat-2');
+    expect(everywhere()).toEqual([[SEAT_PALETTE[0], '#123456'], [SEAT_PALETTE[0], '#123456'], ['#123456']]);
   });
 
   it('marks seat cards with their colour and orders seats by an explicit list', async () => {

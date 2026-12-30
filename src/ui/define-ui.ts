@@ -62,11 +62,6 @@ export interface RealtimeUi<State, Input extends InputValue> extends CommonUi {
    * `useHandedness()`, and the controls menu offers the player the choice of hand.
    */
   readonly touchControls?: Component;
-  /**
-   * Each seat's colour, seat 1 first, on its row and token. Pass the colours the board draws seats in, so the two
-   * agree. Default: BoardSmith's seat palette.
-   */
-  readonly seatColors?: readonly string[];
   /** How each seat card shows its colour: a `'stripe'` down its edge, its `'name'` in that colour, or both. Default: none. */
   readonly playerColorMarks?: readonly PlayerColorMark[];
   /** Where the phone strip puts `stats`: `'beside'` each token, or `'below'` it so more seats fit. Default `'beside'`. */

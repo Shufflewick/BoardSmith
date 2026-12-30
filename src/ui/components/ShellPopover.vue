@@ -14,11 +14,12 @@ const emit = defineEmits<{ close: [] }>();
 
 const root = ref<HTMLElement | null>(null);
 const { open: trap, close: release, handleKeydown } = useFocusTrap(root, { onClose: () => emit('close') });
-watch(() => props.open, (open) => {
+watch(() => props.open, (open, wasOpen) => {
   if (open) {
     nextTick(trap);
     return;
   }
+  if (!wasOpen) return;
   release();
   nextTick(() => props.opener?.focus());
 }, { immediate: true });

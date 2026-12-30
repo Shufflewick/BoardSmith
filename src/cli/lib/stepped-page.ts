@@ -190,7 +190,7 @@ export const realtimePageConfig = (cwd: string, rulesPath: string, displayName: 
 function strayPageProblem(cwd: string, game?: GameRules<unknown>): string | undefined {
   const pages = game === undefined ? [UI_ENTRY] : [...steppedPageFiles(game).keys()];
   const page = pages.map((file) => join(cwd, file)).find((file) => existsSync(file));
-  if (page !== undefined) return `BoardSmith builds a game's pages itself, so ${page} would never be shown. Delete it: the game's own UI is what ${UI_FILE} gives defineUi.`;
+  if (page !== undefined) return `BoardSmith builds a game's pages itself, so ${page} would never be shown. Move any styles it holds into a CSS file src/ui/index.ts imports, then delete it: the game's own UI is what ${UI_FILE} gives defineUi.`;
   if (existsSync(join(cwd, UI_FILE))) return undefined;
   const unused = collectSourceFiles(join(cwd, 'src', 'ui'))[0];
   if (unused === undefined) return undefined;

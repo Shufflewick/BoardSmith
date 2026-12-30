@@ -488,13 +488,13 @@ import { realtimeGame } from '../../src/rules/index.js';
 // \`boardsmith dev\` from a fresh start and opens two pages: seat 1 on a phone-sized touch screen and
 // the next on a desktop, framed by a host page as a platform frames it. It presses each control below
 // on seat 1's page, in order, and checks that the page sent an input, that both pages played it, and
-// that the state both pages hold after it differs from the state the same steps give without it. Any
-// page error fails it.
+// that the press changed the state in some step, if only while it was held. It presses a control again,
+// up to 20 times, while the press changes nothing. Any page error fails it.
 //
 // \`key\` is a key as Playwright names it ('Space', 'ArrowRight', 'w'). \`touch\` is a selector for a
 // touch control or an Action Panel button (\`[data-bs-control="<name>"]\`), held at \`at\` (a share of
 // its width and height, the middle unless given). List every control a player has, each way it can be
-// pressed, in an order where each one changes the state when pressed: seat 1 starts in the top left,
+// pressed, in an order where each one can change the state: seat 1 starts in the top left,
 // so it moves away from the edge before Up and Left.
 defineRealtimeSmokeTest({
   game: realtimeGame,
