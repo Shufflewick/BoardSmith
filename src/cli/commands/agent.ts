@@ -49,7 +49,7 @@ export async function agentCommand(roleName: string, options: { project?: string
   console.log(`${role}: ${dispatchableAgent(projectDir, harness, config, role)}`);
 }
 
-// Runs before init writes boardsmith.json, so a missing one means every role is its bs- default.
+// With no boardsmith.json, no role is mapped, so every role is its bs- default.
 export async function agentsCheckCommand(options: { project?: string; harness?: string }): Promise<void> {
   const projectDir = projectDirOption(options.project);
   const harness = runningHarness(options.harness);

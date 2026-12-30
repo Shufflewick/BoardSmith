@@ -150,14 +150,27 @@ describe('roles, never models (#454)', () => {
 
   it('every skill that dispatches checks, before anything else, that its harness can start every role agent (#2122)', () => {
     const CHECK = 'run `npx --no-install boardsmith-pipeline agents-check` before this skill dispatches anything';
-    for (const file of ENTRY_POINTS.filter((f) => !['create-game.md', 'check-status.md'].includes(f))) {
-      expect(flat(section(read(file), 'Model Routing')), file).toContain(CHECK);
+    for (const file of ENTRY_POINTS.filter((f) => !['create-game.md', 'check-status.md', 'ingest-rules.md'].includes(f))) {
+      expect(flat(section(read(file), 'Model Routing')), file).toContain(`On entry, ${CHECK}`);
     }
+    expect(flat(section(read('ingest-rules.md'), 'Model Routing'))).toContain(`In Step 0's cases 3 and 4, on entry, ${CHECK}`);
     routingSays(
       /## Before the First Dispatch.*npx --no-install boardsmith-pipeline agents-check/,
       /When it refuses, it names the harness and the missing agents: stop, dispatch nothing/,
       /--harness claude.*--harness codex.*--harness antigravity/,
     );
+  });
+
+  it('a new game runs no installed BoardSmith command before `npm install`, then checks the role agents first (#2251)', () => {
+    const commands = [...read('ingest/scaffold.md').matchAll(/^ *```bash\n([\s\S]*?)^ *```/gm)]
+      .flatMap(([, block]) => block.split('\n').map((line) => line.trim()).filter(Boolean));
+    const installed = (command: string) => /^(boardsmith|npx boardsmith|npx --no-install) /.test(command);
+    const install = commands.indexOf('npm install');
+    expect(install, 'scaffold.md must run npm install').toBeGreaterThan(-1);
+    expect(commands.slice(0, install).filter(installed), 'BoardSmith is not in the new game yet').toEqual([]);
+    expect(commands[install + 1]).toMatch(/^npx --no-install boardsmith-pipeline agents-check\b/);
+    expect(commands.filter((command) => command.startsWith('boardsmith ')), 'a new author has no global boardsmith; run it with npx').toEqual([]);
+    expect(flat(section(read('ingest-rules.md'), 'Model Routing'))).toContain('In cases 1 and 2, Step 1 runs it right after `npm install`');
   });
 
   it('the chunk dispatch sends a whole chunk to the judgement role\'s agent, and every brief starts with the work package', () => {

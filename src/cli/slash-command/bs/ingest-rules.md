@@ -27,8 +27,9 @@ Which role does each piece of work, when review may start, and what happens when
 `${CLAUDE_SKILL_DIR}/../bs-shared/routing.md`, the one authority.
 When the designer's session writes directly and when it delegates: `${CLAUDE_SKILL_DIR}/../bs-shared/routing.md`
 "When to Delegate and When to Write Directly".
-On entry, run `npx --no-install boardsmith-pipeline agents-check` before this skill dispatches anything,
+In Step 0's cases 3 and 4, on entry, run `npx --no-install boardsmith-pipeline agents-check` before this skill dispatches anything,
 and stop if it refuses (`${CLAUDE_SKILL_DIR}/../bs-shared/routing.md` "Before the First Dispatch").
+In cases 1 and 2, Step 1 runs it right after `npm install`: before that, BoardSmith is not installed there.
 
 Its dispatches use the work package `ingest-rules`: reading and transcribing the rulebook is
 `judgement` work, and a bulk edit across the slices is `mechanical`. Each one is recorded directly
@@ -80,12 +81,12 @@ the committed `chunks/<slug>/evidence/` instead (`state-machine.md` "Project Lay
 
 This skill does not run the `npx --no-install boardsmith-pipeline doctor` layout gate the other `bs-` skills open with;
 `init` produces the current layout. If you are resuming into a project that predates `design/`
-(case 2 or 3 below), run `npx --no-install boardsmith-pipeline doctor --fix` first.
+(case 3 or 4 below), run `npx --no-install boardsmith-pipeline doctor --fix` first.
 
 ## Step 0: State Detection
 
 On entry, before any other work, run the consistency check described in `${CLAUDE_SKILL_DIR}/../bs-shared/state-machine.md`
-("Consistency Check"). Then determine which of three cases applies (use `ls <file>` direct
+("Consistency Check"). Then determine which of four cases applies (use `ls <file>` direct
 checks in the current directory, never `**/glob` patterns that search subfolders):
 
 1. **Empty / fresh directory** — no `design/` and no `PROJECT.md`. The current directory is the
@@ -95,7 +96,13 @@ checks in the current directory, never `**/glob` patterns that search subfolders
    designer whether this repository is where the game lives. If it is, Step 1 scaffolds it in
    place with `init --into-existing` (see `${CLAUDE_SKILL_DIR}/../bs-shared/ingest/scaffold.md`)
    and every step runs from here.
-2. **Interrupted ingest** (`design/rulebook/` or `design/ASSETS.md` present, but no
+2. **Interrupted scaffold** (`boardsmith.json` and `design/` present, with no `design/SKETCH.md`,
+   `design/ASSETS.md` or `design/rulebook/NN-topic.md` slice) — a previous session stopped in Step 1, or before Step 2
+   wrote anything. There is nothing to choose: run Step 1 from here, skipping `init` and the
+   `cd <name>` line and keeping the `ingest-rules` branch and `origin` if they already exist. A
+   primary document archived in `design/rulebook/source/` (`INDEX.md`'s `Source:` line names it) is
+   `{rulebookPath}`.
+3. **Interrupted ingest** (a slice or `design/ASSETS.md` present, but no
    `design/SKETCH.md`) — a previous ingest session stopped after transcription/interview started
    but before Step 7 wrote the sketch. This is NOT a fresh directory: running Step 1's `init` here
    would scaffold a nested `<name>/<name>/` project, and re-transcribing would orphan the
@@ -116,7 +123,7 @@ checks in the current directory, never `**/glob` patterns that search subfolders
    the project, skipping `init`, which already ran, and the `cd <name>` line, and continue at
    Step 2, with any archived rulebook as `{rulebookPath}`.
    Never proceed silently on either path.
-3. **Existing bs- project** (`design/SKETCH.md` present) — this is a **re-run guard**:
+4. **Existing bs- project** (`design/SKETCH.md` present) — this is a **re-run guard**:
    re-ingesting is destructive to sketch state (it would overwrite the ordered chunk list and
    rulebook slices). STOP and ask the user to explicitly confirm before proceeding. Do not treat
    re-run as a resume — resuming mid-sketch is `bs-build-chunk`'s job, not this skill's.
@@ -135,7 +142,7 @@ later step reads.
 
 Read `${CLAUDE_SKILL_DIR}/../bs-shared/ingest/scaffold.md` and follow it in this session (it is not a dispatch) for the whole scaffold-and-verify sequence: deriving
 the display and project names, running `boardsmith init`, verifying the empty skeleton compiles
-(`boardsmith typecheck`) and serves, and killing any server this skill starts before returning. Chunk 1
+(`npx boardsmith typecheck`) and serves, and killing any server this skill starts before returning. Chunk 1
 must start from a known-good, verified-compiling baseline.
 
 This step runs **before** transcription/interview because every artifact the later steps write
