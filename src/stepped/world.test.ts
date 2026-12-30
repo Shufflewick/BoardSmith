@@ -130,6 +130,37 @@ describe('a world runs a move again when it reaches a partition that is not load
     expect(odds.partitions['report']).toEqual([7]);
   });
 
+  // Each room names the next, so a run learns of one more partition at a time.
+  const chain = (length: number) =>
+    rules.world({
+      name: 'Chain',
+      seats: 2,
+      setup: () => ({
+        standing: {},
+        rooms: Object.fromEntries(Array.from({ length }, (_, k) => [`c${k}`, { seenBy: [], visitors: k + 1 }])),
+        notes: {},
+        report: [],
+      }),
+      moves: {
+        follow: rules.move({ label: 'Follow', who: () => SEATS }).apply(({ draft }) => {
+          let at = 0;
+          while (at < length) at = draft.rooms[`c${at}`]!.visitors;
+          draft.report = [at];
+        }),
+      },
+    });
+
+  it('gives up on a move that reached for more partitions in each of 50 runs, in the words the platform uses', () => {
+    const followed = world(chain(49));
+    expect(followed.play(1, 'follow').runs).toBe(50);
+    expect(followed.partitions['report']).toEqual([49]);
+    const refused = world(chain(50));
+    expect(() => refused.play(1, 'follow')).toThrow(
+      "The game's rules failed, so nothing changed: the move reached for more partitions 50 times. For the game's developer: give it a hint naming what it loads.",
+    );
+    expect(refused.partitions['report']).toEqual([]);
+  });
+
   it('refuses to list every partition of a field, which would load the world', () => {
     expect(() => world(surveyor({ census })).play(1, 'census')).toThrow('Rules cannot list every partition of a world');
   });
