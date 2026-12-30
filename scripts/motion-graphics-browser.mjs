@@ -3,7 +3,9 @@
 import { readFileSync } from 'node:fs';
 import { assert, check, runBrowserRegression, summarise, waitUntil } from './browser-harness.mjs';
 
-const WIDTHS = [728, 390];
+// The narrowest page that gets the wide picture, where its words are smallest, and a phone.
+const WIDEST_NARROW = 711;
+const WIDTHS = [WIDEST_NARROW + 1, 390];
 const SMALLEST_TEXT = 12;
 // What the pages ask for, and fonts that other systems may give them instead: about as wide, wider and narrower.
 const OWN_FACE = 'system-ui, sans-serif';
@@ -287,9 +289,9 @@ async function checkFilm(page, name) {
       await dragTo(page, share);
       await page.mouse.up();
       const { words } = await readOne(page);
-      for (const other of [...WIDTHS.filter((one) => one !== width), width]) {
+      for (const other of [WIDEST_NARROW, ...WIDTHS.filter((one) => one !== width), width]) {
         await page.setViewportSize({ width: other, height });
-        const film = await waitUntil(() => readOne(page), ({ drawnFor }) => drawnFor === (other < 600 ? 'narrow' : 'wide'));
+        const film = await waitUntil(() => readOne(page), ({ drawnFor }) => drawnFor === (other <= WIDEST_NARROW ? 'narrow' : 'wide'));
         assertStandsAt(film, share === 1 ? 1 : film.now / film.still);
         assert(film.words === words, `at ${other}px it goes from "${words}" to "${film.words}"`);
       }
@@ -428,7 +430,7 @@ function inspectControls(oneRow) {
 
 async function checkSpeeds(page, width) {
   await check('all films: the timeline, the button and the speeds fit, on one row when there is room', async () => {
-    const faults = await page.evaluate(inspectControls, width >= 728);
+    const faults = await page.evaluate(inspectControls, width > WIDEST_NARROW);
     assert(faults.length === 0, faults.join('\n        '));
   });
   await check('all films: a film that has only just started is at its start, not a hair before it', async () => {

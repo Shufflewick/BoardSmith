@@ -149,7 +149,7 @@
       go.stagger(300, ...board.slice(0, 2).map((one) => () => one.raise(go)));
     }, { side: 'below', ...(narrow ? { gap: 20, shift: 44 } : { gap: 26, shift: 27 }), mark: onName(1) });
 
-    beat(sheetBox(2), 'A bot plays out each one and picks the best.', (go) => {
+    beat(sheetBox(2), 'A bot plays each one out before it picks.', (go) => {
       go.stagger(600, ...bot.tries.slice(0, 2).map((one) => () => one(go)));
       bot.pick(go);
     }, { side: 'above', mark: onName(2) });
