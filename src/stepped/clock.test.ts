@@ -85,6 +85,12 @@ describe('a world clock', () => {
     expect(ticking.wakes).toEqual([{ key: 'tick', at: 4000, move: 'tick', args: { every: 1000 } }]);
   });
 
+  it('starts a wake with the partitions every seat sees loaded, as the platform does', () => {
+    const ticking = world(clock);
+    ticking.play(1, 'start');
+    expect(ticking.advance(1000).map(({ runs: times }) => times)).toEqual([1]);
+  });
+
   it("gives after the move's time, or the wake's, and none after setup", () => {
     const ticking = world(clock);
     expect(ticking.partitions['note']).toBe('set up');

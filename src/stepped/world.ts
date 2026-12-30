@@ -243,7 +243,7 @@ export function worldNextPick<T>(rules: GameRules<T>, resident: Resident, partia
  * is not loaded, nothing changes and the answer names what to load before running it again. Only the mover's step goes up: a world cannot
  * work out every seat's moves, so another seat's late submission is checked against the world as it is now.
  */
-export function worldMove<T, E>(rules: GameRules<T, Views, unknown, unknown, E>, resident: Resident, move: Submission & { readonly now: number }): WorldMoved<E> {
+export function worldMove<T, E>(rules: GameRules<T, Views, unknown, unknown, E>, resident: Resident, move: Submission & { readonly now: number | undefined }): WorldMoved<E> {
   const game = asWorld(rules);
   const { now, ...submission } = move;
   const { seat } = submission;
@@ -316,22 +316,6 @@ function hostRun<E>(game: GameRules<unknown>, resident: Resident, run: { readonl
       const moved = applied<E>(game, world, clock.tools, (draft, tools) => handler(joined({ draft, seat: run.seat }, tools)));
       return { ok: true as const, ...moved, wakes: wakesAfter(moved.state, clock.wakes()) };
     }),
-  );
-}
-
-// Like a wake: no seat's step goes up for it, and it is fenced, as undo replays later moves without their times.
-export function presenceAt<T, E>(rules: GameRules<T, Views, unknown, unknown, E>, state: WorldState<T>, run: PresenceRun): Timed<T, E> {
-  return pure(`Seat ${run.seat}'s ${run.change}`, () =>
-    caught(() => {
-      if (isEnded(state)) return { ok: false as const, reason: ENDED };
-      const noSeat = seatRefusal(state, run.seat, 'world');
-      if (noSeat !== undefined) return { ok: false as const, reason: noSeat };
-      const found = presenceToRun(rules, run.change);
-      if (!found.ok) return found;
-      const clock = clocked(rules, run.now);
-      const done = made(rules, state, { seat: 0, move: run.change, picks: {} }, (draft, tools) => found.handler(joined({ draft, seat: run.seat }, tools as Tools & Effects<E> & WorldEnd & AnyClock)), clock.tools);
-      return { ...done, undo: { ...done.undo, fence: `Seat ${run.seat}'s ${run.change} ran since, so no move before it can be taken back.` }, wakes: clock.wakes() };
-    }) as Timed<T, E>,
   );
 }
 

@@ -1,6 +1,7 @@
-import { addressedTo, awaited, canUndo, carryOf, choices, due, schemaJson, type Addressed, type BotAnswer, type BotRequest, type Carried, nextPick, offers, start, undo, view, viewOf, worldChoices, type FieldJson, type GameEnding, type GameRules, type Json, type PickOffer, type PresenceChange, type Resident, type SchemaJson, type SeatChoices, type SetWake, type State, type TableState, type Timer, type UndoRow } from '../../stepped/index.js';
+import { addressedTo, awaited, canUndo, carryOf, choices, due, schemaJson, type Addressed, type BotAnswer, type BotRequest, type Carried, nextPick, offers, start, undo, view, viewOf, worldChoices, worldNextPick, type FieldJson, type GameEnding, type GameRules, type Json, type PickOffer, type PresenceChange, type SchemaJson, type SeatChoices, type SetWake, type State, type TableState, type Timer, type UndoRow } from '../../stepped/index.js';
 import type { Answer, RosterPlayer, ShownView } from '../../ui/host/format.js';
 import { playStep, reachedBy, type RecordedPosition, type RecordedStep, type Recording } from '../../stepped/testing.js';
+import { hosted, RulesFailed } from '../../stepped/hosted.js';
 import { nextDue, pendingAfter } from '../../stepped/clock.js';
 import { freezeJson, isEnded, seatRefusal } from '../../stepped/state.js';
 import { checkGoesOn, Stuck, undeclared } from '../../stepped/moves.js';
@@ -156,6 +157,11 @@ interface Position {
   readonly wakes: readonly SetWake[];
 }
 
+interface Seen {
+  readonly offers: Readonly<Record<number, SeatChoices>>;
+  view(audience: number | 'spectator'): { readonly data: Json; readonly derived: Json };
+}
+
 // A bot's search the host runs away from the table, with the id the table checks its answer by.
 export interface BotSearch {
   readonly id: number;
@@ -170,6 +176,8 @@ const BOT_LEVEL = 'medium';
 
 // A game where a bot always has a move, such as one any seat may make at any time, would otherwise keep the bots moving forever.
 const BOT_RUN = 50;
+
+const whyThrown = (error: unknown): string => (error instanceof RulesFailed ? error.message : `the rules threw: ${error instanceof Error ? error.message : String(error)}`);
 
 // Keeps the move list, so dev can travel back to any move and a table on changed rules can resume it; the bots play the seats named, and an edited start replaces the deal's setup.
 export function createDevTable(game: GameRules<unknown>, options: Deal & { readonly carried: Carried | null; readonly bots: readonly number[]; readonly edited?: RecordedPosition | null }) {
@@ -188,7 +196,6 @@ export function createDevTable(game: GameRules<unknown>, options: Deal & { reado
   // The moves the last table made were made from the edit, so with it dropped none of them are played.
   const editDropped = options.edited != null && edited === null;
   const hidden = hiddenFields(schemaJson(game.schema));
-  const clocked = game.world === true && game.wakes !== undefined;
   let moves: RecordedStep[] = [];
   // Each move's undo row, beside it in the move list.
   let rows: UndoRow[] = [];
@@ -203,9 +210,18 @@ export function createDevTable(game: GameRules<unknown>, options: Deal & { reado
     return { state: started.state, log: started.log, wakes: [] };
   };
 
+  // A world's rules that throw are told in the platform's words.
+  const running = <R>(rules: () => R): R => {
+    try {
+      return rules();
+    } catch (error) {
+      throw game.world !== true || error instanceof RulesFailed ? error : new RulesFailed(error instanceof Error ? error.message : String(error), { cause: error });
+    }
+  };
+
   // The position after one step, or the reason the rules refused it; a move or a wake that throws is thrown.
   const after = (before: Position, step: RecordedStep): { readonly ok: true; readonly position: Position; readonly row: UndoRow; readonly events: readonly Addressed<Json>[] } | { readonly ok: false; readonly reason: string } => {
-    const played = playStep(game, before.state, step);
+    const played = running(() => playStep(game, before.state, step));
     if (!played.ok) return played;
     // A wake is used up when it runs: one its move sets again under the same key is a new wake.
     const standing = 'wake' in step ? before.wakes.filter(({ key }) => key !== step.wake) : before.wakes;
@@ -230,7 +246,7 @@ export function createDevTable(game: GameRules<unknown>, options: Deal & { reado
         kept.push(move);
         keptRows.push(played.row);
       } catch (error) {
-        dropped = { index, reason: `the rules threw: ${error instanceof Error ? error.message : String(error)}` };
+        dropped = { index, reason: whyThrown(error) };
         break;
       }
     }
@@ -266,7 +282,7 @@ export function createDevTable(game: GameRules<unknown>, options: Deal & { reado
         if (ran.ok) continue;
         reason = ran.reason;
       } catch (error) {
-        reason = `the rules threw: ${error instanceof Error ? error.message : String(error)}`;
+        reason = whyThrown(error);
       }
       moves = moves.slice(0, at);
       rows = rows.slice(0, at);
@@ -278,22 +294,25 @@ export function createDevTable(game: GameRules<unknown>, options: Deal & { reado
   // A world has no winners to name.
   const endingOf = (state: TableState<unknown>): GameEnding | null => (isEnded(state) ? (state.ending ?? { winners: [] }) : null);
 
-  // A world's seats are listed as a host lists them, from what each sees.
-  const listed = (state: State<unknown>): Readonly<Record<number, SeatChoices>> =>
-    game.world === true ? Object.fromEntries(Object.keys(state.steps).map((seat) => [seat, worldChoices(game, { state: state as Resident['state'], absent: [] }, Number(seat))])) : choices(game, state);
+  // What each seat is offered and shown: in a world, worked out from the partitions it sees alone, as the platform does.
+  const seen = (state: State<unknown>): Seen => {
+    if (game.world !== true) return { offers: choices(game, state), view: (audience) => view(game, state, audience as number) as { data: Json; derived: Json } };
+    const world = hosted(game, state);
+    return { offers: Object.fromEntries(Object.keys(state.steps).map((seat) => [seat, worldChoices(game, world.resident(Number(seat)), Number(seat))])), view: world.view };
+  };
 
-  const frame = (seat: number, { state, log }: Position, events: readonly Addressed<Json>[], seatOffers: SeatChoices): SeatFrame => {
+  const frame = (seat: number, { state, log }: Position, events: readonly Addressed<Json>[], { offers: seatOffers, view: viewFor }: Seen): SeatFrame => {
     const ending = endingOf(state);
     return {
-      view: { ...(view(game, state, seat) as { data: Json; derived: Json }), offers: seatOffers, canUndo: !clocked && ending === null && canUndo(game, state, rows.slice(0, at), seat) === true },
+      view: { ...viewFor(seat), offers: seatOffers[seat]!, canUndo: ending === null && canUndo(game, state, rows.slice(0, at), seat) === true },
       log: addressedTo(log, seat),
       events: addressedTo(events, seat),
       ending,
     };
   };
 
-  const watcher = ({ state, log }: Position, events: readonly Addressed<Json>[]): SeatFrame => ({
-    view: view(game, state, 'spectator') as { data: Json; derived: Json },
+  const watcher = ({ state, log }: Position, events: readonly Addressed<Json>[], { view: viewFor }: Seen): SeatFrame => ({
+    view: viewFor('spectator'),
     log: addressedTo(log, 'spectator'),
     events: addressedTo(events, 'spectator'),
     ending: endingOf(state),
@@ -338,9 +357,10 @@ export function createDevTable(game: GameRules<unknown>, options: Deal & { reado
   // What the pages are shown of where the table stands, with what the next showing tells; throws what the rules throw.
   const showing = (): DevTableShown => {
     const position = positions[at]!;
-    const seatOffers = listed(position.state);
-    const frames = Object.fromEntries(Array.from({ length: deal.seats }, (_, i) => [i + 1, frame(i + 1, position, fresh, seatOffers[i + 1]!)]));
-    const watching = watcher(position, fresh);
+    const sight = seen(position.state);
+    const seatOffers = sight.offers;
+    const frames = Object.fromEntries(Array.from({ length: deal.seats }, (_, i) => [i + 1, frame(i + 1, position, fresh, sight)]));
+    const watching = watcher(position, fresh, sight);
     const notice = notices.join(' ');
     const seated = game.world === true ? held() : Array.from({ length: deal.seats }, (_, i) => i + 1);
     const players = seated.map((seat) => ({ seat, name: bots.includes(seat) ? `Seat ${seat} (bot)` : `Seat ${seat}` }));
@@ -439,7 +459,8 @@ export function createDevTable(game: GameRules<unknown>, options: Deal & { reado
       return { ok: true };
     },
     nextPick(seat: number, partial: { readonly move: string; readonly picks: Readonly<Record<string, Json>> }): Answer<{ readonly next: PickOffer | null }> {
-      return nextPick(game, positions[at]!.state, { seat, ...partial });
+      const { state } = positions[at]!;
+      return running(() => (game.world === true ? hosted(game, state).loading(seat, (resident) => worldNextPick(game, resident, { seat, ...partial })).answer : nextPick(game, state, { seat, ...partial })));
     },
     // Wakes already due run first, so the move list's times never go back.
     play(seat: number, submission: { readonly move: string; readonly picks: Readonly<Record<string, Json>>; readonly step: number }, now: number): Answer {
@@ -447,14 +468,14 @@ export function createDevTable(game: GameRules<unknown>, options: Deal & { reado
       const noSeat = seatRefusal(positions[at]!.state, seat, 'game');
       if (noSeat !== undefined) return { ok: false, reason: noSeat };
       if (submission.step !== positions[at]!.state.steps[seat]) return stale;
-      if (clocked) wakeUntil(now);
+      wakeUntil(now);
       if (submission.step !== positions[at]!.state.steps[seat]) return stale;
-      return record({ seat, move: submission.move, picks: submission.picks, ...(clocked ? { now } : {}) });
+      return record({ seat, move: submission.move, picks: submission.picks, ...(game.world === true ? { now } : {}) });
     },
     // Recorded whether or not the world has a handler for it, as `after` runs either way; a table game has no presence, and none is recorded while the table stands back in time.
     presence(seat: number, change: PresenceChange, now: number): Answer {
       if (game.world !== true || at !== moves.length) return { ok: true };
-      if (clocked) wakeUntil(now);
+      wakeUntil(now);
       if (isEnded(positions[at]!.state)) return { ok: true };
       return record({ presence: change, seat, now });
     },
@@ -469,7 +490,6 @@ export function createDevTable(game: GameRules<unknown>, options: Deal & { reado
     },
     // The moves after the one taken back are played again without it, each with the ids it first had, as the engine's undo checked them.
     undo(seat: number, request: { readonly step: number }): Answer {
-      if (clocked) return { ok: false, reason: `${game.name}'s moves ran at the times its clock gave them, which an undo cannot give again, so dev has no undo for a world with wake moves. A world on the platform has no undo.` };
       const standing = rows.slice(0, at);
       const undone = undo(game, positions[at]!.state, standing, { seat, ...request });
       if (!undone.ok) return undone;

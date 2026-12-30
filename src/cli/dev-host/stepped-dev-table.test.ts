@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { defineSchema, events, perSeat, piece, rulesFor, searchMove, value, zone, type GameRules } from '../../stepped/index.js';
+import { defineSchema, events, perSeat, piece, rulesFor, searchMove, value, wakes, worldRulesFor, zone, type GameRules } from '../../stepped/index.js';
 import { replay } from '../../stepped/testing.js';
 import { createDevTable } from './stepped-dev-table.js';
 import { campfire, EMBERS_PER_LOG, MS_PER_LOG } from '../../stepped/examples/campfire.js';
+import { hall, WANDERERS as LOUNGERS } from '../../stepped/examples/hall.js';
 import { notes, REMIND_MS, WANDERERS } from '../../stepped/examples/notes.js';
 import { season, SEASON_MS, SEASON_SEATS, STEWARD } from '../../stepped/examples/season.js';
 import { caravan, FIRST_SUPPLIES, RESUPPLY } from '../../stepped/examples/caravan.js';
@@ -550,13 +551,110 @@ describe("the dev host's table for a world with a clock", () => {
     expect(resumed.due()).toBeNull();
   });
 
-  it('refuses undo, as a world on the platform has none', () => {
+  it('offers and takes no undo, as a world on the platform has none', () => {
     const table = createDevTable(camp, { seats: 4, seed: 'dev', options: {}, carried: null, bots: [] });
     kindle(table, 1, 1, 0);
-    expect(table.undo(1, { step: table.shown().frames[1]!.view.offers!.step })).toEqual({
-      ok: false,
-      reason: "Campfire's moves ran at the times its clock gave them, which an undo cannot give again, so dev has no undo for a world with wake moves. A world on the platform has no undo.",
+    expect(table.shown().frames[1]!.view.canUndo).toBe(false);
+    expect(table.undo(1, { step: table.shown().frames[1]!.view.offers!.step })).toEqual({ ok: false, reason: 'A world has no undo, in dev or on the platform.' });
+    const lounge = createDevTable(hall as unknown as GameRules<unknown>, { seats: LOUNGERS, seed: 'dev', options: {}, carried: null, bots: [] });
+    expect(lounge.play(1, { move: 'move', picks: { to: 'garden' }, step: 0 }, 0)).toEqual({ ok: true });
+    expect(lounge.shown().frames[1]!.view.canUndo).toBe(false);
+  });
+});
+
+describe("the dev host's table loads a world's partitions as the platform does", () => {
+  const FAILED = "The game's rules failed, so nothing changed: ";
+  const UNLISTED = `${FAILED}Rules cannot list every partition of a world: that would load all of them. Keep the keys you need in a partition of their own, such as an index, and read those.`;
+  const TOO_MANY = `${FAILED}the move reached for more partitions 50 times. For the game's developer: give it a hint naming what it loads.`;
+  const both = () => [1, 2];
+  const warren = worldRulesFor(defineSchema({ rooms: zone(piece({ seenBy: value<number[]>(), next: value<string>() }), { see: 'each' }), found: value<number>() }), { wakes: wakes<{ collapse: null }>() });
+  const length = 50;
+  // Every room but the first is one no seat sees, each naming the next.
+  const game = warren.world({
+    name: 'Warren',
+    seats: 2,
+    setup: () => ({ rooms: Object.fromEntries(Array.from({ length }, (_, k) => [`r${k}`, { seenBy: k === 0 ? [1] : [], next: `r${k + 1}` }])), found: 0 }),
+    moves: {
+      count: warren.move({ label: 'Count', who: both }).apply(({ draft }) => {
+        draft.found = Object.keys(draft.rooms).length;
+      }),
+      delve: warren.move({ label: 'Delve', who: both }).apply(({ draft }) => {
+        for (let at = 'r0'; draft.rooms[at] !== undefined; at = draft.rooms[at]!.next) draft.found += 1;
+      }),
+      jump: warren.move({ label: 'Jump', who: both }).choose('to', ({ state }) => Object.keys(state.rooms)).apply(() => {}),
+      peer: warren
+        .move({ label: 'Peer', who: both })
+        .choose('to', ({ state }) => [state.rooms['r7']!.next])
+        .apply(({ draft, picks }) => {
+          draft.rooms[picks.to]!.seenBy = both();
+        }),
+      shake: warren.move({ label: 'Shake', who: both }).apply(({ now, wake }) => wake('collapse', { at: now + 1000, move: 'collapse', args: null })),
+    },
+    wakes: { collapse: warren.wake({ args: () => null, apply: ({ draft }) => void Object.keys(draft.rooms) }) },
+    presence: { arrive: ({ draft }) => void Object.keys(draft.rooms) },
+  }) as unknown as GameRules<unknown>;
+  const dug = () => createDevTable(game, { seats: 2, seed: 'dev', options: {}, carried: null, bots: [] });
+  const move = (table: ReturnType<typeof createDevTable>, seat: number, name: string, picks = {}) => table.play(seat, { move: name, picks, step: table.shown().frames[seat]!.view.offers!.step }, 0);
+
+  it('fails a move that lists a field of partitions, or keeps reaching for more of them, in the words the platform uses', () => {
+    const table = dug();
+    expect(() => move(table, 1, 'count')).toThrow(UNLISTED);
+    expect(() => move(table, 2, 'delve')).toThrow(TOO_MANY);
+    expect(table.shown()).toMatchObject({ moves: [], data: { found: 0 } });
+  });
+
+  it('fails a pick whose options list a field of partitions, and loads what the options of another read', () => {
+    const table = dug();
+    expect(() => table.nextPick(1, { move: 'jump', picks: {} })).toThrow(UNLISTED);
+    expect(table.nextPick(1, { move: 'peer', picks: {} })).toEqual({ ok: true, next: { name: 'to', kind: 'choose', options: ['r8'] } });
+    expect(move(table, 1, 'peer', { to: 'r8' })).toEqual({ ok: true });
+    expect(Object.keys((table.shown().data as { rooms: object }).rooms)).toHaveLength(length);
+  });
+
+  it('fails a wake and a presence handler that list a field of partitions', () => {
+    const table = dug();
+    expect(move(table, 1, 'shake')).toEqual({ ok: true });
+    table.runDue(1000);
+    expect(table.shown().notice).toBe(`The wake collapse (collapse) was dropped: ${UNLISTED}`);
+    expect(() => table.presence(1, 'arrive', 1000)).toThrow(UNLISTED);
+  });
+
+  it('gives every move a time, so one that hands on all its tools runs in a world with no wakes', () => {
+    const plain = worldRulesFor(defineSchema({ waves: value<number>() }));
+    const wave = plain.move({ label: 'Wave', who: both }).apply(({ draft, ...tools }) => {
+      draft.waves += Object.keys(tools).length > 0 ? 1 : 0;
     });
+    const porch = plain.world({ name: 'Porch', seats: 2, setup: () => ({ waves: 0 }), moves: { wave } }) as unknown as GameRules<unknown>;
+    const table = createDevTable(porch, { seats: 2, seed: 'dev', options: {}, carried: null, bots: [] });
+    expect(table.play(1, { move: 'wave', picks: {}, step: 0 }, 5)).toEqual({ ok: true });
+    expect(table.shown()).toMatchObject({ moves: [{ seat: 1, move: 'wave', now: 5 }], data: { waves: 1 } });
+  });
+
+  it('does not say nothing changed when the move was made and a seat cannot be shown the world after it', () => {
+    const sealing = warren.move({ label: 'Seal', who: both }).apply(({ draft }) => {
+      draft.rooms['r0']!.seenBy = [];
+    });
+    const peek = warren.move({ label: 'Peek', who: () => [1], when: ({ state }) => state.rooms['r0']!.next !== '' || 'It is sealed.' }).apply(() => {});
+    const table = createDevTable({ ...game, moves: { sealing, peek } } as unknown as GameRules<unknown>, { seats: 2, seed: 'dev', options: {}, carried: null, bots: [] });
+    expect(move(table, 1, 'sealing')).toEqual({ ok: true });
+    expect(table.recording().moves).toHaveLength(1);
+    expect(() => table.shown()).toThrow(/^A move's who or when read rooms\/r0, which seat 1 does not see\./);
+  });
+
+  it('says why in the same words when reloaded rules fail a move already made', () => {
+    const table = dug();
+    move(table, 1, 'peer', { to: 'r8' });
+    const listing = { ...game, moves: { ...game.moves, peer: game.moves['count']! } };
+    const made = table.recording().moves.map((step) => ({ ...step, picks: {} }));
+    expect(createDevTable(listing, { seats: 2, seed: 'dev', options: {}, carried: null, bots: [] }).resume(made)).toBe(`Move 1 no longer plays under the changed rules, so the table stands after move 0: ${UNLISTED}`);
+  });
+
+  it('shows each seat the partitions it sees alone, with no face-down entry for the rest', () => {
+    const shown = dug().shown();
+    const rooms = (frame: { readonly view: { readonly data: unknown } }) => (frame.view.data as { rooms: unknown }).rooms;
+    expect(rooms(shown.frames[1]!)).toEqual([{ faceDown: false, id: 'r0', piece: { seenBy: [1], next: 'r1' } }]);
+    expect(rooms(shown.frames[2]!)).toEqual([]);
+    expect(rooms(shown.watcher)).toEqual([]);
   });
 });
 

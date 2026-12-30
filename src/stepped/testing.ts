@@ -1,4 +1,4 @@
-import { checkSeats, offers, play, playAt, start, undeclared, type GameRules, type LessonOutcome, type Played, type MovesOf, type PicksOf, type SeatChoices, type SeatOffers, type Submission } from './moves.js';
+import { checkSeats, offers, play, start, undeclared, type GameRules, type LessonOutcome, type Played, type MovesOf, type PicksOf, type SeatChoices, type SeatOffers, type Submission, type UndoRow } from './moves.js';
 import { candidates, pickRandomMove, type RandomMove } from './picking.js';
 import type { GameEnding } from './ending.js';
 import { carryOf, endingOf, expire, runWork } from './platform.js';
@@ -6,11 +6,11 @@ import type { Carried } from './carry.js';
 import type { SeatPicks } from './options.js';
 import { createLesson, lessonOf } from './tutorial.js';
 import { CLOCK_STEP_MS, checkHiddenInformation } from './hidden-check.js';
-import { createState, type DeepReadonly, type Json, type State, type TableState, type WorldState } from './state.js';
+import { applyChanges, createState, isEnded, type DeepReadonly, type Json, type State, type TableState, type WorldState } from './state.js';
 import { view, type SeatView } from './views.js';
 import type { Told } from './events.js';
-import { audienceOf, changedPartitions, partitionsOf, residentState } from './partitions.js';
-import { presenceAt, wakeAt, worldMove, worldNextPick, worldChoices, worldGrant, worldJoin, worldPresence, worldWake, type Missing, type Resident, type WorldMoved } from './world.js';
+import { hosted } from './hosted.js';
+import { worldMove, worldNextPick, worldChoices, worldGrant, worldJoin, worldPresence, worldWake, type Resident, type WorldMoved } from './world.js';
 import { nextDue, pendingAfter, runsAt, type PresenceChange, type SetWake, type WakeRun, type Wakes } from './clock.js';
 import type { ReferralGrant } from './referral.js';
 import { SeededRandom } from '../utils/random.js';
@@ -27,7 +27,7 @@ export interface RecordedMove {
   readonly seat: number;
   readonly move: string;
   readonly picks: Readonly<Record<string, Json>>;
-  /** In a world with wake moves, the time the host stamped on the move. */
+  /** In a world, the time the host stamped on the move; a recording made before every world's moves had one may lack it. */
   readonly now?: number;
 }
 
@@ -55,19 +55,36 @@ export interface RecordedExpiry {
 /** A move, the platform's work or a seat's time running out, or in a world a wake its clock ran or a presence handler its host ran. */
 export type RecordedStep = RecordedMove | RecordedWork | RecordedExpiry | RecordedWake | RecordedPresence;
 
-/** Play one recorded step on the whole state: a move, at its time when it has one, a wake or a presence handler. */
+/** Play one recorded step on the whole state: a move, at its time when it has one, a wake or a presence handler. A world's runs as the platform runs it, on the partitions it reaches. */
 export function playStep(rules: GameRules<unknown>, state: State<unknown>, step: RecordedStep): Played<unknown> & { readonly wakes?: Wakes } {
+  if ('work' in step) return runWork(rules, state, step.work);
+  if ('expire' in step) return expire(rules, state, { seat: step.expire, window: step.window });
+  if (rules.world === true) return playInWorld(rules, state, step);
+  if ('wake' in step || 'presence' in step) return { ok: false, reason: `${rules.name} is not a world, so it runs no wake and no presence change.` };
+  return play(rules, state, submissionOf(state, step));
+}
+
+const submissionOf = (state: State<unknown>, { seat, move, picks }: RecordedMove): Submission => ({ seat, move, picks, step: state.steps[seat] ?? 0 });
+
+function playInWorld(rules: GameRules<unknown>, state: State<unknown>, step: RecordedMove | RecordedWake | RecordedPresence): Played<unknown> & { readonly wakes?: Wakes } {
+  const { loading } = hosted(rules, state);
+  const settled = (row: Pick<UndoRow, 'seat' | 'move' | 'picks'>, seat: number, call: (resident: Resident) => WorldMoved<unknown>): Played<unknown> & { readonly wakes?: Wakes } => {
+    const { answer } = loading(seat, call);
+    // Fenced, so nothing is kept to take it back by.
+    return answer.ok ? { ...answer, state: applyChanges(state, answer.changes), undo: { ...row, nextId: state.nextId, inverses: [], raised: [], fence: 'A world has no undo, in dev or on the platform.' } } : answer;
+  };
   if ('wake' in step) {
     // A recording is a file, kept beside the rules that may have changed since.
     if (typeof step.at !== 'number' || typeof step.until !== 'number') return { ok: false, reason: 'It gives no "at" and "until", the time the wake was due and the time the clock ran to, as a recording made before wakes could repeat does. Record the game again.' };
     const { wake: key, ...run } = step;
-    return wakeAt(rules, state, { key, ...run });
+    return settled({ seat: 0, move: run.move, picks: {} }, 0, (resident) => worldWake(rules, resident, { key, ...run }));
   }
-  if ('work' in step) return runWork(rules, state, step.work);
-  if ('expire' in step) return expire(rules, state, { seat: step.expire, window: step.window });
-  if ('presence' in step) return presenceAt(rules, state, { seat: step.seat, change: step.presence, now: step.now });
-  const submission = { seat: step.seat, move: step.move, picks: step.picks, step: state.steps[step.seat] ?? 0 };
-  return step.now === undefined ? play(rules, state, submission) : playAt(rules, state, submission, step.now);
+  if ('presence' in step) {
+    const { seat, presence: change, now } = step;
+    return settled({ seat: 0, move: change, picks: {} }, seat, (resident) => worldPresence(rules, resident, { seat, change, now }));
+  }
+  const { seat, move, picks, now } = step;
+  return settled({ seat, move, picks }, seat, (resident) => worldMove(rules, resident, { ...submissionOf(state, step), now }));
 }
 
 function stepName(step: RecordedStep): string {
@@ -339,42 +356,18 @@ export interface HostedWorld<G> {
 
 // A world held as a host holds one: each partition stored apart, a seat shown what it sees, and each call run again with what it reached loaded.
 function hosting(rules: GameRules<unknown>, seed: string, startAt: number) {
-  const { schema } = rules;
-  const { data, ...first } = start(rules, { seed, seats: rules.players.max }).state;
-  let engine: Omit<WorldState<unknown>, 'data'> = first;
+  let state: WorldState<unknown> = start(rules, { seed, seats: rules.players.max }).state;
+  let held = hosted(rules, state);
   let now = startAt;
   // Kept in due order; wakes due together stay in the order they were set.
   let pending: SetWake[] = [];
-  const stored = new Map(Object.entries(partitionsOf(schema, data as Readonly<Record<string, Json>>)));
-  const seenBy = (seat: number): Set<string> =>
-    new Set([...stored].filter(([name, value]) => {
-      const audience = audienceOf(schema, name, value);
-      return audience === 'everyone' || audience.includes(seat);
-    }).map(([name]) => name));
-  const resident = (names: ReadonlySet<string>, absent: ReadonlySet<string>): Resident => ({
-    state: residentState(schema, engine, Object.fromEntries([...names].map((name) => [name, stored.get(name)!]))),
-    absent: [...absent],
-  });
-  // As a host does: start from what the seat sees (a wake, from nothing), and load what each run reaches until the call runs through.
-  const loading = <R extends object>(seat: number | null, call: (resident: Resident) => R | Missing): { readonly answer: Exclude<R, Missing>; readonly runs: number } => {
-    const loaded = seat === null ? new Set<string>() : seenBy(seat);
-    const absent = new Set<string>();
-    for (let runs = 1; ; runs += 1) {
-      const answer = call(resident(loaded, absent));
-      if (!('missing' in answer)) return { answer: answer as Exclude<R, Missing>, runs };
-      for (const name of answer.missing) {
-        if (loaded.has(name) || absent.has(name)) throw new Error(`The rules asked again for ${name}, which was given to them.`);
-        (stored.has(name) ? loaded : absent).add(name);
-      }
-    }
-  };
   return {
     seats: rules.players.max,
     attempt: (seat: number, move: string, picks: unknown = {}) => {
-      const { answer, runs } = loading(seat, (given) => worldMove(rules, given, { seat, move, picks: picks as Readonly<Record<string, unknown>>, step: engine.steps[seat] ?? 0, now }));
+      const { answer, runs } = held.loading(seat, (given) => worldMove(rules, given, { seat, move, picks: picks as Readonly<Record<string, unknown>>, step: state.steps[seat] ?? 0, now }));
       return { played: answer, runs };
     },
-    nextPick: (partial: Omit<Submission, 'step'>) => loading(partial.seat, (given) => worldNextPick(rules, given, partial)).answer,
+    nextPick: (partial: Omit<Submission, 'step'>) => held.loading(partial.seat, (given) => worldNextPick(rules, given, partial)).answer,
     // Started from what the seat sees, as a move is: a handler is about its seat.
     presence(seat: number, change: PresenceChange): WorldMove {
       return this.handle(seat, change, (given) => worldPresence(rules, given, { seat, change, now }));
@@ -386,17 +379,14 @@ function hosting(rules: GameRules<unknown>, seed: string, startAt: number) {
       return this.handle(seat, 'grant', (given) => worldGrant(rules, given, { seat, grant, now }));
     },
     handle(seat: number, name: string, run: (given: Resident) => WorldMoved<unknown>): WorldMove {
-      const { answer, runs } = loading(seat, run);
+      const { answer, runs } = held.loading(seat, run);
       if (!answer.ok) throw new Error(`Seat ${seat}'s ${name} was refused: ${answer.reason}`);
       this.keep(answer);
       return { runs, log: answer.log, events: answer.events };
     },
     keep(played: Extract<WorldMoved<unknown>, { readonly ok: true }>) {
-      const { written, deleted } = changedPartitions(schema, played.state, played.changes);
-      for (const [name, value] of Object.entries(written)) stored.set(name, value);
-      for (const name of deleted) stored.delete(name);
-      const { data: _, ...after } = played.state;
-      engine = after;
+      state = applyChanges(state, played.changes);
+      held = hosted(rules, state);
       pending = pendingAfter(pending, played.wakes, played.state);
     },
     advance(ms: number): WokenMove[] {
@@ -405,7 +395,7 @@ function hosting(rules: GameRules<unknown>, seed: string, startAt: number) {
       const woken: WokenMove[] = [];
       for (let due = nextDue(pending, until); due !== undefined; due = nextDue(pending, until)) {
         const run: WakeRun = { ...due, until };
-        const { answer, runs } = loading(null, (given) => worldWake(rules, given, run));
+        const { answer, runs } = held.loading(0, (given) => worldWake(rules, given, run));
         if (!answer.ok) throw new Error(`The wake ${due.key} was refused, so the clock stands at ${now}, before it: ${answer.reason}`);
         // A wake is used up when it runs: one its move sets again under the same key is a new wake.
         pending = pending.filter((wake) => wake !== due);
@@ -423,11 +413,13 @@ function hosting(rules: GameRules<unknown>, seed: string, startAt: number) {
       return pending;
     },
     get ended() {
-      return engine.ended === true;
+      return isEnded(state);
     },
-    offers: (seat: number) => worldChoices(rules, resident(seenBy(seat), new Set()), seat),
-    view: (seat: number) => view(rules, resident(seenBy(seat), new Set()).state, seat),
-    stored,
+    offers: (seat: number) => worldChoices(rules, held.resident(seat), seat),
+    view: (seat: number) => held.view(seat),
+    get partitions() {
+      return held.partitions;
+    },
   };
 }
 
@@ -449,7 +441,7 @@ export function world<G>(game: G, setup: { readonly seed?: string; readonly now?
     offers: host.offers,
     view: (seat) => host.view(seat) as SeatView<G>,
     get partitions() {
-      return Object.fromEntries(host.stored);
+      return host.partitions;
     },
     get now() {
       return host.now;

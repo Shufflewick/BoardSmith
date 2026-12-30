@@ -164,11 +164,15 @@ state as usual, and the platform loads what the move reaches.
 - **Hints.** When a move will reach several partitions the seat does not see, `.hint(...)` names
   them so they load together. `call` above reaches both rooms next door; with its hint it runs twice,
   without it three times. A hint returns `{ field: true }` for a field kept as one partition, or
-  `{ field: [keys] }` for a zone or per-seat field. On a table a hint does nothing. A hint is only
-  about speed: a move without one still works.
+  `{ field: [keys] }` for a zone or per-seat field. On a table a hint does nothing.
+- **A move may run 50 times at most.** A move, a pick, a wake or a handler that still reaches for
+  more partitions after its 50th run fails: "The game's rules failed, so nothing changed: the move
+  reached for more partitions 50 times. For the game's developer: give it a hint naming what it
+  loads." A short walk works without a hint, and a long one needs it. Only a move takes a hint: have a
+  wake or a handler that would reach that far do part of the work, and set a wake for the rest.
 - **`who` and `when` read only what the seat sees.** Whether a move is available is worked out from
-  the seat's own partitions and never loads one. In a hosted world (`world()` in your tests, and
-  `boardsmith test`), a `who` or `when` that reads a partition the seat does not see throws: "A
+  the seat's own partitions and never loads one. In a hosted world (`boardsmith dev`, `world()` in
+  your tests, and `boardsmith test`), a `who` or `when` that reads a partition the seat does not see throws: "A
   move's who or when read rooms/well, which seat 1 does not see." Read it in a pick or in `apply`
   instead, or keep what the check needs where the seat sees it.
 - **No listing.** In a hosted world, `Object.keys(state.rooms)` or `Object.values(...)` on a field
@@ -484,6 +488,8 @@ export const frontier = rules.world({
 A seat's view holds only the partitions it sees: the rooms whose `seenBy` lists it, every seat's
 `at`, its own `carrying`, and `lit`. Rooms it does not see are not in its view at all, not even as
 face-down entries. Moving a seat in or out of a room's `seenBy` is what shows or hides the room.
+A watcher, and `derived.shared`, get only what is declared for everyone, here `at` and `lit`: no
+room, even one every seat stands in. Work out what depends on a room in `derived.mine`.
 
 Log lines follow the same rule. Address a line about a room to that room's `seenBy`, as `walk` does.
 A line with no `to` goes to every seat.
@@ -507,7 +513,7 @@ move list, saving the rules to replay, and "Save as test" work as for a game ([T
 
 Dev runs a world's wakes on real time: each runs when it falls due, as a step in the move list
 ("The clock: settleBurn {...}"), and saving the rules replays them at the times they ran. While the
-table stands back at an earlier move, no wake runs. Dev has no Undo in a world with wake moves.
+table stands back at an earlier move, no wake runs.
 To see a wake an hour or a day out run without waiting, press **Run next wake** in the bar, shown
 while a wake is pending: dev moves its world clock forward to when that wake is due and runs it,
 and moves made after it are stamped from then on. Going back in the move list, saving the rules
@@ -520,15 +526,17 @@ seat opens, `depart` two seconds after the last tab on it closes or switches sea
 in the chair. While the table stands back at an earlier move, none runs. Dev has no referrals, so
 it runs no `onJoin` or `onGrant`: test them with `join` and `grant` ([Testing](#testing)).
 
-Dev holds the whole world in memory as one state. It does not load partitions as the platform does,
-so a move that reads too much still works there. `boardsmith test` and the tests below are what
-check residency.
+Dev loads partitions as the platform does, with the same limit of 50 runs: a move, a pick, a wake
+and a presence handler start from what their seat sees (a wake, from what every seat sees), and
+each view and list of moves is worked out from that seat's partitions alone. Rules that list a
+field or reach for too much fail there with the platform's error. The one part of a seat's life dev
+does not run is a referral.
 
 ## Testing
 
 `world(game)` from `@boardsmith/engine/stepped/testing` hosts a world as the platform does: partitions stored
 apart, each seat started from what it sees, and each move run again until everything it reached is
-loaded. `play` returns the move's log and how many runs it took; `partitions` holds every stored
+loaded, or the 50th run fails it. `play` returns the move's log and how many runs it took; `partitions` holds every stored
 partition by name.
 
 <!-- typecheck: game tests/world.test.ts -->
@@ -632,9 +640,7 @@ running. The platform keeps the latest 500 lines of a world's log.
 - A world has no options, seat options, scenarios, carry, timers, platform-run work, bot, tutorial
   or result. `rules.world` refuses them when the rules load, and `boardsmith dev --tutorial` refuses
   a world.
-- There is no undo in a world on the platform. Dev's Undo works on a world only because dev runs it
-  as one state. A world raises only the mover's step, as its host does, so dev's Undo there does not
-  stop at another seat's move that changed what you may do.
+- There is no undo in a world, in dev or on the platform.
 - The number of seats is fixed by `seats`.
 - `rules.world` has no migration step: nothing converts partitions written by an older version of
   the rules.
