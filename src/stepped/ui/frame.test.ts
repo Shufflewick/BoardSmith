@@ -166,7 +166,7 @@ describe('a table page in the host frame', () => {
     const wrapper = mount(TablePage, { props: { frame: host.frame } });
     host.showState();
     await flushPromises();
-    expect(wrapper.get('[aria-label="Game state"]').text()).toContain('turn1');
+    expect(wrapper.get('[aria-label="Game state"]').text()).toContain('Turn1');
   });
 
   it("asks the host to undo at the seat's step, and shows why it was refused", async () => {

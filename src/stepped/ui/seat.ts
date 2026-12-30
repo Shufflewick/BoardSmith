@@ -1,4 +1,5 @@
 import { computed, getCurrentScope, inject, onScopeDispose, provide, shallowRef, type InjectionKey } from 'vue';
+import { asDeclared, drawnTable, type DrawnTable } from '../drawn.js';
 import { key } from '../moves.js';
 import type { Answer, ShownView } from '../../ui/host/format.js';
 import type { GameEvent, MovesOf, Offer, PickOffer, PicksOf } from '../moves.js';
@@ -140,6 +141,8 @@ export interface Seat<G> {
   onHanded(handler: (making: Making) => void): () => void;
   /** Hand the pick being made to the board, as the panel's "Choose on the board" does. */
   handToBoard(): void;
+  /** Used by the page, not by a board: the table the rules' zone kinds and names describe, with the first pick of each move open now; null in a game that describes none. */
+  readonly table: { readonly drawn: DrawnTable; readonly opening: ReadonlyMap<string, PickOffer> } | null;
   /** Show the table's latest view of this seat, and hand its listeners the events of the move that led to it; settles once the move being made, if any, is checked against it. */
   show(view: TableView, events?: readonly Json[]): Promise<void>;
 }
@@ -148,7 +151,7 @@ type Next = Answer<{ readonly next: PickOffer | null }>;
 
 type Begun = Pick<Making, 'move' | 'label'>;
 
-const same = (a: unknown, b: unknown): boolean => key(a) === key(b);
+export const same = (a: unknown, b: unknown): boolean => key(a) === key(b);
 
 const startsWith = (option: Json, path: readonly Json[]): option is readonly Json[] =>
   Array.isArray(option) && option.length > path.length && path.every((square, i) => same(option[i], square));
@@ -171,7 +174,7 @@ interface Hold extends Holding<unknown> {
 }
 
 // The options a board may pick whole now.
-function optionsOf(next: PickOffer): readonly Json[] {
+export function optionsOf(next: PickOffer): readonly Json[] {
   return next.kind === 'choose' ? next.options : next.kind === 'chooseMany' ? next.from : [];
 }
 
@@ -219,6 +222,7 @@ function putBack(was: Making, begun: Begun, picks: Picks): Making {
 /** A seat that talks to its table through `link`. Provide it to the board and the action panel with `provideSeat`. */
 export function createSeat<G>(link: TableLink): Seat<G> {
   const shown = shallowRef<TableView | null>(null);
+  const drawn = shallowRef<DrawnTable | null>(null);
   const making = shallowRef<Making | null>(null);
   const error = shallowRef<string | null>(null);
   const listeners = new Set<(event: Json) => void>();
@@ -544,8 +548,13 @@ export function createSeat<G>(link: TableLink): Seat<G> {
       const current = making.value;
       if (current !== null) for (const handler of boards.value) handler(current);
     },
-    show: (view, events = []) => {
+    get table() {
+      return drawn.value === null ? null : { drawn: drawn.value, opening: opening.value };
+    },
+    show: (sent, events = []) => {
+      const view = asDeclared(sent);
       const moved = view.offers?.step !== step() || shown.value === null;
+      drawn.value = drawnTable(sent.derived) ?? null;
       shown.value = view;
       if (moved) sentAt = undefined;
       const current = making.value;

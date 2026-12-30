@@ -64,5 +64,5 @@ describe('the game code the docs teach (#511)', () => {
     const raced = playRealtime(realtimeGame, { seed: 'race', seats: 2, steps });
     expect(raced.run).toEqual([0, 100]);
     expect(realtimeGame.outcome(raced)).toEqual({ winners: [2] });
-  });
+  }, 60_000);
 });

@@ -7,6 +7,7 @@ This page assumes you know [how rules are written](./rules.md).
 | Helper | What it is |
 |---|---|
 | `Suit`, `cardFields`, `standardCard`, `StandardCard` | a playing card's fields, piece kind and type |
+| `cardName(card)`, `suitNames` | a card in words, "Queen of hearts", and each suit's name |
 | `standardDeck(newId)` | a full 52-card deck, keyed by new ids |
 | `handOf(hands, seat)` | one seat's entry from a per-seat field |
 | `movePiece(from, to, id)` | move a piece from one zone to another under the same id |
@@ -19,16 +20,18 @@ This page assumes you know [how rules are written](./rules.md).
 ```ts
 type Suit = 'H' | 'D' | 'C' | 'S';
 const cardFields = { rank: value<number>(), suit: value<Suit>() };   // rank 1 (ace) to 13 (king)
-const standardCard = piece(cardFields);
+const suitNames = { H: 'hearts', D: 'diamonds', C: 'clubs', S: 'spades' };
+const standardCard = piece(cardFields, { name: cardName });
 type StandardCard = StateOf<typeof standardCard>;                    // { rank: number; suit: Suit }
 
+function cardName(card: StandardCard): string;                        // "Queen of hearts"
 function standardDeck(newId: () => string): Record<string, StandardCard>;
 ```
 
 - `standardCard` is a piece kind: use it in a zone, `zone(standardCard)`.
 - `standardDeck(newId)` returns 52 cards, ace to king of hearts, then diamonds, clubs and spades, each under an id from `newId`. Call it in `setup` and put the result in a zone. It is in order: shuffle when you deal.
 - The ace is rank 1. A game where aces are high compares ranks with its own function.
-- To give a card more fields, spread `cardFields` into a new piece kind: `piece({ ...cardFields, faceUp: value<boolean>() })`. A card of that kind is not a `standardCard`, so `standardDeck` does not make it; build the deck from `standardDeck`'s cards, adding the field.
+- To give a card more fields, spread `cardFields` into a new piece kind and keep its name: `piece({ ...cardFields, faceUp: value<boolean>() }, { name: cardName })`. A card of that kind is not a `standardCard`, so `standardDeck` does not make it; build the deck from `standardDeck`'s cards, adding the field.
 
 ## Hands and moving pieces
 

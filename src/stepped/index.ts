@@ -23,7 +23,7 @@ export type { GameOption, OptionValues, SeatOption, SeatOptionValues, SeatPicks 
 export type { RulesWire, Started, TableChange, TableExpiry, TablePosition, WireData, WorldChange, WorldSeat } from './wire.js';
 export { parseSteppedManifest } from './manifest.js';
 export type { SeatColour, SteppedManifest } from './manifest.js';
-export { cardFields, standardCard, standardDeck, handOf, movePiece, nextSeat } from './kit.js';
+export { cardFields, cardName, standardCard, standardDeck, suitNames, handOf, movePiece, nextSeat } from './kit.js';
 export type { Suit, StandardCard } from './kit.js';
 export { directions, squareGrid, hexGrid } from './grids.js';
 export { worldChoices, worldNextPick, worldMove, worldWake, worldPresence, worldJoin, worldGrant } from './world.js';

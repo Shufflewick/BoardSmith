@@ -6,6 +6,7 @@ import type { Carried } from './carry.js';
 import type { SeatPicks } from './options.js';
 import { createLesson, lessonOf } from './tutorial.js';
 import { CLOCK_STEP_MS, checkHiddenInformation } from './hidden-check.js';
+import { asDeclared } from './drawn.js';
 import { applyChanges, createState, isEnded, type DeepReadonly, type Json, type State, type TableState, type WorldState } from './state.js';
 import { view, type SeatView } from './views.js';
 import type { Told } from './events.js';
@@ -200,7 +201,7 @@ export function table<G>(game: G, setup: TableStart<G>): TestTable<G> {
       if (seatOffers === undefined) throw new Error(`There is no seat ${seat} at this table. It has ${setup.seats} seats.`);
       return seatOffers;
     },
-    view: (seat) => view(rules, state, seat) as SeatView<G>,
+    view: (seat) => asDeclared(view(rules, state, seat) as { derived: unknown }) as SeatView<G>,
     result: () => endingOf(rules, state),
     carry: () => carryOf(rules, state),
     recording: () => ({ ...began, moves: [...moves], ...reachedBy(state) }),
@@ -439,7 +440,7 @@ export function world<G>(game: G, setup: { readonly seed?: string; readonly now?
       return played.reason;
     },
     offers: host.offers,
-    view: (seat) => host.view(seat) as SeatView<G>,
+    view: (seat) => asDeclared(host.view(seat)) as SeatView<G>,
     get partitions() {
       return host.partitions;
     },

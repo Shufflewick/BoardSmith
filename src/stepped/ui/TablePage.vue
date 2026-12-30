@@ -10,6 +10,7 @@ import { hostConnectionNote } from '../../ui/components/shellBar.js';
 import { useLayoutSize } from '../../ui/composables/useLayoutSize.js';
 import { useSeatColors } from '../../ui/composables/seatColors.js';
 import ActionPanel from './ActionPanel.vue';
+import DrawnTable from './DrawnTable.vue';
 import MessageLog from './MessageLog.vue';
 import ViewFields from './ViewFields.vue';
 import { provideSeat } from './seat.js';
@@ -22,7 +23,9 @@ const props = withDefaults(defineProps<{
   ui?: AnyTableUi;
   // False from the rules' waitingMarker, in a game where every seat can always act.
   marksWaiting?: boolean;
-}>(), { ui: () => ({}), marksWaiting: true });
+  // Dev's "Show state, not board": the state as its fields, whatever the game draws.
+  stateView?: boolean;
+}>(), { ui: () => ({}), marksWaiting: true, stateView: false });
 
 const seat = props.frame.seat;
 provideSeat(seat);
@@ -89,14 +92,18 @@ const SeatPart = defineComponent({
 });
 const mayAct = computed(() => seat.moves.some((offer) => offer.available));
 
+const names = (number: number): string => players.value.find((player) => player.seat === number)?.name ?? `Seat ${number}`;
+
 const handled = computed(() => new Set(props.ui.handles ?? []));
 // A move a playback closes keeps the panel open on its reason while the board does not make it.
 const closedByHold = (move: string) => seat.holding !== null && !seat.holding.open.includes(move);
 const unhandled = computed(
   () => seat.moves.some((offer) => (offer.available || closedByHold(offer.move)) && !handled.value.has(offer.move)) || (seat.making !== null && !handled.value.has(seat.making.move)),
 );
-const drawnBoard = computed(() => (failed.value === null ? props.ui.board : undefined));
-const forced = computed(() => drawnBoard.value === undefined || unhandled.value);
+const drawnBoard = computed(() => (failed.value === null && !props.stateView ? props.ui.board : undefined));
+const drawsTable = computed(() => drawnBoard.value === undefined && !props.stateView && seat.table !== null);
+// The table BoardSmith draws makes every move whole; it stands in for a board that broke with the panel open all the same.
+const forced = computed(() => (drawsTable.value ? failed.value !== null : drawnBoard.value === undefined || unhandled.value));
 // A failed board gets another try, drawn afresh, with each view or a new board.
 const tries = ref(0);
 watch([() => seat.view, () => props.ui], () => {
@@ -170,7 +177,11 @@ const logUnread = computed(() => (seenLog.value === null ? 0 : props.frame.log.l
       <template #board>
         <!-- A board gone, failed or replaced or reloaded, can no longer end its playback. -->
         <BoardBoundary v-if="drawnBoard" :key="tries"><component :is="drawnBoard" @vue:before-unmount="seat.release()" /></BoardBoundary>
-        <ViewFields v-else :data="seat.view?.data" :failed="failed" />
+        <template v-else>
+          <p v-if="failed !== null" class="bs-stepped-page__notice bs-stepped-page__notice--error" role="alert">The board could not be drawn, so every move is in the Action Panel. {{ failed }}</p>
+          <DrawnTable v-if="drawsTable" :players="players" :names="names" :colour-of="colourOf" :labels="ui.labels" />
+          <ViewFields v-else :data="seat.view?.data" />
+        </template>
       </template>
       <template v-if="ui.stats" #player-strip-extra="{ player }">
         <SeatPart :seat="player.seat" part="stats" compact><component :is="ui.stats" :seat="player.seat" :compact="true" /></SeatPart>
@@ -182,7 +193,7 @@ const logUnread = computed(() => (seenLog.value === null ? 0 : props.frame.log.l
         <SeatPart :seat="player.seat" part="details"><component :is="ui.details" :seat="player.seat" /></SeatPart>
       </template>
       <template #controls><ControlsMenu :preferences="ui.preferences" /></template>
-      <template #action-panel><ActionPanel :labels="ui.labels" /></template>
+      <template #action-panel><ActionPanel :labels="ui.labels" :names="names" /></template>
       <template #sidebar-extra="{ rail }">
         <MessageLog v-if="frame.log.length > 0" :lines="frame.log" :rail="rail" :unread="logUnread" @shown="sidebarShowsLog = $event" />
       </template>
