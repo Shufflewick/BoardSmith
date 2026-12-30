@@ -115,8 +115,8 @@ any, cover its claim, and one of:
   are the operands; `composeArithmeticClaim` performs and checks the actual composition.
 
   Some `Derived` lines state a genuine COMPOUND relationship — more than one arithmetic step,
-  where a later step's operand is an earlier step's own result (e.g. from `seven`: "draw 2 /
-  discard 1 nets +1 card per round; starting at 3 and ending at 10 means 7 rounds" is really three
+  where a later step's operand is an earlier step's own result (e.g. "draw 3 /
+  discard 1 nets +2 cards per round; starting at 2 and ending at 12 means 5 rounds" is really three
   steps — a net-per-round subtraction, a span subtraction, then a division of the two). You do not
   need to decompose the steps yourself or decide their order — that is `composeArithmeticChain`'s
   job (`verify-enumerate.ts`), bounded at a small, explicitly-stated depth. Naming ALL the "found

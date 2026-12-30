@@ -91,10 +91,10 @@ rules on re-validates as `still-needed` unless the fresh transcription now actua
 previously-absent content.** Absence of evidence is not resolution. This is the single highest-
 consequence judgment this contract asks you to make.
 
-**Worked example — `seven`'s Ruling 1.** The ruling supplies a complete scoring table for a
-"Ways to Score" card. Its own Citation field says: *"The rulebook names this card and depends on
-it for all scoring, but never reproduces its face."* Its Rationale calls the ruling "the sole
-authority for scoring values" this card contributes. A fresh transcription of the same rulebook
+**Worked example.** A ruling supplies a complete scoring table for a card game's scoring
+card. Its own Citation field says: *"The rulebook sends players to this card for every score, but
+never shows what is printed on it."* Its Rationale calls the ruling the only source of the
+values this card contributes. A fresh transcription of the same rulebook
 PDF will still not contain that card's face — nothing about a second, independent transcription
 pass changes what is physically printed in the source.
 
@@ -110,7 +110,7 @@ Two wrong answers are both available here and both look plausible on a quick rea
   wrong for a sharper reason: it would be read downstream as license to remove the ruling,
   because `resolved-by-source` means the source itself now supplies what the ruling had to. But
   the source does not supply it — it is exactly as silent as it was in pass 1. This is the
-  catastrophic failure mode: `seven` has no other scoring rule for this card. A `resolved`
+  catastrophic failure mode: the game has no other scoring rule for this card. A `resolved`
   verdict here would invite deleting the game's only scoring authority for it.
 
 The correct verdict is `still-needed`, with the reasoning stating plainly that the fresh

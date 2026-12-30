@@ -139,14 +139,19 @@ async function packLockFile(pkgPath: string): Promise<string> {
   }
 }
 
-export async function packInto(pkg: PackageInfo, outputPath: string): Promise<PackResult> {
+export function packInto(pkg: PackageInfo, outputPath: string): Promise<PackResult> {
+  return packAs(pkg, outputPath, () => packVersion(pkg));
+}
+
+// The version is worked out under the lock, since another pack rewrites the package.json it reads.
+export async function packAs(pkg: Pick<PackageInfo, 'name' | 'path'>, outputPath: string, versionOf: () => string): Promise<PackResult> {
   const createdRoot = mkdirSync(outputPath, { recursive: true });
 
   try {
     const lock = await takeOsLock(await packLockFile(pkg.path), 'boardsmith pack', `boardsmith pack of ${pkg.name}`);
     if (typeof lock === 'string') throw new Error(lock);
     try {
-      const version = packVersion(pkg);
+      const version = versionOf();
       const tarball = await packPackage(pkg.path, outputPath, version);
       return { name: pkg.name, tarball, packVersion: version };
     } catch (error) {
@@ -164,7 +169,7 @@ export async function packInto(pkg: PackageInfo, outputPath: string): Promise<Pa
   }
 }
 
-function validateRepoRoot(cwd: string): void {
+export function validateRepoRoot(cwd: string): void {
   const rootPkgJson = join(cwd, 'package.json');
 
   if (!existsSync(rootPkgJson)) {

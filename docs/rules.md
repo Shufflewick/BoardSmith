@@ -217,6 +217,8 @@ Every rule is handed the count too: `who` and a reaction's `asks` as their secon
 
 ## Moves
 
+<!-- motion: life-of-a-move -->
+
 A move is declared with `rulesFor(schema).move(options)`, then its picks in order, then optional `check` rules, then `apply`.
 
 ```ts
@@ -420,7 +422,7 @@ A parser reads a stored value back: it returns it typed, and throws a readable e
 carried: { shared: Shared | null; seats: Record<number, Mine | null> } | null;
 ```
 
-`carried` is `null` on a campaign's first sitting, when nothing is stored yet. A seat with nothing stored, such as a guest or a bot, which have no account to keep a value for, gets `null` in `seats`. The caravan example (`src/stepped/examples/caravan.ts`) carries its supplies as `shared` and each traveller's renown as `perSeat`:
+`carried` is `null` on a campaign's first sitting, when nothing is stored yet. A seat with nothing stored, such as a guest or a bot, which have no account to keep a value for, gets `null` in `seats`. The [caravan example](https://github.com/Shufflewick/BoardSmith/blob/main/src/stepped/examples/caravan.ts) carries its supplies as `shared` and each traveller's renown as `perSeat`:
 
 ```ts
 carry: {
@@ -456,7 +458,7 @@ type GameOption =
 
 `OptionValues<O>` types each value: a number, a boolean, the union of a select's choice values, or for a `seat` option a seat number from 1. Every option needs a label, a valid default, and (for a select) at least one choice; a bad declaration throws when the rules load. A chosen value that is unknown or out of range is refused when the table starts, with a sentence naming what the option takes. An option not chosen plays at its default.
 
-A `seat` option names the one seat that holds a role, such as the seat that plays the dictator. Its default is the first or the last seat at the table, and a chosen seat must be one the table has: a game of 3 refuses seat 4.
+A `seat` option names the one seat that holds a role, such as the seat that plays the hunter. Its default is the first or the last seat at the table, and a chosen seat must be one the table has: a game of 3 refuses seat 4.
 
 Options go into the published manifest from the rules; do not repeat them in `boardsmith.json`. `boardsmith dev` starts at the defaults, and its Table setup deals again with options you choose. A test can start a table with options (see [Testing](./testing.md)).
 
@@ -498,6 +500,8 @@ derived?: {
 Both read views, never the state, so a derived value cannot leak hidden information. A shared and a mine value may not share a name. The board reads them as `seat.view.derived` (see [UI](./ui.md)). Card Race derives `cardsLeft` from the deck's count, and each seat's `handTotal` from its own hand.
 
 ## The step guard
+
+<!-- motion: two-players-at-once -->
 
 Each seat has a step number, starting at 0. Every submission carries the step it was made at. When a move is made, the mover's step goes up, and so does the step of every seat whose offered moves changed. A move or undo made at an older step is refused with "This move was made against an earlier step of the game. Look at the board again and choose again."
 
@@ -544,6 +548,8 @@ What a seat is told must not depend on what it cannot see; `boardsmith test` che
 
 ## Hidden information
 
+<!-- motion: hidden-information -->
+
 Visibility is declared in the schema, once. The host builds each seat's view from the schema alone, and the rules never write per-seat code for it.
 
 | Declaration | A seat sees | A spectator sees |
@@ -572,6 +578,8 @@ To show something, move it: a card moved from a hand into a `zone` everyone sees
 Types keep the page from reading what a seat cannot see. They do not check the rules: `who`, `when`, pick options and log lines can still depend on hidden data. **`boardsmith test` checks this by itself.** It plays random games at the fewest and most seats, and at each position changes what each seat cannot see (re-deals hidden pieces, swaps hidden ids, swaps hidden values for others the field has held) while keeping that seat's view the same. If what the seat is offered, what it is told by a move, or whether its own move may be taken back (`irreversible`), changes, that is a leak, and the check fails naming it. It also fails a state larger than the platform's limit. See [Testing](./testing.md).
 
 ## Undo
+
+<!-- motion: undo-and-its-limits -->
 
 A seat may take back **its own last move**, and then the one before, while nothing since depends on it. Other seats' moves stay in place. The table page shows an Undo button to a seat while the engine's `canUndo` lets it take its last move back. Undo works in `boardsmith dev` and on the platform. The game state never holds undo data.
 
@@ -605,8 +613,8 @@ When whether a move stands depends on the position, give `irreversible` a functi
 const march = rules
   .move({
     label: 'March',
-    who: rebels,
-    irreversible: ({ state, seat }) => (state.turn === seat && state.rebelsInTurn === 1 ? undefined : 'A march on a shared turn stands.'),
+    who: marchers,
+    irreversible: ({ state, seat }) => (state.turn === seat && state.marchersInTurn === 1 ? undefined : 'A march on a shared turn stands.'),
   })
   .apply(({ draft, seat }) => {
     draft.marched[seat] = true;
@@ -617,7 +625,7 @@ A move that should never be taken back, but should not stop the seat taking back
 
 ## Reactions out of turn
 
-A reaction asks one or more seats a question out of turn, and holds the game until they answer. While it asks, every other move is listed greyed out with "Waiting on <label>.", `after` does not run, and no timer runs. Only one reaction or work may wait at a time; two at once throws.
+A reaction asks one or more seats a question out of turn, and holds the game until they answer. While it asks, every other move is listed greyed out with `Waiting on <label>.`, `after` does not run, and no timer runs. Only one reaction or work may wait at a time; two at once throws.
 
 ```ts
 interface ReactionOptions<T> {

@@ -69,7 +69,7 @@ export function assertGameName(name: string): void {
     throw new Error(
       `"${name}" is not a valid game name.\n` +
         `A game name is kebab-case: lowercase letters, digits and single hyphens, ` +
-        `starting with a letter (go-fish, hex, doom-machine).\n` +
+        `starting with a letter (go-fish, hex, tic-tac-toe).\n` +
         `It becomes the project directory, the package name in package.json, the game's ` +
         `identifier in boardsmith.json and the prefix of the generated TypeScript ` +
         `classes, so every character has to be legal in all four.` +

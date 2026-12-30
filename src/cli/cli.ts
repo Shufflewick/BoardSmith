@@ -199,9 +199,9 @@ export function createProgram(): Command {
 }
 
 // parseAsync awaits async actions, so a thrown error is printed here as one line instead of a stack trace with internal paths.
-export async function runCli(): Promise<void> {
+export async function runCli(program: Command = createProgram()): Promise<void> {
   try {
-    await createProgram().parseAsync();
+    await program.parseAsync();
   } catch (err) {
     console.error(err instanceof Error ? err.message : String(err));
     process.exitCode = 1;

@@ -1,0 +1,10 @@
+{
+  "name": "boardsmith-dev",
+  "main": "worker.ts",
+  "compatibility_date": "2026-01-20",
+  "workers_dev": false,
+  "preview_urls": false,
+  "routes": [{ "pattern": "boardsmith.dev", "custom_domain": true }],
+  "assets": { "directory": "../../.boardsmith/site", "binding": "ASSETS", "not_found_handling": "404-page", "run_worker_first": ["/@*"] },
+  "r2_buckets": [{ "binding": "RELEASES", "bucket_name": "boardsmith-releases" }]
+}

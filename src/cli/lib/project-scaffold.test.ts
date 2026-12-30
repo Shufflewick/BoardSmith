@@ -12,6 +12,7 @@ import {
   type ProjectConfig,
 } from './project-scaffold.js';
 import { boardsmithPackageRoot } from './boardsmith-version.js';
+import { PACKAGE_NAME } from './project-paths.js';
 import { tempTree } from '../../testing/temp-tree.test-helper.js';
 import { gameProject } from './game-tsconfig.test-helper.js';
 
@@ -130,14 +131,22 @@ describe('generateTsConfig — vite/client types (Phase 149 dry-run Defect 1)', 
 });
 
 describe('generatePackageJson — the toolchain a game shares with BoardSmith', () => {
-  it("pins each tool at BoardSmith's own range, so a game installs the versions BoardSmith is tested with (#2124)", () => {
+  it("pins each tool at BoardSmith's own version, so a game installs the versions BoardSmith is tested with (#2124)", () => {
     const own = JSON.parse(readFileSync(join(boardsmithPackageRoot(), 'package.json'), 'utf-8'));
-    const ranges = { ...own.devDependencies, ...own.dependencies };
+    const versions = { ...own.devDependencies, ...own.dependencies };
     const parsed = JSON.parse(generatePackageJson({ ...config, backend: 'realtime' }, PROJECT_PATH));
     const pins = { ...parsed.dependencies, ...parsed.devDependencies };
-    const shared = Object.keys(pins).filter((name) => name in ranges);
+    const shared = Object.keys(pins).filter((name) => name in versions);
     expect(shared).toEqual(expect.arrayContaining(['vue', '@vitejs/plugin-vue', 'vite', 'typescript', 'vue-tsc', 'vitest', 'jsdom', '@vue/test-utils', '@types/node', '@playwright/test']));
-    expect(Object.fromEntries(shared.map((name) => [name, pins[name]]))).toEqual(Object.fromEntries(shared.map((name) => [name, ranges[name]])));
+    expect(Object.fromEntries(shared.map((name) => [name, pins[name]]))).toEqual(Object.fromEntries(shared.map((name) => [name, versions[name]])));
+  });
+
+  it('names one exact version of every dependency, in BoardSmith and in a game, so an install never picks up a release nobody tested (#2233)', () => {
+    const own = JSON.parse(readFileSync(join(boardsmithPackageRoot(), 'package.json'), 'utf-8'));
+    const game = JSON.parse(generatePackageJson({ ...config, backend: 'realtime' }, PROJECT_PATH));
+    const { [PACKAGE_NAME]: _link, ...gameDependencies } = game.dependencies;
+    const all = Object.entries({ ...own.dependencies, ...own.devDependencies, ...gameDependencies, ...game.devDependencies });
+    expect(all.filter(([, version]) => !/^\d+\.\d+\.\d+$/.test(String(version)))).toEqual([]);
   });
 });
 
@@ -158,13 +167,13 @@ describe('generatePackageJson — axe-core scaffold devDependency', () => {
 
   it('requires, as a peer, at least the vitest it pins, and leaves later majors open (#1344)', () => {
     const own = JSON.parse(readFileSync(join(boardsmithPackageRoot(), 'package.json'), 'utf8'));
-    expect(own.peerDependencies.vitest).toBe(own.devDependencies.vitest.replace(/^\^/, '>='));
+    expect(own.peerDependencies.vitest).toBe(`>=${own.devDependencies.vitest}`);
   });
 
   // jsdom's matchMedia is used by the UI (#2124); Playwright runs the real-time smoke test (#2225).
   it.each(['jsdom', '@playwright/test'])('requires, as an optional peer it never installs, at least the %s it tests with', (name) => {
     const own = JSON.parse(readFileSync(join(boardsmithPackageRoot(), 'package.json'), 'utf8'));
-    expect(own.peerDependencies[name]).toBe(own.devDependencies[name]?.replace(/^\^/, '>='));
+    expect(own.peerDependencies[name]).toBe(`>=${own.devDependencies[name]}`);
     expect(own.peerDependenciesMeta[name]).toEqual({ optional: true });
     expect(own.dependencies).not.toHaveProperty([name]);
   });

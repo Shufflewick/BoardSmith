@@ -16,47 +16,47 @@ import { linkGameModules } from '../../testing/installed-modules.test-helper.js'
 import { skillMarkdown } from '../slash-command/skill-markdown.test-helper.js';
 
 
-const SLICE_PATH = 'rulebook/02-guards.md';
+const SLICE_PATH = 'rulebook/02-towers.md';
 const SLICE_TEXT = [
-  'p.2, Punch Examples:',
-  '"Example: your Guards are READY, EXHAUSTED, EXHAUSTED and you are punched."',
-  '"After the punch your Guards are EXHAUSTED, EXHAUSTED, EXHAUSTED."',
+  'p.2, Attack Examples:',
+  '"Example: your Towers are UP, DOWN, DOWN and you are attacked."',
+  '"After the attack your Towers are DOWN, DOWN, DOWN."',
   '',
   'p.3, Sets and Runs:',
-  '"Set: 3+ cards of the same number. example: 5, 5, 5"',
-  '"Run: 3+ cards in numeric order. example: 5, 6, 7"',
-  'Visual (p.3): The Run example is illustrated by three cards: a red 1, a blue 2, and a red 3.',
+  '"Set: three or more cards of one number. example: 4, 4, 4"',
+  '"Run: three or more cards whose numbers follow on. example: 4, 5, 6"',
+  'Visual (p.3): The Run example is drawn as a white 7, an orange 8, and a white 9.',
   '',
 ].join('\n');
 
 const RULES_SOURCE = [
   "import { defineSchema, perSeat, rulesFor, value } from '@boardsmith/engine/stepped';",
   '',
-  "export type Guard = 'READY' | 'EXHAUSTED';",
+  "export type Tower = 'UP' | 'DOWN';",
   '',
   'const schema = defineSchema({',
-  '  guards: perSeat(value<Guard[]>()),',
+  '  towers: perSeat(value<Tower[]>()),',
   '  turn: value<number>(),',
   '});',
   '',
   'const rules = rulesFor(schema);',
   '',
-  "// A punch exhausts the other seat's first READY Guard.",
-  'const punch = rules',
-  "  .move({ label: 'Punch', who: (state) => state.turn })",
+  "// An attack knocks down the other seat's first UP Tower.",
+  'const attack = rules',
+  "  .move({ label: 'Attack', who: (state) => state.turn })",
   '  .apply(({ draft, seat, end }) => {',
-  '    const target = draft.guards[3 - seat]!;',
-  "    const first = target.indexOf('READY');",
-  "    draft.guards[3 - seat] = target.map((guard, index) => (index === first ? 'EXHAUSTED' : guard));",
+  '    const target = draft.towers[3 - seat]!;',
+  "    const first = target.indexOf('UP');",
+  "    draft.towers[3 - seat] = target.map((tower, index) => (index === first ? 'DOWN' : tower));",
   '    draft.turn = 3 - seat;',
-  "    if (!draft.guards[3 - seat]!.includes('READY')) end({ winners: [seat] });",
+  "    if (!draft.towers[3 - seat]!.includes('UP')) end({ winners: [seat] });",
   '  });',
   '',
   'export const game = rules.game({',
-  "  name: 'Guards',",
+  "  name: 'Towers',",
   '  players: { min: 2, max: 2 },',
-  "  setup: ({ perSeat: eachSeat }) => ({ guards: eachSeat(() => ['READY', 'READY', 'READY']), turn: 1 }),",
-  '  moves: { punch },',
+  "  setup: ({ perSeat: eachSeat }) => ({ towers: eachSeat(() => ['UP', 'UP', 'UP']), turn: 1 }),",
+  '  moves: { attack },',
   '});',
   '',
 ].join('\n');
@@ -86,10 +86,10 @@ describe('the worked-example contracts feed the commands they go to (#319)', () 
     project = join(dir, 'project');
     await fs.mkdir(join(project, DESIGN_DIR, 'rulebook'), { recursive: true });
     await fs.writeFile(join(project, DESIGN_DIR, SLICE_PATH), SLICE_TEXT);
-    await fs.mkdir(join(project, DESIGN_DIR, 'chunks', 'guards'), { recursive: true });
+    await fs.mkdir(join(project, DESIGN_DIR, 'chunks', 'towers'), { recursive: true });
     await fs.writeFile(
-      join(project, DESIGN_DIR, 'chunks', 'guards', 'CHUNK.md'),
-      `# guards\n\n## Verified Against\n\nCites ${SLICE_PATH}.\n`,
+      join(project, DESIGN_DIR, 'chunks', 'towers', 'CHUNK.md'),
+      `# towers\n\n## Verified Against\n\nCites ${SLICE_PATH}.\n`,
     );
     await fs.mkdir(join(project, 'src', 'rules'), { recursive: true });
     await fs.writeFile(join(project, 'tsconfig.json'), generateTsConfig());
@@ -139,10 +139,10 @@ describe('the worked-example contracts feed the commands they go to (#319)', () 
       [7, 'example-inconsistent'],
     ]);
 
-    const emitted = await verifyExampleEmitCommand({ project, chunk: 'guards' });
+    const emitted = await verifyExampleEmitCommand({ project, chunk: 'towers' });
     expect(emitted.testBlockCount).toBe(1);
 
-    const run = await verifyExampleRunCommand({ project, chunk: 'guards' });
+    const run = await verifyExampleRunCommand({ project, chunk: 'towers' });
     expect(run.records.map((r) => [r.lineNumber, r.verdict])).toEqual([[2, 'agrees']]);
 
     const ledger = await readExampleReplayVerdicts(project);

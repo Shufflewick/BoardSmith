@@ -119,6 +119,8 @@ List a move only when the board can make all of it. A board that starts a move b
 
 ## The rule: every move is in the Action Panel
 
+<!-- motion: board-and-panel-in-sync -->
+
 Every move a player can make is in the Action Panel. The board may show only state, or offer some of those moves, because a game starts on the Action Panel alone and gains its own board in stages. Whatever the board offers must also be in the panel: a board control is in addition to the panel, never instead of it.
 
 What a board offers must go through the seat it shares with the panel, never around it. The board and the Action Panel read and write the same `Seat` (from `useSeat()`): the same move in progress, the same picks so far, the same highlighted options, the same submit. Start a move on the board and the panel shows its prompt and the options left; pick in the panel and the board's highlights follow. The board and the panel never show different states, because there is only one.

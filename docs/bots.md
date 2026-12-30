@@ -171,6 +171,8 @@ of at least 1, are refused when the game is defined.
 
 ## What the search considers
 
+<!-- motion: how-a-bot-thinks -->
+
 The bot tries every move the rules offer except `optional` ones (see
 [Move options](./rules.md#move-options)), for its own seat and the others alike, unless a seat can
 make no other move: one a seat can repeat, such as rearranging squads beside End turn, could win

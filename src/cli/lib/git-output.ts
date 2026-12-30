@@ -56,6 +56,11 @@ export async function gitNames(dir: string, args: string[]): Promise<string[]> {
   return (await gitOutput(dir, nulSeparated(args))).split('\0').filter(Boolean);
 }
 
+// What git tracks or would add. A file it ignores was never committed, so nobody reviewed it.
+export function unignoredFiles(dir: string): Promise<string[]> {
+  return gitNames(dir, ['ls-files', '--cached', '--others', '--exclude-standard']);
+}
+
 export async function projectGitNames(dir: string, args: string[]): Promise<string[]> {
   return (await projectGitOutput(dir, nulSeparated(args))).split('\0').filter(Boolean);
 }

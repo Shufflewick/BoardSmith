@@ -679,7 +679,7 @@
     {
       "revision": 136,
       "date": "2026-10-08",
-      "summary": "The command undo system is gone (#499): 'boardsmith' no longer exports executeCommand, undoCommand, createInverseCommand or ActionExecutor (nor GameCommand, CommandResult, the *Command types, TrackOwner, VisibilityConfig or TrackCommandEmitter); Game loses execute(), commandHistory, undoLastCommand(), undoCommands(), replayCommands() and getElementClass(); GameElement loses setVisibilityInternal(); Track loses setCommandEmitter(), addInternal() and removeLastInternal(); Game.pushAnimationEvent() and Game.addMessageInternal() are now private. The debug ops are unchanged. No change to snapshots, views or ops. A polyhedral-potions rules.js built before its bs499 commit calls Track.setCommandEmitter and must be rebuilt."
+      "summary": "The command undo system is gone (#499): 'boardsmith' no longer exports executeCommand, undoCommand, createInverseCommand or ActionExecutor (nor GameCommand, CommandResult, the *Command types, TrackOwner, VisibilityConfig or TrackCommandEmitter); Game loses execute(), commandHistory, undoLastCommand(), undoCommands(), replayCommands() and getElementClass(); GameElement loses setVisibilityInternal(); Track loses setCommandEmitter(), addInternal() and removeLastInternal(); Game.pushAnimationEvent() and Game.addMessageInternal() are now private. The debug ops are unchanged. No change to snapshots, views or ops. A game's rules.js built before that calls Track.setCommandEmitter and must be rebuilt."
     },
     {
       "revision": 137,
@@ -714,7 +714,7 @@
     {
       "revision": 143,
       "date": "2026-10-09",
-      "summary": "A game's end and winners are declared on Game only (#503): finish(winners), or overrides of isFinished() and getWinners(). FlowDefinition loses isComplete and getWinners, FlowEngine.getWinners is removed, and a completed flow no longer writes settings.winners; the flow ends when game.isFinished() is true. defineFlow is removed: a flow definition is a plain object passed to setFlow. The MCTS bot and the benchmark now read game.getWinners(), the same result hosts show players, so a game that overrides getWinners() is no longer scored as a draw by bots. Bundles built on an earlier revision keep running on their own revision; to move to r143 they must be rebuilt from migrated source (Seven and WindupWarfare declared their end on the flow; any bundle importing defineFlow)."
+      "summary": "A game's end and winners are declared on Game only (#503): finish(winners), or overrides of isFinished() and getWinners(). FlowDefinition loses isComplete and getWinners, FlowEngine.getWinners is removed, and a completed flow no longer writes settings.winners; the flow ends when game.isFinished() is true. defineFlow is removed: a flow definition is a plain object passed to setFlow. The MCTS bot and the benchmark now read game.getWinners(), the same result hosts show players, so a game that overrides getWinners() is no longer scored as a draw by bots. Bundles built on an earlier revision keep running on their own revision; to move to r143 they must be rebuilt from migrated source (any game that declared its end on the flow, and any bundle importing defineFlow)."
     },
     {
       "revision": 144,
@@ -1134,7 +1134,7 @@
     {
       "revision": 227,
       "date": "2026-10-18",
-      "summary": "A submitted action whose .condition() is false is now refused as 'Action is not available' before its .disabled() rule or the tutorial gate runs, matching the offer; a redacted seat copy (a bot sandbox) used to answer ENGINE_ERROR with an internal redaction message, and a false-condition action with a disabled reason used to answer \"Action 'x' is disabled: ...\" (#1129). Run this build so WindupWarfare's restored-copy refusals behave."
+      "summary": "A submitted action whose .condition() is false is now refused as 'Action is not available' before its .disabled() rule or the tutorial gate runs, matching the offer; a redacted seat copy (a bot sandbox) used to answer ENGINE_ERROR with an internal redaction message, and a false-condition action with a disabled reason used to answer \"Action 'x' is disabled: ...\" (#1129). Run this build so refusals on a restored copy behave."
     },
     {
       "revision": 228,
@@ -1289,7 +1289,7 @@
     {
       "revision": 258,
       "date": "2026-10-21",
-      "summary": "A world declaration's filter, map, slice, concat, flat, flatMap, toSorted, toReversed, toSpliced or with on a read-only array now answers a plain array of the caller's own, so writes to it work as they do for a spread copy, and structuredClone accepts it when its elements are plain values such as numbers and strings. Its elements stay read-only: an object or array element is still a projection, so cloning an array that holds one still fails with DataCloneError until those elements are copied (#1327, #1337). Platform: re-vendor so worlds that clone such an array (Lacuna Expanse NPC successor steps) stop failing with DataCloneError. Surface, payload and stored format unchanged; no game needs a rebuild."
+      "summary": "A world declaration's filter, map, slice, concat, flat, flatMap, toSorted, toReversed, toSpliced or with on a read-only array now answers a plain array of the caller's own, so writes to it work as they do for a spread copy, and structuredClone accepts it when its elements are plain values such as numbers and strings. Its elements stay read-only: an object or array element is still a projection, so cloning an array that holds one still fails with DataCloneError until those elements are copied (#1327, #1337). Platform: re-vendor so worlds that clone such an array stop failing with DataCloneError. Surface, payload and stored format unchanged; no game needs a rebuild."
     },
     {
       "revision": 259,
@@ -1349,7 +1349,7 @@
     {
       "revision": 270,
       "date": "2026-10-21",
-      "summary": "The Track, MonotonicTrack, UniqueTrack, CounterTrack and AbilityManager classes are gone from 'boardsmith' (#969); games use the plain-data track and ability functions from #779 (monotonicTrack/uniqueTrack/counterTrack, addToTrack, trackPoints, addAbility, spendAbility and the rest), which polyhedral-potions now does. No change to snapshots, views or ops. Platform: re-vendor; a polyhedral-potions build from before its #7 merge imports the removed classes and must be rebuilt."
+      "summary": "The Track, MonotonicTrack, UniqueTrack, CounterTrack and AbilityManager classes are gone from 'boardsmith' (#969); games use the plain-data track and ability functions from #779 (monotonicTrack/uniqueTrack/counterTrack, addToTrack, trackPoints, addAbility, spendAbility and the rest). No change to snapshots, views or ops. Platform: re-vendor; a game's build that imports the removed classes must be rebuilt."
     },
     {
       "revision": 271,
@@ -3264,7 +3264,7 @@
     {
       "revision": 653,
       "date": "2026-12-04",
-      "summary": "Undo checkpoints are stored as changes from one whole tree (#1939). GameStateSnapshot.actionCheckpoints is now { baseIndex, older, head, openPicks? }: head is the newest checkpoint and the only one holding a whole tree (head.state, which snapshotTree reads); each older checkpoint keeps its flow state, outcome, sequence, RNG state and message count whole, plus changes (element records keyed by id, children as ids, that turn the next newer tree into it) and a SHA-256 fingerprint of its tree that every restore checks, refusing a mismatch. A save in the old { baseIndex, entries } shape is refused on load with a readable error, so a table keeps running the revision it was saved on, and a game's saves shrink only once it is republished on this revision. Platform: the executor's size breakdown (state-budget.ts) reads actionCheckpoints.entries and must move to head.state for the tree and older.length + 1 for the checkpoint count. measureSnapshotSize's checkpointBytes is now what the window adds beyond the tree. The contract fixture now keeps every checkpoint and payloadHash covers the stored window. Measured on MERC at 7 seats with 103 retained checkpoints of a 60 KB tree: about 6.5 MB before, 561 KB after."
+      "summary": "Undo checkpoints are stored as changes from one whole tree (#1939). GameStateSnapshot.actionCheckpoints is now { baseIndex, older, head, openPicks? }: head is the newest checkpoint and the only one holding a whole tree (head.state, which snapshotTree reads); each older checkpoint keeps its flow state, outcome, sequence, RNG state and message count whole, plus changes (element records keyed by id, children as ids, that turn the next newer tree into it) and a SHA-256 fingerprint of its tree that every restore checks, refusing a mismatch. A save in the old { baseIndex, entries } shape is refused on load with a readable error, so a table keeps running the revision it was saved on, and a game's saves shrink only once it is republished on this revision. Platform: the executor's size breakdown (state-budget.ts) reads actionCheckpoints.entries and must move to head.state for the tree and older.length + 1 for the checkpoint count. measureSnapshotSize's checkpointBytes is now what the window adds beyond the tree. The contract fixture now keeps every checkpoint and payloadHash covers the stored window. Measured on a game of 7 seats with 103 retained checkpoints of a 60 KB tree: about 6.5 MB before, 561 KB after."
     },
     {
       "revision": 654,
