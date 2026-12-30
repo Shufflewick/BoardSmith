@@ -261,8 +261,9 @@ nothing, if there is nothing visible yet. Do not announce each dispatch.
   worktree when it was built in one, then `npx --no-install boardsmith-pipeline chunk-merge <slug>` from the main checkout). A non-zero exit that names the
   sign-off means the chunk's verified status is not backed by the designer (or by a waiver naming
   it): treat the chunk as still at its playtest gate, never as closed. For a chunk built in the
-  main checkout, then run `agent-policy verify` on its branch, still before any write: it runs the
-  checks the landing's merge runs, so a check that would refuse the landing fails here, while the
+  main checkout, then run the landing's checks on its branch, `npx boardsmith mutate --base main &&
+  npx boardsmith verify` (`state-machine.md` "Branches and Landing"), still before any write: a
+  check that would refuse the landing then fails here, while the
   dispatch can still be recorded `failed` and retried at `judgement` as above, with the check's
   output in the brief. A chunk recorded `closed` is never retried. Otherwise relay the
   subagent's `designerSummary`, fill its run log entry directly, record any `assetsRequested` and

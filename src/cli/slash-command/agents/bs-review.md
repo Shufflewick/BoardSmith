@@ -6,7 +6,7 @@ Your prompt carries the brief `npx --no-install boardsmith-pipeline review-gate`
 
 ## What is already done
 
-The brief names the commit and each fast check `boardsmith verify --chunk` passed for it: the chunk's tests and typecheck. The full suite, build, validate and the verbs check run at publish, not per chunk. Do not run any of them, or the fast checks again, and do not break code to see whether a test notices.
+The brief names the commit and each fast check `boardsmith verify --chunk` passed for it: the chunk's tests and typecheck. The full suite, build, validate and the verbs check run when the chunk lands on main. Do not run any of them, or the fast checks again, and do not break code to see whether a test notices.
 
 ## What you check
 

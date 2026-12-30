@@ -4,7 +4,7 @@ import { says, section, skillMarkdown } from '../skill-markdown.test-helper.js';
 const read = (file: string) => skillMarkdown(`bs/${file}`);
 const RULE = '"Branches and Landing"';
 
-describe('every piece of work lands on main through the merge (#1675)', () => {
+describe('every piece of work lands on main through the landing command (#1675)', () => {
   const rule = section(read('state-machine.md'), 'Branches and Landing');
 
   it('state-machine.md owns the rule: a branch per piece, made from main, landed before the next', () => {
@@ -13,8 +13,7 @@ describe('every piece of work lands on main through the merge (#1675)', () => {
       rule,
       'No step commits on `main`',
       '`git switch -c <branch> main`',
-      '`agent-policy verify`',
-      '`agent-policy merge --summary',
+      'npx boardsmith mutate --base main && npx boardsmith verify',
       'lands before the next piece of work starts',
     );
   });
@@ -32,13 +31,19 @@ describe('every piece of work lands on main through the merge (#1675)', () => {
       'closes any final dispatch\'s run-log entry',
       'on this session\'s own direct write',
       'on a dispatched agent\'s work',
-      '`--approve <code>`',
       'the designer',
     );
-    expect(rule).toMatch(/never merges a branch by hand/);
     expect(section(read('routing.md'), 'When to Delegate and When to Write Directly')).toMatch(
       /closes the dispatch's run-log entry.*lands the branch on `main`/,
     );
+  });
+
+  it('goes back to the branch after a refusal, so a run that stops there resumes on the piece (#2235)', () => {
+    says(rule, 'On a refusal, `git switch <branch>` first', 'on entry, any branch other than `main` is the piece in progress');
+  });
+
+  it("lands with the repository's own command where its instructions name one, after the same checks (#2235)", () => {
+    says(rule, "the game's own instructions", 'takes the place of step 3, after steps 1 and 2');
   });
 
   it('a chunk parked at a question while others build lands as it stands', () => {
@@ -54,7 +59,7 @@ describe('every piece of work lands on main through the merge (#1675)', () => {
     says(section(read('build-game.md'), 'Step 6: The bot Opponent'), '`insert-chunk-<slug>` branch', RULE);
   });
 
-  it('kickoff checks the merge can land: a `main` branch, and an `origin` to push it to', () => {
+  it('kickoff checks a branch can land: a `main` branch, and an `origin` to push it to', () => {
     says(section(read('ingest-rules.md'), 'Step 1: Scaffold + Verify'), "the repository's main branch to be `main`", '`git remote add origin <url>`');
   });
 

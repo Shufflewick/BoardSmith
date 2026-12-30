@@ -18,6 +18,10 @@ describe('what a release may contain', () => {
     expect(packageProblems([file('dist/cli.js', `// ${join(homedir(), 'BoardSmith', 'src')}`)])).toEqual([expect.stringMatching(/dist\/cli\.js.*home folder/)]);
   });
 
+  it.each(['Run `agent-policy verify`.', '.agent-policy.json', 'import policy from "agentPolicy";'])("refuses %s, a tool only BoardSmith's own repositories have (#2235)", (text) => {
+    expect(packageProblems([file('docs/start.md', text)])).toEqual([expect.stringMatching(/docs\/start\.md.*private tool/)]);
+  });
+
   it.each([
     ['a private key', ['-----BEGIN', 'PRIVATE KEY-----'].join(' ')],
     ['a GitHub token', `ghp_${'a1B2'.repeat(9)}`],

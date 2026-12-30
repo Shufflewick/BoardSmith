@@ -1994,7 +1994,7 @@
     {
       "revision": 399,
       "date": "2026-11-16",
-      "summary": "The bs skills land each piece of a game's work on main through agent-policy merge, one branch per piece, and boardsmith init commits the scaffold on main with the game's .agent-policy.json"
+      "summary": "The bs skills land each piece of a game's work on main only once its checks pass, one branch per piece, and boardsmith init commits the scaffold on main"
     },
     {
       "revision": 400,

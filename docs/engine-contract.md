@@ -27,7 +27,7 @@ What the two sides must still agree on is recorded in `src/contract/`:
 | `revision` | `src/contract/engine-contract.json` | someone records one with `--update` | information only (see [The engine revision](#the-engine-revision)) |
 
 `boardsmith contract` checks the first three against the engine, and
-`agent-policy verify` and every merge run it as
+every change to BoardSmith runs it before and at its merge as
 `boardsmith contract --since <where the branch left main>`. A change to the
 CLI, the docs or the rest of the UI moves none of them, so it needs no contract
 step.

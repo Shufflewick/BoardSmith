@@ -366,10 +366,10 @@ describe('TDD-01 — red-before-green enforcement across spec/build/test', () =>
 
   it('build-game.md runs the landing\'s checks before recording a chunk closed, so a failed check is a failed dispatch the ledger can retry', () => {
     const closed = read('build-game.md').split('- **`closed`**:')[1]!.split('- **`gate`')[0]!;
-    const verify = closed.indexOf('`agent-policy verify`');
+    const verify = closed.indexOf('npx boardsmith verify`');
     expect(verify).toBeGreaterThan(-1);
     expect(verify).toBeLessThan(closed.indexOf('fill its run log entry'));
-    expect(read('state-machine.md').split('- **A failed check**')[1]!.split('- **A risk**')[0]).toContain('`agent-policy verify`');
+    expect(read('state-machine.md').split('- **A failed check**')[1]!.split('- **`main` has commits')[0]).toContain("step 2's checks");
   });
 
   it('a defect build shows in a spec test goes straight to spec at judgement, spending no build retry', () => {
@@ -1766,7 +1766,7 @@ describe('#452: the done gate is `boardsmith verify`', () => {
     const protocol = flatRead('state-machine.md').split('## Git Protocol')[1].split(' ## ')[0];
     expect(protocol).toContain(CHUNK_COMMAND);
     expect(protocol).toMatch(/fast checks, and the only verify chunk work runs: the test files the chunk added or changed since its verify base.{0,80}and typecheck/);
-    expect(protocol).toMatch(/full checks.{0,120}verbs check\) run once, before the game is published/);
+    expect(protocol).toMatch(/full checks.{0,120}verbs check\) run when the work lands on `main`/);
     expect(protocol).toMatch(/verify base.{0,200}commit before the chunk's first `chunk-<slug>\/` commit/);
     expect(protocol).toMatch(/--base HEAD.{0,400}no chunk/);
     expect(protocol).not.toContain('--grep');
@@ -1790,7 +1790,7 @@ describe('#452: the done gate is `boardsmith verify`', () => {
   it('test.md runs it as the last step, and never lists vue-tsc or the whole suite as steps of their own', () => {
     const test = flatRead('build/test.md');
     expect(test).toMatch(/npx boardsmith verify --chunk <slug>`.{0,160} It runs the chunk's fast checks: the test files the chunk added or changed since it began, and typecheck/);
-    expect(test).toMatch(/The build, `boardsmith validate` and `boardsmith verify`'s verbs check run once, at publish, not per chunk; the whole suite runs here once, in item 4/);
+    expect(test).toMatch(/The build, `boardsmith validate` and `boardsmith verify`'s verbs check run when the chunk lands on `main`, not here; the whole suite runs here once, in item 4/);
     expect(test).toMatch(/not done until it exits zero/);
     expect(test).not.toContain('npx vue-tsc --noEmit');
   });
