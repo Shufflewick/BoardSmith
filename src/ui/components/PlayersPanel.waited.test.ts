@@ -11,7 +11,7 @@ const PLAYERS: Player[] = [
 afterEach(() => vi.restoreAllMocks());
 
 describe('the players a game waits on, in the player cards (#2222)', () => {
-  it('shows a waited seat among the twelve cards a crowded table shows, rather than dimming every card it shows (#2222 review F3)', () => {
+  it('shows a waited seat among the twelve cards a crowded table shows, rather than marking none (#2222 review F3)', () => {
     const players: Player[] = Array.from({ length: 14 }, (_, index) => ({ seat: index + 1, name: `Seat ${index + 1}`, waited: index === 13 }));
     const cards = mount(PlayersPanel, { props: { players, playerSeat: 1 } }).findAll('.player-card');
 
@@ -20,7 +20,7 @@ describe('the players a game waits on, in the player cards (#2222)', () => {
     expect(cards[0]!.attributes('data-seat')).toBe('1');
   });
 
-  it("enlarges or dims only the seat's own token, never one the game draws in its stats or details (#2222 review F4)", () => {
+  it("enlarges only the seat's own token, never one the game draws in its stats or details (#2222 review F4)", () => {
     const wrapper = mount(PlayersPanel, {
       props: { players: PLAYERS, playerSeat: 1 },
       slots: { 'player-details': '<span class="tok game-piece"></span>' },
@@ -34,13 +34,13 @@ describe('the players a game waits on, in the player cards (#2222)', () => {
 });
 
 describe('the players a game waits on, in the seat strip (#2222)', () => {
-  it('rings the waited seat, dims the other and tells a screen reader who is to move', () => {
+  it('rings the waited seat alone and tells a screen reader who is to move', () => {
     const [idle, waited] = mount(PlayersPanel, { props: { players: PLAYERS, playerSeat: 1, seatStrip: true } }).findAll('.strip-tokens .pt');
 
     expect(waited!.classes()).toContain('is-waited');
     expect(waited!.find('.tok .ring').exists()).toBe(true);
     expect(waited!.find('.bs-sr-only').text()).toBe('Bob, to move');
-    expect(idle!.classes()).toContain('is-idle');
+    expect(idle!.classes()).not.toContain('is-waited');
     expect(idle!.find('.tok .ring').exists()).toBe(false);
     expect(idle!.find('.bs-sr-only').text()).toBe('Alice');
   });

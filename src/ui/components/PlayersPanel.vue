@@ -96,10 +96,6 @@ function judgeNames(): void {
 const stripTitle = (player: Player) => (player.out === undefined ? player.name : `${player.name}: ${player.out}`);
 const stripSaid = (player: Player) => (player.waited === true ? `${stripTitle(player)}, to move` : stripTitle(player));
 
-// Dimming only says something while some seat is waited on.
-const anyWaited = computed(() => props.players.some((player) => player.waited === true));
-const waitClass = (player: Player) => ({ 'is-waited': player.waited === true, 'is-idle': anyWaited.value && player.waited !== true });
-
 const nameStyle = (player: Player) => (colorNames.value.has(player.seat) ? { color: player.color } : undefined);
 
 watch([() => props.playerColorMarks, visiblePlayers, themeTick, panelEl], judgeNames, { flush: 'post' });
@@ -170,7 +166,7 @@ defineSlots<{
         :key="player.seat"
         class="pt"
         :data-seat="player.seat"
-        :class="waitClass(player)"
+        :class="{ 'is-waited': player.waited === true }"
         :style="$slots['player-strip-extra'] && { gridTemplateRows: `${STRIP_TOKEN}px` }"
         :title="stripTitle(player)"
       >
@@ -195,7 +191,7 @@ defineSlots<{
       v-for="player in visiblePlayers"
       :key="player.seat"
       class="player-card"
-      :class="{ 'color-stripe': hasStripe(player), 'is-out': player.out !== undefined, ...waitClass(player) }"
+      :class="{ 'color-stripe': hasStripe(player), 'is-out': player.out !== undefined, 'is-waited': player.waited === true }"
       :style="stripeStyle(player)"
       :data-seat="player.seat"
       role="listitem"
@@ -279,10 +275,6 @@ defineSlots<{
   margin-inline: 4px;
 }
 
-.is-idle .seat-token {
-  opacity: 0.45;
-}
-
 .player-details {
   grid-column: 1 / -1;
   min-width: 0;
@@ -339,7 +331,8 @@ defineSlots<{
 .strip-tokens {
   display: flex;
   flex-wrap: wrap;
-  gap: 9px;
+  /* Rows far enough apart in the rail that the rings of two waited seats never meet. */
+  gap: 14px 9px;
   align-items: center;
   justify-content: center;
 }
@@ -358,7 +351,8 @@ defineSlots<{
 .strip-tokens .pt {
   display: grid;
   place-items: center;
-  gap: 4px;
+  /* Clear of a waited seat's ring, which reaches 7px under its token. */
+  gap: 7px 4px;
 }
 
 .players-overflow {

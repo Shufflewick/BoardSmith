@@ -360,38 +360,38 @@ describe('the players a table page marks as waited on (#2222)', () => {
     const wrapper = mount(TablePage, { props: { frame, ...props } });
     frame.receive({ type: 'roster', viewer: 1, players });
     const show = (awaiting?: readonly number[]) => frame.receive({ type: 'game_state', view: { data: {}, derived: {}, offers: { step: 1, moves: [], first: {} } }, log: [], ending: null, ...(awaiting === undefined ? {} : { awaiting }) });
-    const cards = () => wrapper.findAll('.player-card').map((card) => ({ seat: Number(card.attributes('data-seat')), ring: card.find('.tok .ring').exists(), waited: card.classes('is-waited'), dimmed: card.classes('is-idle'), said: card.find('.player-name-row').text() }));
+    const cards = () => wrapper.findAll('.player-card').map((card) => ({ seat: Number(card.attributes('data-seat')), ring: card.find('.tok .ring').exists(), waited: card.classes('is-waited'), said: card.find('.player-name-row').text() }));
     return { frame, wrapper, show, cards };
   };
 
-  it('rings every seat the host says it waits on, dims the rest, and tells a screen reader who is to move', async () => {
+  it('rings every seat the host says it waits on and no other, and tells a screen reader who is to move', async () => {
     const page = seated();
     page.show([2, 3]);
     await flushPromises();
     expect(page.cards()).toEqual([
-      { seat: 1, ring: false, waited: false, dimmed: true, said: expect.not.stringContaining('to move') },
-      { seat: 2, ring: true, waited: true, dimmed: false, said: expect.stringContaining('to move') },
-      { seat: 3, ring: true, waited: true, dimmed: false, said: expect.stringContaining('to move') },
+      { seat: 1, ring: false, waited: false, said: expect.not.stringContaining('to move') },
+      { seat: 2, ring: true, waited: true, said: expect.stringContaining('to move') },
+      { seat: 3, ring: true, waited: true, said: expect.stringContaining('to move') },
     ]);
   });
 
-  it('marks and dims no one while the host waits on no seat, or sends no list', async () => {
+  it('marks no one while the host waits on no seat, or sends no list', async () => {
     const page = seated();
     page.show([2]);
     page.show([]);
     await flushPromises();
-    expect(page.cards().some(({ ring, dimmed }) => ring || dimmed)).toBe(false);
+    expect(page.cards().some(({ ring }) => ring)).toBe(false);
     page.show([2]);
     page.show();
     await flushPromises();
-    expect(page.cards().some(({ ring, dimmed }) => ring || dimmed)).toBe(false);
+    expect(page.cards().some(({ ring }) => ring)).toBe(false);
   });
 
   it("marks no one in a game whose rules turn the marker off, whatever the host sends", async () => {
     const page = seated({ marksWaiting: false });
     page.show([1, 2, 3]);
     await flushPromises();
-    expect(page.cards().some(({ ring, dimmed }) => ring || dimmed)).toBe(false);
+    expect(page.cards().some(({ ring }) => ring)).toBe(false);
   });
 
   it("keeps marking the seat it marked while the board plays a move back, so the marks never tell what the board has yet to show", async () => {
