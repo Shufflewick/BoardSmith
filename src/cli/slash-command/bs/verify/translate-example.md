@@ -114,8 +114,8 @@ example's moves played on it, and the outcome checked:
    When `expected` is that the move is not allowed, assert on `played.refusal(seat, '<move>',
    { <picks> })`, which returns the reason the rules give and throws if the move is accepted.
 
-`one-two-punch`'s Punch Examples are the clean illustration of this shape: three Guards in a
-concrete READY/EXHAUSTED/EXHAUSTED arrangement, a Punch, and a concrete after-state.
+A printed attack is the clean illustration of this shape: three cards in a concrete
+up/down/down arrangement, the attack, and a concrete after-state.
 
 **`predicate`:** A definition illustration is not a move, so there is no move to play for it.
 Translate it one of two ways, whichever the supplied surface supports:
@@ -168,7 +168,7 @@ list (state which one applies; do not invent another without naming it as a genu
   chunks that implement that mechanic will re-evaluate it automatically.
 - **`image-derived-indeterminate`** — the example is image-derived (a `Worked example content (`
   or `Diagram description (` sourced spec) and its content is not determinate enough to assert a
-  specific outcome from — `doom-machine`'s panel-7 example is the designed fixture for this case.
+  specific outcome from.
 
 `unexecutable` is never a failing test and never a silently dropped example: it is reported and carried forward exactly like every other verdict.
 
@@ -237,14 +237,14 @@ orchestrator files your return, unchanged, under the `exampleId` it dispatched y
 
 ## Example
 
-For the transition example at `rulebook/02-guards.md:2` ("your Guards are READY, EXHAUSTED,
-EXHAUSTED and you are punched"; expected: all three EXHAUSTED), in a project whose surface lists
-`game (const, src/rules/index.ts)` with a state of `guards: Record<number, Guard[]>; turn: number`
-and a move `punch` with no picks, the return is exactly:
+For the transition example at `rulebook/02-towers.md:2` ("your Towers are UP, DOWN,
+DOWN and you are attacked"; expected: all three DOWN), in a project whose surface lists
+`game (const, src/rules/index.ts)` with a state of `towers: Record<number, Tower[]>; turn: number`
+and a move `attack` with no picks, the return is exactly:
 
 ```json
 {
-  "testCode": "it('a punch exhausts the READY Guard', () => {\n  const played = table(game, { seats: 2, data: { guards: { 1: ['READY', 'READY', 'READY'], 2: ['READY', 'EXHAUSTED', 'EXHAUSTED'] }, turn: 1 } });\n  played.play(1, 'punch');\n  expect(played.data.guards[2]).toEqual(['EXHAUSTED', 'EXHAUSTED', 'EXHAUSTED']);\n});",
+  "testCode": "it('an attack knocks down the standing Tower', () => {\n  const played = table(game, { seats: 2, data: { towers: { 1: ['UP', 'UP', 'UP'], 2: ['UP', 'DOWN', 'DOWN'] }, turn: 1 } });\n  played.play(1, 'attack');\n  expect(played.data.towers[2]).toEqual(['DOWN', 'DOWN', 'DOWN']);\n});",
   "imports": [
     "import { table } from '@boardsmith/engine/stepped/testing';",
     "import { game } from '../../src/rules/index.js';"
@@ -253,7 +253,7 @@ and a move `punch` with no picks, the return is exactly:
 }
 ```
 
-For the predicate example at `rulebook/02-guards.md:6` ("example: 5, 5, 5" illustrating a Set),
+For the predicate example at `rulebook/02-towers.md:6` ("example: 5, 5, 5" illustrating a Set),
 in the same project, where no exported function and no move decides whether cards form a Set:
 
 ```json
