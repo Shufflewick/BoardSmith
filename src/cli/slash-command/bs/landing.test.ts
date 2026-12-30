@@ -30,8 +30,8 @@ async function land(): Promise<{ landed: boolean; output: string }> {
 const at = (dir: string, ref: string) => git(dir, 'rev-parse', ref).trim();
 const branches = () => git(game, 'branch', '--format=%(refname:short)').trim().split('\n');
 
-// The skills land from a POSIX shell.
-describe.skipIf(process.platform === 'win32')("the landing command, run as state-machine.md writes it (#2235)", () => {
+// The skills land from a POSIX shell. Each landing starts the CLI, which takes seconds on a busy machine, so the timeout only stops a hang.
+describe.skipIf(process.platform === 'win32')("the landing command, run as state-machine.md writes it (#2235)", { timeout: 180_000 }, () => {
   let scaffold: string;
 
   beforeEach(async () => {
@@ -50,11 +50,6 @@ describe.skipIf(process.platform === 'win32')("the landing command, run as state
     await writeFiles(game, { 'rules.ts': 'export const cards = 7;\n' });
   });
 
-  const nothingLanded = () => {
-    expect([at(game, 'main'), at(origin, 'main')]).toEqual([scaffold, scaffold]);
-    expect(branches()).toContain('chunk-deal');
-  };
-
   it('puts the exact verified commit on main, here and on origin, and deletes the branch', async () => {
     const verified = await recordPassingVerify(game);
     expect(await land()).toMatchObject({ landed: true });
@@ -62,20 +57,21 @@ describe.skipIf(process.platform === 'win32')("the landing command, run as state
     expect(branches()).toEqual(['main']);
   });
 
-  it("refuses a commit made after verify, a chunk's fast checks, and uncommitted work", async () => {
-    await recordPassingVerify(game);
-    commitAll(game, 'one more change');
-    expect(await land()).toMatchObject({ landed: false, output: expect.stringContaining('No `boardsmith verify` result for the current commit') });
-    nothingLanded();
-
-    await recordPassingVerify(game, { chunk: 'deal' });
-    expect(await land()).toMatchObject({ landed: false, output: expect.stringContaining('not the full verify') });
-    nothingLanded();
-
-    await recordPassingVerify(game);
-    await writeFiles(game, { 'left-out.ts': '' });
-    expect(await land()).toMatchObject({ landed: false, output: expect.stringContaining('uncommitted changes') });
-    nothingLanded();
+  it.each([
+    ['a commit made after verify', 'No `boardsmith verify` result for the current commit', async () => {
+      await recordPassingVerify(game);
+      commitAll(game, 'one more change');
+    }],
+    ["a chunk's fast checks", 'not the full verify', () => recordPassingVerify(game, { chunk: 'deal' })],
+    ['uncommitted work', 'uncommitted changes', async () => {
+      await recordPassingVerify(game);
+      await writeFiles(game, { 'left-out.ts': '' });
+    }],
+  ])('refuses %s, and lands nothing', async (_, why, prepare) => {
+    await prepare();
+    expect(await land()).toMatchObject({ landed: false, output: expect.stringContaining(why) });
+    expect([at(game, 'main'), at(origin, 'main')]).toEqual([scaffold, scaffold]);
+    expect(branches()).toContain('chunk-deal');
   });
 
   it('refuses a branch without the newest main, and lands it once main is merged in and verified', async () => {
