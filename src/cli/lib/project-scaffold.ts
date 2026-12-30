@@ -57,21 +57,21 @@ export function generatePackageJson(config: ProjectConfig, projectPath: string):
     type: 'module',
     dependencies: {
       [PACKAGE_NAME]: boardsmithDependencySpec(projectPath),
-      vue: '^3.5.48',
+      vue: '3.5.48',
     },
     devDependencies: {
-      '@vitejs/plugin-vue': '^6.1.2',
-      vite: '^8.4.5',
-      typescript: '^6.0.3',
-      'vue-tsc': '^3.4.4',
-      vitest: '^5.1.2',
+      '@vitejs/plugin-vue': '6.1.2',
+      vite: '8.4.5',
+      typescript: '6.0.3',
+      'vue-tsc': '3.4.4',
+      vitest: '5.1.2',
       // `// @vitest-environment jsdom` and needs the package installed.
-      jsdom: '^31.3.0',
-      'axe-core': '^4.14.1',
-      '@vue/test-utils': '^2.6.0',
+      jsdom: '31.3.0',
+      'axe-core': '4.14.1',
+      '@vue/test-utils': '2.6.0',
       // Tests are type-checked and import node:fs; without this they fail TS2307 under validate while passing under test.
-      '@types/node': '^22.0.0',
-      ...(config.backend === 'realtime' ? { '@playwright/test': '^1.63.0' } : {}),
+      '@types/node': '22.19.7',
+      ...(config.backend === 'realtime' ? { '@playwright/test': '1.63.0' } : {}),
     },
   };
 
