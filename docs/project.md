@@ -2,6 +2,8 @@
 
 This page says what is in the folder `boardsmith init` makes, and what `boardsmith dev` can do while you write the game. [Getting started](./getting-started.md) makes one.
 
+It describes a table game. A real-time game has [other files](./realtime-games.md#the-project) and [another dev host](./realtime-games.md#the-dev-host), and a world runs in dev as [Persistent worlds](./persistent-worlds.md#dev) says.
+
 ## The files
 
 `boardsmith init` makes a table game. Add `--world` for a [persistent world](./persistent-worlds.md) or

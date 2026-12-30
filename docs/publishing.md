@@ -9,11 +9,12 @@ A finished game goes online with `boardsmith publish`. This page covers what the
 
 - Required: `name`, `backend`, `description`, `audience`, `tags`, `playtime`,
   `cooperative`. `complexity` (1 to 5) is optional.
-- `name` is the game's slug. The name players see is the rules' `name`.
-- `"backend"` is `"table"` for `rules.game` and `"world"` for `rules.world`. A
-  mismatch is refused with the fix.
-- Do not write `displayName` or `playerCount`: the rules state them (`name`,
-  `players`). Build refuses `displayName`, and validate refuses `playerCount`.
+- `name` is the game's slug.
+- `"backend"` is `"table"` for `rules.game`, `"world"` for `rules.world` and `"realtime"` for a
+  [real-time game](./realtime-games.md). A mismatch is refused with the fix.
+- The name players see is the rules' `name` in a table game or a world, and build refuses a
+  `displayName` here. A real-time game must give its name here, as `displayName`.
+- Do not write `playerCount`: the rules state it.
 - `firstTurnTip` is an optional one-sentence tip for a player's first turn. The
   table page shows it above the board in a player's first game of yours, until
   they dismiss it or make a move, and never to a spectator or in the tutorial.
@@ -106,8 +107,8 @@ It is saved as `publisher` in `boardsmith.json`, so later publishes leave it out
 A version for players must first pass `boardsmith verify`, which needs everything committed:
 
 ```bash
-git add src tests boardsmith.json package-lock.json
-git commit -m "Crazy Eights"
+git add .
+git commit -m "Ready to publish"
 npx boardsmith verify
 ```
 
@@ -120,13 +121,15 @@ npx boardsmith publish --prod --publisher your-publisher
 ```
 
 - Publish refuses unless `boardsmith verify` passed for the exact commit on a
-  clean tree, and it uploads the bundle verify built: the rules the host runs
-  (`dist/rules.js`), the page (`dist/index.html`, with your board), the files in `public/`, and
-  `dist/boardsmith.json`, which is derived from the rules and your own `boardsmith.json`.
-- The platform finds the game by publisher and by the slug of `name` in
-  `boardsmith.json`, and numbers each version it publishes (1, 2, 3, ...).
-  Publish prints the number, the game's address and who can open it. A new game
-  is private until you share it, on its page or with `--preview`. `package.json`
-  needs no version.
+  clean tree, and it uploads the bundle verify built in `dist/`: the rules the host runs
+  (`rules.js`), the page (`index.html`, with your board), the files in `public/`, and
+  `boardsmith.json`, which is derived from the rules and your own `boardsmith.json`.
+  A [real-time game's](./realtime-games.md#what-a-real-time-upload-contains) has no `rules.js`.
+- The platform finds a table game or world by publisher and by the slug of `name` in
+  `boardsmith.json`, and numbers each version it publishes (1, 2, 3, ...), so its `package.json`
+  needs no version. A real-time game needs a higher `version` in `package.json` for every publish,
+  previews included.
+- Publish prints the version, the game's address and who can open it. A new game
+  is private until you share it, on its page or with `--preview`.
 - `--dry-run` shows what would be published without uploading.
 - `--dev` in place of `--prod` publishes to a local ShufflewickPub.

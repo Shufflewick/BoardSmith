@@ -314,6 +314,7 @@ Pressing an empty square starts "Place a mark" and plays it in one press, since 
 A move may need a pick that is on no square or card, such as the suit a wild card names. Once the player has made the first pick, `seat.making` says which pick is `next`, so offer its options while it is that one:
 
 ```ts
+// SUITS is the list the move's `choose` offers, exported by the rules.
 const naming = computed(() => SUITS.filter((suit) => seat.making?.next.name === 'suit' && seat.isTarget(suit)));
 ```
 
