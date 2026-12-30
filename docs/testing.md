@@ -449,6 +449,8 @@ This checks markup and behaviour, not looks: whether the board fits a phone, or 
 
 ## What `boardsmith test` checks by itself
 
+<!-- motion: catching-a-leak -->
+
 `boardsmith test` runs the project's Vitest suite. When it is run with no file patterns (and without `--changed`), and every test passed, it then runs the engine's checks of the game and prints one line for each:
 
 1. **The manifest derives from the rules**: `boardsmith.json` and the rules agree (the `backend` matches, nothing is stated twice).

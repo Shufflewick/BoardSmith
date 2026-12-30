@@ -169,7 +169,7 @@ export async function packAs(pkg: Pick<PackageInfo, 'name' | 'path'>, outputPath
   }
 }
 
-function validateRepoRoot(cwd: string): void {
+export function validateRepoRoot(cwd: string): void {
   const rootPkgJson = join(cwd, 'package.json');
 
   if (!existsSync(rootPkgJson)) {

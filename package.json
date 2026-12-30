@@ -72,7 +72,8 @@
     "!src/**/*.test.ts",
     "!src/**/*.test-helper.ts",
     "!src/**/*.test-helper.mjs",
-    "!src/**/__fixtures__"
+    "!src/**/__fixtures__",
+    "!src/site"
   ],
   "dependencies": {
     "@types/ws": "8.18.1",

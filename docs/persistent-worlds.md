@@ -8,6 +8,8 @@ This page assumes you have built a game from [Getting started](./getting-started
 
 ## What a world is
 
+<!-- motion: a-world-that-never-stops -->
+
 - **Many seats, fixed in number.** A world declares how many seats it holds. Every seat exists from
   the start. On the platform, a player is given the lowest free seat on their first visit and keeps
   it.

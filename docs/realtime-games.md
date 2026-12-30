@@ -7,6 +7,8 @@ sends every page the inputs the seats sent for that step and a fresh random
 number. The relay never reads an input or a state. It only carries them,
 compares the pages' checksums, and checks the states it hands on.
 
+<!-- motion: real-time-in-lockstep -->
+
 ## The project
 
 `boardsmith init <name> --realtime` (with `--rulebook <path>` or `--without-rulebook`)

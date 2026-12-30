@@ -1,0 +1,55 @@
+<main id="main" class="home">
+<section class="start">
+<h1>Write the rules of a board game and play it</h1>
+<p class="lead">BoardSmith is a TypeScript library for digital board games. The rules are all it needs to put a game in your browser, with a seat for each player and no server to set up. Your own board can come later.</p>
+<div class="command">
+<pre tabindex="0" aria-label="The command that starts a game"><code id="start">{{start}}</code></pre>
+<button type="button" data-copy="start" hidden>Copy command</button>
+</div>
+<p class="note">This makes a table game in a new folder and says what to run next. Add <code>--world</code> for a world that keeps going, or <code>--realtime</code> for a game against the clock. You need Node.js 22.22.2, 24.15, 26 or a later release of one of them.</p>
+</section>
+
+<section class="first-game" aria-labelledby="first-game">
+<div>
+<h2 id="first-game">The game it starts you with</h2>
+<p>Fifteen stones lie on the table. Take one, two or three on your turn. Whoever takes the last one wins.</p>
+<p>These are all of its rules, in one file. Change them and carry on playing.</p>
+<svg class="shapes" aria-hidden="true"><symbol id="stone" viewBox="0 0 40 32"><path d="M4 18C3 9 11 3 21 3s17 6 16 14-9 12-18 12S5 26 4 18Z"/></symbol></svg>
+<ol class="turns" aria-label="One game, turn by turn">
+<li class="seat-1"><span aria-hidden="true"><svg><use href="#stone"/></svg><svg><use href="#stone"/></svg><svg><use href="#stone"/></svg></span>Seat 1 took 3.</li>
+<li class="seat-2"><span aria-hidden="true"><svg><use href="#stone"/></svg></span>Seat 2 took 1.</li>
+<li class="seat-1"><span aria-hidden="true"><svg><use href="#stone"/></svg><svg><use href="#stone"/></svg></span>Seat 1 took 2.</li>
+<li class="seat-2"><span aria-hidden="true"><svg><use href="#stone"/></svg><svg><use href="#stone"/></svg></span>Seat 2 took 2.</li>
+<li class="seat-1"><span aria-hidden="true"><svg><use href="#stone"/></svg><svg><use href="#stone"/></svg><svg><use href="#stone"/></svg></span>Seat 1 took 3.</li>
+<li class="seat-2"><span aria-hidden="true"><svg><use href="#stone"/></svg></span>Seat 2 took 1.</li>
+<li class="seat-1"><span aria-hidden="true"><svg><use href="#stone"/></svg><svg><use href="#stone"/></svg><svg><use href="#stone"/></svg></span>Seat 1 took 3 and won.</li>
+</ol>
+</div>
+<pre tabindex="0" aria-label="The rules of the game, src/rules/index.ts"><code>{{rules}}</code></pre>
+</section>
+
+<section class="ideas" aria-label="How BoardSmith works">
+<div>
+<h2>Write a move once</h2>
+<p>Say who may make a move, what they may pick and what it does. The Action Panel, your board, the bot and the tests all work from that one move.</p>
+<div data-motion="write-a-move-once"></div>
+</div>
+<div>
+<h2>Playable before it's pretty</h2>
+<p>BoardSmith draws a page you can play on from the rules alone. Add a board of your own when the game is worth one.</p>
+<div data-motion="playable-before-its-pretty"></div>
+</div>
+<div>
+<h2>From rulebook to game</h2>
+<p>Write the rules yourself, or give a coding agent your rulebook and approve its plan. Either way you end up with rules, tests and a board that are yours to change.</p>
+<div data-motion="from-rulebook-to-game"></div>
+</div>
+<div>
+<h2>Three kinds of game</h2>
+<p>In a table game, players take turns. A world keeps going after everyone has left. In a real-time game, everyone moves at once. All three start with the same command.</p>
+<div data-motion="three-kinds-of-game"></div>
+</div>
+</section>
+
+<p class="next"><a class="button" href="/docs/getting-started">Build your first game</a> <a href="/docs/">Read the docs</a></p>
+</main>

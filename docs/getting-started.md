@@ -471,6 +471,8 @@ After your tests pass, `boardsmith test` checks the game on its own:
 
 ## Play it
 
+<!-- motion: edit-while-you-play -->
+
 ```bash
 boardsmith dev
 ```

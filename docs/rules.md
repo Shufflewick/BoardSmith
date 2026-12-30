@@ -217,6 +217,8 @@ Every rule is handed the count too: `who` and a reaction's `asks` as their secon
 
 ## Moves
 
+<!-- motion: life-of-a-move -->
+
 A move is declared with `rulesFor(schema).move(options)`, then its picks in order, then optional `check` rules, then `apply`.
 
 ```ts
@@ -499,6 +501,8 @@ Both read views, never the state, so a derived value cannot leak hidden informat
 
 ## The step guard
 
+<!-- motion: two-players-at-once -->
+
 Each seat has a step number, starting at 0. Every submission carries the step it was made at. When a move is made, the mover's step goes up, and so does the step of every seat whose offered moves changed. A move or undo made at an older step is refused with "This move was made against an earlier step of the game. Look at the board again and choose again."
 
 This is what makes simultaneous moves safe: a seat's pick is never applied after the moves it was offered have changed. The page sends steps for you; you write nothing for it.
@@ -544,6 +548,8 @@ What a seat is told must not depend on what it cannot see; `boardsmith test` che
 
 ## Hidden information
 
+<!-- motion: hidden-information -->
+
 Visibility is declared in the schema, once. The host builds each seat's view from the schema alone, and the rules never write per-seat code for it.
 
 | Declaration | A seat sees | A spectator sees |
@@ -572,6 +578,8 @@ To show something, move it: a card moved from a hand into a `zone` everyone sees
 Types keep the page from reading what a seat cannot see. They do not check the rules: `who`, `when`, pick options and log lines can still depend on hidden data. **`boardsmith test` checks this by itself.** It plays random games at the fewest and most seats, and at each position changes what each seat cannot see (re-deals hidden pieces, swaps hidden ids, swaps hidden values for others the field has held) while keeping that seat's view the same. If what the seat is offered, what it is told by a move, or whether its own move may be taken back (`irreversible`), changes, that is a leak, and the check fails naming it. It also fails a state larger than the platform's limit. See [Testing](./testing.md).
 
 ## Undo
+
+<!-- motion: undo-and-its-limits -->
 
 A seat may take back **its own last move**, and then the one before, while nothing since depends on it. Other seats' moves stay in place. The table page shows an Undo button to a seat while the engine's `canUndo` lets it take its last move back. Undo works in `boardsmith dev` and on the platform. The game state never holds undo data.
 
@@ -617,7 +625,7 @@ A move that should never be taken back, but should not stop the seat taking back
 
 ## Reactions out of turn
 
-A reaction asks one or more seats a question out of turn, and holds the game until they answer. While it asks, every other move is listed greyed out with "Waiting on <label>.", `after` does not run, and no timer runs. Only one reaction or work may wait at a time; two at once throws.
+A reaction asks one or more seats a question out of turn, and holds the game until they answer. While it asks, every other move is listed greyed out with `Waiting on <label>.`, `after` does not run, and no timer runs. Only one reaction or work may wait at a time; two at once throws.
 
 ```ts
 interface ReactionOptions<T> {

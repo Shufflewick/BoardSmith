@@ -18,7 +18,7 @@ function subcommandPaths(command: Command, parents: string[] = []): string[] {
 
 describe('the command tree (#348)', () => {
   it('attaches every subcommand to the command it belongs to', () => {
-    expect(subcommandPaths(createProgram())).toEqual(['skills install', 'skills uninstall']);
+    expect(subcommandPaths(createProgram())).toEqual(['site serve', 'site deploy', 'skills install', 'skills uninstall']);
   });
 });
 
