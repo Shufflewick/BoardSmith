@@ -1,3 +1,4 @@
+import { drawnFor } from './drawn.js';
 import type { GameRules } from './moves.js';
 import { declarationOf, pieceIn, type Field, type FieldNode, type Hidden, type Schema, type Views } from './schema.js';
 import { freezeJson, isSeat, type Change, type Json, type State } from './state.js';
@@ -103,13 +104,13 @@ export function view(game: GameRules<unknown>, state: State<unknown>, seat: numb
 
 export function derivedFor(game: GameRules<unknown>, spectator: Json, seat?: { readonly view: Json; readonly seat: number }): Json {
   const shared = (game.derived?.shared?.(spectator) ?? {}) as Record<string, Json>;
-  if (seat === undefined) return shared;
+  if (seat === undefined) return { ...shared, ...drawnFor(game, spectator, null) } as unknown as Json;
   // No state comes with it, so only the seat's form can be checked.
   if (!Number.isSafeInteger(seat.seat) || seat.seat < 1) throw new Error(`There is no seat ${JSON.stringify(seat.seat)} in this game.`);
   const mine = (game.derived?.mine?.(seat.view, seat.seat) ?? {}) as Record<string, Json>;
   const twice = Object.keys(mine).find((name) => Object.hasOwn(shared, name));
   if (twice !== undefined) throw new Error(`The derived value ${twice} is in both shared and mine. Give each derived value its own name.`);
-  return { ...shared, ...mine };
+  return { ...shared, ...mine, ...drawnFor(game, seat.view, seat.seat) } as unknown as Json;
 }
 
 const isRecord = (value: unknown): value is Readonly<Record<string, Json>> => typeof value === 'object' && value !== null && !Array.isArray(value);

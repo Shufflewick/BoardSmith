@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { computed, useId } from 'vue';
 import type { Offer } from '../moves.js';
-import '../../ui/components/sr-only.css';
 import HelpTip from './HelpTip.vue';
+import MoveName from './MoveName.vue';
 import { useSeat } from './seat.js';
 
 const props = defineProps<{
@@ -44,7 +44,7 @@ const groups = computed(() => {
             :aria-describedby="why?.id"
             @click="seat.start(move)"
           >
-            <template v-if="destructive"><span class="bs-stepped-panel__mark" aria-hidden="true">&#9888;</span><span class="bs-sr-only">Destructive: </span></template>{{ name }}
+            <MoveName :name="name" :destructive="destructive" />
           </button>
           <!-- Hidden, yet read out with the greyed button it describes. -->
           <span v-if="why" :id="why.id" class="bs-stepped-panel__reason" hidden>{{ why.reason }}</span>

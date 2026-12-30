@@ -10,7 +10,7 @@ This page covers what the page shows, how a board shares a move with the Action 
 
 The page is BoardSmith's game shell, the same one every engine's game is drawn in, a real-time game's included. It shows:
 
-- **The board**: the one the game gives [`defineUi`](#the-games-own-ui-srcuiindexts), or with no board the game's state, every top-level field of the seat's view as `name` and its JSON. Ugly, but complete, so a game can be played and tested from its rules alone.
+- **The board**: the one the game gives [`defineUi`](#the-games-own-ui-srcuiindexts), or with no board the table BoardSmith draws from the rules (see [The table BoardSmith draws](#the-table-boardsmith-draws)).
 - **The players**: a card for each seat the host names, with "(You)" on the seat this page shows and the game's player stats when it has them (see [The players](#the-players)).
 - **The message log**: the lines the rules `log`, only those addressed to this seat, newest first. A player who has scrolled down to older lines keeps their place when a line arrives.
 - **The Action Panel**, described below, under the board while it is open.
@@ -20,6 +20,14 @@ The page is BoardSmith's game shell, the same one every engine's game is drawn i
 On a window 640px wide or wider, the players, the log and the menu are in a sidebar on the left, which the player can fold to a rail of tokens. Below 640px, a strip across the top shows each seat's token and one menu button, whose badge counts new log lines and the host's unread chat; the button opens the menu in the strip's place, above a drawer with the players and the log.
 
 Do not put an `index.html` (or `world.html`, or a `tutorial.html` or `solo.html` where the build writes one) in the project root. `boardsmith dev` and `boardsmith build` refuse one, because BoardSmith's own page would be shown instead.
+
+## The table BoardSmith draws
+
+A game with no board gets one from its rules once they give a zone a kind or a pick a zone (see [Names and kinds](./rules.md#names-and-kinds-a-table-with-no-board-of-its-own)). The other seats sit around the top in turn order, what everyone shares is in the middle, and the player's own hand is at the bottom, near the thumb. A face-down deck and another seat's hand show a count.
+
+It offers the moves through the same seat as the Action Panel, so the two always agree. A piece or cell the player may pick is ringed and is a button, for a press, a tap or the keyboard; a line over the hand names the move it starts, and holds the moves that start on no piece, the picks that are nowhere on the table, **Back** and **Undo**. Every move can be made there, so the panel starts closed.
+
+A game whose rules give no zone a kind is drawn as its fields in words instead, such as "Stones 15", with the panel open. A board of the game's own takes the place of either.
 
 ## The game's own UI: `src/ui/index.ts`
 
@@ -71,7 +79,7 @@ The Action Panel is the text panel that holds every move a seat has. **Actions**
 
 Unless the board has hidden the chrome, the page keeps the panel open, and offers no way to close it, while the board cannot offer every move the seat has now:
 
-- the game has no board, or its board threw while drawing (the page then says so over the game's state);
+- the game has no board and its rules give nothing a kind, or its board threw while drawing (the page then says so over the game's state);
 - the seat is offered an available move `handles` does not list (below), or is making one.
 
 Once that passes, the panel goes back to what the player chose. A board that handles every move the seat is offered starts with the panel closed, so the board has the screen.
@@ -93,7 +101,7 @@ Once a move is started, the panel shows its label and the prompt of the pick it 
 
 While a path is being built (a `choose` whose options are lists, see [Paths](#paths-and-picks-of-several)) the panel shows "So far:" and the squares chosen. **Back** takes back the last square, mark or pick; **Cancel** drops the move. When the move needs no more picks it is sent.
 
-An option is shown by its value: a string or number as is, a list joined with " → ", an object as JSON. A square name like `c5` reads well; an id like `17` does not, so word such options with `labels`.
+An option is shown by its value: a string or number as is, a list joined with " → ", an object in words ("Name mill, Minimum 3"). A square name like `c5` reads well; an id like `17` does not. When the pick names its `zone` (see [Picks](./rules.md#picks)), an id is shown as its piece's name; for anything else, word the option with `labels`.
 
 ### Wording moves, prompts and options: `labels`
 
@@ -101,7 +109,7 @@ An option is shown by its value: a string or number as is, a list joined with " 
 
 - `move` words a move's name, in the list of moves and while it is being made, handed the move. Use it when what a move does changes with the state, as when an upgrade replaces it.
 - `prompt` words the prompt of the pick a move needs next, handed the move, the pick and the picks made so far. Without it the panel shows the rules' prompt, or the pick's name.
-- `option` words an option of a pick, handed the move, the pick, the option and the picks made so far, as when an option's price depends on an earlier pick. Without it the panel shows the option's value.
+- `option` words an option of a pick, handed the move, the pick, the option and the picks made so far, as when an option's price depends on an earlier pick. Without it the panel shows the piece's name, or the option's value.
 
 It may also name, in `destructive`, the moves the panel draws as destructive, such as one that ends a player's game for good: `destructive: ['concede']`. Each is drawn with a ring, a warning sign and words for a screen reader, on the theme's `--bsg-destructive-surface` and `--bsg-destructive-ink`, so it stands apart from the moves beside it by more than colour. It changes only how the move is drawn: the rules still decide whether it may be made.
 

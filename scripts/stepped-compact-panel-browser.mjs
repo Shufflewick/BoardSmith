@@ -218,7 +218,7 @@ await runBrowserRegression({ script: 'stepped-compact-panel-browser.mjs', steppe
       const focused = await deskBar.evaluate(() => document.activeElement?.textContent?.trim());
       assert(focused === 'Done', `Tab from the last MERC lands on ${focused}, not Done`);
       await desk.keyboard.press('Enter');
-      await frame.getByText('["Vrbansk","Surgeon"]').waitFor({ timeout: 5_000 });
+      await frame.getByText('Vrbansk and Surgeon').waitFor({ timeout: 5_000 });
     });
 
     await check('1440px: a text pick takes five emoji the rules count as five characters, and six bring the rules\' refusal', async () => {

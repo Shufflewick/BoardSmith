@@ -103,17 +103,22 @@ alone:
 
 ```ts
 const schema = defineSchema({
-  stock: zone(standardCard, { see: 'nobody' }),
-  hands: perSeat(zone(standardCard), { see: 'owner' }),
-  discard: zone(standardCard),
+  stock: zone(standardCard, { see: 'nobody', kind: 'deck' }),
+  hands: perSeat(zone(standardCard, { kind: 'hand' }), { see: 'owner' }),
+  discard: zone(standardCard, { kind: 'pile', top: 'top' }),
   top: value<string>(),
-  suit: value<Suit>(),
+  suit: value<string>(),
   turn: value<number>(),
 });
 ```
 
 - `zone(standardCard)` is a keyed collection of cards, `{ [id]: { rank, suit } }`.
-  `standardCard` and the `Suit` type come from the kit.
+  `standardCard` comes from the kit, which names each card in words: "Queen of
+  hearts". A piece of your own takes a name from its fields:
+  `piece({ size: value<number>() }, { name: ({ size }) => `Ship ${size}` })`.
+- `kind` says what a zone is on the table: a `hand`, a `deck`, a `pile` with the
+  field that holds its top card's id, or a `grid` with its board. BoardSmith
+  draws the table from the kinds, so the game needs no board of its own.
 - `stock` is seen by nobody: every seat sees only `{ hidden: true, count }`.
 - `hands` holds one zone per seat. With `see: 'owner'` a seat sees its own as
   `hands.mine` and the others as `hands.others`, each a count.
@@ -134,7 +139,7 @@ setup: (tools) => {
   const top = order[tools.seats * HAND_SIZE]!;
   const discard: Record<string, StandardCard> = {};
   const { suit } = movePiece(stock, discard, top);
-  return { stock, hands, discard, top, suit, turn: 1 };
+  return { stock, hands, discard, top, suit: suitNames[suit], turn: 1 };
 },
 ```
 
@@ -153,11 +158,11 @@ and what it does (`apply`):
 ```ts
 const playEight = rules
   .move({ label: 'Play an eight', who: toPlay, when: ({ state, seat }) => (playable(state, seat, true).length > 0 ? true : 'You hold no eight') })
-  .choose('card', ({ state, seat }) => playable(state, seat, true), 'Choose an eight')
+  .choose('card', ({ state, seat }) => playable(state, seat, true), { prompt: 'Choose an eight', zone: 'hands' })
   .choose('suit', () => SUITS, 'Name the suit the next seat must follow')
   .apply(({ draft, seat, picks, log }) => {
     const card = lay(draft, seat, picks.card, picks.suit);
-    log(`Seat ${seat} played ${named(card)} and named ${picks.suit}.`);
+    log(`Seat ${seat} played ${cardName(card)} and named ${picks.suit}.`);
   });
 ```
 
@@ -167,6 +172,8 @@ const playEight = rules
   picks before it, and the engine refuses anything that is not one of them, so
   `apply` never sees an illegal card. The pick kinds are `choose`, `chooseMany`,
   `number` and `text`; a card is picked by its id.
+- `zone: 'hands'` says where the pick's ids are. The table then highlights those
+  cards, and the Action Panel calls them by name.
 - `apply` writes to a draft of the state. Nothing changes until the move is
   accepted.
 - Keep each pick's options non-empty whenever the move is available: say why in
@@ -209,7 +216,7 @@ seats only, which is how a seat learns the card it drew while the others learn
 only that it drew:
 
 ```ts
-log(`You drew ${named(card)}.`, { to: [seat] });
+log(`You drew ${cardName(card)}.`, { to: [seat] });
 log(`Seat ${seat} drew a card.`);
 ```
 
@@ -220,26 +227,21 @@ a seat something that depends on cards it cannot see.
 
 <!-- typecheck: game src/rules/index.ts -->
 ```ts
-import { defineSchema, handOf, movePiece, nextSeat, perSeat, rulesFor, standardCard, standardDeck, value, zone, type DeepReadonly, type Draft, type StandardCard, type StateOf, type Suit } from '@boardsmith/engine/stepped';
+import { cardName, defineSchema, handOf, movePiece, nextSeat, perSeat, rulesFor, standardCard, standardDeck, suitNames, value, zone, type DeepReadonly, type Draft, type StandardCard, type StateOf } from '@boardsmith/engine/stepped';
 
 const HAND_SIZE = 5;
-export const SUITS: Suit[] = ['H', 'D', 'C', 'S'];
+export const SUITS = Object.values(suitNames);
 
 const schema = defineSchema({
-  stock: zone(standardCard, { see: 'nobody' }),
-  hands: perSeat(zone(standardCard), { see: 'owner' }),
-  discard: zone(standardCard),
+  stock: zone(standardCard, { see: 'nobody', kind: 'deck' }),
+  hands: perSeat(zone(standardCard, { kind: 'hand' }), { see: 'owner' }),
+  discard: zone(standardCard, { kind: 'pile', top: 'top' }),
   top: value<string>(),
-  suit: value<Suit>(),
+  suit: value<string>(),
   turn: value<number>(),
 });
 type State = DeepReadonly<StateOf<typeof schema>>;
 type Table = Draft<StateOf<typeof schema>>;
-
-export function named(card: StandardCard): string {
-  const rank = ({ 1: 'A', 11: 'J', 12: 'Q', 13: 'K' } as Record<number, string>)[card.rank] ?? String(card.rank);
-  return `${rank}${card.suit}`;
-}
 
 const seatsAt = (state: State | Table): number => Object.keys(state.hands).length;
 
@@ -247,15 +249,15 @@ const seatsAt = (state: State | Table): number => Object.keys(state.hands).lengt
 function playable(state: State, seat: number, eights: boolean): string[] {
   const top = state.discard[state.top]!;
   return Object.entries(handOf(state.hands, seat))
-    .filter(([, card]) => (card.rank === 8 ? eights : !eights && (card.suit === state.suit || card.rank === top.rank)))
+    .filter(([, card]) => (card.rank === 8 ? eights : !eights && (suitNames[card.suit] === state.suit || card.rank === top.rank)))
     .map(([id]) => id);
 }
 
 // Lay a card from the seat's hand on the pile, set the suit to follow, and pass the turn.
-function lay(draft: Table, seat: number, id: string, suit: Suit | null): StandardCard {
+function lay(draft: Table, seat: number, id: string, suit: string | null): StandardCard {
   const card = movePiece(handOf(draft.hands, seat), draft.discard, id);
   draft.top = id;
-  draft.suit = suit ?? card.suit;
+  draft.suit = suit ?? suitNames[card.suit];
   draft.turn = nextSeat(seat, seatsAt(draft));
   return card;
 }
@@ -265,19 +267,19 @@ const toPlay = (state: State) => state.turn;
 
 const playCard = rules
   .move({ label: 'Play a card', who: toPlay, when: ({ state, seat }) => (playable(state, seat, false).length > 0 ? true : 'No card in your hand matches the pile') })
-  .choose('card', ({ state, seat }) => playable(state, seat, false), 'Choose a card that matches the suit or the rank')
+  .choose('card', ({ state, seat }) => playable(state, seat, false), { prompt: 'Choose a card that matches the suit or the rank', zone: 'hands' })
   .apply(({ draft, seat, picks, log }) => {
     const card = lay(draft, seat, picks.card, null);
-    log(`Seat ${seat} played ${named(card)}.`);
+    log(`Seat ${seat} played ${cardName(card)}.`);
   });
 
 const playEight = rules
   .move({ label: 'Play an eight', who: toPlay, when: ({ state, seat }) => (playable(state, seat, true).length > 0 ? true : 'You hold no eight') })
-  .choose('card', ({ state, seat }) => playable(state, seat, true), 'Choose an eight')
+  .choose('card', ({ state, seat }) => playable(state, seat, true), { prompt: 'Choose an eight', zone: 'hands' })
   .choose('suit', () => SUITS, 'Name the suit the next seat must follow')
   .apply(({ draft, seat, picks, log }) => {
     const card = lay(draft, seat, picks.card, picks.suit);
-    log(`Seat ${seat} played ${named(card)} and named ${picks.suit}.`);
+    log(`Seat ${seat} played ${cardName(card)} and named ${picks.suit}.`);
   });
 
 const draw = rules
@@ -292,7 +294,7 @@ const draw = rules
       log(`Seat ${seat} cannot draw and passes.`);
     } else {
       const card = movePiece(draft.stock, handOf(draft.hands, seat), random.pick(ids));
-      log(`You drew ${named(card)}.`, { to: [seat] });
+      log(`You drew ${cardName(card)}.`, { to: [seat] });
       log(`Seat ${seat} drew a card.`);
     }
     draft.turn = nextSeat(seat, seatsAt(draft));
@@ -309,7 +311,7 @@ export const game = rules.game({
     const top = order[tools.seats * HAND_SIZE]!;
     const discard: Record<string, StandardCard> = {};
     const { suit } = movePiece(stock, discard, top);
-    return { stock, hands, discard, top, suit, turn: 1 };
+    return { stock, hands, discard, top, suit: suitNames[suit], turn: 1 };
   },
   // After setup and after every move: the seat that emptied its hand wins, and an empty stock is refilled from the pile.
   after: (draft, { log, end }) => {
@@ -362,7 +364,7 @@ const position = {
   },
   discard: { p: { rank: 4, suit: 'H' } },
   top: 'p',
-  suit: 'H',
+  suit: 'hearts',
   turn: 1,
 } as const;
 
@@ -395,8 +397,8 @@ describe('Crazy Eights', () => {
 
   it('lets an eight name the suit the next seat must follow', () => {
     const played = table(game, { seats: 2, data: position });
-    played.play(1, 'playEight', { card: 'b', suit: 'S' });
-    expect(played.data.suit).toBe('S');
+    played.play(1, 'playEight', { card: 'b', suit: 'spades' });
+    expect(played.data.suit).toBe('spades');
     played.play(2, 'playCard', { card: 'c' });
     expect(played.data.top).toBe('c');
   });
@@ -472,11 +474,14 @@ or switching "Follow whose turn it is" off, keeps the tab on that seat and, for 
 game with a bot, seats the bot in every seat no tab has open, at once and in the
 game being played; see [Bots](./bots.md#playing-against-the-bot).
 
-The page is the one a player gets on ShufflewickPub. With no board of your own
-it lists every field of the seat's view, the Action Panel beside it lists the
-seat's moves as buttons (a greyed move shows its reason), and the message log
-sits beside the players. Choosing "Play an eight" asks for the card and then the
-suit; Back and Cancel step out of a move before it is sent. The panel names a card by its id, and `standardDeck(newId)` gives each card a number, so the panel lists numbers, even once the game has a board. To have it list `QH`, make each card's name its id when you build the deck.
+The page is the one a player gets on ShufflewickPub. With no board of your own,
+BoardSmith draws the table from the zones' kinds: the other players with the
+size of each hand, the stock with its count, the pile's top card, and your hand
+at the bottom. The cards you may play are ringed. Press one to play it; press an
+eight and the table asks for the suit, and Back steps out before the move is
+sent. That is enough to play with friends. The Action Panel, which **Actions**
+opens, lists the same moves as buttons (a greyed move shows its reason), and the
+message log sits beside the players.
 
 The bar above the page:
 
@@ -501,8 +506,8 @@ The bar above the page:
   store as it was. A game with a `colorPalette`
   gives each seat a colour from it there, never two the same, as the lobby
   does, and the board shows a change at once.
-- **Show state, not board** shows the seat's view as fields in place of your
-  board, with the Action Panel open on every move, to check the rules alone or
+- **Show state, not board** shows the seat's view as fields in place of the
+  table or your board, with the Action Panel open on every move, to check the rules alone or
   tell a board bug from a rules bug. It stays on through a reload and a seat
   change; press it again for the board.
 - **Debug** shows the whole state, every hidden field included and marked with
@@ -529,7 +534,9 @@ says when undo is allowed.
 
 ## Add a board
 
-The board is a Vue component, `src/ui/Board.vue`, and `src/ui/index.ts` gives it to
+The table BoardSmith draws is enough to play the game. When you want your own
+look, add a board, and it takes the drawn table's place. The board is a Vue
+component, `src/ui/Board.vue`, and `src/ui/index.ts` gives it to
 the page. The board and the Action Panel share one seat, from `useSeat`, so a pick made on either shows on both:
 
 - `seat.view` is the seat's view, typed from the rules (`null` until the first
@@ -552,8 +559,9 @@ the seat's move.
 ```vue
 <script setup lang="ts">
 import { computed } from 'vue';
+import { cardName } from '@boardsmith/engine/stepped';
 import { useSeat } from '@boardsmith/engine/stepped/ui';
-import { named, SUITS, type game } from '../rules/index.js';
+import { SUITS, type game } from '../rules/index.js';
 
 const seat = useSeat<typeof game>();
 const data = computed(() => seat.view?.data ?? null);
@@ -575,7 +583,7 @@ const naming = computed(() => SUITS.filter((suit) => seat.making?.next.name === 
       <button type="button" class="crazy__card crazy__card--back" :disabled="!canDraw" @click="seat.start('draw')">
         Stock ({{ data.stock.count }})
       </button>
-      <span v-if="top" class="crazy__card">{{ named(top) }}</span>
+      <span v-if="top" class="crazy__card">{{ cardName(top) }}</span>
       <span class="crazy__suit">Follow: {{ data.suit }}</span>
     </div>
     <div v-if="naming.length > 0" class="crazy__naming">
@@ -590,7 +598,7 @@ const naming = computed(() => SUITS.filter((suit) => seat.making?.next.name === 
         :class="{ 'crazy__card--target': seat.isTarget(id), 'crazy__card--picked': seat.isPicked(id) }"
         @click="seat.pick(id)"
       >
-        {{ named(card) }}
+        {{ cardName(card) }}
       </button>
     </div>
   </section>

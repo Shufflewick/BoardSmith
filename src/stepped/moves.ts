@@ -4,6 +4,7 @@ import { ending, type TableEnd, type WorldEnd } from './ending.js';
 import { revealed } from './reveal.js';
 import { applyChanges, createState, edit, type Change, type DeepReadonly, type Draft, type Json, type SetupTools, type State, type Tools, isEnded, isSeat, seatRefusal, type WorldState } from './state.js';
 import { checkOptions, checkSeatOptions, chooseOptions, chooseSeatOptions, type GameOptions, type OptionValues, type SeatOptions, type SeatOptionValues, type SeatPicks } from './options.js';
+import { checkDrawn } from './drawn.js';
 import { pure } from './pure.js';
 import { checkWorld } from './partitions.js';
 import { carriedIn, carriedOut, checkCarry, CarryRefused, type Carried, type CarriedTools, type Carry } from './carry.js';
@@ -80,13 +81,13 @@ type Stage<V, Built> = [V] extends [never] ? { 'This pick stage can never offer 
 
 /** A move being declared: its picks in order, then what it does. `Lent` is what apply is also given: a table's `end`, or a world's `end` and its clock. */
 export interface MoveBuilder<T, P, E = never, Lent = TableEnd> {
-  /** Pick one of the options. Give `{ prompt, when }` in place of the prompt to list some that may not be picked now: `when` returns true, or the reason, shown on the greyed-out option. */
+  /** Pick one of the options. In place of the prompt, give `{ prompt, zone, when }`: `zone` names the zone whose pieces or cells the options are, so they read as names and light up on the table, and `when` returns true, or the reason an option may not be picked now, shown on the greyed-out option. */
   choose<K extends string, V extends Json>(name: K, options: (context: PickContext<T, P>) => readonly V[], prompt?: string | ChooseRule<T, P, NoInfer<V>>): Stage<V, MoveBuilder<T, Picked<P, K, V>, E, Lent>>;
-  /** Pick from `min` to `max` different options. */
+  /** Pick from `min` to `max` different options. In place of the prompt, give `{ prompt, zone }` when they are the pieces or cells of a zone. */
   chooseMany<K extends string, V extends Json>(
     name: K,
     options: (context: PickContext<T, P>) => { readonly from: readonly V[]; readonly min: number; readonly max: number },
-    prompt?: string,
+    prompt?: string | PickWording<T>,
   ): Stage<V, MoveBuilder<T, Picked<P, K, readonly V[]>, E, Lent>>;
   /** Pick a whole number from `min` to `max`, starting at `initial` when the range gives one. */
   number<K extends string>(name: K, range: (context: PickContext<T, P>) => { readonly min: number; readonly max: number; readonly initial?: number }, prompt?: string): MoveBuilder<T, Picked<P, K, number>, E, Lent>;
@@ -109,10 +110,15 @@ interface Hint {
   readonly loads: (context: AnyContext) => Loads<unknown>;
 }
 
-/** A choose's prompt, and whether each option may be picked now: true, or the reason it may not, shown on the greyed-out option. */
-interface ChooseRule<T, P, V> {
+/** A pick's prompt, and the zone or zones its options are in: ids of their pieces, or names of a grid's cells. */
+interface PickWording<T> {
   readonly prompt?: string;
-  readonly when: (context: PickContext<T, P> & { readonly option: V }) => true | string;
+  readonly zone?: (keyof T & string) | readonly (keyof T & string)[];
+}
+
+/** A choose's wording, and whether each option may be picked now: true, or the reason it may not, shown on the greyed-out option. */
+interface ChooseRule<T, P, V> extends PickWording<T> {
+  readonly when?: (context: PickContext<T, P> & { readonly option: V }) => true | string;
 }
 
 /** An option listed but not to be picked now: why, and its place in the list the rules gave. */
@@ -137,6 +143,7 @@ interface StageDefinition {
   readonly name: string;
   readonly kind: StageSpec['kind'];
   readonly prompt?: string;
+  readonly zone?: string | readonly string[];
   readonly spec: (context: AnyContext) => object;
   readonly when?: ChooseRule<unknown, Record<string, unknown>, Json>['when'];
 }
@@ -156,8 +163,8 @@ function builder(shape: Shape): MoveBuilder<unknown, Record<string, unknown>> {
   const { options, stages, checks, hints } = shape;
   const stage = (kind: StageSpec['kind']) => (name: string, spec: StageDefinition['spec'], given?: string | ChooseRule<unknown, Record<string, unknown>, Json>) => {
     if (stages.some((known) => known.name === name)) throw new Error(`Move "${options.label}" has two picks named ${name}. Give each pick its own name.`);
-    const { prompt, when } = typeof given === 'object' ? given : { prompt: given, when: undefined };
-    return builder({ ...shape, stages: [...stages, { name, kind, spec, ...(prompt === undefined ? {} : { prompt }), ...(when === undefined ? {} : { when }) }] });
+    const { prompt, when, zone } = typeof given === 'object' ? given : { prompt: given };
+    return builder({ ...shape, stages: [...stages, { name, kind, spec, ...(prompt === undefined ? {} : { prompt }), ...(when === undefined ? {} : { when }), ...(zone === undefined ? {} : { zone }) }] });
   };
   return {
     choose: stage('choose'),
@@ -485,11 +492,13 @@ function declaring<S extends Schema<unknown>, K extends PhaseKey<StateOf<S>>, E,
       const { seats, ...rest } = definition;
       checkGame({ ...rest, players: { min: seats, max: seats } });
       checkReferral(definition.name, definition.moves, definition.referral);
+      checkDrawn(definition.name, schema, definition.moves);
       return { ...rest, after: rest.after as never, world: true, players: { min: seats, max: seats }, options: {}, seatOptions: {}, setup: definition.setup as never, schema: schema as never, ...(options?.phase === undefined ? {} : { phase: options.phase }) };
     },
     game: ((definition: GameDefinition<StateOf<S>, ViewsOf<S>, unknown, unknown, E, GameOptions, SeatOptions, Moves<StateOf<S>>, unknown, unknown>) => {
       checkGame(definition);
       checkSeatOptions(definition.name, definition.seatOptions ?? {}, definition.players.max);
+      checkDrawn(definition.name, schema, definition.moves);
       checkCarry(definition.name, definition.carry as Carry<unknown, unknown, unknown> | undefined);
       return { ...definition, options: definition.options ?? {}, seatOptions: definition.seatOptions ?? {}, setup: definition.setup as never, schema: schema as never, ...(options?.phase === undefined ? {} : { phase: options.phase }) };
     }) as never,

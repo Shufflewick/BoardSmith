@@ -5,8 +5,18 @@ export type Suit = 'H' | 'D' | 'C' | 'S';
 /** A playing card's fields, rank 1 (ace) to 13 (king). Spread them into a card that carries more: `piece({ ...cardFields, by: value<number>() })`. */
 export const cardFields = { rank: value<number>(), suit: value<Suit>() };
 
-/** A card from a standard 52-card deck. */
-export const standardCard = piece(cardFields);
+/** Each suit in words. */
+export const suitNames = { H: 'hearts', D: 'diamonds', C: 'clubs', S: 'spades' } as const satisfies Record<Suit, string>;
+
+const RANK_NAMES: Readonly<Record<number, string>> = { 1: 'Ace', 11: 'Jack', 12: 'Queen', 13: 'King' };
+
+/** A playing card's name, as players say it: "Queen of hearts". A card of your own that spreads `cardFields` takes it too: `piece({ ...cardFields, by: value<number>() }, { name: cardName })`. */
+export function cardName({ rank, suit }: { readonly rank: number; readonly suit: Suit }): string {
+  return `${RANK_NAMES[rank] ?? rank} of ${suitNames[suit]}`;
+}
+
+/** A card from a standard 52-card deck, named by `cardName`. */
+export const standardCard = piece(cardFields, { name: cardName });
 export type StandardCard = StateOf<typeof standardCard>;
 
 /** A standard 52-card deck keyed by new ids: ace to king of hearts, then diamonds, clubs and spades. */

@@ -11,6 +11,7 @@ Match for two to four seats: each seat is dealt five cards and one card starts t
 <!-- typecheck: game src/rules/index.ts -->
 ```ts
 import {
+  cardName,
   defineSchema,
   handOf,
   movePiece,
@@ -18,25 +19,20 @@ import {
   perSeat,
   rulesFor,
   standardCard,
+  standardDeck,
   value,
   zone,
   type DeepReadonly,
   type StandardCard,
   type StateOf,
-  type Suit,
 } from '@boardsmith/engine/stepped';
 
-const SUITS: readonly Suit[] = ['H', 'D', 'C', 'S'];
-const RANKS = ['A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K'] as const;
 const HAND = 5;
 
-// A card's id is its name ("QH"), so the Action Panel and the log read as cards, not numbers.
-export const cardName = (card: StandardCard): string => `${RANKS[card.rank - 1]}${card.suit}`;
-
 const schema = defineSchema({
-  deck: zone(standardCard, { see: 'nobody' }),
-  hands: perSeat(zone(standardCard), { see: 'owner' }),
-  discard: zone(standardCard),
+  deck: zone(standardCard, { see: 'nobody', kind: 'deck' }),
+  hands: perSeat(zone(standardCard, { kind: 'hand' }), { see: 'owner' }),
+  discard: zone(standardCard, { kind: 'pile', top: 'top' }),
   // The id of the face-up card on the discard pile.
   top: value<string>(),
   turn: value<number>(),
@@ -56,7 +52,7 @@ const rules = rulesFor(schema);
 
 const play = rules
   .move({ label: 'Play a card', who: mover, when: ({ state, seat }) => (playable(state, seat).length > 0 ? true : 'No card in your hand matches') })
-  .choose('card', ({ state, seat }) => playable(state, seat), 'Choose a card that matches the rank or suit')
+  .choose('card', ({ state, seat }) => playable(state, seat), { prompt: 'Choose a card that matches the rank or suit', zone: 'hands' })
   .apply(({ draft, seat, seats, picks, log, end }) => {
     const card = movePiece(handOf(draft.hands, seat), draft.discard, picks.card);
     draft.top = picks.card;
@@ -82,14 +78,14 @@ const draw = rules
 export const game = rules.game({
   name: 'Match',
   players: { min: 2, max: 4 },
-  setup: ({ random, perSeat: eachSeat, seats }) => {
-    const deck: Record<string, StandardCard> = {};
-    for (const suit of SUITS) for (let rank = 1; rank <= 13; rank += 1) deck[cardName({ rank, suit })] = { rank, suit };
+  setup: ({ newId, random, perSeat: eachSeat, seats }) => {
+    const deck = standardDeck(newId);
     const order = random.shuffle(Object.keys(deck));
-    const hands = eachSeat((seat) => Object.fromEntries(order.slice((seat - 1) * HAND, seat * HAND).map((id) => [id, deck[id]!])));
+    const hands = eachSeat((): Record<string, StandardCard> => ({}));
+    order.slice(0, seats * HAND).forEach((id, i) => movePiece(deck, handOf(hands, (i % seats) + 1), id));
     const top = order[seats * HAND]!;
-    const discard = { [top]: deck[top]! };
-    for (const id of order.slice(0, seats * HAND + 1)) delete deck[id];
+    const discard: Record<string, StandardCard> = {};
+    movePiece(deck, discard, top);
     return { deck, hands, discard, top, turn: 1 };
   },
   moves: { play, draw },
@@ -98,14 +94,17 @@ export const game = rules.game({
 
 ## Board (src/ui/Board.vue)
 
+These rules are playable without this board: BoardSmith draws a table from the zones' kinds (`node_modules/@boardsmith/engine/docs/ui.md`, "The table BoardSmith draws"). Add a board when the design asks for its own look.
+
 The board shows the other seats' card counts, the deck and the top of the discard pile, and this seat's hand. A card the seat may play is highlighted, and a press plays it; the deck draws. Every move stays in the Action Panel, which shares the move in progress with the board through `useSeat`.
 
 <!-- typecheck: game src/ui/Board.vue -->
 ```vue
 <script setup lang="ts">
 import { computed } from 'vue';
+import { cardName, type StandardCard } from '@boardsmith/engine/stepped';
 import { useSeat } from '@boardsmith/engine/stepped/ui';
-import { cardName, type game } from '../rules/index.js';
+import type { game } from '../rules/index.js';
 
 const seat = useSeat<typeof game>();
 
@@ -117,6 +116,8 @@ const top = computed(() => (data.value ? data.value.discard[data.value.top] : un
 const draw = computed(() => seat.moves.find((one) => one.move === 'draw'));
 
 const SYMBOL = { H: '♥', D: '♦', C: '♣', S: '♠' } as const;
+const RANKS = ['A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K'];
+const face = (card: StandardCard): string => `${RANKS[card.rank - 1]}${SYMBOL[card.suit]}`;
 const red = (suit: keyof typeof SYMBOL): boolean => suit === 'H' || suit === 'D';
 </script>
 
@@ -137,7 +138,7 @@ const red = (suit: keyof typeof SYMBOL): boolean => suit === 'H' || suit === 'D'
         {{ data.deck.count }}
       </button>
       <div v-if="top" class="cards__card" :class="{ 'cards__card--red': red(top.suit) }" :aria-label="`Discard: ${cardName(top)}`">
-        {{ cardName(top).slice(0, -1) }}{{ SYMBOL[top.suit] }}
+        {{ face(top) }}
       </div>
     </div>
 
@@ -151,7 +152,7 @@ const red = (suit: keyof typeof SYMBOL): boolean => suit === 'H' || suit === 'D'
         :aria-label="cardName(data.hands.mine[id]!)"
         @click="seat.pick(id)"
       >
-        {{ cardName(data.hands.mine[id]!).slice(0, -1) }}{{ SYMBOL[data.hands.mine[id]!.suit] }}
+        {{ face(data.hands.mine[id]!) }}
       </button>
     </div>
   </div>
@@ -227,6 +228,6 @@ export default defineUi<typeof game>({ board: Board, handles: ['play', 'draw'] }
 1. **Cards are `standardCard` pieces in zones.** Rank 1 is the ace, 13 the king. A game that needs more fields spreads `cardFields` into its own `piece` kind (`node_modules/@boardsmith/engine/docs/kit.md`).
 2. **Visibility is in the schema.** The deck is `see: 'nobody'` (a count), hands are `perSeat(..., { see: 'owner' })`, the discard pile is open. The board reads `hands.mine` and `hands.others[seat].count`; it cannot read another seat's cards.
 3. **Move cards with `movePiece`.** It keeps the card's id, so a card that moves from a hidden hand to the open pile is shown by the move itself. There is no reveal call.
-4. **Readable ids.** The Action Panel shows a pick by its value unless `defineUi`'s `labels` words it (`node_modules/@boardsmith/engine/docs/ui.md`), so a card's id is its name (`QH`). With `standardDeck(newId)` and no labels the panel would show numbers.
+4. **Readable cards.** `standardCard` is named in words ("Queen of hearts"). Give a card kind of your own a name too, `piece({ ...cardFields, ... }, { name: cardName })`, and name the zone of each card pick, `{ prompt, zone: 'hands' }`, so the Action Panel shows the card's name and not its id (`node_modules/@boardsmith/engine/docs/rules.md`, "Names and kinds").
 5. **Shuffle with `random.shuffle`** in `setup`, `apply` or `after`. A draw cannot be taken back.
 6. **A private line goes `to` its seat.** What a seat is told must not depend on what it cannot see; `boardsmith test` checks this.

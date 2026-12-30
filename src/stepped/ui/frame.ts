@@ -225,11 +225,10 @@ export interface PageOptions {
 
 /** Mount the table page on what `post` reaches: what the game's src/ui/index.ts defines, if it has one, in BoardSmith's shell with the Action Panel, the players and the message log, marking the seats the table waits on unless marksWaiting is false. */
 export function mountPage(target: string | Element, options: PageOptions & { readonly stateView?: boolean }, post: (message: FromPage) => void): Frame {
-  const defined: AnyTableUi | undefined = options.ui && definedUi(options.ui);
-  const ui = options.stateView === true ? { ...defined, board: undefined, handles: undefined } : defined;
+  const ui: AnyTableUi | undefined = options.ui && definedUi(options.ui);
   applyTheme();
   const frame = connectFrame(post, options.firstTurnTip);
-  createApp(TablePage, { frame, ui, marksWaiting: options.marksWaiting !== false }).mount(target);
+  createApp(TablePage, { frame, ui, marksWaiting: options.marksWaiting !== false, stateView: options.stateView === true }).mount(target);
   return frame;
 }
 

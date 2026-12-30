@@ -18,6 +18,8 @@ export const directions = {
 export interface Board {
   /** Every cell's name, row by row from the top, each row left to right. */
   readonly cells: readonly string[];
+  /** Set on a grid of hexes. */
+  readonly hex?: true;
   cell(name: string): Cell;
   /** The cell `times` steps of `by` away, or null off the board. */
   offset(name: string, by: Offset, times?: number): string | null;
@@ -77,5 +79,5 @@ export function squareGrid(cols: number, rows: number): Board {
 
 /** A rhombus of hexes, as a Hex board is laid out: each row sits half a hex right of the one above. Neighbours and lines run along the six sides. */
 export function hexGrid(cols: number, rows: number): Board {
-  return grid(cols, rows, directions.hex, directions.hex);
+  return { ...grid(cols, rows, directions.hex, directions.hex), hex: true };
 }

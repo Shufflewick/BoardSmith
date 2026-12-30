@@ -160,6 +160,32 @@ BoardSmith finds the game by the export named `game` in `src/rules/index.ts`. `r
 
 A `value<T>` must survive a JSON round trip: strings, finite numbers, booleans, `null`, arrays and plain objects. Optional fields are not allowed; write `| null`. A type that breaks this fails to compile with a message saying so.
 
+### Names and kinds: a table with no board of its own
+
+Give a piece a name and a zone a kind, and BoardSmith draws the table: each seat's own hand at the bottom, the other seats around the top, what is shared in the middle, and the legal moves highlighted. A game with neither is drawn as its fields, in words.
+
+```ts
+const card = piece({ rank: value<number>(), suit: value<string>() }, { name: ({ rank, suit }) => `${rank} of ${suit}` });
+
+const schema = defineSchema({
+  stock: zone(card, { see: 'nobody', kind: 'deck' }),
+  hands: perSeat(zone(card, { kind: 'hand' }), { see: 'owner' }),
+  discard: zone(card, { kind: 'pile', top: 'top' }),   // `top` is the field beside it that holds the top piece's id
+  top: value<string>(),
+  men: zone(man, { kind: 'grid', board: squareGrid(8, 8), at: 'square', owner: 'seat' }),
+  scores: perSeat(value<number>({ kind: 'score' })),
+});
+
+rules.move({ label: 'Play a card', who }).choose('card', playable, { prompt: 'Which card?', zone: 'hands' });
+```
+
+- **`name`** is handed the piece's fields and returns the words people read: on the table, in the Action Panel and to a screen reader. It is handed the piece as each seat, or a spectator, sees it, and is sent only to those who see the piece, so a name cannot give away a face-down card. A piece with no name is worded from its fields.
+- **`kind`** says how a zone is drawn. A `hand` lies face up to a seat that sees it and is a count to the others. A `deck` is a face-down stack with its count. A `pile` shows its top piece and opens to show the rest. A `grid` stands its pieces on the cells of a [kit board](./kit.md#grids): `at` is the piece's field that holds its cell (leave it out when the piece's id is its cell), and `owner` is its field that holds the seat it belongs to, whose colour it takes. A zone with no kind is drawn as a row.
+- **`value<number>({ kind: 'score' })`** is drawn large. Every other value is drawn small, under its field's name in words: `goldCost` is "Gold cost".
+- **`zone`** on a pick names the field its options are in, such as `'hands'`, or several, `['hands', 'market']`. The table then highlights those pieces or cells and picks one on a press, and the Action Panel calls each by its name. A pick with no `zone` is made with buttons on the table. An option of a grid may be a piece's id, a cell, or a path of cells. If each seat has a grid of its own, a cell is highlighted in all of them.
+
+Names and kinds change only what the page draws: a board or a bot reads the same views as before.
+
 ### Keyed collections, not arrays
 
 A zone is a `Record<string, Piece>` keyed by id, not an array. Give each piece an id from `newId()` and refer to it by that id everywhere: in picks, in other fields, in log lines. An id never changes when other pieces come and go, so a pick made against one view still names the same piece after another seat moves. An array index does not: it shifts.
@@ -260,14 +286,14 @@ There are exactly four pick kinds. Each takes a name, a function giving what may
 
 ```ts
 choose(name, options: (context) => readonly V[], prompt?)                          // one of the options
-choose(name, options: (context) => readonly V[], { prompt?, when: (context & { option: V }) => true | string })  // some listed but not pickable now
-chooseMany(name, options: (context) => { from: readonly V[]; min: number; max: number }, prompt?)  // min to max different options
+choose(name, options: (context) => readonly V[], { prompt?, zone?, when?: (context & { option: V }) => true | string })  // which zone the options are in; some listed but not pickable now
+chooseMany(name, options: (context) => { from: readonly V[]; min: number; max: number }, prompt? | { prompt?, zone? })  // min to max different options
 number(name, range: (context) => { min: number; max: number; initial?: number }, prompt?) // a whole number from min to max
 text(name, limits: (context) => { minLength: number; maxLength: number }, prompt?) // text of that many characters
 ```
 
 - An option may be any JSON value: an id, a cell name, a path (an array of cells), or an object. A submitted pick must equal an option by content; key order in objects does not matter.
-- There is no piece or cell pick kind: to pick a piece, `choose` its id.
+- There is no piece or cell pick kind: to pick a piece, `choose` its id, and say with `zone` which field it is in, so the page can name it and highlight it (see [Names and kinds](#names-and-kinds-a-table-with-no-board-of-its-own)).
 - Picks run in the order declared, and **each pick's function sees the picks before it** as `picks`, typed. This is how one pick narrows the next: pick a piece, then one of that piece's destinations.
 - Pick names must be unique within a move.
 - A `number` pick's field opens on `initial` when its range gives one, such as `{ min: 16, max: 65, initial: 35 }` for an age; without it the field opens empty. An `initial` that is not a whole number from `min` to `max` throws, naming the move and the pick.

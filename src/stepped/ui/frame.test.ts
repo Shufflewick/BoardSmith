@@ -101,7 +101,7 @@ describe('a table page in the host frame', () => {
     document.body.innerHTML = '<div id="app"></div>';
     mountTable('#app', {});
     const page = document.querySelector('#app')!;
-    for (const part of ['bs-seats', 'bs-board', 'bs-actionbar']) expect(page.querySelector(`[data-testid="${part}"]`), `no ${part}`).not.toBeNull();
+    for (const part of ['[data-testid="bs-seats"]', '[data-testid="bs-board"]', '[aria-controls="bs-actionbar"]']) expect(page.querySelector(part), `no ${part}`).not.toBeNull();
     expect(page.querySelectorAll('.game-shell__game')).toHaveLength(1);
   });
 
@@ -164,9 +164,11 @@ describe('a table page in the host frame', () => {
   it("shows the game's state as its fields when the game has no board", async () => {
     const host = hostPage(jumpPosition());
     const wrapper = mount(TablePage, { props: { frame: host.frame } });
+    expect(wrapper.find('[aria-label="Game state"]').exists()).toBe(false);
+    expect(wrapper.find('#bs-actionbar').exists()).toBe(false);
     host.showState();
     await flushPromises();
-    expect(wrapper.get('[aria-label="Game state"]').text()).toContain('turn1');
+    expect(wrapper.get('[aria-label="Game state"]').text()).toContain('Turn1');
   });
 
   it("asks the host to undo at the seat's step, and shows why it was refused", async () => {

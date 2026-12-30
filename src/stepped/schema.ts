@@ -1,3 +1,4 @@
+import type { Board } from './grids.js';
 import type { DeepReadonly } from './state.js';
 
 declare const STATE: unique symbol;
@@ -38,12 +39,35 @@ type ZoneSee = 'everyone' | 'nobody' | 'secret' | 'each';
 /** Who sees a per-seat field: everyone, or each seat only its own copy. */
 type SeatSee = 'everyone' | 'owner';
 
+type DrawnAs =
+  | { readonly kind: 'hand' | 'deck' }
+  | {
+      readonly kind: 'pile';
+      /** The field beside this zone that holds the id of the piece on top. */
+      readonly top?: string;
+    }
+  | {
+      readonly kind: 'grid';
+      /** The board its pieces stand on, from `squareGrid` or `hexGrid`. */
+      readonly board: Board;
+      /** The piece's field that holds the name of its cell. Left out, a piece's id is its cell. */
+      readonly at?: string;
+      /** The piece's field that holds the seat it belongs to, so it is drawn in that seat's colour. */
+      readonly owner?: string;
+    };
+
+type NumberFields<P> = { [K in keyof P]: P[K] extends number | null ? K : never }[keyof P] & string;
+type TextFields<P> = { [K in keyof P]: P[K] extends string | null ? K : never }[keyof P] & string;
+
+/** What a zone is, for the table BoardSmith draws while the game has no board of its own. */
+type ZoneKind<P> = { readonly kind?: undefined } | Exclude<DrawnAs, { kind: 'grid' }> | (Extract<DrawnAs, { kind: 'grid' }> & { readonly at?: TextFields<ViewIn<P, 'seat'>>; readonly owner?: NumberFields<ViewIn<P, 'seat'>> });
+
 /** How the engine walks a schema to build views; authors declare fields with the functions below. */
 export type FieldNode =
-  | { readonly kind: 'value'; readonly see: 'everyone' | 'nobody' }
-  | { readonly kind: 'zone'; readonly see: ZoneSee; readonly of: PieceKind<unknown> | (() => PieceKind<unknown>) }
+  | { readonly kind: 'value'; readonly see: 'everyone' | 'nobody'; readonly score?: true }
+  | { readonly kind: 'zone'; readonly see: ZoneSee; readonly of: PieceKind<unknown> | (() => PieceKind<unknown>); readonly drawn?: DrawnAs }
   | { readonly kind: 'perSeat'; readonly see: SeatSee; readonly of: Field<unknown> }
-  | { readonly kind: 'piece'; readonly fields: Readonly<Record<string, Field<unknown>>> }
+  | { readonly kind: 'piece'; readonly fields: Readonly<Record<string, Field<unknown>>>; readonly name?: (piece: never) => string }
   | { readonly kind: 'schema'; readonly fields: Readonly<Record<string, Field<unknown>>> };
 
 export function declarationOf(field: Field<unknown>): FieldNode {
@@ -141,24 +165,30 @@ type ZoneField<P, V extends ZoneSee> =
         : { 'A zone seen piece by piece needs pieces with a `seenBy: value<number[]>()` field: the seats that have seen each piece': true }
       : Field<Record<string, StateOf<P>>, ZoneViews<ViewsOf<P>, V>>;
 
-/** A plain value: anything that survives a JSON round trip unchanged. Pass `{ see: 'nobody' }` to keep it out of every view. */
+/** A plain value: anything that survives a JSON round trip unchanged. Pass `{ see: 'nobody' }` to keep it out of every view, or `{ kind: 'score' }` for a number the table draws as a score. */
 export function value<T>(): ValueField<T, { seat: DeepReadonly<T>; spectator: DeepReadonly<T>; masked: Absent }>;
 export function value<T>(options: { see: 'nobody' }): ValueField<T, { seat: Absent; spectator: Absent; masked: Absent }>;
-export function value(options?: { see: 'nobody' }): Field<unknown> {
-  return { kind: 'value', see: options?.see ?? 'everyone' } as FieldNode as Field<unknown>;
+export function value<T extends number>(options: { kind: 'score' }): ValueField<T, { seat: DeepReadonly<T>; spectator: DeepReadonly<T>; masked: Absent }>;
+export function value(options?: { see?: 'nobody'; kind?: 'score' }): Field<unknown> {
+  return { kind: 'value', see: options?.see ?? 'everyone', ...(options?.kind === 'score' ? { score: true } : {}) } as FieldNode as Field<unknown>;
 }
 
-/** A kind of piece. Annotate it as `PieceKind<YourInterface>` when it holds pieces of its own kind. */
-export function piece<F extends Record<string, Field<unknown>>>(fields: F): PieceKind<FieldsState<F>, FieldsViews<F>> {
-  return { kind: 'piece', fields };
+/**
+ * A kind of piece. Annotate it as `PieceKind<YourInterface>` when it holds pieces of its own kind. `name` says what
+ * players call one, in the Action Panel, on the table and to a screen reader, from the fields a seat, or a spectator, sees of it.
+ */
+export function piece<F extends Record<string, Field<unknown>>>(fields: F, options?: { readonly name: (piece: FieldsView<F, 'seat'> | FieldsView<F, 'spectator'>) => string }): PieceKind<FieldsState<F>, FieldsViews<F>> {
+  return { kind: 'piece', fields, ...options } as PieceKind<FieldsState<F>, FieldsViews<F>>;
 }
 
 /**
  * Pieces of one kind, keyed by id, seen by everyone unless `see` says otherwise. Pass the piece
- * as `() => crate` when it is declared after this zone or is the piece holding this zone.
+ * as `() => crate` when it is declared after this zone or is the piece holding this zone. A `kind` says what
+ * the zone is, so a game with no board of its own is drawn as a table.
  */
-export function zone<P extends PieceKind<unknown>, const V extends ZoneSee = 'everyone'>(of: P | (() => P), options?: { see: V }): ZoneField<P, V> {
-  return { kind: 'zone', of, see: options?.see ?? 'everyone' } as FieldNode as Field<unknown> as ZoneField<P, V>;
+export function zone<P extends PieceKind<unknown>, const V extends ZoneSee = 'everyone'>(of: P | (() => P), options?: { readonly see?: V } & ZoneKind<P>): ZoneField<P, V> {
+  const { see = 'everyone', ...drawn } = options ?? {};
+  return { kind: 'zone', of, see, ...(drawn.kind === undefined ? {} : { drawn }) } as FieldNode as Field<unknown> as ZoneField<P, V>;
 }
 
 /** One copy of a field for each seat, keyed by seat number from 1. With `see: 'owner'` each seat sees only its own copy. */
