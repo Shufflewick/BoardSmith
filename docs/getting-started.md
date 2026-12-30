@@ -72,7 +72,6 @@ crazy-eights/
   tsconfig.json       extends @boardsmith/engine/tsconfig.json, the options every game shares
   vite.config.ts
   .gitignore          includes .boardsmith/, where commands keep their working files
-  .agent-policy.json  the checks a coding agent runs before merging
   AGENTS.md           for coding agents: the commands, the API on one page, and your hard rules
   CLAUDE.md           @AGENTS.md, so Claude Code reads the same file
   src/rules/index.ts  the whole game: a small take-the-last-stone game to start from

@@ -350,11 +350,11 @@ Write every citation so `chunk-merge` can map it, since it stops on one it canno
   (`chunk-<slug>/record-<what>`, `routing.md` "When to Delegate and When to Write Directly"), the chunk passes on typecheck alone
   too. Those steps and every record write only files under `design/`, and verify refuses one not
   yet pushed that changed anything else. The
-  full checks (the whole suite, build, validate and the verbs check) run once, before the game is
-  published, not per chunk.
+  full checks (the whole suite, build, validate and the verbs check) run when the work lands on
+  `main` ("Branches and Landing" below).
 
-  Never run a bare `boardsmith verify` for chunk work. It runs the full checks, which no chunk
-  gate accepts. When `--chunk <slug>` says the chunk has no commit yet, commit its work under the
+  Never run a bare `boardsmith verify` for a step inside a chunk. It runs the full checks, which no
+  chunk gate accepts. When `--chunk <slug>` says the chunk has no commit yet, commit its work under the
   `chunk-<slug>/step-<name>` convention first. `chunk-signoff <slug>`, `review-gate <slug>` and
   `verify --check --chunk <slug>` accept only the result `verify --chunk <slug>` made for that
   chunk, so a full result, such as a `npx boardsmith verify --base HEAD` run, satisfies no chunk's
@@ -362,9 +362,8 @@ Write every citation so `chunk-merge` can map it, since it stops on one it canno
 
 ## Branches and Landing
 
-A game's `main` moves only through the repository's merge, `agent-policy merge`, which checks the
-merged tree with what the game's `.agent-policy.json` names (`boardsmith init` writes it, with the
-scaffold commit on `main`). No step commits on `main`, and each piece of work lands before the next
+A game's `main` moves only by the landing below, which makes it a commit that passed
+`boardsmith verify`. No step commits on `main`, and each piece of work lands before the next
 piece of work starts, so nothing is built on work that has not landed.
 
 **One plain branch per piece of work**, made from `main` in the main checkout before the piece's
@@ -385,28 +384,47 @@ every record about it included, goes on that branch.
 everything that falls at that point (outcomes, `RUN.md`, the lock) and closes any final dispatch's
 run-log entry (so no branch ever lands with a pending entry or before a bad return can be retried):
 
-1. Commit; `git status --porcelain` prints nothing.
-2. `agent-policy verify`.
-3. `agent-policy merge --summary "<what the piece adds to the game> (<branch>)"`. It lands the
-   branch on `main`, pushes `main`, and deletes the branch.
+1. Commit everything on the branch.
+2. Run the full checks on that commit:
 
-The session never merges a branch by hand. On a refusal:
+   ```bash
+   npx boardsmith verify
+   ```
+
+3. Land it with this one command, as written:
+
+   ```bash
+   git switch <branch> &&
+     npx boardsmith mutate --base main && npx boardsmith verify --check &&
+     git push origin <branch>:main &&
+     git switch main && git merge --ff-only <branch> && git branch -d <branch>
+   ```
+
+   Each part runs only if the one before it passed, so `main` becomes exactly the commit
+   `boardsmith verify` passed, with nothing uncommitted: on `origin` first, then here.
+
+When the game's own instructions (its `AGENTS.md`, or the designer's) name a command that lands
+work, that command takes the place of the git commands after `verify --check`.
+
+On a refusal, `git switch <branch>` first, so a run that stops here resumes on the piece. Clear it by
+fixing its cause, with every git hook run and every push unforced:
 
 - **A failed check** depends on whose write failed:
   - **on this session's own direct write** (a typed `bs-insert-chunk` reshape, `verify-game`
     bookkeeping, or a run-log / `FILINGS.md` / `QUESTIONS.md` / `RUN.md` write committed after a
-    chunk's pre-record `agent-policy verify` passed): fix the direct write on the branch, commit,
+    chunk's pre-record checks passed): fix the direct write on the branch, commit,
     and run the landing again.
   - **on a dispatched agent's work**: record it as a failed dispatch of the piece (`routing.md`)
     and send the piece back to the agent that built it (the `judgement` role's for a chunk) with
     the refusal, to fix on its branch; then run the landing again. For a chunk built in the main
-    checkout, `agent-policy verify` runs before recording its `closed` return (`build-game.md`
+    checkout, `verify` and `mutate` run before recording its `closed` return (`build-game.md`
     Step 4), so a failed check on the chunk's own work is recorded on the chunk's dispatch as
     `failed`, which the ledger lets a retry name.
-- **A risk** (`--approve <code>`, such as a first `.agent-policy.json`): put the risks to the
-  designer, and once they agree, the session runs the printed command itself.
-- **A missing prerequisite** (no `origin` remote, `main` behind it, `agent-policy` not installed):
-  stop and give the designer the refusal's own remedy.
+- **`main` has commits the branch lacks** (git refuses the push or the merge as not a
+  fast-forward): `git fetch origin`, `git merge origin/main`, `git merge main`, resolve and
+  commit, then run the landing again from step 2.
+- **Any other refusal by git** (no `origin` remote, no access to it, a hook): stop and give the
+  designer git's message and its remedy. Step 3 is safe to run again.
 
 **A piece that waits on the designer.** A serial chunk parked at a question while the run builds
 other chunks (`build-game.md` Step 4) lands as it stands, once the session commits the open gate,

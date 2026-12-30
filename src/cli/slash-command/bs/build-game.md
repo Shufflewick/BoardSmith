@@ -251,7 +251,9 @@ nothing, if there is nothing visible yet. Do not announce each dispatch.
   built in the main checkout shares its tree with the run log, so a write first would leave the
   tree dirty and the check would refuse every closed chunk. It exits zero only when the chunk's
   last commit, on a clean tree, passed `boardsmith verify --chunk <slug>` (`state-machine.md` "Git
-  Protocol"), which is enough to accept the chunk as closed and merge it. A non-zero exit means the claim of done is not backed by a run: treat the chunk as unfinished,
+  Protocol"), which is enough to accept the chunk as closed and merge it. When it says the result was
+  not made for this chunk, an interrupted close left the landing's result there: run
+  `npx boardsmith verify --chunk <slug>`, then the check again. Any other non-zero exit means the claim of done is not backed by a run: treat the chunk as unfinished,
   never as closed: its dispatch failed at `judgement`, the top role. Record it `failed`. On its
   first failure there, re-dispatch the chunk once at `judgement` with the check's message in the
   brief (`Retry of:` naming the failed dispatch); on a second, stop and put it to the designer
@@ -261,8 +263,9 @@ nothing, if there is nothing visible yet. Do not announce each dispatch.
   worktree when it was built in one, then `npx --no-install boardsmith-pipeline chunk-merge <slug>` from the main checkout). A non-zero exit that names the
   sign-off means the chunk's verified status is not backed by the designer (or by a waiver naming
   it): treat the chunk as still at its playtest gate, never as closed. For a chunk built in the
-  main checkout, then run `agent-policy verify` on its branch, still before any write: it runs the
-  checks the landing's merge runs, so a check that would refuse the landing fails here, while the
+  main checkout, then run the landing's checks on its branch, `npx boardsmith mutate --base main &&
+  npx boardsmith verify` (`state-machine.md` "Branches and Landing"), still before any write: a
+  check that would refuse the landing then fails here, while the
   dispatch can still be recorded `failed` and retried at `judgement` as above, with the check's
   output in the brief. A chunk recorded `closed` is never retried. Otherwise relay the
   subagent's `designerSummary`, fill its run log entry directly, record any `assetsRequested` and

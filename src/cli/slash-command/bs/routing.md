@@ -6,7 +6,8 @@ not restate it.
 
 Checks that need no model run as code (`boardsmith verify --chunk`, the chunk's tests and
 typecheck), review starts only once they pass, and the reviewer is told which ran, so no reviewer
-re-runs them and no agent's own "done" is taken without them. The full checks run once, at publish.
+re-runs them and no agent's own "done" is taken without them. The full checks run when the work
+lands on `main` (`state-machine.md` "Branches and Landing").
 
 ## The Roles
 
@@ -182,7 +183,7 @@ is cheap.
 - **Open:** it prints `Review level: <none | light | full>` and then the verify brief: that only
   the fast checks ran (the chunk's tests and typecheck), each one's outcome, the result file, the
   change under review, that the full suite, build, validate and the verbs check
-  run at publish, and not to run any of them. Every review prompt carries that brief verbatim in its
+  run when the chunk lands on `main`, and not to run any of them. Every review prompt carries that brief verbatim in its
   `{verifyResult}` slot, and lists only judgement checks.
 
 review-gate reads what is under review from the chunk's run log (`design/run-log/<slug>.md`, "The

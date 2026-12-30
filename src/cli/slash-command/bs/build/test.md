@@ -11,7 +11,7 @@ Run the following as ONE numbered sequence immediately after `build` completes. 
 steps, do not reorder them, and do not treat an earlier step's pass as license to skip a later
 one. The type check is not a step of its own: it is part of the last step, `boardsmith verify
 --chunk <slug>`, which runs it with the chunk's tests and records the result. The build,
-`boardsmith validate` and `boardsmith verify`'s verbs check run once, at publish, not per chunk;
+`boardsmith validate` and `boardsmith verify`'s verbs check run when the chunk lands on `main`, not here;
 the whole suite runs here once, in item 4, with the engine's own checks. A failure at any step STOPS the sequence with an actionable message (what failed, the exact
 error, what to fix) — never proceed past a failing step assuming a later step will "catch it
 anyway." A failing step routes this chunk back to `build` ("Failures Loop Back to `build`"
@@ -72,7 +72,7 @@ below); it does not get silently worked around here.
        test file that runs the game, with `RED Observed: yes` only once its tests were seen failing.
 
    (d) **The landing's mutation check — run `npx boardsmith mutate --base main`.** Landing runs it
-       (the game's `.agent-policy.json`), and it measures something else than (c): it breaks a
+       too (`state-machine.md` "Branches and Landing"), and it measures something else than (c): it breaks a
        sample of every changed line under `src/`, the board's included, and runs the unit tests that
        import each file. Run it here, once (c) passes, so a chunk never passes this step and then
        fails at landing. A non-zero exit routes the chunk back per "Failures Loop Back to `build`",

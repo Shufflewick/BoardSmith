@@ -82,7 +82,7 @@ describe('initCommand — git init on scaffold (Phase 149 Finding 1)', () => {
     expect(existsSync(join(projectPath, '.git'))).toBe(true);
   });
 
-  it('commits the scaffold on main with the agent-policy config the merges read (#1675)', async () => {
+  it('commits the scaffold on main, with no settings for a tool an author does not have (#2235)', async () => {
     parentDir = tempTree('bs-init-main-');
     vi.stubEnv('GIT_CONFIG_COUNT', '1');
     vi.stubEnv('GIT_CONFIG_KEY_0', 'init.defaultBranch');
@@ -91,7 +91,8 @@ describe('initCommand — git init on scaffold (Phase 149 Finding 1)', () => {
     const projectPath = join(parentDir, 'git-main-test-game');
     const git = (args: string) => execSync(`git ${args}`, { cwd: projectPath, encoding: 'utf-8' }).trim();
     expect(git('symbolic-ref --short HEAD')).toBe('main');
-    expect(JSON.parse(git('show HEAD:.agent-policy.json'))).toEqual({ preset: 'boardsmith-game' });
+    expect(git('log --format=%s main')).toBe('chore: scaffold project via boardsmith init');
+    expect(git('ls-files -- .agent-policy.json')).toBe('');
   });
 
   it("commits the game's agent instructions: hard rules in AGENTS.md, which CLAUDE.md imports (#2123)", async () => {
@@ -351,10 +352,7 @@ describe('initCommand --into-existing — scaffold into the repository you are i
     const scaffolded = snapshot(repo, true);
     expect(scaffolded.get('notes.md')).toBe(Buffer.from('# Design notes\n').toString('base64'));
     scaffolded.delete('notes.md');
-    const freshTree = snapshot(fresh, true);
-    expect(freshTree.has('.agent-policy.json')).toBe(true);
-    freshTree.delete('.agent-policy.json');
-    expect(scaffolded).toEqual(freshTree);
+    expect(scaffolded).toEqual(snapshot(fresh, true));
 
     const hook = (root: string) => readFileSync(join(root, '.git', 'hooks', 'pre-commit'), 'utf-8');
     expect(hook(repo)).toBe(hook(fresh));

@@ -25,7 +25,7 @@ import { GAME_EXCLUDES, SIM_FILES, SIM_MODE, SIM_NAME } from './test-files.js';
  *   A single-copy guarantee, not a version pin: the game installs whichever vue it likes.
  * - A test run that covers this checkout only. vitest's discovery walks into dot-directories, so it
  *   leaves out `.boardsmith/` (chunks built side by side in `.boardsmith/worktrees/`, scratch
- *   scripts), `.worktrees/` (agent-policy threads, each a full checkout with its own suite) and the
+ *   scripts), `.worktrees/` (other checkouts, each with its own suite) and the
  *   in-browser smoke test under `tests/browser/` at any depth, which runs under Playwright
  *   (`boardsmith verify`, `boardsmith smoke`), not vitest. `configDefaults.exclude` is spread in
  *   because setting `exclude` at all replaces vitest's defaults.
@@ -191,7 +191,7 @@ function lastTopLevelSlash(pattern) {
 /**
  * A game's test classes by file name (#1494): a unit test is `*.test.ts`, a sim is `*.sim.test.ts`.
  * Sims never run automatically: a plain run (`boardsmith test`, `verify`, the mutation runner,
- * agent-policy's `vitest run --changed` and suite slices) leaves them out, and `vitest --mode sims`
+ * a bare `vitest run --changed` or `--shard`) leaves them out, and `vitest --mode sims`
  * (`boardsmith test --sims`) runs only them, in every inline test project, each keeping its own include.
  *
  * @returns {import('vite').Plugin}

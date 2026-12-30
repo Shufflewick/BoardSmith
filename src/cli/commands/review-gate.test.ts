@@ -93,7 +93,7 @@ describe('the gate refuses a review the verify result does not back', () => {
 });
 
 describe('an open gate hands the reviewer the verify result', () => {
-  it('says only the fast checks ran, names each with its outcome, and that the rest run at publish, not by the reviewer (#985)', async () => {
+  it('says only the fast checks ran, names each with its outcome, and that the rest run at the landing, not by the reviewer (#985)', async () => {
     await writeFiles(project, { 'src/rules.ts': code(3, 'a') });
     const head = await recordPassingVerify(project, { chunk: 'deal' });
 
@@ -108,7 +108,7 @@ describe('an open gate hands the reviewer the verify result', () => {
     expect(gate.brief).not.toMatch(/^- (build|validate|smoke|mutation):/m);
     expect(gate.brief).toContain(`.boardsmith/verify/${head}.json`);
     expect(gate.brief).toMatch(/Only the fast checks have run: the chunk's tests and typecheck\./);
-    expect(gate.brief).toMatch(/The full suite, build, validate and the verbs check run at publish/);
+    expect(gate.brief).toMatch(/The full suite, build, validate and the verbs check run when the chunk lands on main/);
     expect(gate.brief).toMatch(/Do not run any of them, or the fast checks again/);
   });
 

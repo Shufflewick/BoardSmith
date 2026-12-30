@@ -481,7 +481,7 @@ function printVerdict(result: VerifyResult): void {
     console.log(
       styleText('green',
         `\nFast checks passed for ${short(result.commit)}: chunk "${result.chunk}"'s tests and typecheck. ` +
-          'The full suite, build, validate and verbs checks run at publish (`boardsmith verify`).',
+          'The full suite, build, validate and verbs checks run when it lands on main (`boardsmith verify`).',
       ),
     );
   } else if (result.passed) {

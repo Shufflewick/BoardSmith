@@ -221,11 +221,7 @@ export async function initCommand(name: string, cwd: string, options: InitOption
 
   const config = scaffold.config(name);
   const { files: projectFiles, addRegistry } = npmSettings(generateScaffoldFiles(config, projectPath), projectPath, options.intoExisting === true);
-  const files = [
-    ...projectFiles,
-    ...scaffold.sources(config),
-    ...(options.intoExisting ? [] : [{ path: '.agent-policy.json', content: '{ "preset": "boardsmith-game" }\n' }]),
-  ];
+  const files = [...projectFiles, ...scaffold.sources(config)];
   const instructions = agentInstructions(config, projectPath, options.intoExisting === true);
   const rulebook = options.rulebook && resolveUserPath(cwd, options.rulebook);
   const additionalSource = options.additionalSource?.map((path) => resolveUserPath(cwd, path));
