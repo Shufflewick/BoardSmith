@@ -86,9 +86,6 @@ export class RealtimePageLog {
   }
 }
 
-const playedChecksum = <State, Input extends InputValue>(game: RealtimeGame<State, Input>, log: InputLog<InputValue>): number =>
-  stateChecksum(playRealtime(game as RealtimeGame<State, InputValue>, log));
-
 /** What is wrong with the match after a control was pressed, or null. */
 export function controlProblem<State, Input extends InputValue>(
   game: RealtimeGame<State, Input>,
@@ -103,7 +100,7 @@ export function controlProblem<State, Input extends InputValue>(
   if (!driver.played(seat, since, end)) {
     return `${driver.name} sent an input while ${name} was held, but no step the relay played through step ${end} carried an input from seat ${seat}.`;
   }
-  const expected = playedChecksum(game, driver.inputLog(end));
+  const expected = stateChecksum(stateAt(game, driver, end));
   for (const page of pages) {
     const held = page.checksums.get(end);
     if (held !== expected) {
@@ -118,6 +115,22 @@ export function controlProblem<State, Input extends InputValue>(
 
 /** Whether any state from step `since` to `end` differs from the one the same steps give without the seat's input. */
 export function changedTheState<State, Input extends InputValue>(game: RealtimeGame<State, Input>, driver: RealtimePageLog, since: number, end: number): boolean {
-  const without = { seat: driver.seat!, since };
-  return Array.from({ length: end - since }, (_, offset) => end - offset).some((step) => playedChecksum(game, driver.inputLog(step)) !== playedChecksum(game, driver.inputLog(step, without)));
+  const played = driver.inputLog(end);
+  const without = driver.inputLog(end, { seat: driver.seat!, since }).steps.slice(since - end);
+  const next = (state: State, step: StepRecord<InputValue>, at: number): State =>
+    playRealtime(game as RealtimeGame<State, InputValue>, { ...played, base: { step: at - 1, state }, steps: [step] });
+  let pressed = stateAt(game, driver, since);
+  let left = pressed;
+  return played.steps.slice(since - end).some((step, offset) => {
+    pressed = next(pressed, step, since + 1 + offset);
+    left = next(left, without[offset]!, since + 1 + offset);
+    return stateChecksum(pressed) !== stateChecksum(left);
+  });
 }
+
+const stateAt = <State, Input extends InputValue>(game: RealtimeGame<State, Input>, driver: RealtimePageLog, step: number): State =>
+  playRealtime(game as RealtimeGame<State, InputValue>, driver.inputLog(step));
+
+/** Whether the match had ended by step `end`, after which a page sends no input. */
+export const matchEnded = <State, Input extends InputValue>(game: RealtimeGame<State, Input>, driver: RealtimePageLog, end: number): boolean =>
+  game.outcome(stateAt(game, driver, end)) !== null;

@@ -94,11 +94,12 @@ board rules do not apply. The Action Panel rule does, in this form:
   (`node_modules/@boardsmith/engine/docs/realtime-games.md` "The smoke test"). A chunk that adds or changes
   a control adds each way to press it to `controls`: its key, its Action Panel button
   (`{ touch: '[data-bs-control="<name>"]' }`) and any touch control, in an order where each press
-  changes the state. `npx boardsmith smoke` runs it: it serves the game, opens seat 1
+  can change the state. `npx boardsmith smoke` runs it: it serves the game, opens seat 1
   on a phone-sized touch screen and a second page on a desktop inside a host's frame, as a
   platform frames it, presses each control on seat 1's page, and fails unless the page sent an
-  input, both pages played it, both hold the state the steps give headless, and that state
-  differs from the one the same steps give without the press.
+  input, both pages played it, both hold the state the steps give headless, and the
+  press changed the state in some step, if only while it was held. It presses a control again, up to
+  20 times, while the press changes nothing, such as during an opening briefing.
 - **The accessibility floor**: every control is in the Action Panel and has a key, and the smoke
   spec presses it both ways; a component test of the touch controls, if the game has any, shows each
   one holds through `hold` and draws `held`; text the player needs (the score, anything the board

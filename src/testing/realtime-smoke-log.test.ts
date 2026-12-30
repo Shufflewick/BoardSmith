@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { stateChecksum } from '../realtime/checksum.js';
 import { playRealtime, type RealtimeGame, type StepRecord } from '../realtime/game.js';
 import { REALTIME_PROTOCOL_VERSION } from '../realtime/protocol.js';
-import { RealtimePageLog, changedTheState, controlProblem } from './realtime-smoke-log.js';
+import { RealtimePageLog, changedTheState, controlProblem, matchEnded } from './realtime-smoke-log.js';
 
 const counter: RealtimeGame<number, number> = {
   seats: { min: 1, max: 2 },
@@ -51,6 +51,12 @@ describe('the real-time smoke check (#1922)', () => {
     expect(changedTheState(holding, one, 0, 2)).toBe(true);
     expect(changedTheState(holding, one, 1, 2)).toBe(false);
     expect(changedTheState(deaf, one, 0, 2)).toBe(false);
+  });
+
+  it('knows once the match has ended, after which no press can change it', () => {
+    const toOne: RealtimeGame<number, number> = { ...counter, outcome: (state) => (state >= 1 ? { winners: [1] } : null) };
+    const one = pageWith('page one', 1, []);
+    expect([0, 1, 2].map((end) => matchEnded(toOne, one, end))).toEqual([false, true, true]);
   });
 
   it('notes a second snapshot, which the relay sends only to a page out of step or reconnecting', () => {

@@ -9,6 +9,7 @@ import {
   changedTheState,
   controlName,
   controlProblem,
+  matchEnded,
   type RealtimeSmokeControl,
   type RealtimeSmokeRecord,
 } from './realtime-smoke-log.js';
@@ -194,6 +195,9 @@ async function pressEachControl<State, Input extends InputValue>(
   for (const control of options.controls) {
     let presses = 1;
     while (!(await press(control))) {
+      if (matchEnded(options.game, driver.log, since)) {
+        throw new Error(`The match ended while ${controlName(control)} was being pressed on ${driver.log.name}, and none of ${presses} presses had changed the state. Press it where it changes the state, or move it earlier in \`controls\`.`);
+      }
       if (presses === MOST_PRESSES) {
         throw new Error(`Pressing ${controlName(control)} on ${driver.log.name} sent seat 1's input, but the state is the same as without it, each of ${presses} times, so it changed nothing. Press it where it changes the state, or move it later in \`controls\`.`);
       }
