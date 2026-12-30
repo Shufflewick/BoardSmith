@@ -34,6 +34,8 @@ export async function requireStartCommands(site: string, releases: Releases): Pr
   if ((await releasedVersions(releases)).size === 0) throw new Error('Nothing was deployed. No version is released yet, so the home page\'s command would fail. Run `boardsmith release` first.');
   const folder = mkdtempSync(join(tmpdir(), 'boardsmith-start-'));
   const server = siteServer(site, releases);
+  // Not this machine's environment or home, whose npm settings could pick an older release than a visitor gets.
+  const env = { PATH: process.env.PATH, HOME: folder, NPM_CONFIG_GLOBALCONFIG: join(folder, 'npmrc') };
   await withCleanupAfter(() => {
     server.close();
     rmSync(folder, { recursive: true, force: true });
@@ -45,7 +47,7 @@ export async function requireStartCommands(site: string, releases: Releases): Pr
       const cwd = join(folder, `start-${index}`);
       mkdirSync(cwd);
       const [program, ...args] = command.replace(SITE, copy).split(' ');
-      const run = spawn(program!, ['--yes', `--cache=${join(folder, 'cache')}`, ...args], { cwd, stdio: ['ignore', 'pipe', 'pipe'] });
+      const run = spawn(program!, ['--yes', ...args], { cwd, env, stdio: ['ignore', 'pipe', 'pipe'] });
       let output = '';
       for (const stream of [run.stdout, run.stderr]) stream.on('data', (chunk: Buffer) => (output += chunk.toString()));
       const [code] = await once(run, 'close');
@@ -72,9 +74,10 @@ export async function deploySite({ ask, say, check, upload }: DeployRun): Promis
 }
 
 // The wrangler on this machine, since the site needs it only here and BoardSmith does not depend on it. The pasted token takes the place of any login it has stored.
-async function wranglerDeploy(root: string, { account, token }: DeployKey): Promise<void> {
-  const env = { ...process.env, CLOUDFLARE_ACCOUNT_ID: account, CLOUDFLARE_API_TOKEN: token };
-  const wrangler = spawn('wrangler', ['deploy', '--config', join('src', 'site', 'wrangler.json')], { cwd: root, env, stdio: 'inherit' });
+export async function wranglerDeploy(root: string, { account, token }: DeployKey): Promise<void> {
+  // Not this machine's whole environment, nor .env: a global key there beats the token, and an API address could receive it.
+  const env = { PATH: process.env.PATH, HOME: process.env.HOME, CLOUDFLARE_ACCOUNT_ID: account, CLOUDFLARE_API_TOKEN: token };
+  const wrangler = spawn('wrangler', ['deploy', '--env-file=/dev/null', '--config', join('src', 'site', 'wrangler.json')], { cwd: root, env, stdio: 'inherit' });
   const [code] = await once(wrangler, 'close').catch((error: NodeJS.ErrnoException) => {
     throw new Error(error.code === 'ENOENT' ? 'Cloudflare\'s command, wrangler, is not installed on this machine. Install it and run this again.' : `wrangler could not start: ${error.message}`);
   });

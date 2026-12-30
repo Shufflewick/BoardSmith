@@ -1,9 +1,9 @@
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it, vi } from 'vitest';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, utimesSync, writeFileSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { join } from 'node:path';
+import { delimiter, join } from 'node:path';
 import { boardsmithPackageRoot } from '../cli/lib/boardsmith-version.js';
 import { spawnCli } from '../cli/spawn-cli.test-helper.js';
 import { rejectionMessage } from '../testing/rejection.test-helper.js';
@@ -14,7 +14,7 @@ import { SITE } from './pages.js';
 import { BUCKET } from './r2.js';
 import { releasedVersions } from './registry.js';
 import { addRelease, packRelease } from './release.js';
-import { builtSite, deploySite, requireStartCommands } from './site-command.js';
+import { builtSite, deploySite, requireStartCommands, wranglerDeploy } from './site-command.js';
 import wrangler from './wrangler.json';
 
 // Only BoardSmith's owner deploys, from a Mac.
@@ -38,14 +38,21 @@ async function tryCommands() {
   await releasePackage('mended', '0.2.0', REFUSES_WORLDS);
   await releasePackage('mended', '0.10.0', WORKS);
   await releasePackage('broken', '0.2.0', REFUSES_WORLDS);
+  await releasePackage('worsened', '0.2.0', WORKS);
+  await releasePackage('worsened', '0.10.0', REFUSES_WORLDS);
+  const longAgo = new Date('2026-01-01');
+  utimesSync(join(root, 'worsened', 'manifests', '0.2.0.json'), longAgo, longAgo);
+  // An owner's own npm setting that passes over new releases, which a visitor's npm would not have.
+  vi.stubEnv('npm_config_min_release_age', '7');
   return Promise.all([
     requireStartCommands(root, folderReleases(join(root, 'mended'))).then(() => 'every command ran'),
     rejectionMessage(requireStartCommands(root, folderReleases(join(root, 'broken')))),
-  ]);
+    rejectionMessage(requireStartCommands(root, folderReleases(join(root, 'worsened')))),
+  ]).finally(() => vi.unstubAllEnvs());
 }
 
 // npm takes seconds, so it runs here, where no test timeout applies.
-const [mended, broken] = WINDOWS ? [] : await tryCommands();
+const [mended, broken, worsened] = WINDOWS ? [] : await tryCommands();
 
 const account = '0123456789abcdef0123456789abcdef';
 
@@ -94,7 +101,7 @@ describe('boardsmith site deploy', () => {
 describe.skipIf(WINDOWS)('the home page\'s commands before a deploy', () => {
   it('must all run in the newest release, whatever an older one did', () => {
     expect(mended).toBe('every command ran');
-    expect(broken).toMatch(/Nothing was deployed.*init my-game --world\n.*unknown option --world/s);
+    for (const refusal of [broken, worsened]) expect(refusal).toMatch(/Nothing was deployed.*init my-game --world\n.*unknown option --world/s);
   });
 });
 
@@ -151,6 +158,26 @@ describe('what wrangler is told to deploy', () => {
 
   it('answers a registry address opened in a browser, which Cloudflare otherwise takes for a missing page', () => {
     expect(wrangler.assets.run_worker_first).toEqual(['/@*']);
+  });
+});
+
+describe.skipIf(WINDOWS)('wrangler', () => {
+  afterAll(() => vi.unstubAllEnvs());
+
+  it('gets only the key the owner pasted, whatever else this machine has set or keeps in .env', async () => {
+    const bin = join(root, 'bin');
+    mkdirSync(bin);
+    const key = { CLOUDFLARE_ACCOUNT_ID: account, CLOUDFLARE_API_TOKEN: 'pasted' };
+    // Fails, saying what differed, unless it is run as it should be.
+    writeFileSync(join(bin, 'wrangler'), `#!/usr/bin/env node
+const { deepStrictEqual } = require('node:assert');
+deepStrictEqual(Object.fromEntries(Object.entries(process.env).filter(([name]) => /^(CLOUDFLARE|CF|WRANGLER)_/.test(name))), ${JSON.stringify(key)});
+deepStrictEqual(process.argv.slice(2, 4), ['deploy', '--env-file=/dev/null']);
+`, { mode: 0o755 });
+    vi.stubEnv('PATH', `${bin}${delimiter}${process.env.PATH}`);
+    for (const name of ['CLOUDFLARE_API_KEY', 'CLOUDFLARE_EMAIL', 'CLOUDFLARE_API_BASE_URL', 'CLOUDFLARE_API_TOKEN']) vi.stubEnv(name, 'inherited');
+
+    await expect(wranglerDeploy(root, { account, token: 'pasted' })).resolves.toBeUndefined();
   });
 });
 

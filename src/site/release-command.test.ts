@@ -39,9 +39,12 @@ async function run(dir: string, options: { to?: string; answers?: string[] } = {
   return { said: said.join('\n'), asked, added, keys, error };
 }
 
+// Only BoardSmith's owner releases, from a Mac.
+const WINDOWS = process.platform === 'win32';
+
 const endpoint = 'https://0123456789abcdef0123456789abcdef.r2.cloudflarestorage.com';
 const plain = packageWith('plain');
-const [released, toFolder, stopped, noKeyId, noSecret, wrongEndpoint, withPicture, withIgnored] = await Promise.all([
+const releaseAll = () => Promise.all([
   run(packageWith('released'), { answers: [endpoint, 'key-id', 'hidden-secret'] }),
   run(packageWith('folder'), { to: join(root, 'copy') }),
   run(packageWith('stopped'), { answers: [''] }),
@@ -51,8 +54,9 @@ const [released, toFolder, stopped, noKeyId, noSecret, wrongEndpoint, withPictur
   run(packageWith('picture', { 'card.png': 'png' }), { answers: [endpoint, 'key-id', 'hidden-secret'] }),
   run(packageWith('ignored', { 'package.json': JSON.stringify({ name: '@boardsmith/engine', version: '0.2.0', files: ['*.js'] }), 'scratch.js': '', '.gitignore': 'scratch.js\n' }), { answers: [endpoint, 'key-id', 'hidden-secret'] }),
 ]);
+const [released, toFolder, stopped, noKeyId, noSecret, wrongEndpoint, withPicture, withIgnored] = WINDOWS ? ([] as unknown as Awaited<ReturnType<typeof releaseAll>>) : await releaseAll();
 
-describe('boardsmith release', () => {
+describe.skipIf(WINDOWS)('boardsmith release', () => {
   it('shows every file, the version and the size, then releases with the key the owner pastes', () => {
     expect(released.error).toBeUndefined();
     expect(released.said).toMatch(/index\.js/);
