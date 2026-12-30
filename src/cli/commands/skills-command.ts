@@ -4,7 +4,7 @@ import { homedir } from 'node:os';
 import { execSync } from 'node:child_process';
 import { styleText } from 'node:util';
 import { ROLES } from '../lib/agent-roles.js';
-import { boardsmithInstallKind, boardsmithPackageRoot } from '../lib/boardsmith-version.js';
+import { boardsmithPackageRoot, isRelease } from '../lib/boardsmith-version.js';
 import { filesContentHash, sha256Hex } from '../lib/hash.js';
 import { listFiles } from '../lib/source-files.js';
 import { readIfExists } from '../lib/read-if-exists.js';
@@ -232,7 +232,7 @@ async function copySkillTree(boardsmithRoot: string, layout: InstallLayout, forc
 }
 
 function linkGlobally(boardsmithRoot: string): void {
-  if (boardsmithInstallKind(boardsmithRoot) !== 'checkout') {
+  if (isRelease(boardsmithRoot)) {
     // Linking an installed copy would point the global command into one game's node_modules (#942).
     console.log(styleText('yellow', `Skipped linking BoardSmith globally: ${boardsmithRoot} is an installed copy, not a source checkout.`));
     console.log(styleText('gray', 'To run `boardsmith` from anywhere, install BoardSmith globally, or run `npm link` in a clone of BoardSmith.'));

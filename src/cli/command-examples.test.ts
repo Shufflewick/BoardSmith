@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import type { Command, Option } from 'commander';
 import { createProgram } from './cli.js';
 import { createPipelineProgram } from './pipeline-cli.js';
+import { START_COMMANDS } from '../site/pages.js';
 
 // Imported so `--changed` links this test to the Markdown (#1370); the migration guide names removed commands on purpose.
 const MARKDOWN = import.meta.glob<string>(
@@ -24,8 +25,10 @@ interface Invocation {
 // A `<placeholder>` is one word however many words it holds; quotes group as the shell groups them.
 const WORD = /(?:<[^>]*>|"[^"]*"|'[^']*'|[^\s<"'])+/g;
 const SHELL_END = new Set(['|', '||', '&&', ';', '>', '2>&1', '#']);
-const COMMAND = /^(?:npx\s+(?:--no-install\s+)?)?boardsmith(?:-pipeline)?\s/;
-const FENCED_COMMAND = /(?:^|&&)\s*(?:\$\s+)?((?:npx\s+(?:--no-install\s+)?)?boardsmith(?:-pipeline)?\s.*)$/;
+// Outside a game, npx is told which package and registry `boardsmith` comes from.
+const RUN = String.raw`(?:npx\s+(?:--no-install\s+|--@boardsmith:registry=\S+\s+-p\s+@boardsmith/engine\s+)?)?boardsmith(?:-pipeline)?\s`;
+const COMMAND = new RegExp(`^${RUN}`);
+const FENCED_COMMAND = new RegExp(String.raw`(?:^|&&)\s*(?:\$\s+)?(${RUN}.*)$`);
 
 function markdownInvocations(markdown: string): Invocation[] {
   const found: Invocation[] = [];
@@ -153,6 +156,15 @@ function broken(invocations: Invocation[]): Array<{ invocation: string; problem:
 describe('every boardsmith command a doc or skill shows runs as written (#1909)', () => {
   it.each(Object.keys(MARKDOWN))('%s', (path) => {
     expect(broken(markdownInvocations(MARKDOWN[path]))).toEqual([]);
+  });
+});
+
+describe('a command that starts a game, which names its registry and package (#2234)', () => {
+  it.each(START_COMMANDS)('%s', (start) => {
+    const shown = (command: string) => markdownInvocations(`\`\`\`bash\n${command}\n\`\`\`\n`);
+    expect(shown(start)).toHaveLength(1);
+    expect(broken(shown(start))).toEqual([]);
+    expect(broken(shown(`${start} --no-such-flag`))).toHaveLength(1);
   });
 });
 

@@ -15,7 +15,7 @@ export async function devProject(init: Pick<InitOptions, 'realtime'> = {}): Prom
   const parent = tempTree('bs-dev-project-');
   const log = vi.spyOn(console, 'log').mockImplementation(() => {});
   try {
-    await initCommand('dev-game', parent, { withoutRulebook: true, ...init });
+    await initCommand('dev-game', parent, { ...init });
   } finally {
     log.mockRestore();
   }

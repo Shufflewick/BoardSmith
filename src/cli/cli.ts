@@ -1,4 +1,4 @@
-import { Command } from 'commander';
+import { Command, Option } from 'commander';
 import { readBoardsmithVersion } from './lib/boardsmith-version.js';
 import { initCommand, type InitOptions } from './commands/init.js';
 import { devCommand } from './commands/dev.js';
@@ -35,13 +35,14 @@ export function createProgram(): Command {
 
   program
     .command('init <name>')
-    .description('Create a new BoardSmith game project: a table game written with @boardsmith/engine/stepped, one rules file played with dev, test and publish')
+    .description('Create a new game in a folder of its own: a table game, or a world or real-time game with --world or --realtime')
     .option('--rulebook <path>', 'Archive this source rulebook into the new project and write rulebook/INDEX.md provenance')
     .option('--edition <edition>', 'Edition string as stated in the rulebook (used with --rulebook)')
     .option('--additional-source <paths...>', 'Also archive these documents the rules incorporate (a companion reference, a card list), each with its own hash (used with --rulebook)')
-    .option('--without-rulebook', 'Explicitly declare no rulebook exists (the interview path supplies rulebook/ content)')
+    .option('--without-rulebook', 'Say that no rulebook exists, which is what leaving out --rulebook means')
     .option('--into-existing', 'Scaffold into the git repository you run this from instead of creating <name>/ (refuses to overwrite any file)')
-    .option('--realtime', 'Scaffold a real-time game (a step function every browser runs, keyboard and touch controls) instead of a table game')
+    .addOption(new Option('--world', 'Make a persistent world, which many players share and which keeps going when they leave').conflicts('realtime'))
+    .option('--realtime', 'Make a real-time game, where everyone moves at once with keys or touch')
     .action((name: string, options: InitOptions) => initCommand(name, process.cwd(), options));
 
   program

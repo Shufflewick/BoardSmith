@@ -29,6 +29,7 @@
       "types": "./src/vite-config/index.d.ts",
       "import": "./src/vite-config/index.js"
     },
+    "./tsconfig.json": "./src/game-tsconfig.json",
     "./client": {
       "types": "./src/client/index.ts",
       "import": "./src/client/index.ts"
@@ -73,7 +74,16 @@
     "!src/**/*.test-helper.ts",
     "!src/**/*.test-helper.mjs",
     "!src/**/__fixtures__",
-    "!src/stepped/examples",
+    "!src/stepped/examples/*",
+    "src/stepped/examples/campfire.ts",
+    "src/stepped/examples/checkers.recorded.json",
+    "src/stepped/examples/checkers.ts",
+    "src/stepped/examples/cribbage.ts",
+    "src/stepped/examples/frontier.ts",
+    "src/stepped/examples/hall.ts",
+    "src/stepped/examples/notes.ts",
+    "src/stepped/examples/season.ts",
+    "src/stepped/examples/skirmish.ts",
     "!src/site"
   ],
   "dependencies": {

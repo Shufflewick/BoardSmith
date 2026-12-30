@@ -11,8 +11,7 @@ compares the pages' checksums, and checks the states it hands on.
 
 ## The project
 
-`boardsmith init <name> --realtime` (with `--rulebook <path>` or `--without-rulebook`)
-writes one: the rules entry, the page's UI (`src/ui/index.ts`) with its controls, a
+`boardsmith init <name> --realtime` writes one: the rules entry, the page's UI (`src/ui/index.ts`) with its controls, a
 board, the touch D-pad and action button, a test that plays an input log
 with `playRealtime`, and the smoke spec below.
 

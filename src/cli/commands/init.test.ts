@@ -11,6 +11,9 @@ import { installSkillsCommand } from './skills-command.js';
 import { agentCommand } from './agent.js';
 import { hashSkillsTree, SKILLS_TREE_ABSENT } from '../lib/skills-tree-hash.js';
 
+// Links the pages init builds AGENTS.md from, so --changed runs this test when one alone changes.
+import.meta.glob('../new-game/*.md', { query: '?raw' });
+
 // An install writes 145 files, which on a busy machine takes longer than the default limit.
 vi.setConfig({ testTimeout: 60_000 });
 
@@ -74,7 +77,7 @@ describe('initCommand — git init on scaffold (Phase 149 Finding 1)', () => {
 
   it('initializes a git repository in the scaffolded project directory', async () => {
     parentDir = tempTree('bs-init-git-');
-    await initCommand('git-init-test-game', parentDir, { withoutRulebook: true });
+    await initCommand('git-init-test-game', parentDir);
     const projectPath = join(parentDir, 'git-init-test-game');
     expect(existsSync(join(projectPath, '.git'))).toBe(true);
   });
@@ -84,7 +87,7 @@ describe('initCommand — git init on scaffold (Phase 149 Finding 1)', () => {
     vi.stubEnv('GIT_CONFIG_COUNT', '1');
     vi.stubEnv('GIT_CONFIG_KEY_0', 'init.defaultBranch');
     vi.stubEnv('GIT_CONFIG_VALUE_0', 'master');
-    await initCommand('git-main-test-game', parentDir, { withoutRulebook: true });
+    await initCommand('git-main-test-game', parentDir);
     const projectPath = join(parentDir, 'git-main-test-game');
     const git = (args: string) => execSync(`git ${args}`, { cwd: projectPath, encoding: 'utf-8' }).trim();
     expect(git('symbolic-ref --short HEAD')).toBe('main');
@@ -93,7 +96,7 @@ describe('initCommand — git init on scaffold (Phase 149 Finding 1)', () => {
 
   it("commits the game's agent instructions: hard rules in AGENTS.md, which CLAUDE.md imports (#2123)", async () => {
     parentDir = tempTree('bs-init-agents-');
-    await initCommand('agents-test-game', parentDir, { withoutRulebook: true });
+    await initCommand('agents-test-game', parentDir);
     const git = (args: string) => execSync(`git ${args}`, { cwd: join(parentDir, 'agents-test-game'), encoding: 'utf-8' });
     expect(git('show HEAD:CLAUDE.md')).toBe('@AGENTS.md\n');
     expect(git('show HEAD:AGENTS.md')).toMatch(/^## Hard rules$/m);
@@ -114,7 +117,7 @@ describe('initCommand — git init on scaffold (Phase 149 Finding 1)', () => {
     parentDir = tempTree('bs-init-git-noid-');
     for (const variable of ['GIT_CONFIG_GLOBAL', 'GIT_CONFIG_SYSTEM']) vi.stubEnv(variable, '/dev/null');
     for (const variable of ['GIT_AUTHOR_NAME', 'GIT_AUTHOR_EMAIL', 'GIT_COMMITTER_NAME', 'GIT_COMMITTER_EMAIL']) vi.stubEnv(variable, '');
-    await expect(initCommand('git-init-noid-game', parentDir, { withoutRulebook: true })).resolves.toBeUndefined();
+    await expect(initCommand('git-init-noid-game', parentDir)).resolves.toBeUndefined();
     const projectPath = join(parentDir, 'git-init-noid-game');
     expect(existsSync(join(projectPath, 'package.json'))).toBe(true);
     expect(existsSync(join(projectPath, '.git'))).toBe(true);
@@ -123,9 +126,7 @@ describe('initCommand — git init on scaffold (Phase 149 Finding 1)', () => {
 
 
 describe('initCommand — a scaffolded project is portable and has no dangling assets (issue 142)', () => {
-  const { scaffold, read } = scaffoldSuite('bs-init-scaffold-', 'scaffold-defects-game', {
-    withoutRulebook: true,
-  });
+  const { scaffold, read } = scaffoldSuite('bs-init-scaffold-', 'scaffold-defects-game', {});
 
   it('writes a relative boardsmith dependency path, never an absolute one', async () => {
     const projectPath = await scaffold();
@@ -183,7 +184,7 @@ describe('init command — <name> is a name, and a failure is one clean line (#2
   it('refuses a path-shaped name and creates nothing', async () => {
     const parentDir = tempTree('bs-init-240-path-');
 
-    await expect(initCommand('/private/tmp/scratch/mygame', parentDir, { withoutRulebook: true }))
+    await expect(initCommand('/private/tmp/scratch/mygame', parentDir))
       .rejects.toThrow(/path, not a name/);
 
     expect(existsSync(join(parentDir, 'private'))).toBe(false);
@@ -194,7 +195,7 @@ describe('init command — <name> is a name, and a failure is one clean line (#2
   it('refuses a name that would scaffold TypeScript that cannot parse', async () => {
     const parentDir = tempTree('bs-init-240-invalid-');
 
-    await expect(initCommand('My Game', parentDir, { withoutRulebook: true })).rejects.toThrow(/kebab-case/);
+    await expect(initCommand('My Game', parentDir)).rejects.toThrow(/kebab-case/);
     expect(readdirSync(parentDir)).toEqual([]);
   });
 
@@ -204,7 +205,7 @@ describe('init command — <name> is a name, and a failure is one clean line (#2
     chmodSync(parentDir, 0o500);
 
     try {
-      const message = await rejectionMessage(initCommand('mygame', parentDir, { withoutRulebook: true }));
+      const message = await rejectionMessage(initCommand('mygame', parentDir));
 
       expect(message).toContain('mygame');
       expect(message).not.toMatch(/\n\s+at /);
@@ -225,27 +226,21 @@ describe('init command — <name> is a name, and a failure is one clean line (#2
     const parentDir = tempTree('bs-init-240-exists-');
     mkdirSync(join(parentDir, 'mygame'));
 
-    await expect(initCommand('mygame', parentDir, { withoutRulebook: true })).rejects.toThrow(/already exists/);
+    await expect(initCommand('mygame', parentDir)).rejects.toThrow(/already exists/);
     expect(exitSpy).not.toHaveBeenCalled();
   });
 
-  it('refuses --additional-source without --rulebook, before anything is created (#305)', async () => {
+  it.each<[string, InitOptions]>([
+    ['--additional-source', { additionalSource: ['ref.md'] }],
+    ['--edition', { edition: 'Second' }],
+  ])('refuses %s without --rulebook, before anything is created (#305, #2234)', async (flag, options) => {
     const parentDir = tempTree('bs-init-305-no-primary-');
 
-    const message = await rejectionMessage(
-      initCommand('mygame', parentDir, { withoutRulebook: true, additionalSource: [join(parentDir, 'ref.md')] }),
-    );
-    expect(message).toMatch(/--additional-source needs --rulebook/);
+    const message = await rejectionMessage(initCommand('mygame', parentDir, options));
+    expect(message).toContain(`${flag} needs --rulebook`);
     expect(readdirSync(parentDir)).toEqual([]);
   });
 
-  it('refuses a missing rulebook decision by throwing, so the message survives to the terminal', async () => {
-    const parentDir = tempTree('bs-init-240-rulebook-');
-
-    await expect(initCommand('mygame', parentDir, {})).rejects.toThrow(/--without-rulebook/);
-    expect(readdirSync(parentDir)).toEqual([]);
-    expect(exitSpy).not.toHaveBeenCalled();
-  });
 });
 
 describe('initCommand — a failed init leaves nothing behind (#242)', () => {
@@ -429,7 +424,7 @@ describe('initCommand --into-existing — scaffold into the repository you are i
   it('refuses a directory that is not the top of a git repository, and creates nothing', async () => {
     const plain = tempTree('bs-init-304-plain-');
     await expect(
-      initCommand('sample-game', plain, { withoutRulebook: true, intoExisting: true }),
+      initCommand('sample-game', plain, { intoExisting: true }),
     ).rejects.toThrow(/not the top folder of a git repository/);
     expect(readdirSync(plain)).toEqual([]);
 
@@ -438,7 +433,7 @@ describe('initCommand --into-existing — scaffold into the repository you are i
     mkdirSync(nested);
     const before = snapshot(repo);
     await expect(
-      initCommand('sample-game', nested, { withoutRulebook: true, intoExisting: true }),
+      initCommand('sample-game', nested, { intoExisting: true }),
     ).rejects.toThrow(/not the top folder of a git repository/);
     expect(snapshot(repo)).toEqual(before);
   });
@@ -448,7 +443,7 @@ describe('initCommand --into-existing — scaffold into the repository you are i
     const worktree = join(dirname(repo), 'wt');
     execSync(`git worktree add -q "${worktree}"`, { cwd: repo });
 
-    await initCommand('sample-game', worktree, { withoutRulebook: true, intoExisting: true });
+    await initCommand('sample-game', worktree, { intoExisting: true });
 
     expect(existsSync(join(worktree, 'boardsmith.json'))).toBe(true);
     expect(readFileSync(join(repo, '.git', 'hooks', 'pre-commit'), 'utf-8')).toContain('BoardSmith ingest synthesis');
@@ -466,12 +461,24 @@ describe('initCommand --into-existing — scaffold into the repository you are i
     expect(readdirSync(repo).sort()).toEqual(['.git', 'notes.md']);
   });
 
+  it.each([
+    ['save-exact=true', 'save-exact=true\n@boardsmith:registry=https://boardsmith.dev\n'],
+    ['@boardsmith:registry=https://npm.example.com/\n', '@boardsmith:registry=https://npm.example.com/\n'],
+  ])("keeps the repository's own .npmrc, adding BoardSmith's registry when it names none: %j (#2234)", async (own, kept) => {
+    const repo = researchRepo('bs-init-2234-npmrc-');
+    writeFileSync(join(repo, '.npmrc'), own);
+
+    await initCommand('sample-game', repo, { intoExisting: true });
+
+    expect(readFileSync(join(repo, '.npmrc'), 'utf-8')).toBe(kept);
+  });
+
   it("keeps a pre-commit hook the designer already has, as a fresh init does", async () => {
     const repo = researchRepo('bs-init-304-hook-');
     const own = '#!/bin/sh\necho mine\n';
     writeFileSync(join(repo, '.git', 'hooks', 'pre-commit'), own);
 
-    await initCommand('sample-game', repo, { withoutRulebook: true, intoExisting: true });
+    await initCommand('sample-game', repo, { intoExisting: true });
 
     expect(readFileSync(join(repo, '.git', 'hooks', 'pre-commit'), 'utf-8')).toBe(own);
     expect(existsSync(join(repo, 'boardsmith.json'))).toBe(true);
@@ -485,7 +492,7 @@ describe('initCommand --into-existing — scaffold into the repository you are i
     chmodSync(hook, 0o200);
     const log = vi.mocked(console.log);
     try {
-      await initCommand('sample-game', repo, { withoutRulebook: true, intoExisting: true });
+      await initCommand('sample-game', repo, { intoExisting: true });
     } finally {
       chmodSync(hook, 0o755);
     }
@@ -498,7 +505,7 @@ describe('initCommand --into-existing — scaffold into the repository you are i
     execSync('git config core.hooksPath githooks', { cwd: repo });
     appendFileSync(join(repo, '.git', 'info', 'exclude'), 'githooks/\n');
 
-    await initCommand('sample-game', repo, { withoutRulebook: true, intoExisting: true });
+    await initCommand('sample-game', repo, { intoExisting: true });
 
     expect(vi.mocked(console.log).mock.calls.flat().join('\n')).toContain('installed the ingest pre-commit hook at githooks/pre-commit');
     expect(existsSync(join(repo, 'githooks', 'pre-commit'))).toBe(true);
@@ -508,7 +515,7 @@ describe('initCommand --into-existing — scaffold into the repository you are i
     const repo = researchRepo('bs-init-1301-hook-');
     execSync('git config core.hooksPath .husky', { cwd: repo });
 
-    await initCommand('sample-game', repo, { withoutRulebook: true, intoExisting: true });
+    await initCommand('sample-game', repo, { intoExisting: true });
 
     const path = '.husky/pre-commit';
     expect(vi.mocked(console.log).mock.calls.flat().join('\n')).toContain(ingestHookAdvice({ state: 'in-project', path, absolute: join(repo, '.husky', 'pre-commit') }));
@@ -521,7 +528,7 @@ describe('initCommand --into-existing — scaffold into the repository you are i
     mkdirSync(shared);
     execSync(`git config core.hooksPath "${shared}"`, { cwd: repo });
 
-    await initCommand('sample-game', repo, { withoutRulebook: true, intoExisting: true });
+    await initCommand('sample-game', repo, { intoExisting: true });
 
     expect(vi.mocked(console.log).mock.calls.flat().join('\n')).toContain(`Left ${join(realpathSync(shared), 'pre-commit')} alone`);
     expect(readdirSync(shared)).toEqual([]);
@@ -554,7 +561,7 @@ describe('initCommand — a game made where the skills are installed locally get
 
   async function initUnder(dir: string): Promise<string> {
     await installSkillsCommand({ kind: 'project', dir }, { skipLink: true });
-    await initCommand('pebble-race', dir, { withoutRulebook: true });
+    await initCommand('pebble-race', dir);
     return join(dir, 'pebble-race');
   }
 
@@ -578,7 +585,7 @@ describe('initCommand — a game made where the skills are installed locally get
   it('scaffolds a game when the home folder does not exist', async () => {
     stubHome(join(parent, 'no-such-home'));
 
-    await initCommand('pebble-race', parent, { withoutRulebook: true });
+    await initCommand('pebble-race', parent);
 
     expect(existsSync(join(parent, 'pebble-race', 'package.json'))).toBe(true);
   });
@@ -589,5 +596,36 @@ describe('initCommand — a game made where the skills are installed locally get
     expect(existsSync(join(game, '.claude'))).toBe(false);
     expect(existsSync(join(game, '.agents'))).toBe(false);
     expect(existsSync(join(game, '.codex'))).toBe(false);
+  });
+});
+
+describe('initCommand: each kind of game it starts (#2234)', () => {
+  beforeEach(() => {
+    vi.spyOn(console, 'log').mockImplementation(() => {});
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it.each([
+    ['table', {}, 'a table game', "rules.game({"],
+    ['world', { world: true }, 'a persistent world', "rules.world({"],
+    ['realtime', { realtime: true }, 'a real-time game', 'export const realtimeGame'],
+  ] as const)('writes a %s and an AGENTS.md about it, and says to run dev through npx', async (backend, options, kind, rules) => {
+    const { projectPath } = await scaffoldProject('bs-init-2234-', 'night-market', options);
+    const read = (path: string): string => readFileSync(join(projectPath, path), 'utf-8');
+
+    expect(JSON.parse(read('boardsmith.json')).backend).toBe(backend);
+    expect(read('src/rules/index.ts')).toContain(rules);
+
+    const agents = read('AGENTS.md');
+    expect(agents).toMatch(/^# Night Market\n/);
+    expect(agents).toContain(kind);
+    expect(agents.match(/^## .*$/gm)).toEqual(['## Hard rules', '## Commands', '## The files', '## The API', '## A small example', '## The docs']);
+    expect(agents).toContain('node_modules/@boardsmith/engine/docs/');
+    expect(agents).not.toContain('<!-- typecheck');
+
+    expect(vi.mocked(console.log).mock.calls.flat().join('\n')).toMatch(/cd night-market\n {2}npm install\n {2}npx boardsmith dev\n/);
   });
 });

@@ -56,7 +56,7 @@ describe('the real-time route through the bs- skills (#1922)', () => {
   it('gives an init line the CLI takes, adding --realtime', () => {
     const init = createProgram().commands.find((command) => command.name() === 'init')!;
     expect(init.options.map((option) => option.long)).toEqual(expect.arrayContaining(['--realtime']));
-    expect(ROUTE).toContain('npx boardsmith init <name> --realtime --rulebook <absolute-rulebookPath>');
+    expect(ROUTE).toContain('npx --@boardsmith:registry=https://boardsmith.dev -p @boardsmith/engine boardsmith init <name> --realtime --rulebook <absolute-rulebookPath>');
     expect(flat(ROUTE)).toContain('Real-time adds `--realtime` to the `init` command line');
   });
 

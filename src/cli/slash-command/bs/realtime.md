@@ -28,11 +28,11 @@ changes it later. Before transcription or the interview starts:
   guess.
 
 Real-time adds `--realtime` to the `init` command line `ingest/scaffold.md` gives, and nothing
-else changes on it (`--rulebook`, `--without-rulebook`,
-`--additional-source` and `--into-existing` work the same):
+else changes on it (`--rulebook`, `--additional-source` and
+`--into-existing` work the same):
 
 ```bash
-npx boardsmith init <name> --realtime --rulebook <absolute-rulebookPath>
+npx --@boardsmith:registry=https://boardsmith.dev -p @boardsmith/engine boardsmith init <name> --realtime --rulebook <absolute-rulebookPath>
 ```
 
 `init --realtime` writes `"backend": "realtime"`, a rules

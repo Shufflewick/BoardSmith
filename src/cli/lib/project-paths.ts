@@ -115,6 +115,9 @@ export function designRecordPath(projectDir: string, path: string): string | und
 
 export const PACKAGE_NAME = '@boardsmith/engine';
 
+// The npm registry of BoardSmith's releases, whose site also holds the docs.
+export const REGISTRY = 'https://boardsmith.dev';
+
 export const INSTALLED_BOARDSMITH_DIR = `node_modules/${PACKAGE_NAME}`;
 
 export function installedBoardSmithPath(rel: string): string | undefined {

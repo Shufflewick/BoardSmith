@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { linkGameModules } from '../../testing/installed-modules.test-helper.js';
 import { tempTree } from '../../testing/temp-tree.test-helper.js';
 import { createPipelineProgram } from '../pipeline-cli.js';
-import { generateTsConfig } from '../lib/project-scaffold.js';
+import { gameTsConfig } from '../lib/game-tsconfig.test-helper.js';
 import { GAME_VITE_CONFIG } from '../lib/test-run-scope.js';
 import { commitAll, git, recordPassingVerify, writeFiles } from '../lib/verify-result.test-helper.js';
 import { makeChunkProject, readChunk } from './chunk-project.test-helper.js';
@@ -33,7 +33,7 @@ async function fixBranch(): Promise<string> {
     'boardsmith.json': JSON.stringify({ name: 'cards' }),
     'package.json': JSON.stringify({ type: 'module' }),
     'vite.config.ts': GAME_VITE_CONFIG,
-    'tsconfig.json': generateTsConfig(),
+    'tsconfig.json': gameTsConfig(),
     'design/rulebook/01-deal.md': '# Deal\n\nDeal two cards.\n',
   });
   linkGameModules(project);

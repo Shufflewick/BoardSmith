@@ -1,6 +1,6 @@
 import { defineSchema, perSeat, rulesFor, value, type DeepReadonly, type StateOf } from '../index.js';
 
-// Windup Warfare's round in miniature: a timed deployment, its idle move, and a battle the platform fights.
+// An auto-battler's round in miniature: a timed deployment, its idle move, and a battle the platform fights.
 
 export const schema = defineSchema({
   round: value<number>(),

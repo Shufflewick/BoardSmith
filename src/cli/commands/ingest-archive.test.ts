@@ -613,25 +613,12 @@ describe('init --rulebook — the archive rides on a command that is never skipp
 
   it('scaffolds normally when no rulebook is passed', async () => {
     const parent = tempTree('bs-init-norulebook-');
-    await initCommand('plain-game', parent, { withoutRulebook: true });
+    await initCommand('plain-game', parent);
     await expect(
       fs.access(join(parent, 'plain-game', 'rulebook', 'INDEX.md')),
     ).rejects.toThrow();
     await expect(fs.access(join(parent, 'plain-game', 'package.json'))).resolves.toBeUndefined();
   }, 120_000);
-});
-
-describe('init — an explicit rulebook decision is required', () => {
-  it('fails with an actionable message when neither flag is given', async () => {
-    const parent = tempTree('bs-init-required-');
-    const message = await rejectionMessage(initCommand('undeclared', parent));
-
-    expect(message).toMatch(/--rulebook <path>/);
-    expect(message).toMatch(/--without-rulebook/);
-    expect(message).toMatch(/boardsmith init undeclared --rulebook/);
-
-    await expect(fs.access(join(parent, 'undeclared'))).rejects.toThrow();
-  }, 60_000);
 });
 
 describe('machine-owned gaps section and ingest-check', () => {

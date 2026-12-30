@@ -8,7 +8,6 @@ import { cliBuildOptions } from '../cli/lib/build-cli.js';
 import { npmPackedFiles } from '../cli/lib/npm-packed-files.js';
 import { REPO_ROOT } from '../cli/spawn-cli.test-helper.js';
 import { linkGameModules } from '../testing/installed-modules.test-helper.js';
-import { rejectionMessage } from '../testing/rejection.test-helper.js';
 import { tempTree } from '../testing/temp-tree.test-helper.js';
 import { addToFolder, folderReleases } from './folder-releases.js';
 import { packageProblems } from './package-check.js';
@@ -20,6 +19,8 @@ import.meta.glob(['/src/**/*', '/docs/**/*.md', '/bin/*', '/README.md', '/LICENS
 
 // Only BoardSmith's owner releases, from a Mac.
 const WINDOWS = process.platform === 'win32';
+
+const EXAMPLES = 'src/stepped/examples/';
 
 // A copy, since packing writes to the folder it packs and this checkout's dist/ may be stale.
 async function packThisPackage() {
@@ -37,14 +38,18 @@ async function packThisPackage() {
   linkGameModules(installed);
   const { stdout: help } = await promisify(execFile)(process.execPath, [join(installed, 'bin', 'boardsmith.js'), '--help']);
 
+  const examples = release.files.map(({ path }) => path).filter((path) => path.startsWith(EXAMPLES));
+  // Fails when an example imports a file the package leaves out.
+  await build({ entryPoints: examples.map((path) => join(installed, path)), bundle: true, platform: 'node', format: 'esm', write: false, outdir: installed });
+
   const releases = tempTree('bs-real-releases-');
   await addRelease(release, addToFolder(releases));
-  const refusal = await rejectionMessage(requireStartCommands(releases, folderReleases(releases)));
-  return { files: release.files, help, refusal };
+  const refusal = await requireStartCommands(releases, folderReleases(releases)).then(() => undefined, (error: Error) => error.message);
+  return { files: release.files, examples, help, refusal };
 }
 
 // npm takes seconds, so it runs here, where no test timeout applies.
-const { files, help, refusal } = WINDOWS ? ({} as Awaited<ReturnType<typeof packThisPackage>>) : await packThisPackage();
+const { files, examples, help, refusal } = WINDOWS ? ({} as Awaited<ReturnType<typeof packThisPackage>>) : await packThisPackage();
 
 describe.skipIf(WINDOWS)('the package as it would ship', () => {
   it('holds nothing a release refuses', () => {
@@ -58,7 +63,13 @@ describe.skipIf(WINDOWS)('the package as it would ship', () => {
     expect(holding.map(({ path }) => path)).toEqual([]);
   });
 
-  it('cannot be deployed until the home page\'s command makes a game with it (#2234)', () => {
-    expect(refusal).toMatch(/Nothing was deployed.*boardsmith init my-game\n.*_npx cache/s);
+  it("ships the examples ShufflewickPub's games tests build from, and no other", () => {
+    expect(examples.map((path) => path.slice(EXAMPLES.length))).toEqual([
+      'campfire.ts', 'checkers.recorded.json', 'checkers.ts', 'cribbage.ts', 'frontier.ts', 'hall.ts', 'notes.ts', 'season.ts', 'skirmish.ts',
+    ]);
+  });
+
+  it('starts each kind of game with the home page\'s commands, and each passes test, typecheck, build and validate untouched (#2234)', () => {
+    expect(refusal).toBeUndefined();
   });
 });

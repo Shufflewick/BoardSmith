@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import { promises as fs } from 'node:fs';
 import { join } from 'node:path';
 import { DESIGN_DIR } from '../lib/project-paths.js';
-import { generateTsConfig } from '../lib/project-scaffold.js';
+import { gameTsConfig } from '../lib/game-tsconfig.test-helper.js';
 import { buildExampleExtractionPayload } from './example-derivation.js';
 import {
   readExampleReplayVerdicts,
@@ -92,7 +92,7 @@ describe('the worked-example contracts feed the commands they go to (#319)', () 
       `# towers\n\n## Verified Against\n\nCites ${SLICE_PATH}.\n`,
     );
     await fs.mkdir(join(project, 'src', 'rules'), { recursive: true });
-    await fs.writeFile(join(project, 'tsconfig.json'), generateTsConfig());
+    await fs.writeFile(join(project, 'tsconfig.json'), gameTsConfig());
     await fs.writeFile(join(project, 'src', 'rules', 'index.ts'), RULES_SOURCE);
     linkGameModules(project);
   });

@@ -118,10 +118,9 @@ describe('boardsmithDependencySpec from a checkout (issue 142)', () => {
   });
 });
 
-describe('generateTsConfig — vite/client types (Phase 149 dry-run Defect 1)', () => {
-  it('includes "vite/client" in compilerOptions.types', () => {
-    const parsed = JSON.parse(generateTsConfig());
-    expect(parsed.compilerOptions.types).toContain('vite/client');
+describe("a new game's TypeScript config", () => {
+  it('takes its options from the BoardSmith it installs, so one release sets them for every game (#2234)', () => {
+    expect(JSON.parse(generateTsConfig()).extends).toBe('@boardsmith/engine/tsconfig.json');
   });
 
   it('a game reading import.meta.env compiles clean ONLY when vite/client types are present (WR-02: Defect 1 is load-bearing)', () => {
@@ -288,11 +287,6 @@ describe('generateTsConfig — the type-checked project is the project vitest ru
     const parsed = JSON.parse(generateTsConfig());
     expect(parsed.include).toContain('src/**/*');
     expect(parsed.include).toContain('tests/**/*');
-  });
-
-  it('declares no rootDir, which an include reaching outside src/ would violate', () => {
-    const parsed = JSON.parse(generateTsConfig());
-    expect(parsed.compilerOptions.rootDir).toBeUndefined();
   });
 });
 

@@ -2,6 +2,12 @@
 
 What changed in BoardSmith that a game or a build in progress has to act on, newest first.
 
+## `boardsmith init` starts all three kinds of game from a release (#2234)
+
+- `boardsmith init <name>` needs no `--rulebook` or `--without-rulebook` any more. `--world` makes a persistent world.
+- A game made with a released BoardSmith installs that exact version from boardsmith.dev. To move a game that links to a clone, put the version in `package.json` in place of the `file:` link, write `@boardsmith:registry=https://boardsmith.dev` in `.npmrc`, and run `npm install`.
+- `@boardsmith/engine/tsconfig.json` holds the TypeScript options every game shares. To use it, replace `compilerOptions` in the game's `tsconfig.json` with `"extends": "@boardsmith/engine/tsconfig.json"`, and keep `include`. A game that links to a clone keeps its `paths` too.
+
 ## Upgrading a game to `@boardsmith/engine`, step by step (#2232)
 
 The steps that took three games, two table games and a real-time one, from `boardsmith` to this version. The sections below this one say why each change was made.

@@ -1,9 +1,8 @@
 import { describe, it, expect, vi } from 'vitest';
-import { promises as fs, mkdirSync, writeFileSync } from 'node:fs';
+import { promises as fs } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
-import { boardsmithInstallKind, readBoardsmithVersion } from './boardsmith-version.js';
-import { tempTree } from '../../testing/temp-tree.test-helper.js';
+import { isRelease, readBoardsmithVersion } from './boardsmith-version.js';
 
 // Links the files this test reads by path, so --changed runs it when one alone changes (#1418).
 import.meta.glob(['../cli.ts', '../pipeline-cli.ts']);
@@ -47,39 +46,16 @@ describe('readBoardsmithVersion', () => {
   });
 });
 
-describe('boardsmithInstallKind (#942, #1007)', () => {
-  const packageAt = (parts: string[], options: { git: boolean }) => {
-    const tree = tempTree('bs-install-kind-');
-    const dir = join(tree, ...parts);
-    mkdirSync(join(dir, 'src'), { recursive: true });
-    writeFileSync(join(dir, 'package.json'), JSON.stringify({ name: '@boardsmith/engine', version: '0.0.0' }));
-    if (options.git) mkdirSync(join(dir, '.git'));
-    return dir;
-  };
-
-  it('calls a git clone outside node_modules a source checkout', () => {
-    expect(boardsmithInstallKind(packageAt(['BoardSmith'], { git: true }))).toBe('checkout');
+describe('isRelease (#942, #2234)', () => {
+  it.each([
+    [['my-game', 'node_modules', '@boardsmith/engine'], true],
+    [['.npm', '_npx', 'a1b2', 'node_modules', '@boardsmith/engine'], true],
+    [['BoardSmith'], false],
+  ])('answers for a copy at %j: %s', (parts, release) => {
+    expect(isRelease(join('/home', ...parts))).toBe(release);
   });
 
-  it('calls a worktree, whose .git is a file, a source checkout', () => {
-    const dir = packageAt(['BoardSmith'], { git: false });
-    writeFileSync(join(dir, '.git'), 'gitdir: elsewhere\n');
-    expect(boardsmithInstallKind(dir)).toBe('checkout');
-  });
-
-  it('calls a copy in a game\'s node_modules an installed copy, even with a .git', () => {
-    expect(boardsmithInstallKind(packageAt(['my-game', 'node_modules', '@boardsmith/engine'], { git: true }))).toBe('installed');
-  });
-
-  it('calls an unpacked package with no .git an installed copy', () => {
-    expect(boardsmithInstallKind(packageAt(['boardsmith'], { git: false }))).toBe('installed');
-  });
-
-  it('calls a copy in npm\'s _npx cache the npx cache', () => {
-    expect(boardsmithInstallKind(packageAt(['.npm', '_npx', 'a1b2', 'node_modules', '@boardsmith/engine'], { git: false }))).toBe('npx-cache');
-  });
-
-  it('calls this repository a source checkout', () => {
-    expect(boardsmithInstallKind(REPO_ROOT)).toBe('checkout');
+  it('calls this repository no release', () => {
+    expect(isRelease(REPO_ROOT)).toBe(false);
   });
 });

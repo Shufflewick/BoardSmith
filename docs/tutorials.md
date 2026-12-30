@@ -168,7 +168,7 @@ lesson is passed, in any order.
 ## Try it in dev
 
 ```bash
-boardsmith dev --tutorial
+npx boardsmith dev --tutorial
 ```
 
 This opens one tab on `/tutorial.html`, the page a build ships. Choose a lesson in its bar, or add

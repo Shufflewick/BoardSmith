@@ -2,18 +2,16 @@
 
 ## The path from an idea to players
 
-BoardSmith is one install and three commands away from a game you can play.
-Install BoardSmith, then `boardsmith init my-game --without-rulebook`
-scaffolds the project with the whole game in one rules file, and `npm install`
-pulls in the engine.
-`boardsmith dev` hosts real multiplayer on your own machine with no server,
-database or service to provision, `boardsmith test` drives the same rules
+One command, `boardsmith init`, makes a game you can play: a project with the
+whole game in one rules file. `npm install` in it pulls in the engine.
+`npx boardsmith dev` hosts real multiplayer on your own machine with no server,
+database or service to provision, `npx boardsmith test` drives the same rules
 headlessly and checks them for leaked hidden information, and when the game is
-ready, `boardsmith publish` sends the bundle to ShufflewickPub, where a single
+ready, `npx boardsmith publish` sends the bundle to ShufflewickPub, where a single
 account supplies the networking, the hosting and the social platform around it.
 A persistent world is written the same way, with `worldRulesFor` and `rules.world`
-in place of `rulesFor` and `rules.game`, and `boardsmith dev` runs it on your laptop
-with no network at all.
+in place of `rulesFor` and `rules.game`, and `npx boardsmith dev` runs it on your
+laptop with no network at all.
 See [Persistent worlds](./persistent-worlds.md) for what a world is and how one is
 written.
 
@@ -21,7 +19,7 @@ written.
 
 | Page | What it covers |
 |---|---|
-| [Getting started](./getting-started.md) | Install BoardSmith, then build, test, play and publish a small card game step by step. Start here. |
+| [Getting started](./getting-started.md) | Start a project, then build, test, play and publish a small card game step by step. Start here. |
 | [Rules](./rules.md) | Writing rules: schema and state, moves and picks, the after hook, game end, seats, options, randomness, the message log, hidden information, undo, reactions, timers and platform-run work. |
 | [The standard kit](./kit.md) | Cards and decks, hands, moving pieces, turn order, square and hex grids. |
 | [The game page](./ui.md) | The page BoardSmith builds, the Action Panel, `src/ui/index.ts`, the board and `useSeat`, playing on a phone. |
@@ -43,5 +41,6 @@ commands. Then read only what the task needs:
 - Writing a board (`src/ui/index.ts` and its components): [The game page](./ui.md).
 - Writing tests: [Testing](./testing.md).
 
-Run `boardsmith test`, `boardsmith typecheck` and, before calling a change done,
-`boardsmith verify`.
+A game's own `AGENTS.md`, which `boardsmith init` writes, has the commands and a
+one-page summary of the API for its kind of game. Run `npx boardsmith test`,
+`npx boardsmith typecheck` and, before calling a change done, `npx boardsmith verify`.
