@@ -155,6 +155,25 @@ function forgetPlatformIds(config: GameProjectConfig): boolean {
   return true;
 }
 
+function keyFor(target: PlatformTarget, given: string | undefined): string {
+  if (given !== undefined) {
+    if (!given.startsWith('spk_')) {
+      console.error(styleText('red', 'API key must start with spk_'));
+      process.exit(1);
+    }
+    saveApiKey(target, given);
+    console.log(styleText('green', `API key saved for ${target}.`));
+    return given;
+  }
+  const saved = getApiKey(target);
+  if (!saved) {
+    console.error(styleText('red', `No API key configured for the ${target} platform.`));
+    console.error(styleText('dim', `Run: npx boardsmith login --${target}`));
+    process.exit(1);
+  }
+  return saved;
+}
+
 async function verifiedBundle(cwd: string): Promise<Map<string, Uint8Array>> {
   const verified = await publishGate(cwd);
   if ('problem' in verified) {
@@ -186,25 +205,11 @@ export async function publishCommand(options: PublishOptions): Promise<void> {
   const { configPath, config, pkg } = requireGameProjectManifests(cwd);
   const saved = savedPlatformIds(config, target);
   requireProjectUi(cwd, config);
-  const fileMap = options.preview ? await previewBundle(cwd) : await verifiedBundle(cwd);
+  const verified = options.preview ? undefined : await verifiedBundle(cwd);
+  const apiKey = keyFor(target, options.apiKey);
+  // After the key, so nobody waits for a build they cannot publish.
+  const fileMap = verified ?? await previewBundle(cwd);
 
-  let apiKey = options.apiKey;
-
-  if (apiKey) {
-    if (!apiKey.startsWith('spk_')) {
-      console.error(styleText('red', 'API key must start with spk_'));
-      process.exit(1);
-    }
-    saveApiKey(target, apiKey);
-    console.log(styleText('green', `API key saved for ${target}.`));
-  } else {
-    apiKey = getApiKey(target);
-    if (!apiKey) {
-      console.error(styleText('red', `No API key configured for the ${target} platform.`));
-      console.error(styleText('dim', `Run: npx boardsmith login --${target}`));
-      process.exit(1);
-    }
-  }
 
   const manifest = JSON.parse(new TextDecoder().decode(fileMap.get('boardsmith.json')));
   const displayName = manifest.displayName || config.name || 'Unknown';
@@ -285,7 +290,8 @@ export async function publishCommand(options: PublishOptions): Promise<void> {
   } catch (err: unknown) {
     spinner.fail('Upload failed');
     await abortInFlightPublish(platformUrl, apiKey, initResult.versionId);
-    fail(err);
+    // No next steps: the upload has a one-use code of its own, so a 401 here says nothing about the key.
+    reportPublishFailure(err, []);
   }
 
   spinner.text = 'Finalizing...';
@@ -295,7 +301,7 @@ export async function publishCommand(options: PublishOptions): Promise<void> {
     console.log('');
     console.log(styleText('green', `  ${displayName} v${published}`));
     console.log(styleText('green', `  ${result.gameUrl}`));
-    console.log(`  ${result.whoCanOpen}`);
+    console.log(`  ${result.whoCanOpen ?? 'The platform did not say who can open it. Check the game there before you share the link.'}`);
     console.log('');
   } catch (err: unknown) {
     spinner.fail('Finalize failed');

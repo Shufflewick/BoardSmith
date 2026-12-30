@@ -175,6 +175,12 @@ describe('boardsmith login', () => {
     expect(await refusesConnections(asked.redirect_uri!)).toBe(true);
   });
 
+  it('says what the page answered when it is neither a code nor a Cancel', async () => {
+    const message = await rejectionMessage(signIn((asked) => callback(asked, { error: 'server_error', state: asked.state! })));
+    expect(message).toContain('server_error');
+    expect(message).not.toMatch(/cancelled/i);
+  });
+
   it('stops waiting when nobody answers, saying so', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     let asked: Asked = {};
@@ -193,7 +199,9 @@ describe('boardsmith login', () => {
     [200, { token_type: 'Bearer' }, 'did not send a key'],
   ])('says why the platform gave no key (%i), and saves nothing', async (status, body, sentence) => {
     answerToken = { status, body };
-    expect(await rejectionMessage(signIn(approve))).toContain(sentence);
+    const message = await rejectionMessage(signIn(approve));
+    expect(message).toContain(sentence);
+    expect(message).toMatch(/boardsmith login --dev` to try again\.$/);
     expect(savedKeys).toThrow(/ENOENT/);
   });
 
@@ -205,7 +213,7 @@ describe('boardsmith login', () => {
     const address = output.split(/\s+/).find((word) => word.startsWith(`${platformUrl}/cli-sign-in?`))!;
     expect(output).toMatch(/on this computer/);
     expect(output).toContain(`${platformUrl}/account/api-keys`);
-    expect(output).toContain('boardsmith publish --dev --api-key <key>');
+    expect(output).toContain('boardsmith publish --dev --preview --publisher <slug> --api-key <key>');
     await approve(Object.fromEntries(new URL(address).searchParams));
     await waiting;
     expect(savedKeys()).toEqual({ dev: KEY });

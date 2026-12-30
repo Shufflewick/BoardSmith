@@ -304,8 +304,8 @@ export async function buildCommand(options: BuildOptions): Promise<void> {
   await buildProject(cwd, options);
   if (getProjectContext(cwd) === 'monorepo') return;
   console.log(styleText('cyan', 'Next steps:'));
-  console.log(styleText('dim', '  boardsmith validate           - Run pre-publish checks'));
-  console.log(styleText('dim', '  boardsmith publish --preview  - Share a link to try the game\n'));
+  console.log(styleText('dim', '  boardsmith validate                  - Run pre-publish checks'));
+  console.log(styleText('dim', '  boardsmith publish --prod --preview  - Share a link to try the game\n'));
 }
 
 // Restores process.env because Vite sets NODE_ENV and copies .env keys into it and never puts them back (#532).

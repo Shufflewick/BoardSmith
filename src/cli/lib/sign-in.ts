@@ -28,8 +28,6 @@ function showPage(response: ServerResponse, status: number, title: string, text:
 `);
 }
 
-export class SignInStopped extends Error {}
-
 interface Callback {
   redirectUri: string;
   code: Promise<string>;
@@ -46,19 +44,21 @@ async function listenForCode(state: string): Promise<Callback> {
     // Waits on, so a page that guesses the port can neither end this sign-in nor hand it a code.
     if (answer.get('state') !== state) return showPage(response, 400, 'This is not the sign-in your terminal is waiting for', 'Go back to your terminal and use the address it shows.');
     const given = answer.get('code');
+    const refusal = answer.get('error');
     // On close, so the browser has its page before the listener goes.
     if (given) {
       response.once('close', () => settle.resolve(given));
       showPage(response, 200, 'Go back to your terminal', 'Signing in finishes there. You can close this page.');
     } else {
-      response.once('close', () => settle.reject(new SignInStopped('The sign-in was cancelled in the browser, so no key was saved.')));
-      showPage(response, 200, 'Sign-in cancelled', 'Nothing was approved. You can close this page and go back to your terminal.');
+      const why = refusal === 'access_denied' ? 'The sign-in was cancelled in the browser' : `The sign-in page sent no code (${JSON.stringify(refusal)})`;
+      response.once('close', () => settle.reject(new Error(`${why}, so no key was saved.`)));
+      showPage(response, 200, 'You are not signed in', 'Nothing was saved. Go back to your terminal to see why. You can close this page.');
     }
   });
   server.listen(0, '127.0.0.1');
   await once(server, 'listening');
   const timer = setTimeout(
-    () => settle.reject(new SignInStopped(`Nobody approved the sign-in within ${SIGN_IN_MINUTES} minutes, so no key was saved.`)),
+    () => settle.reject(new Error(`Nobody approved the sign-in within ${SIGN_IN_MINUTES} minutes, so no key was saved.`)),
     SIGN_IN_MINUTES * 60_000,
   );
   return {

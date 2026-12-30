@@ -178,7 +178,7 @@ Run \`npm install\` once. Then, in this folder:
 - \`npx boardsmith validate\` checks the built game and its listing.
 - \`npx boardsmith verify\` runs all of those on committed work. Run it before you call a change done.
 - \`npx boardsmith login\` signs this computer in through the browser, once, so it can publish. A person has to approve it there.
-- \`npx boardsmith publish --preview\` puts work in progress online for anyone with the link. It needs only a build and \`validate\`.
+- \`npx boardsmith publish --prod --preview --publisher <slug>\` puts work in progress online for anyone with the link. It needs only a build and \`validate\`.
 - \`npx boardsmith publish\` puts a verified game online.
 
 ## The files

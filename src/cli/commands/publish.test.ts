@@ -21,7 +21,7 @@ import {
   initiatePublish,
   uploadBundle,
 } from '../lib/publish-api.js';
-import { getApiKey } from '../lib/config.js';
+import { getApiKey, saveApiKey } from '../lib/config.js';
 import { typeCheckProject, validateProject } from './validate.js';
 import { buildProject } from './build.js';
 import type * as PublishApi from '../lib/publish-api.js';
@@ -53,7 +53,7 @@ vi.mock('./validate.js', async (importOriginal) => {
   return { ...actual, validateProject: vi.fn(actual.validateProject), typeCheckProject: vi.fn(actual.typeCheckProject) };
 });
 vi.mock('./build.js', () => ({ buildProject: vi.fn() }));
-vi.mock('../lib/config.js', async (importOriginal) => ({ ...(await importOriginal<object>()), getApiKey: vi.fn(() => 'spk_test') }));
+vi.mock('../lib/config.js', async (importOriginal) => ({ ...(await importOriginal<object>()), getApiKey: vi.fn(() => 'spk_test'), saveApiKey: vi.fn() }));
 
 const AUDIENCES: TaxonomyAudience[] = [
   { value: 'strategy', label: 'Strategy', helperText: 'For dedicated gamers', litmus: 'l1' },
@@ -359,7 +359,7 @@ describe('publish requires a full, passing boardsmith verify for the commit on a
     });
 
     // Publishes the verified game in dir, the platform numbering it `version`; returns what was printed.
-    async function published(dir: string, options: Parameters<typeof publishCommand>[0], version: string | undefined, refusal?: { step: typeof initiatePublish | typeof completePublish; error: PublishApi.PublishError }): Promise<string> {
+    async function published(dir: string, options: Parameters<typeof publishCommand>[0], version: string | undefined, refusal?: { step: typeof initiatePublish | typeof uploadBundle | typeof completePublish; error: PublishApi.PublishError }): Promise<string> {
       vi.spyOn(process, 'cwd').mockReturnValue(dir);
       const errors: string[] = [];
       vi.spyOn(process, 'exit').mockImplementation((code) => { throw new Error(`process.exit(${code}): ${errors.join(' ')}`); });
@@ -392,6 +392,15 @@ describe('publish requires a full, passing boardsmith verify for the commit on a
       const { dir, head } = await game();
       await verified(dir, head);
       expect(await published(dir, { prod: true, publisher: 'pub' }, undefined)).toMatch(new RegExp(`https://example\\.test/x\n.*${WHO_CAN_OPEN}`));
+    });
+
+    it('says so when the platform does not say who can open the link (#2237)', async () => {
+      const { dir, head } = await game();
+      await verified(dir, head);
+      vi.mocked(completePublish).mockResolvedValueOnce({ gameUrl: 'https://example.test/x' });
+      const printed = await published(dir, { prod: true, publisher: 'pub' }, undefined);
+      expect(printed).toContain('did not say who can open it');
+      expect(printed).not.toContain('undefined');
     });
 
     it('--preview builds and validates work nobody verified or committed, and tells the platform it is a preview (#2237)', async () => {
@@ -450,6 +459,26 @@ describe('publish requires a full, passing boardsmith verify for the commit on a
       await verified(dir, head);
       vi.mocked(getApiKey).mockReturnValueOnce(undefined);
       await expect(published(dir, { dev: true }, '1')).rejects.toThrow('boardsmith login --dev');
+    });
+
+    it('saves a key and asks for a missing one before a preview is built (#2237)', async () => {
+      const { dir } = await game(STONES);
+      vi.mocked(getApiKey).mockReturnValueOnce(undefined);
+      await expect(published(dir, { dev: true, preview: true }, '1')).rejects.toThrow('boardsmith login --dev');
+      expect(buildProject).not.toHaveBeenCalled();
+
+      vi.mocked(buildProject).mockRejectedValueOnce(new Error('build failed'));
+      await expect(published(dir, { dev: true, preview: true, apiKey: 'spk_by_hand' }, '1')).rejects.toThrow('build failed');
+      expect(saveApiKey).toHaveBeenCalledWith('dev', 'spk_by_hand');
+    });
+
+    it('does not send an author to sign in over a refused upload, which its own one-use code opens (#2237)', async () => {
+      const { dir, head } = await game(STONES);
+      await verified(dir, head);
+      const error = { kind: 'SERVER', statusCode: 401, message: 'Upload code expired' } as const;
+      const failure = await published(dir, { dev: true }, '1', { step: uploadBundle, error }).then(() => '', (thrown: Error) => thrown.message);
+      expect(failure).toContain('Upload code expired');
+      expect(failure).not.toContain('login');
     });
 
     it('refuses a @boardsmith/engine/stepped game on a platform that does not number its versions, cleaning up the started publish (#2071)', async () => {

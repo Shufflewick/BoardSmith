@@ -229,14 +229,14 @@ export function nextSteps(backend: ValidatedBackend): string[] {
     lines.push(
       styleText('dim', '  boardsmith dev      - Play it, a seat per tab'),
       styleText('dim', "  boardsmith test     - Run its tests and the engine's checks"),
-      styleText('dim', '  boardsmith publish  - Publish it, after `boardsmith verify`, or share it now with --preview\n'),
+      styleText('dim', '  boardsmith publish  - Publish it, after `boardsmith verify`, or share it now with --prod --preview\n'),
     );
     return lines;
   }
   lines.push(
     styleText('dim', '  boardsmith dev      - Play it in two browsers on a local relay'),
     styleText('dim', '  boardsmith build    - Build for production'),
-    styleText('dim', '  boardsmith publish  - Publish it, after `boardsmith verify`, or share it now with --preview\n'),
+    styleText('dim', '  boardsmith publish  - Publish it, after `boardsmith verify`, or share it now with --prod --preview\n'),
     styleText('yellow', 'Tip:') + styleText('dim', ' Run `boardsmith dev` and open the game in two browsers.'),
     styleText('dim', '     The host says where two pages first disagree and saves the steps to replay it.\n'),
   );

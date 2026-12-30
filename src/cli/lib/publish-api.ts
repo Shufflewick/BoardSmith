@@ -153,7 +153,7 @@ export async function redeemSignInCode(
   const body = await res.json().catch(() => null) as { access_token?: unknown; publisher?: { slug?: unknown; name?: unknown } } | null;
   const { access_token: key, publisher } = body ?? {};
   if (typeof key !== 'string' || typeof publisher?.slug !== 'string' || typeof publisher.name !== 'string') {
-    throw { kind: 'SERVER', message: `${platformUrl} approved the sign-in but did not send a key. Run \`boardsmith login\` again.` } satisfies PublishError;
+    throw { kind: 'SERVER', message: `${platformUrl} approved the sign-in but did not send a key.` } satisfies PublishError;
   }
   return { key, publisher: { slug: publisher.slug, name: publisher.name } };
 }
@@ -181,8 +181,8 @@ export async function uploadBundle(
 
 interface PublishedGame {
   gameUrl: string;
-  // The platform's own sentence.
-  whoCanOpen: string;
+  // The platform's own sentence. One from before ShufflewickPub #1168 sends none.
+  whoCanOpen?: string;
 }
 
 export async function completePublish(

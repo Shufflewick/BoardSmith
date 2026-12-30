@@ -71,7 +71,7 @@ ${styleText('cyan', `The ${kind} is src/rules/index.ts. Three commands take it t
 
   ${styleText('dim', 'npx boardsmith dev')}       ${styleText('dim', '- play it')}
   ${styleText('dim', 'npx boardsmith test')}      ${styleText('dim', `- run its tests and the engine's checks of every ${kind}`)}
-  ${styleText('dim', 'npx boardsmith publish')}   ${styleText('dim', '- publish it (after `npx boardsmith verify`), or share it with friends now with --preview')}
+  ${styleText('dim', 'npx boardsmith publish')}   ${styleText('dim', '- publish it (after `npx boardsmith verify`), or share it with friends now with --prod --preview')}
 `);
   };
 }
