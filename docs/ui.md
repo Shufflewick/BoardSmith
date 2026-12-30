@@ -543,7 +543,7 @@ Before you launch, hand a real phone running the game to five players who do not
 
 ## The players
 
-The host names the players. On Shufflewick a seat shows its player's name; `boardsmith dev` names each seat by its number ("Seat 2", "Seat 2 (bot)" for a seat its bots play), and a tutorial names its seats the same way. A seat's token is drawn in its colour, `--bsg-seat-N`, read again when the theme or the light and dark scheme changes; a seat past those the theme colours gets the accent colour, and its token's shape and initial still tell it apart. A spectator's page marks no seat as theirs. In a world the cards list the seats the world holds now, and change as players join and leave.
+The host names the players. On Shufflewick a seat shows its player's name; `boardsmith dev` names each seat by its number ("Seat 2", "Seat 2 (bot)" for a seat its bots play), and a tutorial names its seats the same way. A seat's token is drawn in its colour, `--bsg-seat-N`, read again when the theme or the light and dark scheme changes; a seat past those the theme colours gets the accent colour, and its token's shape and initial still tell it apart. Two players with the same name are told apart by seat wherever the page names them ("Sam (seat 2)"). A spectator's page marks no seat as theirs. In a world the cards list the seats the world holds now, and change as players join and leave.
 
 The names are for display only. They give no seat any view or move: what a seat sees and may do comes from the table, as ever.
 
@@ -589,7 +589,7 @@ It follows the same rules as the stats: nothing is drawn until a view for the cu
 
 ## Game over
 
-The game is over once its rules call `end` (see "How a game ends" in [Writing rules](./rules.md#how-a-game-ends)). Then every seat only watches: the panel lists no moves and shows no Undo, and the page shows "The game is over." over the board. The page names the winners ("Seat 2 won.") the host sends, which `boardsmith dev` and the platform take from what the rules gave `end`; a draw, or a loss for everyone, names none. Show more of the outcome, such as the scores, on the board yourself, from state the rules keep. While the board plays back the last moves (see [Playing a move back](#playing-a-move-back)), the line waits until the playback ends.
+The game is over once its rules call `end` (see "How a game ends" in [Writing rules](./rules.md#how-a-game-ends)). Then every seat only watches: the panel lists no moves and shows no Undo, and the page shows "The game is over." over the board. The page then names the winners the host sends, which `boardsmith dev` and the platform take from what the rules gave `end`, by the names on their player cards ("Ana and Ben won."). A winner the host lists no name for is "Seat 2". A draw, or a loss for everyone, names none. Show more of the outcome, such as the scores, on the board yourself, from state the rules keep. While the board plays back the last moves (see [Playing a move back](#playing-a-move-back)), the line waits until the playback ends.
 
 ## Animations
 

@@ -15,6 +15,7 @@ import MessageLog from './MessageLog.vue';
 import ViewFields from './ViewFields.vue';
 import { provideSeat } from './seat.js';
 import type { Frame } from './frame.js';
+import { listed } from '../words.js';
 import '../../ui/components/sr-only.css';
 
 const props = withDefaults(defineProps<{
@@ -42,17 +43,14 @@ const BoardBoundary = defineComponent((_, { slots }) => {
   return () => slots.default?.();
 });
 
-const ending = computed(() => {
-  const ended = props.frame.ending;
-  if (ended === null) return null;
-  const winners = ended.winners ?? [];
-  if (winners.length === 0) return 'The game is over.';
-  return `The game is over. ${winners.length === 1 ? 'Seat' : 'Seats'} ${winners.join(' and ')} won.`;
-});
-
 const colourOf = useSeatColors();
 const waited = computed(() => (props.marksWaiting ? props.frame.awaiting : []));
-const players = computed<Player[]>(() => (props.frame.roster?.players ?? []).map(({ seat: number, name }) => ({ seat: number, name, color: colourOf(number), waited: waited.value.includes(number) })));
+const players = computed<Player[]>(() => {
+  const roster = props.frame.roster?.players ?? [];
+  // Two guests can share a name, so each is told apart by seat wherever the page names them.
+  const shared = (name: string): boolean => roster.filter((player) => player.name === name).length > 1;
+  return roster.map(({ seat: number, name }) => ({ seat: number, name: shared(name) ? `${name} (seat ${number})` : name, color: colourOf(number), waited: waited.value.includes(number) }));
+});
 // The shell marks a viewer who holds no seat with -1.
 const viewerSeat = computed(() => {
   const viewer = props.frame.roster?.viewer;
@@ -63,7 +61,7 @@ const panelToken = computed(() => players.value.find((player) => player.seat ===
 function viewHolds(shown: number): boolean {
   const sentUnder = props.frame.viewRoster;
   if (seat.view === null || sentUnder === null || sentUnder.viewer !== props.frame.roster?.viewer) return false;
-  return sentUnder.players.some((listed) => listed.seat === shown);
+  return sentUnder.players.some((player) => player.seat === shown);
 }
 
 // What the game draws for one seat: its stats or its details. One that threw while drawing says so in its place and draws again with the next view; the rest of the page stays.
@@ -93,6 +91,12 @@ const SeatPart = defineComponent({
 const mayAct = computed(() => seat.moves.some((offer) => offer.available));
 
 const names = (number: number): string => players.value.find((player) => player.seat === number)?.name ?? `Seat ${number}`;
+const ending = computed(() => {
+  const ended = props.frame.ending;
+  if (ended === null) return null;
+  const winners = ended.winners ?? [];
+  return winners.length === 0 ? 'The game is over.' : `The game is over. ${listed(winners.map(names))} won.`;
+});
 
 const handled = computed(() => new Set(props.ui.handles ?? []));
 // A move a playback closes keeps the panel open on its reason while the board does not make it.
@@ -214,6 +218,7 @@ const logUnread = computed(() => (seenLog.value === null ? 0 : props.frame.log.l
   margin: 0;
   padding: var(--bsg-s2) var(--bsg-s4);
   background: var(--bsg-surface);
+  overflow-wrap: anywhere;
 }
 
 .bs-stepped-page__notice--connection:empty {

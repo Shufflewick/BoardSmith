@@ -102,6 +102,36 @@ describe("the table page's players, as the host names them", () => {
     expect(wrapper.find('.side-scroll b').exists()).toBe(false);
   });
 
+  const [ana, ben, cara, sam, sam4] = [{ seat: 1, name: 'Ana' }, { seat: 2, name: 'Ben' }, { seat: 3, name: 'Cara' }, { seat: 1, name: 'Sam' }, { seat: 4, name: 'Sam' }];
+  const long = 'Maximilian-Alexander-Konstantin-von-und-zu-Hohenstein';
+  it.each([
+    ['one winner', [ana, ben], { winners: [2] }, 'Ben won.'],
+    ['two winners', [ana, ben, cara], { winners: [1, 3] }, 'Ana and Cara won.'],
+    ['everyone, as when a cooperative game is won', [ana, ben, cara], { winners: [1, 2, 3] }, 'Ana, Ben and Cara won.'],
+    ['a solo game', [ana], { winners: [1] }, 'Ana won.'],
+    ['a long name', [{ seat: 1, name: long }, ben], { winners: [1] }, `${long} won.`],
+    ['a winner another player shares a name with', [sam, ben, sam4], { winners: [4] }, 'Sam (seat 4) won.'],
+    ['winners who share a name, and one who does not', [sam, ben, sam4], { winners: [1, 2, 4] }, 'Sam (seat 1), Ben and Sam (seat 4) won.'],
+    ['a seat the host does not list', [ana, ben], { winners: [1, 3] }, 'Ana and Seat 3 won.'],
+    ['nobody, as when a cooperative game is lost', [ana, ben], { winners: [] }, ''],
+    ['a draw', [ana, ben], { draw: true }, ''],
+  ] as const)('names who won in the ending line by the names the cards show: %s (#2253)', async (_, players, ending, said) => {
+    const host = hostPage();
+    const wrapper = table(host);
+    host.roster('spectator', [...players]);
+    host.receive({ type: 'game_state', view: { data: {}, derived: {} }, log: [], ending });
+    await flushPromises();
+    expect(wrapper.get('.bs-stepped-page__notice--ending').text()).toBe(`The game is over.${said && ` ${said}`}`);
+  });
+
+  it('tells players who share a name apart by seat, in the cards as in the ending line (#2253)', async () => {
+    const host = hostPage();
+    const wrapper = table(host);
+    host.roster(4, [sam, ben, sam4]);
+    await flushPromises();
+    expect(cards(wrapper)).toEqual(['Sam (seat 1)', 'Ben', 'Sam (seat 4)(You)']);
+  });
+
   it('takes a new roster in place of the last, as a world sends when seats come and go', async () => {
     const host = hostPage();
     const wrapper = table(host);
