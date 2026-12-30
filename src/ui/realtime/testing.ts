@@ -6,7 +6,7 @@ import type { RealtimeUi } from '../define-ui.js';
 import RealtimeShell from './RealtimeShell.vue';
 
 /** The moment a test draws: the state, and whatever of the view differs from seat 1 playing at the end of a step. */
-export type ShownMoment<State> = Pick<RealtimeView<State>, 'current'> & Partial<RealtimeView<State>>;
+export type ShownMoment<State> = Pick<RealtimeView<State>, 'current'> & Partial<Omit<RealtimeView<State>, 'seats'>>;
 
 /** BoardSmith's page around a game's own parts, joined to no match: the test says what it shows. */
 export interface RealtimeTestPage<State, Input extends InputValue> {
@@ -41,6 +41,7 @@ export function realtimePage<State, Input extends InputValue>(
   const element = document.createElement('div');
   document.body.append(element);
   let joined!: RealtimeClientOptions<State, Input>;
+  let shown: RealtimeView<State> | null = null;
   const start = (options: RealtimeClientOptions<State, Input>) => {
     joined = options;
     return { stop: () => {}, control: () => {} };
@@ -48,35 +49,37 @@ export function realtimePage<State, Input extends InputValue>(
   const app = createApp(() => h(RealtimeShell<State, Input>, { game, displayName: 'The game', ui, start }));
   app.mount(element);
 
-  function seatPart(selector: string, seat: number): HTMLElement | null {
+  function seatPart(selector: string, seat: number, whyNone: string): HTMLElement {
     if (!Number.isInteger(seat) || seat < 1 || seat > seats) throw new Error(`There is no seat ${seat} on the page, which has ${seats} seats.`);
-    return element.querySelector<HTMLElement>(`${selector}[data-seat="${seat}"]`);
+    if (shown === null) throw new Error('The page shows nothing yet: call `show` first.');
+    const part = element.querySelector<HTMLElement>(`${selector}[data-seat="${seat}"]`);
+    if (part !== null) return part;
+    if (element.querySelector(selector) === null) throw new Error(`Seat ${seat} has ${whyNone}`);
+    throw new Error(`Seat ${seat} is not on the page, which draws only some of its ${seats} seats and counts the rest.`);
   }
 
   return {
     element,
     async show(view) {
-      joined.draw({
+      shown = {
         previous: view.current,
         alpha: 1,
         seat: 1,
-        seats,
         names: Array.from({ length: seats }, (_, index) => `Seat ${index + 1}`),
         bots: [],
         status: 'playing',
         stepsPerSecond: 20,
         outcome: outcomeOf(game, { seed: '', seats }, view.current),
         ...view,
-      });
+        seats,
+      };
+      joined.draw(shown);
       await nextTick();
     },
-    input: () => joined.readInput(),
-    card(seat) {
-      const card = seatPart('.player-card', seat);
-      if (card === null) throw new Error(`Seat ${seat} has no open card: the sidebar is collapsed. Click its "Expand panel" button first.`);
-      return card;
-    },
-    token: (seat) => seatPart('.mobile-strip .pt', seat)!,
+    // As the match's own client does, which never asks a watcher or a seat a bot plays.
+    input: () => (shown === null || shown.seat === null || shown.bots.includes(shown.seat) ? null : joined.readInput()),
+    card: (seat) => seatPart('.player-card', seat, 'no open card: the sidebar is collapsed. Click its "Expand panel" button first.'),
+    token: (seat) => seatPart('.mobile-strip .pt', seat, 'no token: the phone menu is open. Close it first.'),
     close() {
       app.unmount();
       element.remove();

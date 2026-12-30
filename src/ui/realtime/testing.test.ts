@@ -51,6 +51,17 @@ describe("a test of a real-time game's page (#2232)", () => {
     expect(page.input()).toBeNull();
   });
 
+  it('sends nothing for a watcher or a seat a bot plays, whatever the game makes of no controls', async () => {
+    page.close();
+    page = realtimePage(shove, { ...ui, input: () => ({ move: 'right' }) }, { seats: 2 });
+    await page.show({ current: after() });
+    expect(page.input()).toEqual({ move: 'right' });
+    await page.show({ current: after(), seat: null });
+    expect(page.input()).toBeNull();
+    await page.show({ current: after(), bots: [1] });
+    expect(page.input()).toBeNull();
+  });
+
   it("puts the game's Action Panel controls behind Actions, as a player finds them", async () => {
     await page.show({ current: after() });
     expect(page.element.querySelector('[data-bs-control="right"]')).toBeNull();
@@ -68,5 +79,16 @@ describe("a test of a real-time game's page (#2232)", () => {
     await page.show({ current: after() });
     expect(page.card(2).textContent).toContain('Seat 2');
     expect(() => page.token(3)).toThrow('There is no seat 3 on the page, which has 2 seats.');
+  });
+
+  it('says why a seat has no card or token to give: nothing shown yet, or a seat past the rows the page draws', async () => {
+    expect(() => page.token(1)).toThrow('The page shows nothing yet: call `show` first.');
+    expect(() => page.card(1)).toThrow('The page shows nothing yet: call `show` first.');
+    page.close();
+    page = realtimePage({ ...shove, seats: { min: 1, max: 14 } }, { ...ui, stats: undefined }, { seats: 14 });
+    await page.show({ current: after() });
+    expect(page.card(12).textContent).toContain('Seat 12');
+    expect(() => page.card(13)).toThrow('Seat 13 is not on the page, which draws only some of its 14 seats and counts the rest.');
+    expect(() => page.token(13)).toThrow('Seat 13 is not on the page, which draws only some of its 14 seats and counts the rest.');
   });
 });
