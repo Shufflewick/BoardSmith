@@ -1,6 +1,6 @@
 <script setup lang="ts" generic="State, Input extends InputValue">
 import { computed, defineComponent, h, onMounted, onUnmounted, provide, ref, shallowRef, watch, type Component } from 'vue';
-import { joinRealtimeHost, startRealtime, type RealtimeClient, type RealtimeGame, type RealtimeHost, type RealtimeOutcome, type RealtimeView } from '../../realtime/index.js';
+import { joinRealtimeHost, startRealtime, type RealtimeClient, type RealtimeClientOptions, type RealtimeGame, type RealtimeHost, type RealtimeOutcome, type RealtimeView } from '../../realtime/index.js';
 import type { FromHost, HostAction, HostChrome } from '../host/format.js';
 import type { ActionPanelSeed } from '../composables/actionPanel.js';
 import { applySafeArea } from '../safe-area.js';
@@ -14,7 +14,8 @@ import { createRealtimeControls, type RealtimeBoardProps } from './controls.js';
 import type { RealtimeUi } from '../define-ui.js';
 import { useToast } from '../composables/useToast.js';
 import { useLayoutSize } from '../composables/useLayoutSize.js';
-import { DEFAULT_COLOR_PALETTE, orderSeats } from '../seat-defaults.js';
+import { orderSeats } from '../seat-defaults.js';
+import { useSeatColors } from '../composables/seatColors.js';
 import { applyTheme } from '../theme.js';
 import { syncReducedMotionClass } from '../composables/reducedMotion.js';
 import { HANDED_CONTROLS_KEY } from '../composables/handedness.js';
@@ -24,9 +25,11 @@ const props = defineProps<{
   game: RealtimeGame<State, Input>;
   displayName: string;
   ui: RealtimeUi<State, Input>;
+  /** Joins the match; a test gives one that joins none. */
+  start?: (options: RealtimeClientOptions<State, Input>) => RealtimeClient;
 }>();
 
-const seatColors = computed(() => props.ui.seatColors ?? DEFAULT_COLOR_PALETTE);
+const colourOf = useSeatColors();
 const controls = createRealtimeControls(props.ui.controls);
 const view = shallowRef<RealtimeView<State> | null>(null);
 // Kept apart from `view`, which changes every frame, so the chrome redraws only when one of these does.
@@ -75,7 +78,7 @@ const outLabels = computed<readonly (string | null)[]>((previous) => {
 function seatPlayer(seatNumber: number): Player {
   const named = names.value[seatNumber - 1]!;
   const name = bots.value.includes(seatNumber) ? `${named} (bot)` : named;
-  const player: Player = { seat: seatNumber, name, color: seatColors.value[seatNumber - 1] };
+  const player: Player = { seat: seatNumber, name, color: colourOf(seatNumber) };
   const out = outLabels.value[seatNumber - 1] ?? null;
   return out === null ? player : { ...player, out };
 }
@@ -200,13 +203,7 @@ onMounted(() => {
   window.addEventListener('blur', blurred);
   window.addEventListener('pointerdown', pointerDown, true);
   window.addEventListener('focusout', focusOut, true);
-  const colors = seatColors.value.length;
-  if (colors < props.game.seats.max) {
-    stopped.value = `seatColors has ${colors} colour${colors === 1 ? '' : 's'}, but this game seats up to ${props.game.seats.max} players. `
-      + 'Give defineUi one colour for every seat.';
-    return;
-  }
-  client = startRealtime({
+  client = (props.start ?? startRealtime)({
     game: props.game,
     host,
     readInput: () => props.ui.input(controls.read()),
