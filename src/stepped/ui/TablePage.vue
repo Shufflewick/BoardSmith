@@ -102,8 +102,8 @@ const unhandled = computed(
 );
 const drawnBoard = computed(() => (failed.value === null && !props.stateView ? props.ui.board : undefined));
 const drawsTable = computed(() => drawnBoard.value === undefined && !props.stateView && seat.table !== null);
-// The table BoardSmith draws makes every move whole; it stands in for a board that broke with the panel open all the same.
-const forced = computed(() => (drawsTable.value ? failed.value !== null : drawnBoard.value === undefined || unhandled.value));
+// The table BoardSmith draws makes every move whole; it stands in for a board that broke with the panel open all the same. Whether it is drawn is known only from the first view.
+const forced = computed(() => (drawsTable.value ? failed.value !== null : (drawnBoard.value === undefined && seat.view !== null) || unhandled.value));
 // A failed board gets another try, drawn afresh, with each view or a new board.
 const tries = ref(0);
 watch([() => seat.view, () => props.ui], () => {
@@ -180,7 +180,7 @@ const logUnread = computed(() => (seenLog.value === null ? 0 : props.frame.log.l
         <template v-else>
           <p v-if="failed !== null" class="bs-stepped-page__notice bs-stepped-page__notice--error" role="alert">The board could not be drawn, so every move is in the Action Panel. {{ failed }}</p>
           <DrawnTable v-if="drawsTable" :players="players" :names="names" :colour-of="colourOf" :labels="ui.labels" />
-          <ViewFields v-else :data="seat.view?.data" />
+          <ViewFields v-else-if="seat.view !== null" :data="seat.view.data" />
         </template>
       </template>
       <template v-if="ui.stats" #player-strip-extra="{ player }">
