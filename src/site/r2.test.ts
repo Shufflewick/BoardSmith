@@ -1,0 +1,81 @@
+import { afterAll, describe, expect, it } from 'vitest';
+import { createServer, type Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { addToR2, authorization } from './r2.js';
+import { rejectionMessage } from '../testing/rejection.test-helper.js';
+
+describe('the signature on an upload', () => {
+  it("matches Amazon's published example of a PUT", () => {
+    const signed = authorization({
+      method: 'PUT',
+      url: new URL('https://examplebucket.s3.amazonaws.com/test%24file.text'),
+      headers: {
+        date: 'Fri, 24 May 2013 00:00:00 GMT',
+        host: 'examplebucket.s3.amazonaws.com',
+        'x-amz-content-sha256': '44ce7dd67c959e0d3524ffac1771dfbba87d2b6b4b4e99e42034a8b803f8b072',
+        'x-amz-date': '20130524T000000Z',
+        'x-amz-storage-class': 'REDUCED_REDUNDANCY',
+      },
+      region: 'us-east-1',
+      keyId: 'AKIAIOSFODNN7EXAMPLE',
+      secret: 'wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY',
+    });
+    expect(signed).toBe(
+      'AWS4-HMAC-SHA256 Credential=AKIAIOSFODNN7EXAMPLE/20130524/us-east-1/s3/aws4_request,' +
+        'SignedHeaders=date;host;x-amz-content-sha256;x-amz-date;x-amz-storage-class,' +
+        'Signature=98ad721746da40c64f1a55b78f14c238d841ea1380cd77a1b5971af0ece108bd',
+    );
+  });
+});
+
+const servers: Server[] = [];
+afterAll(() => servers.forEach((server) => server.close()));
+
+// Answers a write as Cloudflare documents it: a lock is checked before If-None-Match, and refuses with 409 ObjectLockedByBucketPolicy.
+async function bucket({ locked, holds = {}, denied = false }: { locked: boolean; holds?: Record<string, string>; denied?: boolean }) {
+  const objects = new Map(Object.entries(holds));
+  const server = createServer(async (request, response) => {
+    const key = request.url!.replace('/boardsmith-releases/', '');
+    const chunks: Buffer[] = [];
+    for await (const chunk of request) chunks.push(chunk);
+    const error = (status: number, code: string) => response.writeHead(status).end(`<Error><Code>${code}</Code></Error>`);
+    if (denied) return error(403, 'AccessDenied');
+    if (request.method === 'GET') return objects.has(key) ? response.end(objects.get(key)) : error(404, 'NoSuchKey');
+    if (objects.has(key) && locked) return error(409, 'ObjectLockedByBucketPolicy');
+    if (objects.has(key) && request.headers['if-none-match'] === '*') return error(412, 'PreconditionFailed');
+    objects.set(key, Buffer.concat(chunks).toString());
+    return response.end();
+  });
+  servers.push(server);
+  await new Promise<void>((ready) => server.listen(0, '127.0.0.1', ready));
+  const endpoint = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  return { objects, add: addToR2({ endpoint, keyId: 'id', secret: 'do-not-show' }) };
+}
+
+describe('adding a file to the release bucket', () => {
+  it('adds a new file, and accepts the same file again', async () => {
+    const { objects, add } = await bucket({ locked: true });
+    await add('tarballs/a.tgz', Buffer.from('one'));
+    await add('tarballs/a.tgz', Buffer.from('one'));
+    expect([...objects]).toEqual([['tarballs/a.tgz', 'one']]);
+  });
+
+  it.each([true, false])('never replaces a file that has other contents (bucket locked: %s)', async (locked) => {
+    const { objects, add } = await bucket({ locked, holds: { 'tarballs/a.tgz': 'one' } });
+    expect(await rejectionMessage(add('tarballs/a.tgz', Buffer.from('two')))).toMatch(/already released/);
+    expect(objects.get('tarballs/a.tgz')).toBe('one');
+  });
+
+  it('stops when the bucket would let a released file be replaced', async () => {
+    const { add } = await bucket({ locked: false });
+    expect(await rejectionMessage(add('tarballs/a.tgz', Buffer.from('one')))).toMatch(/bucket lock/);
+  });
+
+  it('says what to check when the key is refused, and never repeats the secret', async () => {
+    const { add } = await bucket({ locked: true, denied: true });
+    const message = await rejectionMessage(add('tarballs/a.tgz', Buffer.from('one')));
+    expect(message).toMatch(/AccessDenied/);
+    expect(message).toMatch(/Object Read & Write/);
+    expect(message).not.toContain('do-not-show');
+  });
+});
