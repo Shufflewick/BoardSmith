@@ -585,7 +585,7 @@ describe('chunk-check', () => {
     expect(after2).toBe(after1);
   });
 
-  async function checkJab(project: string, json = false): Promise<string> {
+  async function checkAttack(project: string, json = false): Promise<string> {
     process.exitCode = undefined;
     const log = vi.spyOn(console, 'log').mockImplementation(() => {});
     await chunkCheckCommand('horn', { project, json });
@@ -614,7 +614,7 @@ describe('chunk-check', () => {
       const recorded = skillsLine(closed);
 
       await install(project, 'skill text v2\n');
-      const json = JSON.parse(await checkJab(project, true));
+      const json = JSON.parse(await checkAttack(project, true));
 
       expect(process.exitCode).toBeUndefined();
       expect(await fs.readFile(chunkPath(project), 'utf-8')).toBe(closed);
@@ -630,7 +630,7 @@ describe('chunk-check', () => {
       await install(project, 'skill text v1\n');
       await chunkCheckCommand('horn', { project });
       await install(project, 'skill text v2\n');
-      const out = await checkJab(project);
+      const out = await checkAttack(project);
       expect(process.exitCode).toBeUndefined();
       expect(out).toMatch(/up to date/);
       expect(out).toMatch(/skills have been reinstalled since horn was verified/i);
@@ -646,7 +646,7 @@ describe('chunk-check', () => {
       await fs.writeFile(join(project, DESIGN_DIR, 'rulebook', '01-setup-and-day-structure.md'), '# Setup\n\nChanged.\n');
 
       expect(await verifiedAgainstIsCurrent(project, 'horn')).toBe(false);
-      await checkJab(project, true);
+      await checkAttack(project, true);
       expect(process.exitCode).toBe(1);
       const repaired = skillsLine(await fs.readFile(chunkPath(project), 'utf-8'));
       expect(repaired).toMatch(/^[0-9a-f]{64}$/);
@@ -658,32 +658,32 @@ describe('chunk-check', () => {
   describe('the engine a chunk was verified against (#440)', () => {
     const chunkPath = (project: string) => join(project, DESIGN_DIR, 'chunks', 'horn', 'CHUNK.md');
     const engineLine = (text: string) => /^Engine revision: (.*)$/m.exec(text)?.[1];
-    async function closedJab(): Promise<{ project: string; text: string }> {
+    async function closedAttack(): Promise<{ project: string; text: string }> {
       const { project } = await makeCheckProject();
       await makeChunk(project, 'horn', HORN_CITES);
-      await checkJab(project, true);
+      await checkAttack(project, true);
       return { project, text: await fs.readFile(chunkPath(project), 'utf-8') };
     }
 
     it('records the engine contract revision, and a different revision makes the chunk stale', async () => {
-      const { project, text } = await closedJab();
+      const { project, text } = await closedAttack();
       expect(engineLine(text)).toBe(String(ENGINE_REVISION));
       expect(text).not.toContain('BoardSmith version:');
 
       await fs.writeFile(chunkPath(project), text.replace(/^Engine revision: .*$/m, `Engine revision: ${ENGINE_REVISION - 1}`));
       expect(await verifiedAgainstIsCurrent(project, 'horn')).toBe(false);
-      await checkJab(project, true);
+      await checkAttack(project, true);
       expect(process.exitCode).toBe(1);
       expect(engineLine(await fs.readFile(chunkPath(project), 'utf-8'))).toBe(String(ENGINE_REVISION));
     });
 
     it('records the engine in a block from before #440 without making the chunk stale', async () => {
-      const { project, text: current } = await closedJab();
+      const { project, text: current } = await closedAttack();
       const old = current.replace(/^Engine revision: .*$/m, 'BoardSmith version: 0.0.1');
       await fs.writeFile(chunkPath(project), old);
 
       expect(await verifiedAgainstIsCurrent(project, 'horn')).toBe(true);
-      const out = await checkJab(project);
+      const out = await checkAttack(project);
 
       expect(process.exitCode).toBeUndefined();
       expect(await fs.readFile(chunkPath(project), 'utf-8')).toBe(current);
@@ -696,7 +696,7 @@ describe('chunk-check', () => {
     });
 
     it('still makes a block from before #440 stale when what it was verified against changed', async () => {
-      const { project, text } = await closedJab();
+      const { project, text } = await closedAttack();
       await fs.writeFile(chunkPath(project), text.replace(/^Engine revision: .*$/m, 'BoardSmith version: 0.0.1'));
       await fs.writeFile(join(project, DESIGN_DIR, 'rulebook', '01-setup-and-day-structure.md'), '# Setup\n\nChanged.\n');
       expect(await verifiedAgainstIsCurrent(project, 'horn')).toBe(false);

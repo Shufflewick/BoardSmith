@@ -47,8 +47,12 @@ p.2, ASSAULT (worked example, slanted):
 
 Derived (p.2): A Tower is never removed from the table: UP and DOWN are its only two states, and a Mason can bring a DOWN Tower back. What ends the game is an Assault on a captain with no UP Tower, not the loss of a Tower.
 
+### Forage (1 bell)
+
+p.2, FORAGE (1 BELL) x 2, slanted:
+"Take the big basket."
+
 p.2, FORAGE:
-"FORAGE (1 BELL) Take the big basket."
 "Water: Take two tokens from the Well, or one if only one is there. If the Well is empty, take one from the other captain."
 "News: Ask the other captain to name one Order they are not holding. They must answer truthfully, and the card they put to the left at the start does not count."
 

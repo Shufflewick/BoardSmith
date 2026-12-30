@@ -29,7 +29,7 @@ p.2, ASSAULT (1 BELL):
 "If both of you show an Assault in the same half of Noon: Turn the Towers first on both sides, then look whether a keep has fallen."
 "Example: Slate has one UP Tower, Amber has none, and both show an Assault. Slate turns the last Tower DOWN, Amber's keep falls, and Slate wins with nothing left standing."
 
-p.2, FORAGE (1 BELL):
+p.2, FORAGE (1 BELL) x 2:
 "Take the big basket."
 "Water: Take two tokens from the Well, or one if only one is there. If the Well is empty, take one from the other captain."
 "News: Ask the other captain to name one Order they are not holding. They must answer truthfully, and the card they put to the left at the start does not count."

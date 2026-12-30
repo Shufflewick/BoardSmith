@@ -10,11 +10,11 @@ import { parseClaimCitationAnchors } from './verify-classify.js';
 import { tempTree } from '../../testing/temp-tree.test-helper.js';
 
 const INTERPRETATION = [
-  '1. Ties go to combatant 2. (p.1)',
+  '1. The defender wins ties. (p.1)',
   '2. Armour subtracts from damage. It never reaches zero. (p.2)',
   '3. [superseded by claim 7 — do not review] Healing is free. (p.3)',
   '4. A partial heal restores half. <!-- an old draft: supersedes claim 4. --> (p.4)',
-  '5. Supersedes claim 1 per redteam objection: ties go to combatant 1. (p.5)',
+  '5. Supersedes claim 1 per redteam objection: the attacker wins ties. (p.5)',
   "6. Supersedes claim 2's closing sentence: armour can reach zero. (p.6)",
   '7. Healing costs one food. (p.7)',
 ].join('\n');

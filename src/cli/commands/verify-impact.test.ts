@@ -806,7 +806,7 @@ describe('contradictory — nextRulingNumber / appendRuling — over a self-cont
     const record = await readFixtureContradictoryClassification();
 
     await appendRuling(dir, {
-      decision: 'The higher-timing reading applies going forward.',
+      decision: 'The fewer-bells reading applies going forward.',
       citation: `Reading as built: "${record.quotedPass1}" — Reading in the fresh transcription: "${record.quotedPass2}"`,
       rationale: 'Designer confirmed at the adjudication gate.',
     });
@@ -998,7 +998,7 @@ describe('unadjudicated — verifyImpactAdjudicateCommand: resolved requires hum
       runId,
       pairId,
       outcome: 'resolved',
-      decision: 'The higher-timing reading applies going forward.',
+      decision: 'The fewer-bells reading applies going forward.',
       citation: 'rulebook/a.md, p.1',
       rationale: 'Designer confirmed at the adjudication gate.',
       json: true,
@@ -1024,7 +1024,7 @@ describe('unadjudicated — verifyImpactAdjudicateCommand: resolved requires hum
       runId,
       pairId,
       outcome: 'resolved' as const,
-      decision: 'The higher-timing reading applies.',
+      decision: 'The fewer-bells reading applies.',
       citation: 'rulebook/a.md, p.1',
       rationale: 'Designer confirmed.',
       json: true,

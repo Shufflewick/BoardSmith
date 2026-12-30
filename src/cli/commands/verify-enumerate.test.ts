@@ -316,7 +316,7 @@ describe('validateGrounding', () => {
 
   it('REJECTS the measured fabrication case: a quantity credited to one list that the OTHER list never stated', () => {
     const listA = [fact('Each player is dealt 5 cards.', 'Deal each player 5 cards to start.')];
-    const listB = [fact('Each player starts with 4 cards.', 'Each player draws 3 cards from the mess.')];
+    const listB = [fact('Each player starts with 4 cards.', 'Deal 4 cards to each player.')];
     const claims: ReconcilerBothClaim[] = [
       {
         statement: 'Each player starts with 5 cards.',

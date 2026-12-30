@@ -429,7 +429,7 @@ describe('parseInterpretationClaims', () => {
     const chunk = [
       '## Interpretation',
       '<!-- An example of the format:',
-      '3. **Ties go against combatant 1.**',
+      '3. **The defender wins ties.**',
       '-->',
       '',
       '1. **<!-- claim text -->**',

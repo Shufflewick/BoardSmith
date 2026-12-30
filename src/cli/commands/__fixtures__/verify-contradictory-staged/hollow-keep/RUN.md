@@ -20,7 +20,7 @@
 {"unitId":"01-cover-and-contents","slicePath":"01-cover-and-contents.md","sha256":"4e72660e0519d5e380e11d16f20585125beb781564790d8201cdbf8e71d40cbb","recordedAt":"2026-07-30T01:40:00.500Z","rangeId":"1-2"}
 {"unitId":"01-setting-the-table","slicePath":"01-setting-the-table.md","sha256":"d361f9c847734a776bc247880d419c95805fe08e42d3f46d65b2c5766f138c38","recordedAt":"2026-07-30T01:40:01.500Z","rangeId":"1-2"}
 {"unitId":"01-day-structure","slicePath":"01-day-structure.md","sha256":"de125a5e0a06929a5aef874c94ad0fa878ef3763e5a1dfaae597641571f4125c","recordedAt":"2026-07-30T01:40:02.500Z","rangeId":"1-2"}
-{"unitId":"02-order-cards","slicePath":"02-order-cards.md","sha256":"1d1a90f4008604e4860515e0d58137c40e2dc28c39ccea1f802c6b47310c0d15","recordedAt":"2026-07-30T01:40:03.500Z","rangeId":"1-2"}
+{"unitId":"02-order-cards","slicePath":"02-order-cards.md","sha256":"3c569fd23f9e91b5191e4e71f1652ad11f6dfe2ff0e05ee9e5657c41f5bde503","recordedAt":"2026-07-30T01:40:03.500Z","rangeId":"1-2"}
 {"unitId":"02-attack-examples","slicePath":"02-attack-examples.md","sha256":"b2c9dafe4de6d44dd9592eca60d7b89a4a75fd9bffd8231ed38fb042da5375d0","recordedAt":"2026-07-30T01:40:04.500Z","rangeId":"1-2"}
 {"unitId":"02-fall-of-a-keep","slicePath":"02-fall-of-a-keep.md","sha256":"8a2c890a1871e621b99fba50f2cab0e278691aa5f5571a1b5137e66c8337c69b","recordedAt":"2026-07-30T01:40:05.500Z","rangeId":"1-2"}
 {"unitId":"02-advice","slicePath":"02-advice.md","sha256":"cdb8f8e562ee185c3a22b04f682adb08625811256053d9c3e1871287c7a2670e","recordedAt":"2026-07-30T01:40:06.500Z","rangeId":"1-2"}

@@ -69,7 +69,7 @@ Derived (p.2): A Tower is never removed from the table: UP and DOWN are its only
 
 ### Forage (1 bell)
 
-p.2, FORAGE (1 BELL), slanted:
+p.2, FORAGE (1 BELL) x 2, slanted:
 "Take the big basket."
 
 p.2, FORAGE:
