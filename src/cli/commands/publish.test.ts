@@ -21,8 +21,9 @@ import {
   initiatePublish,
   uploadBundle,
 } from '../lib/publish-api.js';
-import { typeCheckProject, validateCommand } from './validate.js';
-import { buildCommand } from './build.js';
+import { getApiKey } from '../lib/config.js';
+import { typeCheckProject, validateProject } from './validate.js';
+import { buildProject } from './build.js';
 import type * as PublishApi from '../lib/publish-api.js';
 import type * as Validate from './validate.js';
 import { spawnCli } from '../spawn-cli.test-helper.js';
@@ -49,10 +50,10 @@ vi.mock('../lib/publish-api.js', async (importOriginal) => {
 });
 vi.mock('./validate.js', async (importOriginal) => {
   const actual = await importOriginal<typeof Validate>();
-  return { ...actual, validateCommand: vi.fn(actual.validateCommand), typeCheckProject: vi.fn(actual.typeCheckProject) };
+  return { ...actual, validateProject: vi.fn(actual.validateProject), typeCheckProject: vi.fn(actual.typeCheckProject) };
 });
-vi.mock('./build.js', () => ({ buildCommand: vi.fn() }));
-vi.mock('../lib/config.js', async (importOriginal) => ({ ...(await importOriginal<object>()), getApiKey: () => 'spk_test' }));
+vi.mock('./build.js', () => ({ buildProject: vi.fn() }));
+vi.mock('../lib/config.js', async (importOriginal) => ({ ...(await importOriginal<object>()), getApiKey: vi.fn(() => 'spk_test') }));
 
 const AUDIENCES: TaxonomyAudience[] = [
   { value: 'strategy', label: 'Strategy', helperText: 'For dedicated gamers', litmus: 'l1' },
@@ -345,7 +346,12 @@ describe('publish requires a full, passing boardsmith verify for the commit on a
   });
 
   describe('publishCommand', () => {
+    const STONES = { config: { name: 'stones', backend: 'table', publisher: 'pub' }, pkg: { name: 'stones' }, manifest: { ...TABLE_MANIFEST, displayName: 'Stones', rulesWire: 1 } };
+    const WHO_CAN_OPEN = 'Only the publisher’s own people can open it.';
+
     afterEach(() => {
+      vi.mocked(buildProject).mockReset();
+      vi.mocked(validateProject).mockReset();
       for (const mock of [checkVersionAvailable, fetchTaxonomy, initiatePublish, uploadBundle, completePublish, abortPublish]) {
         vi.mocked(mock).mockRestore();
       }
@@ -353,18 +359,19 @@ describe('publish requires a full, passing boardsmith verify for the commit on a
     });
 
     // Publishes the verified game in dir, the platform numbering it `version`; returns what was printed.
-    async function published(dir: string, options: Parameters<typeof publishCommand>[0], version: string | undefined): Promise<string> {
+    async function published(dir: string, options: Parameters<typeof publishCommand>[0], version: string | undefined, refusal?: { step: typeof initiatePublish | typeof completePublish; error: PublishApi.PublishError }): Promise<string> {
       vi.spyOn(process, 'cwd').mockReturnValue(dir);
       const errors: string[] = [];
       vi.spyOn(process, 'exit').mockImplementation((code) => { throw new Error(`process.exit(${code}): ${errors.join(' ')}`); });
       const log = vi.spyOn(console, 'log').mockImplementation(() => {});
       vi.spyOn(console, 'error').mockImplementation((...args) => { errors.push(args.join(' ')); });
+      if (refusal) vi.mocked<(...args: never[]) => Promise<unknown>>(refusal.step).mockRejectedValueOnce(refusal.error);
       vi.mocked(checkVersionAvailable).mockResolvedValueOnce();
       vi.mocked(fetchTaxonomy).mockResolvedValueOnce({ audiences: AUDIENCES });
       vi.mocked(initiatePublish).mockResolvedValueOnce({ versionId: 'v', gameId: 'g', publisherId: 'p', uploadUrl: 'u', uploadCode: 'c', ...(version === undefined ? {} : { version }) });
       vi.mocked(abortPublish).mockResolvedValueOnce();
       vi.mocked(uploadBundle).mockResolvedValueOnce();
-      vi.mocked(completePublish).mockResolvedValueOnce({ gameUrl: 'https://example.test/x' });
+      vi.mocked(completePublish).mockResolvedValueOnce({ gameUrl: 'https://example.test/x', whoCanOpen: WHO_CAN_OPEN });
       await publishCommand(options);
       return log.mock.calls.flat().join('\n');
     }
@@ -375,9 +382,52 @@ describe('publish requires a full, passing boardsmith verify for the commit on a
       // A platform from before #2071 says no version; the package's is the one published.
       expect(await published(dir, { prod: true, publisher: 'pub' }, undefined)).toMatch(/^ {2}x v1\.0\.0$/m);
       expect(vi.mocked(uploadBundle).mock.calls[0]?.[2]).toEqual(createZip(readDistDir(join(dir, 'dist'))));
-      expect(validateCommand).not.toHaveBeenCalled();
+      expect(validateProject).not.toHaveBeenCalled();
       expect(typeCheckProject).not.toHaveBeenCalled();
-      expect(buildCommand).not.toHaveBeenCalled();
+      expect(buildProject).not.toHaveBeenCalled();
+      expect(vi.mocked(initiatePublish).mock.calls[0]?.[2]).not.toHaveProperty('preview');
+    });
+
+    it('says who can open the link, in the platform’s words (#2237)', async () => {
+      const { dir, head } = await game();
+      await verified(dir, head);
+      expect(await published(dir, { prod: true, publisher: 'pub' }, undefined)).toMatch(new RegExp(`https://example\\.test/x\n.*${WHO_CAN_OPEN}`));
+    });
+
+    it('--preview builds and validates work nobody verified or committed, and tells the platform it is a preview (#2237)', async () => {
+      const { dir } = await game(STONES);
+      writeFileSync(join(dir, 'src/rules.ts'), 'export const x = 2;\n');
+      vi.mocked(buildProject).mockImplementationOnce(async () => writeDist(dir, 'export const built = 2;\n', STONES.manifest));
+      vi.mocked(validateProject).mockImplementationOnce(async () => expect(readFileSync(join(dir, 'dist/rules.js'), 'utf8')).toContain('built = 2'));
+
+      const printed = await published(dir, { dev: true, preview: true }, '1');
+
+      expect(validateProject).toHaveBeenCalledTimes(1);
+      expect(vi.mocked(initiatePublish).mock.calls[0]?.[2]).toEqual({ gameSlug: 'stones', publisherSlug: 'pub', manifest: STONES.manifest, preview: true });
+      expect(vi.mocked(uploadBundle).mock.calls[0]?.[2]).toEqual(createZip(readDistDir(join(dir, 'dist'))));
+      expect(printed).toContain('https://example.test/x');
+      expect(printed).toContain(WHO_CAN_OPEN);
+    });
+
+    it.each(['build', 'validate'])('--preview uploads nothing when %s fails (#2237)', async (step) => {
+      const { dir } = await game(STONES);
+      vi.mocked(step === 'build' ? buildProject : validateProject).mockRejectedValueOnce(new Error(`${step} failed`));
+      await expect(published(dir, { dev: true, preview: true }, '1')).rejects.toThrow(`${step} failed`);
+      expect(initiatePublish).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['initiate', initiatePublish, { kind: 'SERVER', statusCode: 401, message: 'Invalid or revoked API key' }, 'boardsmith login --dev'],
+      ['complete', completePublish, { kind: 'SERVER', statusCode: 401, message: 'Invalid or revoked API key' }, 'boardsmith login --dev'],
+      ['initiate', initiatePublish, { kind: 'NO_ACCESS', statusCode: 403, message: 'You no longer belong to this key’s publisher.' }, 'develop access'],
+      ['initiate', initiatePublish, { kind: 'SCOPE_VIOLATION', statusCode: 403, message: 'Forbidden.' }, 'boardsmith login --dev'],
+      ['initiate', initiatePublish, { kind: 'SERVER', statusCode: 403, message: 'This API key expired on 2026-12-01.' }, ''],
+    ] as const)('shows the platform’s own refusal from %s, then what to do (#2237)', async (_name, step, error, next) => {
+      const { dir, head } = await game(STONES);
+      await verified(dir, head);
+      const failure = await published(dir, { dev: true }, '1', { step, error }).then(() => '', (thrown: Error) => thrown.message);
+      expect(failure).toContain(error.message);
+      expect(failure).toContain(next);
     });
 
     it('publishes a @boardsmith/engine/stepped game under the version the platform assigns, by publisher and slug, and drops ids copied with the project (#2071)', async () => {
@@ -393,6 +443,13 @@ describe('publish requires a full, passing boardsmith verify for the commit on a
       expect(vi.mocked(initiatePublish).mock.calls[0]?.slice(2)).toEqual([{ gameSlug: 'stones', publisherSlug: 'pub', manifest }]);
       expect(printed).toContain('Stones v3');
       expect(JSON.parse(readFileSync(join(dir, 'boardsmith.json'), 'utf8'))).toEqual({ name: 'stones', backend: 'table', publisher: 'pub' });
+    });
+
+    it('says to sign in when there is no key for the platform (#2237)', async () => {
+      const { dir, head } = await game(STONES);
+      await verified(dir, head);
+      vi.mocked(getApiKey).mockReturnValueOnce(undefined);
+      await expect(published(dir, { dev: true }, '1')).rejects.toThrow('boardsmith login --dev');
     });
 
     it('refuses a @boardsmith/engine/stepped game on a platform that does not number its versions, cleaning up the started publish (#2071)', async () => {

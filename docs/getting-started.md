@@ -748,6 +748,29 @@ It covers images only. `boardsmith validate` scans the built bundle for remote
 image URLs and fails on any that no entry covers, so a picture that shows on
 your machine cannot be blocked once the game is published.
 
+## Share it with friends
+
+You can put the game online for friends before it is finished:
+
+```bash
+npx boardsmith login
+npx boardsmith publish --prod --preview --publisher <slug>
+```
+
+`boardsmith login` opens shufflewick.pub in your browser. Sign in or make an
+account there, make a publisher if you have none, and press Approve. The command
+then saves a key for that one publisher on this computer, says which publisher it
+is, and prints the publish command with its slug. Do it once per computer.
+
+`--preview` builds and validates the game as it is now, committed or not, and
+prints a link. Anyone with the link can open the game and play it, and nobody
+finds it without the link. A preview never replaces the version of a game that is
+already public.
+
+On a computer with no browser, such as over SSH, make a key at
+<https://shufflewick.pub/account/api-keys> and add `--api-key spk_...` to one
+publish, which saves it.
+
 ## Verify and publish
 
 ```bash
@@ -776,7 +799,8 @@ board), the files in `public/`, and `dist/boardsmith.json`, which is derived fro
 the rules and your own `boardsmith.json`. `boardsmith validate` checks the listing, the types,
 asset paths, cover art and the bundle's size.
 
-Then publish. Every publish names its platform, and there is no default:
+Then publish. It needs the key [`boardsmith login`](#share-it-with-friends) saved.
+Every publish names its platform, and there is no default:
 
 ```bash
 npx boardsmith publish --dev --publisher <slug>    # a local ShufflewickPub at http://localhost:3006
@@ -787,12 +811,13 @@ npx boardsmith publish --prod --publisher <slug>   # shufflewick.pub, where play
   clean tree, and it uploads the bundle verify built.
 - `--publisher <slug>` names the publisher that owns the game on the platform.
   It is saved as `publisher` in `boardsmith.json`, so later publishes leave it out.
-- The first publish to a platform needs its API key: add
-  `--api-key spk_...` once and it is saved for that platform.
+- Each platform has a key of its own. `boardsmith login --dev` signs in to the
+  local one.
 - The platform finds the game by publisher and by the slug of `name` in
   `boardsmith.json`, and numbers each version it publishes (1, 2, 3, ...).
-  Publish prints the number and the game's address. `package.json` needs no
-  version.
+  Publish prints the number, the game's address and who can open it. A new game
+  is private until you share it, on its page or with `--preview`. `package.json`
+  needs no version.
 - `--dry-run` shows what would be published without uploading.
 
 ## Next steps

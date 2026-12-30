@@ -57,7 +57,7 @@ describe('readGlobalConfig / getApiKey', () => {
     mkdirSync(join(home, '.boardsmith'), { recursive: true });
     writeFileSync(configFile(), 'not json at all');
     expect(() => getApiKey('prod')).toThrow(
-      `${configFile()} is not valid JSON. Fix the typo in it, or delete it and save your keys again with boardsmith publish --api-key.`
+      `${configFile()} is not valid JSON. Fix the typo in it, or delete it and sign in again with \`boardsmith login\`.`
     );
   });
 

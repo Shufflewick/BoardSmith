@@ -168,7 +168,7 @@ async function validateRealtimeRules(cwd: string, config: ProjectConfig): Promis
   }];
 }
 
-export async function validateProject(cwd: string, command: string, options: { typeCheck?: TypeCheckRun } = {}): Promise<void> {
+async function validateAndReport(cwd: string, command: string, options: { typeCheck?: TypeCheckRun }): Promise<ValidatedBackend> {
   console.log(styleText('cyan', '\nValidating game...\n'));
   const { results, guidance } = await runValidation(cwd, command, options);
   printResults(results);
@@ -176,11 +176,17 @@ export async function validateProject(cwd: string, command: string, options: { t
     throw new Error('Validation failed. Please fix the issues above.');
   }
   const warnings = results.filter((r) => !r.passed && r.severity === 'warning').length;
-  for (const line of successGuidance(guidance, warnings)) console.log(line);
+  console.log(passedLine(warnings));
+  return guidance;
+}
+
+export async function validateProject(cwd: string, command: string, options: { typeCheck?: TypeCheckRun } = {}): Promise<void> {
+  await validateAndReport(cwd, command, options);
 }
 
 export async function validateCommand(): Promise<void> {
-  await validateProject(process.cwd(), 'boardsmith validate');
+  const backend = await validateAndReport(process.cwd(), 'boardsmith validate', {});
+  for (const line of nextSteps(backend)) console.log(line);
 }
 
 function verdictLabel(result: ValidationResult): { icon: string; status: string } {
@@ -208,28 +214,29 @@ function printResults(results: ValidationResult[]): void {
   console.log('');
 }
 
-export function successGuidance(backend: ValidationRun['guidance'], warnings: number): string[] {
-  const lines = [
-    warnings === 0
-      ? styleText('green', 'All validation checks passed!\n')
-      : styleText('yellow',
-          `Validation passed with ${warnings} warning(s). They do not block publishing, but read them above: ` +
-            'a warning is either something to fix or a check that could not run.\n',
-        ),
-    styleText('cyan', 'Next steps:'),
-  ];
+export function passedLine(warnings: number): string {
+  return warnings === 0
+    ? styleText('green', 'All validation checks passed!\n')
+    : styleText('yellow',
+        `Validation passed with ${warnings} warning(s). They do not block publishing, but read them above: ` +
+          'a warning is either something to fix or a check that could not run.\n',
+      );
+}
+
+export function nextSteps(backend: ValidatedBackend): string[] {
+  const lines = [styleText('cyan', 'Next steps:')];
   if (backend === 'stepped') {
     lines.push(
       styleText('dim', '  boardsmith dev      - Play it, a seat per tab'),
       styleText('dim', "  boardsmith test     - Run its tests and the engine's checks"),
-      styleText('dim', '  boardsmith publish  - Publish it, after `boardsmith verify`\n'),
+      styleText('dim', '  boardsmith publish  - Publish it, after `boardsmith verify`, or share it now with --preview\n'),
     );
     return lines;
   }
   lines.push(
     styleText('dim', '  boardsmith dev      - Play it in two browsers on a local relay'),
     styleText('dim', '  boardsmith build    - Build for production'),
-    styleText('dim', '  boardsmith publish  - Publish to shufflewick.pub\n'),
+    styleText('dim', '  boardsmith publish  - Publish it, after `boardsmith verify`, or share it now with --preview\n'),
     styleText('yellow', 'Tip:') + styleText('dim', ' Run `boardsmith dev` and open the game in two browsers.'),
     styleText('dim', '     The host says where two pages first disagree and saves the steps to replay it.\n'),
   );

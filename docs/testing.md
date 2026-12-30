@@ -501,4 +501,4 @@ Run it when the work is committed and you want to publish:
    - **verbs**: every move the rules define is made by at least one test, with `table.play(seat, 'move')` (or `world.play` for a world), or a helper of your own under `tests/` that passes the move name to one. Calling the rules' functions directly does not count.
 3. It records the result for that commit in `.boardsmith/verify/`.
 
-`boardsmith publish` refuses unless the commit it would publish has a passing `boardsmith verify` result on a clean tree. `boardsmith verify --check` runs nothing and says whether the current commit has one.
+`boardsmith publish` refuses unless the commit it would publish has a passing `boardsmith verify` result on a clean tree. `boardsmith publish --preview` needs only a build and `boardsmith validate`, which it runs itself. `boardsmith verify --check` runs nothing and says whether the current commit has one.

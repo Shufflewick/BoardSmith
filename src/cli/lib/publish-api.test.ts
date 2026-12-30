@@ -129,15 +129,15 @@ describe('initiatePublish error reporting', () => {
     expect(err.message).toBe('Game slug belongs to another publisher.');
   });
 
-  it('maps a 401 to the fixed invalid-key message regardless of body', async () => {
-    mockFetchResponse(401, { statusMessage: 'whatever' });
+  it('gives a 401 in the platform\'s own words (#2237)', async () => {
+    mockFetchResponse(401, { statusMessage: 'Unauthorized', message: 'Invalid or revoked API key' });
 
     const err = await captureError(
       initiatePublish('https://platform.example', 'key', { gameSlug: 'slug', version: '1.0.0', manifest: {} }),
     );
     expect(err.kind).toBe('SERVER');
     expect(err.statusCode).toBe(401);
-    expect(err.message).toBe('Invalid or revoked API key.');
+    expect(err.message).toBe('Invalid or revoked API key');
   });
 
   it('threads publisherSlug and publisherId into the request body and returns resolved publisherId', async () => {

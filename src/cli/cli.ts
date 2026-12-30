@@ -7,6 +7,7 @@ import { testCommand } from './commands/test.js';
 import { typecheckCommand } from './commands/typecheck.js';
 import { validateCommand } from './commands/validate.js';
 import { publishCommand } from './commands/publish.js';
+import { loginCommand } from './commands/login.js';
 import { lintCommand } from './commands/lint.js';
 import { contractCommand } from './commands/contract.js';
 import { type SkillsTarget, userHomeTarget } from './commands/role-agent-files.js';
@@ -170,10 +171,18 @@ export function createProgram(): Command {
     .action(catalogueCommand);
 
   program
+    .command('login')
+    .description('Sign in through your browser, so this computer can publish')
+    .addOption(new Option('--dev', 'Sign in to the local dev platform (http://localhost:3006)').conflicts('prod'))
+    .option('--prod', 'Sign in to shufflewick.pub (the default)')
+    .action(loginCommand);
+
+  program
     .command('publish')
     .description('Publish game to shufflewick.pub')
-    .option('--api-key <key>', 'API key (saved for future use)')
+    .option('--api-key <key>', 'A key made by hand, saved for future use; `boardsmith login` makes and saves one for you')
     .option('--publisher <slug>', 'Publisher slug that owns this game (required for a new game)')
+    .option('--preview', 'Share a link to try the game: needs only build and validate, not `boardsmith verify`')
     .option('--dry-run', 'Show what would be published without uploading')
     .option('--dev', 'Publish to the local dev platform (http://localhost:3006)')
     .option('--prod', 'Publish to the LIVE platform (shufflewick.pub) -- required, there is no default target')
