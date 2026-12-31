@@ -17,7 +17,6 @@ import { wordingOf } from './wording.js';
 
 const props = defineProps<{
   players: readonly Player[];
-  names: (seat: number) => string;
   colourOf: (seat: number) => string;
   labels?: PanelLabels;
 }>();
@@ -25,7 +24,7 @@ const props = defineProps<{
 const seat = useSeat();
 const destructive = computed(() => props.labels?.destructive ?? []);
 const moves = tableMoves(seat, () => destructive.value);
-const words = wordingOf(seat, () => props.labels, props.names);
+const words = wordingOf(seat, () => props.labels, seat.nameOf);
 const drawn = computed(() => seat.table!.drawn);
 
 const colours = (number: number) => {
@@ -60,7 +59,7 @@ const others = computed(() => {
   if (kept.length === 0) return [];
   const seats = [...new Set([...kept, ...props.players.map((player) => player.seat)])].filter((of) => of !== viewer).sort((a, b) => a - b);
   const after = seats.filter((of) => of > (viewer ?? 0));
-  return [...after, ...seats.filter((of) => !after.includes(of))].map((of) => ({ seat: of, name: props.names(of), ...areaOf(of) }));
+  return [...after, ...seats.filter((of) => !after.includes(of))].map((of) => ({ seat: of, name: seat.nameOf(of), ...areaOf(of) }));
 });
 const sides = computed(() => {
   const all = others.value;
@@ -91,7 +90,7 @@ watchEffect((onCleanup) => {
           </header>
           <div class="bs-table__held">
             <template v-for="zone in place.zones" :key="zone.key">
-              <TableGrid v-if="zone.kind === 'grid'" :zone="zone" :heading="zone.heading" :owner="place.name" :moves="moves" :viewer="drawn.seat" :names="names" :colours="colours" />
+              <TableGrid v-if="zone.kind === 'grid'" :zone="zone" :heading="zone.heading" :owner="place.name" :moves="moves" :viewer="drawn.seat" :colours="colours" />
               <TableZone v-else :zone="zone" :heading="zone.heading" :owner="place.name" :moves="moves" small />
             </template>
             <dl v-if="place.facts.length > 0" class="bs-table__facts">
@@ -103,7 +102,7 @@ watchEffect((onCleanup) => {
     </div>
     <div class="bs-table__middle">
       <template v-for="zone in middle.zones" :key="zone.key">
-        <TableGrid v-if="zone.kind === 'grid'" :zone="zone" :heading="zone.heading" :moves="moves" :viewer="drawn.seat" :names="names" :colours="colours" />
+        <TableGrid v-if="zone.kind === 'grid'" :zone="zone" :heading="zone.heading" :moves="moves" :viewer="drawn.seat" :colours="colours" />
         <TableZone v-else :zone="zone" :heading="zone.heading" :moves="moves" />
       </template>
       <dl v-if="middle.facts.length > 0" class="bs-table__facts">
@@ -116,7 +115,7 @@ watchEffect((onCleanup) => {
         <div v-for="fact in mine.facts" :key="fact.key" :class="{ 'bs-table__score': fact.score }"><dt>{{ fact.label }}</dt><dd><PlainValue :value="fact.value" /></dd></div>
       </dl>
       <template v-for="zone in mine.zones" :key="zone.key">
-        <TableGrid v-if="zone.kind === 'grid'" :zone="zone" :heading="zone.heading" :moves="moves" :viewer="drawn.seat" :names="names" :colours="colours" />
+        <TableGrid v-if="zone.kind === 'grid'" :zone="zone" :heading="zone.heading" :moves="moves" :viewer="drawn.seat" :colours="colours" />
         <TableZone v-else :zone="zone" :heading="zone.heading" :moves="moves" />
       </template>
     </div>

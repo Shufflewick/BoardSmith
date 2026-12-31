@@ -113,7 +113,7 @@ An option is shown by its value: a string or number as is, a list joined with " 
 
 It may also name, in `destructive`, the moves the panel draws as destructive, such as one that ends a player's game for good: `destructive: ['concede']`. Each is drawn with a ring, a warning sign and words for a screen reader, on the theme's `--bsg-destructive-surface` and `--bsg-destructive-ink`, so it stands apart from the moves beside it by more than colour. It changes only how the move is drawn: the rules still decide whether it may be made.
 
-For a pick of several (`chooseMany`) the option is one of the options it offers; for a path (a `choose` whose options are lists) it is a whole path, and the "So far:" line hands it the path built so far, which may be shorter than any option (its type allows for that). To keep the labels in a file of their own, type them there: `const labels: Labels<typeof game> = { ... }`, with `Labels` from `@boardsmith/engine/stepped/ui`.
+For a pick of several (`chooseMany`) the option is one of the options it offers; for a path (a `choose` whose options are lists) it is a whole path, and the "So far:" line hands it the path built so far, which may be shorter than any option (its type allows for that). Write a seat as `Seat ${number}` and the panel shows its player's name (see [The players](#the-players)). To keep the labels in a file of their own, type them there: `const labels: Labels<typeof game> = { ... }`, with `Labels` from `@boardsmith/engine/stepped/ui`.
 
 **Undo** shows while the host says the seat may take back its last move (as the rules answered with the last change, sent as the view's `canUndo`), so never to a spectator, at the end of the game, or to a seat whose last move is fenced (see "Undo" in [Writing rules](./rules.md)). It asks the table to take back this seat's last move; if the table refuses after all, the reason shows as the panel's error.
 
@@ -159,6 +159,7 @@ The board needs only the game's type, so import it with `type`: `import type { g
 | Member | What it is for |
 |---|---|
 | `view` | What this seat sees now: `{ data, derived }`, typed from the rules. `null` until the table first shows the seat. Read it with `seat.view?.data`. |
+| `nameOf(seat)` | What the page calls a seat, for a board to write in place of "Seat 2": its player's name, "Sam (seat 2)" for one of two players who share a name, or "Seat 2" for a seat the host has not named. See [The players](#the-players). |
 | `moves` | The seat's moves now, as the panel lists them: `move`, `label`, `prompt`, `group`, `order`, `available`, and `reason` when not available. |
 | `making` | The move in progress, or `null`: its `move`, `label`, `picks` so far, `next` (the pick it needs next), `view` (the view the table last checked the picks against, to word them from until it checks them against a newer one), `path` (squares of a path so far) and `marked` (options marked so far for a pick of several). |
 | `choices` | The options of the next pick still open. While a path is built, only the options that continue it. |
@@ -544,6 +545,10 @@ Before you launch, hand a real phone running the game to five players who do not
 ## The players
 
 The host names the players. On Shufflewick a seat shows its player's name; `boardsmith dev` names each seat by its number ("Seat 2", "Seat 2 (bot)" for a seat its bots play), and a tutorial names its seats the same way. A seat's token is drawn in its colour, `--bsg-seat-N`, read again when the theme or the light and dark scheme changes; a seat past those the theme colours gets the accent colour, and its token's shape and initial still tell it apart. Two players with the same name are told apart by seat wherever the page names them ("Sam (seat 2)"). A spectator's page marks no seat as theirs. In a world the cards list the seats the world holds now, and change as players join and leave.
+
+A board, `stats` or `details` names a seat as the page does with `seat.nameOf(2)`, as in `{{ seat.nameOf(data.turn) }} to play`, and follows the names as they change. A seat the host has not named, such as one of a large world's that nobody holds, is "Seat 2".
+
+The rules never know the names, so what they write says `Seat 2`, and the page shows the name in its place: in the message log, in a refusal, in the reason a move or an option is greyed, and in the words a game's `labels` give. It does so for `Seat` or `seat` and a number, when that seat has a name, so say "chair 3" or "row 3" for anything else the game numbers. An option shown by its own value is never changed.
 
 The names are for display only. They give no seat any view or move: what a seat sees and may do comes from the table, as ever.
 

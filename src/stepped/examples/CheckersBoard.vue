@@ -40,7 +40,7 @@ function marks(square: string): { target: boolean; picked: boolean } {
         :data-square="square.name"
         :data-target="marks(square.name).target || undefined"
         :data-picked="marks(square.name).picked || undefined"
-        :aria-label="pieceAt.get(square.name) ? `${square.name}, seat ${pieceAt.get(square.name)!.seat} ${pieceAt.get(square.name)!.king ? 'king' : 'man'}` : square.name"
+        :aria-label="pieceAt.get(square.name) ? `${square.name}, ${seat.nameOf(pieceAt.get(square.name)!.seat)} ${pieceAt.get(square.name)!.king ? 'king' : 'man'}` : square.name"
         @click="clicked(square.name)"
       >
         <span

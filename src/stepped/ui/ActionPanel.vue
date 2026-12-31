@@ -10,7 +10,7 @@ import './controls.css';
 const props = defineProps<{
   /** The game's Labels, from its defineUi. */
   labels?: PanelLabels;
-  /** Each seat's name, as the host gives it; without it a seat is named by its number. */
+  /** Each seat's name; without it a seat is named as the seat's `nameOf` does. */
   names?: (seat: number) => string;
 }>();
 
@@ -31,7 +31,7 @@ watch(() => (seat.making ? `${seat.making.move} ${seat.making.next.name}` : null
 const panelEl = ref<HTMLElement | null>(null);
 holdFocus(panelEl, ['.bs-stepped-panel__options :is(button, input)', '.bs-stepped-panel__moves button']);
 
-const { move: named, prompt: prompted, option: described } = wordingOf(seat, () => props.labels, (number) => props.names?.(number) ?? `Seat ${number}`);
+const { move: named, prompt: prompted, option: described } = wordingOf(seat, () => props.labels, (number) => props.names?.(number) ?? seat.nameOf(number));
 </script>
 
 <template>

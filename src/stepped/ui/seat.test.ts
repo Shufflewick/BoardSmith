@@ -36,6 +36,53 @@ const walled = maze.game({
   },
 });
 
+// Seat 2 has folded, so it cannot be asked, and nobody may raise until seat 3 has passed.
+const folding = rulesFor(defineSchema({ asked: value<number>() }));
+const folded = folding.game({
+  name: 'Folded',
+  players: { min: 3, max: 3 },
+  setup: () => ({ asked: 0 }),
+  moves: {
+    ask: folding.move({ label: 'Ask', who: () => 1 }).choose('whom', () => [2, 3], { when: ({ option }) => (option === 2 ? 'Seat 2 has folded.' : true) }).apply(({ draft, picks }) => {
+      draft.asked = picks.whom;
+    }),
+    raise: folding.move({ label: 'Raise', who: () => 1, when: () => 'Waiting for seat 3.' }).apply(() => {}),
+  },
+});
+
+describe('the names a seat gives its board (#2264)', () => {
+  const seated = async (nameOf?: (seat: number) => string | undefined) => {
+    const state = start(folded, { seed: 'folded', seats: 3 }).state;
+    const seat = createSeat<typeof folded>({ nextPick: async (partial) => sent(nextPick(folded, state, { seat: 1, ...partial })), play: () => Promise.reject(new Error('unused')), undo: () => Promise.reject(new Error('unused')) }, nameOf);
+    await seat.show(sent({ ...view(folded, state, 1), offers: choices(folded, state)[1] }) as TableView);
+    return seat;
+  };
+  const names: Record<number, string> = { 2: 'Sam (seat 2)', 3: 'Wren' };
+
+  it('names a seat by its number when its page names nobody, and leaves the rules\u2019 words as they wrote them', async () => {
+    const seat = await seated();
+    expect(seat.nameOf(2)).toBe('Seat 2');
+    expect(seat.moves).toMatchObject([{ available: true }, { reason: 'Waiting for seat 3.' }]);
+  });
+
+  it("puts names in every reason the rules give, and in none a board's own playback gives", async () => {
+    const seat = await seated((number) => names[number]);
+    expect([1, 2, 3].map(seat.nameOf)).toEqual(['Seat 1', 'Sam (seat 2)', 'Wren']);
+    expect(seat.moves[1]).toMatchObject({ label: 'Raise', reason: 'Waiting for Wren.' });
+    await seat.start('raise');
+    expect(seat.error).toBe('Waiting for Wren.');
+    await seat.start('ask');
+    expect(seat.making?.next).toMatchObject({ unavailable: [{ option: 2, reason: 'Sam (seat 2) has folded.' }] });
+    await seat.pick(2);
+    expect(seat.error).toBe('Sam (seat 2) has folded.');
+    seat.hold('Sam (seat 2) is folding.', new Promise(() => {}));
+    expect(seat.moves).toMatchObject([{ reason: 'Sam (seat 2) is folding.' }, { reason: 'Sam (seat 2) is folding.' }]);
+    await seat.start('ask');
+    expect(seat.error).toBe('Sam (seat 2) is folding.');
+    seat.release();
+  });
+});
+
 describe('a seat shared by a board and an action panel', () => {
   it('says why an option the rules list as unavailable cannot be picked, from the board before any move is begun, square by square on a path, and drops the reason once the move is left', async () => {
     const game = table(walled, start(walled, { seed: 'walled', seats: 1 }).state);

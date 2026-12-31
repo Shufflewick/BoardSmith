@@ -8,6 +8,7 @@ import { definedUi, type AnyTableUi, type UiModule } from '../../ui/define-ui.js
 import TablePage from './TablePage.vue';
 import type { GameEnding } from '../ending.js';
 import type { GameRules } from '../moves.js';
+import { withNames } from './seat-names.js';
 import { createSeat, type Seat, type TableLink, type TableView } from './seat.js';
 
 /** One seat's page, talking to its table over the messages of the frame that holds it. */
@@ -101,11 +102,18 @@ export function connectFrame(post: (message: FromPage) => void, tip?: FirstTurnT
     },
     undo: (request) => ask({ op: 'undo', payload: request }),
   };
-  const seat = createSeat<GameRules<unknown>>(link);
+  const roster = shallowRef<Roster | null>(null);
+  // Two guests can share a name, so each is told apart by seat wherever the page names them.
+  const names = computed(() => {
+    const players = roster.value?.players ?? [];
+    const sharing = new Map<string, number>();
+    for (const { name } of players) sharing.set(name, (sharing.get(name) ?? 0) + 1);
+    return new Map(players.map(({ seat: number, name }) => [number, sharing.get(name)! > 1 ? `${name} (seat ${number})` : name]));
+  });
+  const seat = createSeat<GameRules<unknown>>(link, (number) => names.value.get(number));
   const log = shallowRef<readonly string[]>([]);
   const ending = shallowRef<GameEnding | null>(null);
   const hostBar = joinHostBar(post);
-  const roster = shallowRef<Roster | null>(null);
   const viewRoster = shallowRef<Roster | null>(null);
   const actionPanelSeed = shallowRef<ActionPanelSeed | null>(null);
   const awaiting = shallowRef<readonly number[]>([]);
@@ -116,6 +124,7 @@ export function connectFrame(post: (message: FromPage) => void, tip?: FirstTurnT
   watch(playback, tellPlayback, { flush: 'sync' });
   // The log as it was when a playback began, so it does not tell what the board has yet to show.
   const heldLog = shallowRef<readonly string[] | null>(null);
+  const shownLog = computed(() => (heldLog.value ?? log.value).map((line) => withNames(line, seat.nameOf)));
   const heldAwaiting = shallowRef<readonly number[] | null>(null);
   watch(() => seat.holding !== null, (held) => {
     heldLog.value = held ? log.value : null;
@@ -190,7 +199,7 @@ export function connectFrame(post: (message: FromPage) => void, tip?: FirstTurnT
   return {
     seat,
     get log() {
-      return heldLog.value ?? log.value;
+      return shownLog.value;
     },
     get ending() {
       return shownEnding.value;

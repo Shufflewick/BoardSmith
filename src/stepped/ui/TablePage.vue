@@ -45,12 +45,7 @@ const BoardBoundary = defineComponent((_, { slots }) => {
 
 const colourOf = useSeatColors();
 const waited = computed(() => (props.marksWaiting ? props.frame.awaiting : []));
-const players = computed<Player[]>(() => {
-  const roster = props.frame.roster?.players ?? [];
-  // Two guests can share a name, so each is told apart by seat wherever the page names them.
-  const shared = (name: string): boolean => roster.filter((player) => player.name === name).length > 1;
-  return roster.map(({ seat: number, name }) => ({ seat: number, name: shared(name) ? `${name} (seat ${number})` : name, color: colourOf(number), waited: waited.value.includes(number) }));
-});
+const players = computed<Player[]>(() => (props.frame.roster?.players ?? []).map(({ seat: number }) => ({ seat: number, name: seat.nameOf(number), color: colourOf(number), waited: waited.value.includes(number) })));
 // The shell marks a viewer who holds no seat with -1.
 const viewerSeat = computed(() => {
   const viewer = props.frame.roster?.viewer;
@@ -90,12 +85,11 @@ const SeatPart = defineComponent({
 });
 const mayAct = computed(() => seat.moves.some((offer) => offer.available));
 
-const names = (number: number): string => players.value.find((player) => player.seat === number)?.name ?? `Seat ${number}`;
 const ending = computed(() => {
   const ended = props.frame.ending;
   if (ended === null) return null;
   const winners = ended.winners ?? [];
-  return winners.length === 0 ? 'The game is over.' : `The game is over. ${listed(winners.map(names))} won.`;
+  return winners.length === 0 ? 'The game is over.' : `The game is over. ${listed(winners.map(seat.nameOf))} won.`;
 });
 
 const handled = computed(() => new Set(props.ui.handles ?? []));
@@ -183,7 +177,7 @@ const logUnread = computed(() => (seenLog.value === null ? 0 : props.frame.log.l
         <BoardBoundary v-if="drawnBoard" :key="tries"><component :is="drawnBoard" @vue:before-unmount="seat.release()" /></BoardBoundary>
         <template v-else>
           <p v-if="failed !== null" class="bs-stepped-page__notice bs-stepped-page__notice--error" role="alert">The board could not be drawn, so every move is in the Action Panel. {{ failed }}</p>
-          <DrawnTable v-if="drawsTable" :players="players" :names="names" :colour-of="colourOf" :labels="ui.labels" />
+          <DrawnTable v-if="drawsTable" :players="players" :colour-of="colourOf" :labels="ui.labels" />
           <ViewFields v-else-if="seat.view !== null" :data="seat.view.data" />
         </template>
       </template>
@@ -197,7 +191,7 @@ const logUnread = computed(() => (seenLog.value === null ? 0 : props.frame.log.l
         <SeatPart :seat="player.seat" part="details"><component :is="ui.details" :seat="player.seat" /></SeatPart>
       </template>
       <template #controls><ControlsMenu :preferences="ui.preferences" /></template>
-      <template #action-panel><ActionPanel :labels="ui.labels" :names="names" /></template>
+      <template #action-panel><ActionPanel :labels="ui.labels" /></template>
       <template #sidebar-extra="{ rail }">
         <MessageLog v-if="frame.log.length > 0" :lines="frame.log" :rail="rail" :unread="logUnread" @shown="sidebarShowsLog = $event" />
       </template>

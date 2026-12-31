@@ -6,6 +6,7 @@ import type { GameEvent, MovesOf, Offer, PickOffer, PicksOf } from '../moves.js'
 import type { Json } from '../state.js';
 import type { SeatView } from '../views.js';
 import { PLAYBACK_LIMIT_MS } from './playback.js';
+import { byNumber, withNames } from './seat-names.js';
 
 type Picks = Readonly<Record<string, Json>>;
 
@@ -94,6 +95,8 @@ export interface Making {
 export interface Seat<G> {
   /** What the seat sees now, typed from the game's rules; null until the table first shows it. */
   readonly view: SeatView<G> | null;
+  /** The words the page uses for a seat: its player's name, with the seat for players who share one, or "Seat 2" for a seat with no name. */
+  nameOf(seat: number): string;
   readonly moves: readonly Offer[];
   readonly making: Making | null;
   /** The options of the next pick still open: for paths, those that go on from the path built so far. */
@@ -219,8 +222,9 @@ function putBack(was: Making, begun: Begun, picks: Picks): Making {
   return field ? { ...was, entered: picks[was.next.name] as string | number } : was;
 }
 
-/** A seat that talks to its table through `link`. Provide it to the board and the action panel with `provideSeat`. */
-export function createSeat<G>(link: TableLink): Seat<G> {
+/** A seat that talks to its table through `link`, naming the players by `named`, which returns undefined for a seat with no name. Provide it to the board and the action panel with `provideSeat`. */
+export function createSeat<G>(link: TableLink, named?: (seat: number) => string | undefined): Seat<G> {
+  const nameOf = (seat: number): string => named?.(seat) ?? byNumber(seat);
   const shown = shallowRef<TableView | null>(null);
   // The table each view shown describes, kept as long as a move being made holds the view.
   const tables = new WeakMap<object, DrawnTable>();
@@ -240,11 +244,19 @@ export function createSeat<G>(link: TableLink): Seat<G> {
   // The step a play went out at, until the table refuses it, cannot be reached, or shows a later step.
   let sentAt: number | undefined;
 
+  const said = (reason: string): string => withNames(reason, nameOf);
   // What the table offers, which a playback greys in `moves` without changing.
   const tableMoves = computed(() => shown.value?.offers?.moves ?? []);
   const moves = computed((): readonly Offer[] => {
     const held = holding.value;
     return held === null ? tableMoves.value : tableMoves.value.map((offer) => (closes(offer.move) ? { ...offer, available: false, reason: held.reason } : offer));
+  });
+  // A playback's reason is the board's own words, which may hold names already.
+  const saidMoves = computed(() => moves.value.map((offer) => (offer.available || closes(offer.move) ? offer : { ...offer, reason: said(offer.reason) })));
+  const saidMaking = computed((): Making | null => {
+    const current = making.value;
+    if (current?.next.kind !== 'choose' || current.next.unavailable === undefined) return current;
+    return { ...current, next: { ...current.next, unavailable: current.next.unavailable.map((one) => ({ ...one, reason: said(one.reason) })) } };
   });
   // The first pick of each open move the table listed one for, or null for a move that takes none.
   const firstOf = (move: string): PickOffer | null | undefined => shown.value?.offers?.first[move];
@@ -477,17 +489,18 @@ export function createSeat<G>(link: TableLink): Seat<G> {
     get view() {
       return shown.value as SeatView<G> | null;
     },
+    nameOf,
     get moves() {
-      return moves.value;
+      return saidMoves.value;
     },
     get making() {
-      return making.value;
+      return saidMaking.value;
     },
     get choices() {
       return choices.value;
     },
     get error() {
-      return error.value;
+      return error.value === null || error.value === holding.value?.reason ? error.value : said(error.value);
     },
     get playing() {
       return shown.value?.offers !== undefined;
@@ -546,7 +559,7 @@ export function createSeat<G>(link: TableLink): Seat<G> {
       return stop;
     },
     handToBoard: () => {
-      const current = making.value;
+      const current = saidMaking.value;
       if (current !== null) for (const handler of boards.value) handler(current);
     },
     get table() {

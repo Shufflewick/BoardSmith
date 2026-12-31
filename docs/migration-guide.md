@@ -2,6 +2,11 @@
 
 What changed in BoardSmith that a game or a build in progress has to act on, newest first.
 
+## A table game's or world's board can name its players (#2264)
+
+- `seat.nameOf(2)` from `useSeat` is what the page calls a seat: its player's name, or "Seat 2" where the host names nobody. Use it wherever a board writes `Seat ${number}`.
+- Rules and `labels` go on writing `Seat ${seat}`. The page now shows the player's name there, in log lines, refusals and reasons. If a game writes "seat 3" for something that is no player, such as a chair, give it another word.
+
 ## `boardsmith init` starts all three kinds of game from a release (#2234)
 
 - `boardsmith init <name>` needs no `--rulebook` or `--without-rulebook` any more. `--world` makes a persistent world.

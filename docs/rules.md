@@ -572,6 +572,8 @@ log(`You laid ${named(cards)} in the crib.`, { to: [seat] });
 log(`Seat ${seat} laid 2 cards in the crib.`);
 ```
 
+The rules do not know the players' names. Write a seat as `Seat ${seat}` in a log line or a reason, and the page shows its player's name there (see [The players](./ui.md#the-players)).
+
 What a seat is told must not depend on what it cannot see; `boardsmith test` checks this (see below).
 
 ## Hidden information

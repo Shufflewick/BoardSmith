@@ -94,7 +94,7 @@ const PIPS: Record<number, number[]> = { 1: [4], 2: [0, 8], 3: [0, 4, 8], 4: [0,
   <div v-if="data" class="pig">
     <ul class="pig__scores">
       <li v-for="[who, score] in scores" :key="who" :class="{ 'pig__scores--turn': Number(who) === data.turn }">
-        Seat {{ who }}: {{ score }}
+        {{ seat.nameOf(Number(who)) }}: {{ score }}
       </li>
     </ul>
 
@@ -105,7 +105,7 @@ const PIPS: Record<number, number[]> = { 1: [4], 2: [0, 8], 3: [0, 4, 8], 4: [0,
     </div>
 
     <p class="pig__total">This turn: {{ data.turnTotal }}</p>
-    <p v-if="data.winner !== null" class="pig__total">Seat {{ data.winner }} wins.</p>
+    <p v-if="data.winner !== null" class="pig__total">{{ seat.nameOf(data.winner) }} wins.</p>
 
     <div class="pig__buttons">
       <button
