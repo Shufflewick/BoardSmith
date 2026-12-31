@@ -14,6 +14,7 @@ export interface AstNode {
 interface Comment {
   type: 'Line' | 'Block';
   value: string;
+  range: [number, number];
   loc: { start: { line: number }; end: { line: number } };
 }
 
