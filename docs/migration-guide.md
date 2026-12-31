@@ -127,9 +127,9 @@ export default defineUi<typeof game>({
 
 **7. A campaign** says in `carry` what one sitting leaves the next, in place of any store of its own:
 
-- `of` picks it from the data as it stands when the rules call `end`, so write everything to carry into the state before calling it. `after` does not run once `end` is called.
+- `of` picks it from the data as the move that calls `end` leaves it. `after` does not run once a move has called `end`, so write everything to carry into the state in that move.
 - Give `carry` a parser for each part, `shared` for the table and `perSeat` for each player. When a game carries a new shape, its parser also reads the old one, or players lose their campaign.
-- `setup` reads it as `carried`, which is `null` on the first sitting and for a seat with nothing kept, such as a guest.
+- `setup` reads it as `carried`, which is `null` on the first sitting. After that, `carried.seats[seat]` is `null` for a seat with nothing kept, such as a guest.
 - Test two sittings in a row: `table(...).carry()`, then `table(game, { seats, carried })`.
 
 See [Campaigns](./rules.md#campaigns-state-carried-between-sittings).

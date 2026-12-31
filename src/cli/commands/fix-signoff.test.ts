@@ -92,6 +92,25 @@ it('vouches for a file a fix deleted, and for one a later fix brings back with o
   expect((await status(project)).verifiedWithoutSignoff).toEqual([]);
 });
 
+it('refuses a fix that moves a signed file to a path no Build Manifest names, as nothing would cover it there (#2266)', async () => {
+  const project = await fixBranch();
+  const moved = 'tests/support/cards.ts';
+  git(project, 'mv', helper, moved);
+  await writeFiles(project, Object.fromEntries(slugs.map((slug) => [`tests/${slug}.test.ts`, `import { it, expect } from 'vitest';\nimport { cards } from './support/cards';\nit('${slug}', () => expect(cards.length).toBe(2));\n`])));
+  commitAll(project, 'Rename the deck helper');
+  await expect(signFix(project)).rejects.toThrow(`The fix moved ${helper} to ${moved}, which no chunk's Build Manifest names, so no sign-off would cover it there. Reopen deal with \`npx --no-install boardsmith-pipeline chunk-reopen deal --reason "<why>"\` and name ${moved} in its "## Build Manifest".`);
+  expect((await status(project)).verifiedWithoutSignoff).toHaveLength(2);
+});
+
+it('says a signed file cannot be read at the base, not that it was missing there, when git has lost its content (#2266)', async () => {
+  const project = await fixBranch();
+  const blob = git(project, 'rev-parse', `HEAD:${helper}`).trim();
+  await writeFiles(project, { [helper]: 'export const cards = [3, 2];\n' });
+  commitAll(project, 'Change first card');
+  await fs.rm(join(project, '.git', 'objects', blob.slice(0, 2), blob.slice(2)));
+  await expect(signFix(project)).rejects.toThrow(`Cannot read ${helper} at `);
+});
+
 it('vouches for a fix whose affected chunks pass their tests even though their claim quotes drifted before it', async () => {
   const project = await fixBranch();
   await writeFiles(project, { 'design/rulebook/01-deal.md': '# Deal\n\nDeal 2 cards.\n' });

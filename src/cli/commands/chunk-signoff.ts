@@ -29,7 +29,7 @@ import { withLedgerLock } from '../lib/ledger-lock.js';
 import { checkConstraints } from './constraint-check.js';
 import { verifiedProblem } from '../lib/verify-result.js';
 import { escapeRegExp } from '../../utils/regexp.js';
-import { gitOutput as git, gitSucceeds } from '../lib/git-output.js';
+import { gitNames, gitOutput as git, gitSucceeds } from '../lib/git-output.js';
 import { type ChunkCommit, blobAtCommit, commitName } from '../lib/chunk-commits.js';
 import { readIfExists } from '../lib/read-if-exists.js';
 import { bodyField } from '../lib/ledger-entries.js';
@@ -612,7 +612,17 @@ async function fixBaseHash(dir: string, path: string, base: string, fix: string)
     }
   }
   const before = await blobAtCommit(dir, base, path);
-  return before === undefined ? MISSING : codeHash(before);
+  if (before !== undefined) return codeHash(before);
+  if ((await git(dir, ['--literal-pathspecs', 'ls-tree', '--name-only', base, '--', path])).trim() !== '') {
+    throw new Error(`Cannot read ${path} at ${base}, though git lists it there. Run \`git fsck\` to find what the repository has lost, or \`git fetch\` in a partial clone.`);
+  }
+  return MISSING;
+}
+
+// Where the fix moved each file it renamed.
+async function movedFiles(dir: string, base: string, fix: string): Promise<Map<string, string>> {
+  const names = await gitNames(dir, ['diff', '--relative', '--name-status', '--find-renames', '--diff-filter=R', base, fix, '--']);
+  return new Map(names.flatMap((name, i) => (i % 3 === 1 ? [[name, names[i + 1]!] as const] : [])));
 }
 
 export async function planFixSignoffs(dir: string, changed: Set<string>, base: string, fix: string): Promise<MergeSignoff[]> {
@@ -620,9 +630,14 @@ export async function planFixSignoffs(dir: string, changed: Set<string>, base: s
   const files = new Map<string, { original: string; entry: MergeSignoff }>();
   const affected = new Set<ChunkState>();
   const when = new Date().toISOString();
+  const moved = await movedFiles(dir, base, fix);
   for (const { chunk, record, path } of unaccountedFiles(project)) {
     if (!changed.has(path)) continue;
     const content = chunk.code[path];
+    const to = moved.get(path);
+    if (to !== undefined && !project.chunks.some(({ code }) => to in code)) {
+      throw new Error(`The fix moved ${path} to ${to}, which no chunk's Build Manifest names, so no sign-off would cover it there. Reopen ${chunk.slug} with \`npx --no-install boardsmith-pipeline chunk-reopen ${chunk.slug} --reason "<why>"\` and name ${to} in its "## Build Manifest".`);
+    }
     const file = files.get(path) ?? {
       original: await fixBaseHash(dir, path, base, fix),
       entry: { path, content, chunks: [], fix, when },
