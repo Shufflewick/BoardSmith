@@ -4,12 +4,14 @@ import type { InputValue, RealtimeGame } from '../realtime/game.js';
 import { REALTIME_RELAY_PATH } from '../realtime/protocol.js';
 import { posted } from '../ui/host/format.js';
 import {
+  PHONE_SIZE,
   REALTIME_SMOKE_ANNOTATION,
   RealtimePageLog,
   changedTheState,
   controlName,
   controlProblem,
   matchEnded,
+  touchControlMissing,
   type RealtimeSmokeControl,
   type RealtimeSmokeRecord,
 } from './realtime-smoke-log.js';
@@ -37,7 +39,7 @@ const MOST_PRESSES = 20;
 // Only stops a page that never answers; every wait ends as soon as what it waits for happens.
 const HUNG_MS = 60_000;
 
-const PHONE = { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true } as const;
+const PHONE = { viewport: PHONE_SIZE, hasTouch: true, isMobile: true } as const;
 const DESKTOP = { viewport: { width: 1280, height: 800 } } as const;
 const PANEL_OFF = '.game-shell__game.action-panel-off';
 
@@ -50,11 +52,24 @@ async function turnTheActionPanelOn(page: Page): Promise<void> {
   await actions.first().evaluate((toggle: HTMLElement) => toggle.click(), undefined, { timeout: HUNG_MS });
 }
 
+// Every frame, since a host's page frames the game's.
+async function noticeOn(page: Page): Promise<string> {
+  const notices = await Promise.all(page.frames().map((frame) => frame.locator('.realtime-shell__notice--stopped, [data-testid="bs-realtime-status"]').allTextContents()));
+  return notices.flat().filter((notice) => notice !== '').join(' ');
+}
+
 class Watch {
   private readonly waiters = new Set<() => void>();
   readonly problems: string[] = [];
+  private fail: (problems: Error) => void = () => {};
+  readonly failed = new Promise<never>((_resolve, reject) => (this.fail = reject));
+
+  constructor() {
+    this.failed.catch(() => undefined);
+  }
 
   notify(): void {
+    if (this.problems.length > 0) this.fail(new Error(this.problems.join(' ')));
     for (const waiter of [...this.waiters]) waiter();
   }
 
@@ -101,7 +116,11 @@ function watchThePage(page: Page, log: RealtimePageLog, watch: Watch): void {
     if (new URL(socket.url()).pathname !== REALTIME_RELAY_PATH) return;
     socket.on('framereceived', (frame) => read(() => log.heard(String(frame.payload))));
     socket.on('framesent', (frame) => read(() => log.said(String(frame.payload))));
-    socket.on('close', () => noted('it lost the relay.'));
+    socket.on('close', async () => {
+      // A page that has gone, as at the end of a run, has nothing left to say.
+      const notice = await noticeOn(page).catch(() => '');
+      noted(notice === '' ? 'it lost the relay.' : `it lost the relay, and says: ${notice}`);
+    });
   });
 }
 
@@ -142,22 +161,25 @@ async function holdWhile(page: Page, control: RealtimeSmokeControl, held: () => 
     }
     return;
   }
-  const notShown = `${controlName(control)} is not shown on seat 1's page, a ${PHONE.viewport.width}x${PHONE.viewport.height} touch screen.`;
   const shown = page.locator(control.touch).filter({ visible: true });
-  const appears = (what: Locator) =>
-    what.first().waitFor({ state: 'visible', timeout: HUNG_MS }).catch((error: unknown) => {
-      if (ranOut(error)) throw new Error(notShown);
-      throw new Error(`${controlName(control)} could not be looked for on seat 1's page: ${(error as Error).message.split('\n')[0]}`);
-    });
-  await appears(shown.or(page.locator(PANEL_OFF)));
+  const where = async () => ((await shown.count()) > 0 ? 'shown' : (await page.locator(control.touch).count()) > 0 ? 'hidden' : 'absent');
+  const missing = async (when: string) => new Error(touchControlMissing(control, when, { control: await where(), notice: await noticeOn(page) }));
+  const orMissing = (when: string) => async (error: unknown) => {
+    if (ranOut(error)) throw await missing(`${HUNG_MS / 1000}s ${when}`);
+    throw new Error(`${controlName(control)} could not be looked for on seat 1's page: ${(error as Error).message.split('\n')[0]}`);
+  };
+  const appears = (what: Locator, when: string) => what.first().waitFor({ state: 'visible', timeout: HUNG_MS }).catch(orMissing(when));
+  await appears(shown.or(page.locator(PANEL_OFF)), 'after it was looked for, with no closed Action Panel there either');
   if ((await shown.count()) === 0) {
     await turnTheActionPanelOn(page);
-    await appears(shown);
+    await appears(shown, 'after the Action Panel was turned on');
   }
   const target = shown.first();
-  await target.scrollIntoViewIfNeeded({ timeout: HUNG_MS });
-  const box = await target.boundingBox();
-  if (box === null) throw new Error(notShown);
+  const box = await target
+    .scrollIntoViewIfNeeded({ timeout: HUNG_MS })
+    .then(() => target.boundingBox({ timeout: HUNG_MS }))
+    .catch(orMissing('after it was found'));
+  if (box === null) throw await missing('just after it was found');
   const at = control.at ?? { x: 0.5, y: 0.5 };
   const point = { x: box.x + box.width * at.x, y: box.y + box.height * at.y };
   const touch = await page.context().newCDPSession(page);
@@ -181,7 +203,10 @@ async function pressEachControl<State, Input extends InputValue>(
   const press = async (control: RealtimeSmokeControl): Promise<boolean> => {
     const name = controlName(control);
     const before = driver.log.inputs.length;
-    await holdWhile(driver.page, control, () => watch.until(() => driver.log.inputs.length > before, `${driver.log.name} to send an input while ${name} was held`));
+    await Promise.race([
+      holdWhile(driver.page, control, () => watch.until(() => driver.log.inputs.length > before, `${driver.log.name} to send an input while ${name} was held`)),
+      watch.failed,
+    ]);
     const lastAsked = () => Math.max(...driver.log.inputs.slice(before));
     await watch.until(() => driver.log.lastStep >= lastAsked() + SETTLE_STEPS, `the relay to play ${SETTLE_STEPS} steps after ${name} was let go`);
     const end = lastAsked() + SETTLE_STEPS;
