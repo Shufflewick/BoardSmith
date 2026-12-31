@@ -10,8 +10,8 @@ import DevMoveList from './DevMoveList.vue';
 import DevSeatMenu from './DevSeatMenu.vue';
 import DevTableSetup from './DevTableSetup.vue';
 
-const props = defineProps<{ table: Extract<ToPage, { type: 'table' }>; seat: number; following: boolean; stateView: boolean; notice: string }>();
-const emit = defineEmits<{ seat: [seat: number]; follow: []; stateView: []; leave: []; restart: []; save: []; expire: [deadlineAt: number | null]; wake: [at: number]; travel: [to: number]; deal: [deal: Deal]; colour: [seat: number, colour: string]; edit: [data: Json] }>();
+const props = defineProps<{ table: Extract<ToPage, { type: 'table' }>; seat: number; following: boolean; stateView: boolean; notice: string; failed: boolean }>();
+const emit = defineEmits<{ seat: [seat: number]; follow: []; stateView: []; leave: []; restart: []; save: []; expire: [deadlineAt: number | null]; wake: [at: number]; travel: [to: number]; deal: [deal: Deal]; colour: [seat: number, colour: string]; edit: [data: Json]; inspect: [seats: readonly number[]] }>();
 
 const seatMenuOpen = ref(false);
 const moreOpen = ref(false);
@@ -112,7 +112,7 @@ function chosen(act: () => void): void {
     <p class="dev-bar__warning" role="status">{{ table.tooBig }}</p>
     <DevMoveList v-if="movesOpen" :moves="table.moves" :at="table.at" @travel="(to) => emit('travel', to)" />
     <!-- Kept alive, so closing the panel keeps an edit half written. -->
-    <KeepAlive><DevDebugPanel v-if="debugOpen" :table="table" @edit="(data) => emit('edit', data)" /></KeepAlive>
+    <KeepAlive><DevDebugPanel v-if="debugOpen" :table="table" :failed="failed" @edit="(data) => emit('edit', data)" @inspect="(seats) => emit('inspect', seats)" /></KeepAlive>
     <DevTableSetup v-if="setupOpen" :table="table" @deal="(dealt) => emit('deal', dealt)" @colour="(colourSeat, colour) => emit('colour', colourSeat, colour)" />
   </header>
 </template>

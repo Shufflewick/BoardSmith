@@ -6,8 +6,8 @@ import type { DevTableShown } from './stepped-dev-table.js';
 import DevDebugSeats from './DevDebugSeats.vue';
 import DevDebugState from './DevDebugState.vue';
 
-defineProps<{ table: DevTableShown }>();
-const emit = defineEmits<{ edit: [data: Json] }>();
+defineProps<{ table: DevTableShown; failed: boolean }>();
+const emit = defineEmits<{ edit: [data: Json]; inspect: [seats: readonly number[]] }>();
 
 const TABS = ['State', 'Views', 'Log', 'Moves'] as const;
 const tab = ref<(typeof TABS)[number]>('State');
@@ -21,7 +21,7 @@ const tab = ref<(typeof TABS)[number]>('State');
     <!-- Kept alive, so an edit half written and the seats ticked outlast a visit to another tab. -->
     <KeepAlive>
       <DevDebugState v-if="tab === 'State'" :table="table" @edit="(data) => emit('edit', data)" />
-      <DevDebugSeats v-else :table="table" :tab="tab" />
+      <DevDebugSeats v-else :table="table" :failed="failed" :tab="tab" @inspect="(seats) => emit('inspect', seats)" />
     </KeepAlive>
   </section>
 </template>

@@ -948,6 +948,61 @@ describe("the dev host's table for a world with presence handlers", () => {
   });
 });
 
+describe("the dev host's table for a world with many seats", () => {
+  const plain = worldRulesFor(defineSchema({ steps: value<number>() }));
+  const everyone = Array.from({ length: 500 }, (_, i) => i + 1);
+  // How many times a seat's moves have been worked out.
+  let listed = 0;
+  const who = () => {
+    listed += 1;
+    return everyone;
+  };
+  const crowd = plain.world({
+    name: 'Crowd',
+    seats: 500,
+    setup: () => ({ steps: 0 }),
+    moves: { step: plain.move({ label: 'Step', who }).apply(({ draft }) => void (draft.steps += 1)) },
+  }) as unknown as GameRules<unknown>;
+  const crowded = () => {
+    const table = createDevTable(crowd, { seats: 500, seed: 'dev', options: {}, carried: null, bots: [] });
+    table.presence(3, 'arrive', 0);
+    table.play(3, { move: 'step', picks: {}, step: 0 }, 1);
+    listed = 0;
+    return table;
+  };
+
+  it('works out only the seats the world holds or somebody looks at (#2267)', () => {
+    const table = crowded();
+    expect(table.shown([3])).toMatchObject({ players: [{ seat: 3, name: 'Seat 3' }], awaiting: [3] });
+    const forOne = listed;
+    listed = 0;
+    expect(Object.keys(table.shown([3, 400]).frames)).toEqual(['3', '400']);
+    expect(listed).toBe(2 * forOne);
+    expect(Object.keys(table.shown([3]).frames)).toEqual(['3']);
+    expect(table.shown([3, 400]).frames[400]).toMatchObject({ view: { data: { steps: 1 }, offers: { moves: [{ move: 'step', available: true }] } } });
+  });
+
+  it('still waits on a player whose tab has closed, until they give up their seat (#2267)', () => {
+    const table = crowded();
+    table.presence(5, 'arrive', 2);
+    table.presence(5, 'depart', 3);
+    expect(table.shown([3])).toMatchObject({ players: [{ seat: 3 }, { seat: 5 }], awaiting: [3, 5] });
+    table.presence(5, 'leave', 4);
+    expect(table.shown([3])).toMatchObject({ players: [{ seat: 3 }], awaiting: [3] });
+  });
+
+  it("works out no seat's moves to find that no bot plays (#2267)", () => {
+    const table = crowded();
+    expect(table.owed()).toBeNull();
+    expect(listed).toBe(0);
+  });
+
+  it('shows every seat of a table game, whoever looks', () => {
+    const table = createDevTable(stones(3), { seats: 2, seed: 'dev', options: {}, carried: null, bots: [] });
+    expect(Object.keys(table.shown([1]).frames)).toEqual(['1', '2']);
+  });
+});
+
 describe("the dev host's table for a world its rules end", () => {
   const ending = season as unknown as GameRules<unknown>;
 

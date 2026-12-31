@@ -46,15 +46,16 @@ function keepAddress(): void {
 let shown: Extract<ToPage, { type: 'table' }> | null = null;
 // The frame's playback, which the host's bots and a following tab wait out.
 const playback = pagePlayback();
-// The host shows the table again for this page's own seat change, which says nothing new, so the bar keeps what it said.
-let changingSeat = false;
+// The host shows the table again for this page's own seat change or Debug panel, which says nothing new, so the bar keeps what it said.
+let lookingElsewhere = false;
 // This page's clock when the table came, which the frame needs to read the deadline on its own clock; kept when the frame is shown the table again.
 let receivedAt = 0;
 let frameReady = false;
 // The seat colours the frame was last sent, as the Pub's host sends each seat's lobby choice.
 let seatTheme = '';
 
-const bar = shallowReactive<{ table: Extract<ToPage, { type: 'table' }> | null; seat: number; following: boolean; stateView: boolean; notice: string }>({ table: null, seat, following: mode === 'following', stateView, notice: '' });
+// `failed` while the host's last word was that it could not show the table, which the notice says.
+const bar = shallowReactive<{ table: Extract<ToPage, { type: 'table' }> | null; seat: number; following: boolean; stateView: boolean; notice: string; failed: boolean }>({ table: null, seat, following: mode === 'following', stateView, notice: '', failed: false });
 
 const socket = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}${SOCKET}`);
 const send = (message: object) => socket.send(JSON.stringify(message));
@@ -105,7 +106,7 @@ function changeSeat(next: number, nextMode = mode): void {
   bar.following = mode === 'following';
   if (next === before.seat && mode === before.mode) return;
   bar.seat = seat;
-  changingSeat = true;
+  lookingElsewhere = true;
   sendSeat();
   if (next !== before.seat) reloadFrame();
 }
@@ -124,6 +125,13 @@ function answerPlayback(eventsId: number | undefined): void {
 
 function follow(): void {
   if (mode === 'following' && shown !== null && playback.playing === undefined) changeSeat(followedSeat(shown, seat));
+}
+
+// A table game's host works out every seat, so only a world's is told which seats Debug shows.
+function inspect(seats: readonly number[]): void {
+  if (bar.table?.isWorld !== true) return;
+  lookingElsewhere = true;
+  send({ type: 'inspect', seats });
 }
 
 // Until the first table comes there is no seat to show, only what the bar may say.
@@ -149,6 +157,7 @@ createApp({
           onDeal: (deal: Deal) => send({ type: 'deal', ...deal }),
           onColour: (chosenSeat: number, colour: string) => send({ type: 'colour', seat: chosenSeat, colour }),
           onEdit: (data: Json) => send({ type: 'edit', data }),
+          onInspect: inspect,
         }),
 }).mount(barRoot);
 
@@ -171,10 +180,11 @@ function answerFrame(message: Extract<ToPage, { type: 'answer' | 'unreachable' }
   else unreachable(message.requestId);
 }
 
-// The bar says what the table said, but keeps its notice through the table shown again for this page's own seat change.
+// The bar says what the table said, but keeps its notice through the table shown again for this page's own seat change or Debug panel.
 function tell(message: Extract<ToPage, { type: 'table' }>, first: boolean): void {
-  const echo = changingSeat;
-  changingSeat = false;
+  const echo = lookingElsewhere && !bar.failed;
+  lookingElsewhere = false;
+  bar.failed = false;
   const said = [seatProblem(message, first), message.notice].filter((told) => told !== undefined).join(' ');
   if (!(echo && said === '')) bar.notice = said;
 }
@@ -207,7 +217,10 @@ socket.addEventListener('message', (event) => {
   const arrived = Date.now();
   const message = JSON.parse(String(event.data)) as ToPage;
   if (message.type === 'answer' || message.type === 'unreachable') answerFrame(message);
-  else if (message.type === 'notice') bar.notice = message.notice;
+  else if (message.type === 'notice') {
+    bar.notice = message.notice;
+    bar.failed = true;
+  }
   else showTable(message, arrived);
 });
 socket.addEventListener('close', () => {
