@@ -1,35 +1,37 @@
 import { createInterface } from 'node:readline';
-import { Writable } from 'node:stream';
 
-export type Ask = (question: string, options?: { hidden?: boolean }) => Promise<string>;
+export type Ask = (question: string) => Promise<string>;
 
-export function requireOwner(command: string): void {
-  if (process.stdin.isTTY && process.stdout.isTTY) return;
-  throw new Error(`\`${command}\` makes something public, so BoardSmith's owner runs it at a terminal and answers it. A script or an agent cannot: give the owner this command to run.`);
-}
-
-export const askOwner: Ask = (question, { hidden = false } = {}) =>
+const askAtTerminal: Ask = (question) =>
   new Promise((answered, stopped) => {
-    // readline writes each key back to its output, so a hidden answer gets one that writes nothing.
-    const output = hidden ? new Writable({ write: (_chunk, _encoding, done) => done() }) : process.stdout;
-    const terminal = createInterface({ input: process.stdin, output, terminal: true });
-    // Asked only now that the terminal has stopped showing what is typed, so a quick paste stays hidden too.
-    process.stdout.write(question);
-    let answer: string | undefined;
+    const terminal = createInterface({ input: process.stdin, output: process.stdout });
+    let answer = '';
     terminal.once('SIGINT', () => terminal.close());
-    terminal.once('line', (line) => {
+    terminal.once('close', () => {
+      if (answer === '') stopped(new Error('Stopped. Nothing was made public.'));
+      else answered(answer);
+    });
+    terminal.question(question, (line) => {
       answer = line.trim();
       terminal.close();
     });
-    terminal.once('close', () => {
-      if (hidden) process.stdout.write('\n');
-      if (answer === undefined) stopped(new Error('Stopped. Nothing was made public.'));
-      else answered(answer);
-    });
   });
 
-export async function askForKeyPart(ask: Ask, ...question: Parameters<Ask>): Promise<string> {
-  const answer = await ask(...question);
-  if (answer === '') throw new Error('Part of the key was left empty. Nothing was made public.');
-  return answer;
+// Undefined where nobody can answer, such as in a script or an agent's shell.
+export const askOwner = (): Ask | undefined => (process.stdin.isTTY && process.stdout.isTTY ? askAtTerminal : undefined);
+
+export function requireSame(command: string, name: string, named: string | undefined): void {
+  if (named !== undefined && named !== name) {
+    throw new Error(`Nothing was made public. The command names ${named}, but this checkout would make ${name} public. If that is what the owner said yes to in chat, run \`${command} ${name}\`. If not, ask them first.`);
+  }
+}
+
+// Stops a mistake, such as a yes to one version releasing the next. It is no lock against someone who has the login.
+export async function requireYes(command: string, name: string, named: string | undefined, ask: Ask | undefined): Promise<void> {
+  requireSame(command, name, named);
+  if (ask !== undefined) {
+    if (!/^y(es)?$/i.test(await ask(`Make ${name} public? (yes or no) `))) throw new Error('Stopped. Nothing was made public.');
+  } else if (named === undefined) {
+    throw new Error(`Nothing was made public. \`${command}\` makes ${name} public, which BoardSmith's owner decides each time. An agent asks them in chat whether to make ${name} public, and only after their yes runs \`${command} ${name}\`.`);
+  }
 }

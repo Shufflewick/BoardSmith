@@ -10,7 +10,6 @@ import wholeNumberMath from './rules/whole-number-math.js';
 const base = {
   meta: {
     name: '@boardsmith/engine/eslint-plugin',
-    version: '0.0.1',
   },
 
   rules: {

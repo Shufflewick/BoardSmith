@@ -23,7 +23,6 @@ const recommended = () => configs.recommended[0];
 describe('plugin metadata', () => {
   it('identifies itself so ESLint can report which plugin flagged a problem', () => {
     expect(plugin.meta.name).toBe('@boardsmith/engine/eslint-plugin');
-    expect(plugin.meta.version).toBeTruthy();
   });
 });
 

@@ -1,20 +1,17 @@
-import { afterAll, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, utimesSync, writeFileSync } from 'node:fs';
-import { createServer, type Server } from 'node:http';
-import type { AddressInfo } from 'node:net';
-import { delimiter, join } from 'node:path';
+import { join } from 'node:path';
 import { boardsmithPackageRoot } from '../cli/lib/boardsmith-version.js';
 import { spawnCli } from '../cli/spawn-cli.test-helper.js';
 import { rejectionMessage } from '../testing/rejection.test-helper.js';
 import { tempTree } from '../testing/temp-tree.test-helper.js';
-import { bucketReleases, type DeployKey } from './bucket-releases.js';
+import { BUCKET } from './bucket.js';
+import type { Cloudflare } from './cloudflare.js';
 import { addToFolder, folderReleases } from './folder-releases.js';
 import { SITE } from './pages.js';
-import { BUCKET } from './r2.js';
-import { releasedVersions } from './registry.js';
 import { addRelease, packRelease } from './release.js';
-import { builtSite, deploySite, requireStartCommands, wranglerDeploy } from './site-command.js';
+import { builtSite, deploySite, requireStartCommands } from './site-command.js';
 import wrangler from './wrangler.json';
 
 // Only BoardSmith's owner deploys, from a Mac.
@@ -61,43 +58,48 @@ async function tryCommands() {
 // npm takes seconds, so it runs here, where no test timeout applies.
 const [mended, broken, worsened, untested] = WINDOWS ? [] : await tryCommands();
 
-const account = '0123456789abcdef0123456789abcdef';
+const cloudflare: Cloudflare = { account: 'account', send: async () => new Response() };
 
-async function deploy(answers: string[], check = async (): Promise<void> => {}) {
-  const uploaded: DeployKey[] = [];
-  const said: string[] = [];
-  const asked: { said: number; hidden: boolean }[] = [];
-  const left = [...answers];
+async function deploy({ named, answer, check = async () => {} }: { named?: string; answer?: string; check?: () => Promise<void> }) {
+  const did: string[] = [];
   const error = await deploySite({
-    ask: async (_question, { hidden = false } = {}) => {
-      asked.push({ said: said.length, hidden });
-      return left.shift()!;
+    named,
+    ask: answer === undefined ? undefined : async () => (did.push('asked'), answer),
+    say: (line) => did.push(/makes boardsmith\.dev public/.test(line) ? 'said it is public' : 'said it checks'),
+    open: async () => (did.push('signed in'), cloudflare),
+    check: async (using) => {
+      expect(using).toBe(cloudflare);
+      await check();
+      did.push('checked');
     },
-    say: (line) => said.push(line),
-    check,
-    upload: async (key) => void uploaded.push(key),
+    upload: async (using) => {
+      expect(using).toBe(cloudflare);
+      did.push('uploaded');
+    },
   }).then(() => undefined, (thrown: Error) => thrown.message);
-  return { uploaded, said: said.join('\n'), asked, error };
+  return { did, error };
 }
 
+const DEPLOYED = ['signed in', 'said it checks', 'checked', 'uploaded'];
+
 describe('boardsmith site deploy', () => {
-  it('puts nothing online without a whole deploy key', async () => {
-    for (const answers of [[''], [account, ''], ['yes', 'token'], ['../../user', 'token']]) {
-      expect(await deploy(answers)).toMatchObject({ uploaded: [], error: expect.stringMatching(/Nothing was/) });
+  it('says it is public, then checks and deploys when the command names the domain, or on a yes at a terminal', async () => {
+    expect(await deploy({ named: 'boardsmith.dev' })).toEqual({ error: undefined, did: ['said it is public', ...DEPLOYED] });
+    expect(await deploy({ answer: 'yes' })).toEqual({ error: undefined, did: ['said it is public', 'asked', ...DEPLOYED] });
+  });
+
+  it('does not even sign in without a yes', async () => {
+    for (const run of [{}, { named: 'example.com' }, { answer: 'no' }]) {
+      const { did, error } = await deploy(run);
+      expect(did).not.toContain('signed in');
+      expect(error).toMatch(/Nothing was made public/);
     }
   });
 
-  it('says it is public before it asks, then deploys with the key the owner pastes and never shows the token', async () => {
-    const { uploaded, said, asked, error } = await deploy([account, 'hidden-token']);
-    expect(error).toBeUndefined();
-    expect(uploaded).toEqual([{ account, token: 'hidden-token' }]);
-    expect(asked).toEqual([{ said: 1, hidden: false }, { said: 1, hidden: true }]);
-    expect(said).toMatch(/public/);
-    expect(said).not.toContain('hidden-token');
-  });
-
   it('deploys nothing when its check fails', async () => {
-    expect(await deploy([account, 'token'], async () => { throw new Error('init failed'); })).toMatchObject({ uploaded: [], error: 'init failed' });
+    const { did, error } = await deploy({ named: 'boardsmith.dev', check: async () => { throw new Error('init failed'); } });
+    expect(did).not.toContain('uploaded');
+    expect(error).toBe('init failed');
   });
 
   it('refuses before a first release, whose absence would break the home page', async () => {
@@ -113,44 +115,6 @@ describe.skipIf(WINDOWS)('the home page\'s commands before a deploy', () => {
 
   it('must each make a game that passes every check as it is', () => {
     expect(untested).toMatch(/Nothing was deployed.*fails `npx boardsmith test`.*init my-game\n.*1 test failed/s);
-  });
-});
-
-const servers: Server[] = [];
-afterAll(() => servers.forEach((server) => server.close()));
-
-// Answers as Cloudflare documents listing and reading a bucket's objects, one object to a page.
-async function cloudflare(objects: Record<string, string>): Promise<string> {
-  const at = `/client/v4/accounts/${account}/r2/buckets/${BUCKET}/objects`;
-  const server = createServer((request, response) => {
-    const url = new URL(request.url!, 'http://localhost');
-    if (request.headers.authorization !== 'Bearer token') return response.writeHead(403).end();
-    if (url.pathname !== at) {
-      const body = objects[url.pathname.slice(at.length + 1)];
-      return body === undefined ? response.writeHead(404).end() : response.end(body);
-    }
-    const keys = Object.keys(objects).filter((key) => key.startsWith(url.searchParams.get('prefix')!));
-    const index = Number(url.searchParams.get('cursor') ?? 0);
-    const result = keys.slice(index, index + 1).map((key) => ({ key, last_modified: '2027-01-01T00:00:00Z' }));
-    return response.end(JSON.stringify({ result, result_info: { cursor: String(index + 1), is_truncated: index + 1 < keys.length } }));
-  });
-  servers.push(server);
-  await new Promise<void>((ready) => server.listen(0, '127.0.0.1', ready));
-  return `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-}
-
-describe('the releases a deploy reads from the bucket', () => {
-  it('are every version there, a page at a time', async () => {
-    const releases = bucketReleases({ account, token: 'token' }, await cloudflare({ 'manifests/0.1.0.json': '{}', 'manifests/0.2.0.json': '{"a":1}', 'manifests/lock-check': '', 'tarballs/engine-0.1.0.tgz': 'tarball' }));
-    expect([...(await releasedVersions(releases)).keys()]).toEqual(['0.1.0', '0.2.0']);
-    expect(await (await releases.get('manifests/0.2.0.json'))!.text()).toBe('{"a":1}');
-    expect(await releases.head('manifests/0.3.0.json')).toBeNull();
-  });
-
-  it('cannot be read with a refused token, which is not repeated', async () => {
-    const message = await rejectionMessage(releasedVersions(bucketReleases({ account, token: 'do-not-show' }, await cloudflare({}))));
-    expect(message).toMatch(/403.*Workers R2 Storage Read/);
-    expect(message).not.toContain('do-not-show');
   });
 });
 
@@ -172,32 +136,10 @@ describe('what wrangler is told to deploy', () => {
   });
 });
 
-describe.skipIf(WINDOWS)('wrangler', () => {
-  afterAll(() => vi.unstubAllEnvs());
-
-  it('gets only the key the owner pasted, whatever else this machine has set or keeps in .env', async () => {
-    const bin = join(root, 'bin');
-    mkdirSync(bin);
-    const key = { CLOUDFLARE_ACCOUNT_ID: account, CLOUDFLARE_API_TOKEN: 'pasted' };
-    // Fails, saying what differed, unless it is run as it should be.
-    writeFileSync(join(bin, 'wrangler'), `#!/usr/bin/env node
-const { deepStrictEqual } = require('node:assert');
-deepStrictEqual(Object.fromEntries(Object.entries(process.env).filter(([name]) => /^(CLOUDFLARE|CF|WRANGLER)_/.test(name))), ${JSON.stringify(key)});
-deepStrictEqual(process.argv.slice(2, 4), ['deploy', '--env-file=/dev/null']);
-`, { mode: 0o755 });
-    vi.stubEnv('PATH', `${bin}${delimiter}${process.env.PATH}`);
-    for (const name of ['CLOUDFLARE_API_KEY', 'CLOUDFLARE_EMAIL', 'CLOUDFLARE_API_BASE_URL', 'CLOUDFLARE_API_TOKEN']) vi.stubEnv(name, 'inherited');
-
-    await expect(wranglerDeploy(root, { account, token: 'pasted' })).resolves.toBeUndefined();
-  });
-});
-
-describe('asking the owner', () => {
-  it('is refused where there is no terminal, so a script cannot answer', async () => {
-    const [site, release] = await Promise.all([spawnCli(['site', 'deploy']), spawnCli(['release'])]);
-    for (const run of [site, release]) {
-      expect(run.code).toBe(1);
-      expect(run.stderr).toMatch(/owner/);
-    }
+describe('a yes in chat', () => {
+  it('is asked for where there is no terminal, by the command as it is typed', async () => {
+    const [unnamed, misnamed] = await Promise.all([spawnCli(['site', 'deploy']), spawnCli(['site', 'deploy', 'example.com'])]);
+    expect(unnamed).toMatchObject({ code: 1, stderr: expect.stringMatching(/in chat.*`boardsmith site deploy boardsmith\.dev`/) });
+    expect(misnamed).toMatchObject({ code: 1, stderr: expect.stringMatching(/names example\.com/) });
   }, 60_000);
 });

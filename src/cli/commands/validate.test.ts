@@ -792,15 +792,15 @@ describe("#196: what validation tells an author to do next", () => {
 
   it('a table or world game is told to play it, test it and publish it', () => {
     const text = plain('stepped');
-    expect(text).toContain('boardsmith dev');
-    expect(text).toContain('boardsmith test');
-    expect(text).toContain('boardsmith publish');
+    expect(text).toContain('npx boardsmith dev');
+    expect(text).toContain('npx boardsmith test');
+    expect(text).toContain('npx boardsmith publish');
   });
 
   it('a real-time game is told to play it in two browsers', () => {
     const text = plain('realtime');
     expect(text).toContain('two browsers');
-    expect(text).toContain('boardsmith publish');
+    expect(text).toContain('npx boardsmith publish');
   });
 
   it('a run with warnings says so instead of claiming every check passed', () => {
