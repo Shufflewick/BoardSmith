@@ -138,6 +138,7 @@ describe('no test can write to the real home folder (#2256)', () => {
       console.log('left behind: ' + JSON.stringify(readdirSync(tmpdir()).filter((name) => name.startsWith('bs-test-home-'))));`;
     const run = runVitest({ globalSetup: [join(REPO, GLOBAL_SETUP)], body: SAVES_KEYS, starter: ['--input-type=module', '-e', closesThenLooks] });
 
+    expect(run.ran, run.output).toBe(true);
     expect(run.output).toContain('left behind: []');
   }, 120_000);
 

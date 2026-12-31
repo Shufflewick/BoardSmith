@@ -29,7 +29,7 @@ function gitSettings() {
   ];
 }
 
-/** Points this process, and every process it starts, at an empty home folder of its own until `restore()` or the process exits. */
+// Lasts until `restore()` or the process exits, and covers every process started meanwhile, since each inherits the variables.
 export function useTestHome() {
   const git = gitSettings();
   const home = realpathSync.native(mkdtempSync(join(tmpdir(), 'bs-test-home-')));
