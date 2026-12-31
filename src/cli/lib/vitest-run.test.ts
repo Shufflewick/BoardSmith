@@ -124,6 +124,11 @@ describe('testRunVerdict', () => {
     expect(text).toContain(`Full output: ${LOG}`);
   });
 
+  it('says no test file matched when vitest found none (#2266)', () => {
+    const text = verdict({ code: 1, signal: null }, progress(paths(), finished));
+    expect(text).toContain('No test file matched, so nothing ran, and vitest exited with code 1.');
+  });
+
   it('points at the unhandled errors when every file passed but vitest still failed the run', () => {
     const record = progress(paths('a.test.ts'), started('a.test.ts'), done('a.test.ts'), finished);
 

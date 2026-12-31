@@ -612,8 +612,7 @@ async function fixBaseHash(dir: string, path: string, base: string, fix: string)
     }
   }
   const before = await blobAtCommit(dir, base, path);
-  if (before === undefined) throw new Error(`Cannot read ${path} at ${base}. Pass --base <commit-before-fix> with the signed file.`);
-  return codeHash(before);
+  return before === undefined ? MISSING : codeHash(before);
 }
 
 export async function planFixSignoffs(dir: string, changed: Set<string>, base: string, fix: string): Promise<MergeSignoff[]> {
@@ -624,7 +623,6 @@ export async function planFixSignoffs(dir: string, changed: Set<string>, base: s
   for (const { chunk, record, path } of unaccountedFiles(project)) {
     if (!changed.has(path)) continue;
     const content = chunk.code[path];
-    if (content === MISSING) throw new Error(`Restore ${path} or reopen ${chunk.slug} to update its Build Manifest.`);
     const file = files.get(path) ?? {
       original: await fixBaseHash(dir, path, base, fix),
       entry: { path, content, chunks: [], fix, when },

@@ -56,6 +56,16 @@ describe('boardsmith test', () => {
     expect(sims.code).toBe(0);
   });
 
+  it('passes a game with no sims under --sims and says so, but not a file named that is not there (#2266)', async () => {
+    const project = await gameProject({});
+    const [none, mistyped] = await Promise.all([spawnCli(['test', '--sims'], project), spawnCli(['test', '--sims', 'tests/typo.sim.test.ts'], project)]);
+    expect(none.stdout).toContain('This game has no sims (*.sim.test.ts), so there was nothing to run.');
+    expect(none.stdout + none.stderr).not.toContain('passed');
+    expect(none.code).toBe(0);
+    expect(mistyped.stderr).toContain('No test file matched, so nothing ran');
+    expect(mistyped.code).toBe(1);
+  });
+
   async function changedGame(files: Record<string, string>, edit: (project: string, git: (...args: string[]) => void) => Promise<void>): Promise<string> {
     const project = await gameProject({ '.gitignore': 'node_modules\n', ...files });
     await fs.rm(join(project, '.boardsmith'), { recursive: true });

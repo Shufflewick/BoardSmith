@@ -123,7 +123,26 @@ export default defineUi<typeof game>({
 - A test that replaced `RealtimeShell` with a stand-in uses `realtimePage` from `@boardsmith/engine/realtime/testing`, which draws the real page. See [Testing the page](./realtime-games.md#testing-the-page).
 - Run `npm install -D @playwright/test`, for `boardsmith smoke`.
 
-**6. Check and publish.** Run `npx boardsmith verify`, then `npx boardsmith test --sims`, and for a real-time game `npx boardsmith smoke`. Publish to dev and play one whole game there, at desktop and phone width, before you publish to production.
+**6. A table game or a world takes `displayName` out of `boardsmith.json`.** Players see the `name` its rules give, and the build refuses both. Give the rules the name players should read, such as `name: 'Card Race'`. A real-time game keeps `displayName`.
+
+**7. A campaign** says in `carry` what one sitting leaves the next, in place of any store of its own:
+
+- `of` picks it from the data as it stands when the rules call `end`, so write everything to carry into the state before calling it. `after` does not run once `end` is called.
+- Give `carry` a parser for each part, `shared` for the table and `perSeat` for each player. When a game carries a new shape, its parser also reads the old one, or players lose their campaign.
+- `setup` reads it as `carried`, which is `null` on the first sitting and for a seat with nothing kept, such as a guest.
+- Test two sittings in a row: `table(...).carry()`, then `table(game, { seats, carried })`.
+
+See [Campaigns](./rules.md#campaigns-state-carried-between-sittings).
+
+**8. A persistent world** says `"backend": "world"` in `boardsmith.json`, and declares its rules with `worldRulesFor(schema)` and `rules.world`, not `rulesFor` and `rules.game`:
+
+- `seats` takes the place of `players`, and there are no game options, scenarios, tutorial or bot.
+- Each top-level field of the schema is stored on its own, a zone by the piece and a `perSeat` field by the seat, and a move loads only what it reads. Keep in one field only what is always read together. See [Partitions](./persistent-worlds.md#partitions).
+- Time is the world's clock, not `timer`: name the wakes in `worldRulesFor(schema, { wakes: wakes<{ remind: number }>() })`, have a move call `wake` with a time, and the wake move `rules.world` declares in `wakes` runs then, with nobody's page open. See [The clock](./persistent-worlds.md#the-clock).
+- `presence` holds what happens as a player arrives, departs or gives up their seat. A seat given up goes to somebody else, so `leave` clears what was theirs.
+- `end()` takes nothing, as a world has no winners.
+
+**9. Check and publish.** Run `npx boardsmith verify`, then `npx boardsmith test --sims`, and for a real-time game `npx boardsmith smoke`. Publish to dev and play one whole game there, at desktop and phone width, before you publish to production.
 
 ## The package is `@boardsmith/engine` (#2231)
 

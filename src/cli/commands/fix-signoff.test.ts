@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest';
-import { existsSync } from 'node:fs';
+import { existsSync, promises as fs } from 'node:fs';
 import { join } from 'node:path';
 import { linkGameModules } from '../../testing/installed-modules.test-helper.js';
 import { tempTree } from '../../testing/temp-tree.test-helper.js';
@@ -70,6 +70,26 @@ it('vouches for a committed fix to a shared test helper without replacing either
   expect(git(project, 'status', '--porcelain').trim()).toBe('?? design/MERGE-SIGNOFFS.md');
   await writeFiles(project, { [helper]: 'export const cards = [4, 2];\n' });
   expect((await status(project)).verifiedWithoutSignoff).toHaveLength(2);
+});
+
+it('vouches for a file a fix deleted, and for one a later fix brings back with other content (#2266)', async () => {
+  const project = await fixBranch();
+  const cards = (rest: string) => Object.fromEntries(slugs.map((slug) => [`tests/${slug}.test.ts`, `import { it, expect } from 'vitest';\nit('${slug}', () => expect(${rest}).toBe(2));\n`]));
+  await fs.rm(join(project, helper));
+  await writeFiles(project, cards('[1, 2].length'));
+  const deleted = commitAll(project, 'Inline the deck and delete the helper');
+  expect((await status(project)).verifiedWithoutSignoff).toHaveLength(2);
+
+  await signFix(project);
+
+  expect((await status(project)).verifiedWithoutSignoff).toEqual([]);
+  expect((await status(project)).signoffSharedEdits[0]).toEqual({ slug: 'deal', edits: [{ path: helper, how: 'fixed', coveredBy: deleted }] });
+  const signed = commitAll(project, 'Record the fix');
+  await writeFiles(project, { [helper]: 'export const cards = [5, 2];\n' });
+  commitAll(project, 'Bring the deck back');
+  expect((await status(project)).verifiedWithoutSignoff).toHaveLength(2);
+  await signFix(project, '--base', signed);
+  expect((await status(project)).verifiedWithoutSignoff).toEqual([]);
 });
 
 it('vouches for a fix whose affected chunks pass their tests even though their claim quotes drifted before it', async () => {
