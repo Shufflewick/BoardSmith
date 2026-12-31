@@ -971,7 +971,7 @@ describe("the dev host's table for a world with many seats", () => {
     return table;
   };
 
-  it('works out only the seats somebody looks at, and any other once it is looked at (#2267)', () => {
+  it('works out only the seats the world holds or somebody looks at (#2267)', () => {
     const table = crowded();
     expect(table.shown([3])).toMatchObject({ players: [{ seat: 3, name: 'Seat 3' }], awaiting: [3] });
     const forOne = listed;
@@ -979,8 +979,16 @@ describe("the dev host's table for a world with many seats", () => {
     expect(Object.keys(table.shown([3, 400]).frames)).toEqual(['3', '400']);
     expect(listed).toBe(2 * forOne);
     expect(Object.keys(table.shown([3]).frames)).toEqual(['3']);
-    expect(table.shown([]).frames).toEqual({});
     expect(table.shown([3, 400]).frames[400]).toMatchObject({ view: { data: { steps: 1 }, offers: { moves: [{ move: 'step', available: true }] } } });
+  });
+
+  it('still waits on a player whose tab has closed, until they give up their seat (#2267)', () => {
+    const table = crowded();
+    table.presence(5, 'arrive', 2);
+    table.presence(5, 'depart', 3);
+    expect(table.shown([3])).toMatchObject({ players: [{ seat: 3 }, { seat: 5 }], awaiting: [3, 5] });
+    table.presence(5, 'leave', 4);
+    expect(table.shown([3])).toMatchObject({ players: [{ seat: 3 }], awaiting: [3] });
   });
 
   it("works out no seat's moves to find that no bot plays (#2267)", () => {

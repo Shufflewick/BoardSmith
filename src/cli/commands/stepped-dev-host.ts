@@ -42,7 +42,7 @@ export type FromPage =
   // Whether the board holds the page while it plays back a move's events, sent after each table with events and whenever it changes, naming the last table's eventsId it was shown.
   | { readonly type: 'playback'; readonly holding: boolean; readonly eventsId?: number }
   | { readonly type: 'leave'; readonly seat: number }
-  // The seats this page's Debug panel shows, none while it is closed: a world's host works out no other seat but those open in a page.
+  // The seats this page's Debug panel shows, none while it is closed: a world's host works out no others but those the world holds.
   | { readonly type: 'inspect'; readonly seats: readonly number[] };
 
 // A tab follows whose turn it is, playing every seat no bot plays; stays on the seat in its address, or the one chosen where no bot can play; or, with Follow switched off or a seat chosen by name, plays its seat against the bots, which take each seat no tab has open (#2205, #2206).
@@ -168,6 +168,8 @@ export async function startSteppedDevHost(args: { readonly cwd: string; readonly
   let deals = 0;
   // A world that stays too big is told once in the terminal, however its size changes.
   let wasTooBig = false;
+  // Whether the last showing failed, so pages may be behind the table.
+  let unshown = false;
   const unwait = (page: (message: ToPage) => void): void => {
     clearTimeout(held.get(page));
     held.delete(page);
@@ -312,10 +314,12 @@ export async function startSteppedDevHost(args: { readonly cwd: string; readonly
         const told = [shown.notice, notice, said, ...unsettled, seated].filter((one) => one !== undefined).join(' ');
         return told === '' ? table : { ...table, notice: told };
       };
+      unshown = false;
       clock.arm(shown.nextWake === null ? null : shown.nextWake - now(), () => void runWakes());
     } catch (error) {
       // A table that could not be shown may stand in a later window than the one the deadline was set for.
       deadlines.arm(null, () => {});
+      unshown = true;
       message = (said) => ({ type: 'notice', notice: [notice, said, `The table could not be shown: ${messageOf(error)}`].filter((one) => one !== undefined).join(' ') });
     }
     for (const page of to) {
@@ -540,7 +544,8 @@ export async function startSteppedDevHost(args: { readonly cwd: string; readonly
     if (message.type === 'inspect') {
       if (!pages.has(page)) return;
       inspected.set(page, message.seats);
-      return show();
+      // The other pages' tables are as they were, unless they were last told the table could not be shown.
+      return show(undefined, unshown ? pages.keys() : [page]);
     }
     if ('seat' in message) await seatChange(message, page);
     else if (message.type === 'playback') heard(message, page);

@@ -54,7 +54,8 @@ let frameReady = false;
 // The seat colours the frame was last sent, as the Pub's host sends each seat's lobby choice.
 let seatTheme = '';
 
-const bar = shallowReactive<{ table: Extract<ToPage, { type: 'table' }> | null; seat: number; following: boolean; stateView: boolean; notice: string }>({ table: null, seat, following: mode === 'following', stateView, notice: '' });
+// `failed` while the host's last word was that it could not show the table, which the notice says.
+const bar = shallowReactive<{ table: Extract<ToPage, { type: 'table' }> | null; seat: number; following: boolean; stateView: boolean; notice: string; failed: boolean }>({ table: null, seat, following: mode === 'following', stateView, notice: '', failed: false });
 
 const socket = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}${SOCKET}`);
 const send = (message: object) => socket.send(JSON.stringify(message));
@@ -181,8 +182,9 @@ function answerFrame(message: Extract<ToPage, { type: 'answer' | 'unreachable' }
 
 // The bar says what the table said, but keeps its notice through the table shown again for this page's own seat change or Debug panel.
 function tell(message: Extract<ToPage, { type: 'table' }>, first: boolean): void {
-  const echo = lookingElsewhere;
+  const echo = lookingElsewhere && !bar.failed;
   lookingElsewhere = false;
+  bar.failed = false;
   const said = [seatProblem(message, first), message.notice].filter((told) => told !== undefined).join(' ');
   if (!(echo && said === '')) bar.notice = said;
 }
@@ -215,7 +217,10 @@ socket.addEventListener('message', (event) => {
   const arrived = Date.now();
   const message = JSON.parse(String(event.data)) as ToPage;
   if (message.type === 'answer' || message.type === 'unreachable') answerFrame(message);
-  else if (message.type === 'notice') bar.notice = message.notice;
+  else if (message.type === 'notice') {
+    bar.notice = message.notice;
+    bar.failed = true;
+  }
   else showTable(message, arrived);
 });
 socket.addEventListener('close', () => {

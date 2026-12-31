@@ -13,10 +13,11 @@ describe("the dev bar's Debug panel over a world, whose host works out only the 
   function opened() {
     const open = ref(true);
     const table = shallowRef(world.shown([1]));
+    const failed = ref(false);
     const asked: (readonly number[])[] = [];
-    const bar = mount(defineComponent(() => () => h(KeepAlive, () => (open.value ? h(DevDebugPanel, { table: table.value, onInspect: (seats: readonly number[]) => asked.push(seats) }) : null))));
+    const bar = mount(defineComponent(() => () => h(KeepAlive, () => (open.value ? h(DevDebugPanel, { table: table.value, failed: failed.value, onInspect: (seats: readonly number[]) => asked.push(seats) }) : null))));
     const tab = (name: string) => bar.findAll('[role=tab]').find((one) => one.text() === name)!.trigger('click');
-    return { bar, open, table, asked, tab };
+    return { bar, open, table, failed, asked, tab };
   }
 
   it('asks for the seats ticked while their tabs are open, and for none once the panel closes', async () => {
@@ -36,11 +37,15 @@ describe("the dev bar's Debug panel over a world, whose host works out only the 
     expect(asked.at(-1)).toEqual([]);
   });
 
-  it('says a seat is on its way until the host has worked it out', async () => {
-    const { bar, table, tab } = opened();
+  it('says a seat is on its way until the host has worked it out, or that it could not', async () => {
+    const { bar, table, failed, tab } = opened();
     await tab('Views');
     const seat = () => bar.find('[aria-label="Seat 2"]').text();
     expect(seat()).toContain('Loading this seat.');
+    failed.value = true;
+    await nextTick();
+    expect(seat()).toContain('This seat could not be shown. The bar says why.');
+    failed.value = false;
     table.value = world.shown([1, 2]);
     await nextTick();
     expect(seat()).toContain('"data"');

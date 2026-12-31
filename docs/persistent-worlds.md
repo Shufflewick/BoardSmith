@@ -536,8 +536,8 @@ it runs no `onJoin` or `onGrant`: test them with `join` and `grant` ([Testing](#
 Dev loads partitions as the platform does, with the same limit of 50 runs: a move, a pick, a wake
 and a presence handler start from what their seat sees (a wake, from what every seat sees), and
 each view and list of moves is worked out from that seat's partitions alone. So a world of hundreds of
-seats stays quick, dev works out only the seats open in a tab or ticked in the Debug panel: an error in
-another seat's view shows once you open that seat. Rules that list a
+seats stays quick, dev works out only the seats that have arrived and those ticked in the Debug panel: an
+error in another seat's view shows once you open that seat. Rules that list a
 field or reach for too much fail there with the platform's error. The one part of a seat's life dev
 does not run is a referral.
 

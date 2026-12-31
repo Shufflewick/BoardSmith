@@ -22,7 +22,7 @@ export interface DevTableShown {
   readonly moves: readonly RecordedStep[];
   // How many of the moves the table stands after: fewer than all while it has travelled back.
   readonly at: number;
-  // Every seat's in a table game, and in a world only those somebody looks at, as a world may have hundreds of seats.
+  // Every seat's in a table game, and in a world only those it holds or somebody looks at, as a world may have hundreds of seats.
   readonly frames: Readonly<Record<number, SeatFrame>>;
   // What a watcher is shown, such as a page on a world's seat the world does not hold.
   readonly watcher: SeatFrame;
@@ -385,17 +385,17 @@ export function createDevTable(game: GameRules<unknown>, options: Deal & { reado
     return { search: { id: askFor(seat), request: { view: viewOf(game.schema, state, seat), seats: deal.seats, seat, seed: `${deal.seed}:${moves.length}`, level: BOT_LEVEL } } };
   };
 
-  // What the pages are shown of where the table stands, with what the next showing tells; throws what the rules throw. Only a world leaves out the seats nobody looks at.
+  // What the pages are shown of where the table stands, with what the next showing tells; throws what the rules throw. Only a world leaves out seats: those it does not hold and nobody looks at.
   const showing = (looking?: readonly number[]): DevTableShown => {
     const position = positions[at]!;
     const everySeat = Array.from({ length: deal.seats }, (_, i) => i + 1);
-    const looked = game.world === true && looking !== undefined ? everySeat.filter((seat) => looking.includes(seat)) : everySeat;
+    const seated = game.world === true ? held() : everySeat;
+    const looked = game.world === true && looking !== undefined ? everySeat.filter((seat) => seated.includes(seat) || looking.includes(seat)) : everySeat;
     const sight = seen(position.state, looked);
     const seatOffers = sight.offers;
     const frames = Object.fromEntries(looked.map((seat) => [seat, frame(seat, position, looking?.includes(seat) === true && !heard.includes(seat) ? opening : fresh, sight)]));
     const watching = watcher(position, fresh, sight);
     const notice = notices.join(' ');
-    const seated = game.world === true ? held() : everySeat;
     const players = seated.map((seat) => ({ seat, name: bots.includes(seat) ? `Seat ${seat} (bot)` : `Seat ${seat}` }));
     return {
       seats: deal.seats,

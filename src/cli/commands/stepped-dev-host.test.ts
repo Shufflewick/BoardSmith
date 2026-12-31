@@ -834,25 +834,39 @@ describe("boardsmith dev's table for a @boardsmith/engine/stepped world with pre
     expect(shown.at(-1)).toMatchObject({ type: 'table', isWorld: true });
   });
 
-  it('works out the seats open in a page or ticked in its Debug panel, until it is unticked or its page closes (#2267)', async () => {
-    const { host, table } = await porch();
-    const seats = () => Object.keys(table().frames);
-    const page = await host.join(() => {});
+  it('works out the seats taken or ticked in a Debug panel, until it is unticked or its page closes, telling no other page (#2267)', async () => {
+    const { host, table, count } = await porch();
+    const told: ToPage[] = [];
+    const page = await host.join((message) => told.push(message));
+    const seats = () => Object.keys(told.filter((message) => message.type === 'table').at(-1)!.frames);
+    const before = count();
     await page.receive({ type: 'inspect', seats: [] });
     expect(seats()).toEqual(['1']);
     await page.receive({ type: 'inspect', seats: [2] });
     expect(seats()).toEqual(['1', '2']);
-    expect(table()).toMatchObject({ openSeats: [], moves: [], players: [] });
-    await page.receive({ type: 'inspect', seats: [] });
-    expect(seats()).toEqual(['1']);
-    await page.receive({ type: 'seat', seat: 2, mode: 'seated' });
-    expect(seats()).toEqual(['1', '2']);
-    await page.receive({ type: 'seat', seat: 1, mode: 'seated' });
-    await page.receive({ type: 'inspect', seats: [2] });
+    expect(told.at(-1)).toMatchObject({ openSeats: [], moves: [], players: [] });
+    expect(count()).toBe(before);
     page.leave();
     const next = await host.join(() => {});
-    await next.receive({ type: 'inspect', seats: [] });
-    expect(seats()).toEqual(['1']);
+    await next.receive({ type: 'seat', seat: 1, mode: 'seated' });
+    expect(Object.keys(table().frames)).toEqual(['1']);
+  });
+
+  it('shows every page the table again once a seat that cannot be shown is unticked (#2267)', async () => {
+    const cwd = steppedProject({ 'src/rules/index.ts': porchSource.replace("  moves:", "  derived: { mine: (_view, seat) => { if (seat === 2) throw new Error('no porch light'); return {}; } },\n  moves:") });
+    const host = await startSteppedDevHost({ cwd, rulesPath: join(cwd, 'src', 'rules'), seats: 2, seed: 'test', carryStore: null, bots: [], palette: [] });
+    hosts.push(host);
+    const [one, two]: ToPage[][] = [[], []];
+    const first = await host.join((message) => one!.push(message));
+    await first.receive({ type: 'seat', seat: 1, mode: 'seated' });
+    const second = await host.join((message) => two!.push(message));
+    await second.receive({ type: 'inspect', seats: [2] });
+    expect(two!.at(-1)).toMatchObject({ type: 'notice', notice: expect.stringContaining('no porch light') });
+    expect(one!.at(-1)!.type).toBe('table');
+    await first.receive({ type: 'request', requestId: 'r1', seat: 1, op: 'play', payload: { move: 'wave', picks: {}, step: 0 } });
+    expect(one!.filter((message) => message.type !== 'answer').at(-1)!.type).toBe('notice');
+    await second.receive({ type: 'inspect', seats: [] });
+    expect(one!.at(-1)).toMatchObject({ type: 'table', moves: [{ presence: 'arrive' }, { move: 'wave' }] });
   });
 
   it('never seats a page that closed before its seat message ran', async () => {
@@ -983,6 +997,7 @@ async function porch() {
   return {
     host,
     table,
+    count: () => shown.length,
     comings: () => (table().frames[1]!.view.data as { comings: string[] }).comings,
     moves: () => table().moves.map((step) => ('presence' in step ? `${step.presence} ${step.seat}` : 'move' in step ? step.move : JSON.stringify(step))),
   };
