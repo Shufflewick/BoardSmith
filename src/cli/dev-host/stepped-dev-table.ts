@@ -22,6 +22,7 @@ export interface DevTableShown {
   readonly moves: readonly RecordedStep[];
   // How many of the moves the table stands after: fewer than all while it has travelled back.
   readonly at: number;
+  // Every seat's in a table game, and in a world only those somebody looks at, as a world may have hundreds of seats.
   readonly frames: Readonly<Record<number, SeatFrame>>;
   // What a watcher is shown, such as a page on a world's seat the world does not hold.
   readonly watcher: SeatFrame;
@@ -37,7 +38,7 @@ export interface DevTableShown {
   readonly timer: Timer | null;
   // When the next wake falls due, which the dev bar lets run now: null when none is pending or the table stands back in time.
   readonly nextWake: number | null;
-  // The seats the game awaits a move from, which a tab following whose turn it is goes to.
+  // The seats with a frame that the game awaits a move from, which a tab following whose turn it is goes to.
   readonly awaiting: readonly number[];
   readonly bots: readonly number[];
   readonly botLevel: string;
@@ -323,11 +324,11 @@ export function createDevTable(game: GameRules<unknown>, options: Deal & { reado
   // A world has no winners to name.
   const endingOf = (state: TableState<unknown>): GameEnding | null => (isEnded(state) ? (state.ending ?? { winners: [] }) : null);
 
-  // What each seat is offered and shown: in a world, worked out from the partitions it sees alone, as the platform does.
-  const seen = (state: State<unknown>): Seen => {
+  // What the seats are offered and shown: in a world, worked out for each seat looked at from the partitions it sees alone, as the platform does.
+  const seen = (state: State<unknown>, looked: readonly number[]): Seen => {
     if (game.world !== true) return { tooBig: null, offers: choices(game, state), view: (audience) => view(game, state, audience as number) as { data: Json; derived: Json } };
     const world = hosted(game, state);
-    return { tooBig: tooBigFor(game, state, world.partitions, maxStateBytes), offers: Object.fromEntries(Object.keys(state.steps).map((seat) => [seat, worldChoices(game, world.resident(Number(seat)), Number(seat))])), view: world.view };
+    return { tooBig: tooBigFor(game, state, world.partitions, maxStateBytes), offers: Object.fromEntries(looked.map((seat) => [seat, worldChoices(game, world.resident(seat), seat)])), view: world.view };
   };
 
   const frame = (seat: number, { state, log }: Position, events: readonly Addressed<Json>[], { offers: seatOffers, view: viewFor }: Seen): SeatFrame => {
@@ -374,6 +375,7 @@ export function createDevTable(game: GameRules<unknown>, options: Deal & { reado
 
   // A bot seat's search, from what its seat sees, seeded by the move list so a replay finds the same move.
   const botSearch = (state: State<unknown>): Answer | { readonly search: BotSearch } | null => {
+    if (bots.length === 0) return null;
     const seatOffers = offers(game, state);
     const seat = bots.find((bot) => awaited(seatOffers[bot]!));
     if (seat === undefined) return null;
@@ -383,15 +385,17 @@ export function createDevTable(game: GameRules<unknown>, options: Deal & { reado
     return { search: { id: askFor(seat), request: { view: viewOf(game.schema, state, seat), seats: deal.seats, seat, seed: `${deal.seed}:${moves.length}`, level: BOT_LEVEL } } };
   };
 
-  // What the pages are shown of where the table stands, with what the next showing tells; throws what the rules throw.
-  const showing = (looking: readonly number[]): DevTableShown => {
+  // What the pages are shown of where the table stands, with what the next showing tells; throws what the rules throw. Only a world leaves out the seats nobody looks at.
+  const showing = (looking?: readonly number[]): DevTableShown => {
     const position = positions[at]!;
-    const sight = seen(position.state);
+    const everySeat = Array.from({ length: deal.seats }, (_, i) => i + 1);
+    const looked = game.world === true && looking !== undefined ? everySeat.filter((seat) => looking.includes(seat)) : everySeat;
+    const sight = seen(position.state, looked);
     const seatOffers = sight.offers;
-    const frames = Object.fromEntries(Array.from({ length: deal.seats }, (_, i) => [i + 1, frame(i + 1, position, looking.includes(i + 1) && !heard.includes(i + 1) ? opening : fresh, sight)]));
+    const frames = Object.fromEntries(looked.map((seat) => [seat, frame(seat, position, looking?.includes(seat) === true && !heard.includes(seat) ? opening : fresh, sight)]));
     const watching = watcher(position, fresh, sight);
     const notice = notices.join(' ');
-    const seated = game.world === true ? held() : Array.from({ length: deal.seats }, (_, i) => i + 1);
+    const seated = game.world === true ? held() : everySeat;
     const players = seated.map((seat) => ({ seat, name: bots.includes(seat) ? `Seat ${seat} (bot)` : `Seat ${seat}` }));
     return {
       seats: deal.seats,
@@ -426,7 +430,7 @@ export function createDevTable(game: GameRules<unknown>, options: Deal & { reado
     if (authored === undefined) return;
     try {
       checkGoesOn(game, positions[0]!.state);
-      showing([]);
+      showing();
     } catch (error) {
       throw new Error(`${authored} a position dev cannot show: ${error instanceof Error ? error.message : String(error)}`);
     }
@@ -446,12 +450,12 @@ export function createDevTable(game: GameRules<unknown>, options: Deal & { reado
   };
 
   return {
-    // Shown to pages looking at the seats named.
-    shown(looking: readonly number[] = []): DevTableShown {
+    // Shown to pages looking at the seats named, or at every seat when none are.
+    shown(looking?: readonly number[]): DevTableShown {
       const shown = showing(looking);
       notices = [];
       fresh = [];
-      heard = [...heard, ...looking];
+      heard = [...heard, ...(looking ?? [])];
       return shown;
     },
     // Plays the work the game waits on, or hands out a bot seat's search: null when it owes neither, or while the table stands back in time.

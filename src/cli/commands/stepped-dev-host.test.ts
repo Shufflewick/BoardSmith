@@ -679,6 +679,7 @@ describe("boardsmith dev's table for a @boardsmith/engine/stepped world with a c
     const page = await host.join((message) => {
       if (message.type === 'table' && message.moves.some((step) => 'wake' in step)) rang(message);
     });
+    await page.receive({ type: 'inspect', seats: [1] });
     await page.receive({ type: 'request', requestId: 'r1', seat: 1, op: 'play', payload: { move: 'strike', picks: {}, step: 0 } });
     expect(await rung).toMatchObject({ moves: [{ seat: 1, move: 'strike' }, { wake: 'bell', move: 'ring', args: null }], frames: { 1: { view: { data: { rung: 1 } } } } });
   });
@@ -691,6 +692,7 @@ describe("boardsmith dev's table for a @boardsmith/engine/stepped world with a c
     const told: ToPage[] = [];
     const page = await host.join((message) => told.push(message));
     const table = () => told.filter((message) => message.type === 'table').at(-1)!;
+    await page.receive({ type: 'inspect', seats: [1] });
     const strike = (requestId: string) => page.receive({ type: 'request', requestId, seat: 1, op: 'play', payload: { move: 'strike', picks: {}, step: table().frames[1]!.view.offers!.step } });
     expect(table().nextWake).toBeNull();
     await strike('r1');
@@ -756,15 +758,15 @@ describe("boardsmith dev's table for a @boardsmith/engine/stepped world too big 
     const printed = vi.spyOn(console, 'warn').mockImplementation(() => {});
     try {
       const shown = () => told.filter((message) => message.type === 'table').at(-1)!;
-      const play = (seat: number, move: string) => page.receive({ type: 'request', requestId: move, seat, op: 'play', payload: { move, picks: {}, step: shown().frames[seat]!.view.offers!.step } });
+      const play = (seat: number, move: string, step: number) => page.receive({ type: 'request', requestId: move, seat, op: 'play', payload: { move, picks: {}, step } });
       const warning = "The platform would refuse this world as it stands: what seat 2 sees of the world may take 10.00 MB, over the 7.94 MB the platform carries. For the game's developer: show each seat fewer or smaller partitions.";
       expect(shown().tooBig).toBeNull();
-      await play(2, 'stack');
+      await play(2, 'stack', 0);
       expect(shown().tooBig).toBe(warning);
-      await play(1, 'wave');
+      await play(1, 'wave', shown().frames[1]!.view.offers!.step);
       expect(shown()).toMatchObject({ at: shown().moves.length, tooBig: warning });
       expect(printed.mock.calls).toEqual([[expect.stringContaining(warning)]]);
-      await play(2, 'stack');
+      await play(2, 'stack', 1);
       expect(shown().tooBig).toContain('may take 20.00 MB');
       expect(printed).toHaveBeenCalledTimes(1);
       const back = shown().moves.findIndex((step) => 'move' in step);
@@ -830,6 +832,27 @@ describe("boardsmith dev's table for a @boardsmith/engine/stepped world with pre
     await told(5);
     expect(comings()).toEqual(['arrive 1', 'arrive 2', 'leave 1', 'arrive 1', 'depart 2']);
     expect(shown.at(-1)).toMatchObject({ type: 'table', isWorld: true });
+  });
+
+  it('works out the seats open in a page or ticked in its Debug panel, until it is unticked or its page closes (#2267)', async () => {
+    const { host, table } = await porch();
+    const seats = () => Object.keys(table().frames);
+    const page = await host.join(() => {});
+    await page.receive({ type: 'inspect', seats: [] });
+    expect(seats()).toEqual(['1']);
+    await page.receive({ type: 'inspect', seats: [2] });
+    expect(seats()).toEqual(['1', '2']);
+    expect(table()).toMatchObject({ openSeats: [], moves: [], players: [] });
+    await page.receive({ type: 'inspect', seats: [] });
+    expect(seats()).toEqual(['1']);
+    await page.receive({ type: 'seat', seat: 2, mode: 'seated' });
+    expect(seats()).toEqual(['1', '2']);
+    await page.receive({ type: 'seat', seat: 1, mode: 'seated' });
+    await page.receive({ type: 'inspect', seats: [2] });
+    page.leave();
+    const next = await host.join(() => {});
+    await next.receive({ type: 'inspect', seats: [] });
+    expect(seats()).toEqual(['1']);
   });
 
   it('never seats a page that closed before its seat message ran', async () => {
@@ -954,10 +977,12 @@ async function porch() {
   const host = await startSteppedDevHost({ cwd, rulesPath: join(cwd, 'src', 'rules'), seats: 2, seed: 'test', carryStore: null, bots: [], palette: [] });
   hosts.push(host);
   const shown: ToPage[] = [];
-  await host.join((message) => shown.push(message));
+  const viewer = await host.join((message) => shown.push(message));
+  await viewer.receive({ type: 'inspect', seats: [1] });
   const table = () => shown.filter((message) => message.type === 'table').at(-1)!;
   return {
     host,
+    table,
     comings: () => (table().frames[1]!.view.data as { comings: string[] }).comings,
     moves: () => table().moves.map((step) => ('presence' in step ? `${step.presence} ${step.seat}` : 'move' in step ? step.move : JSON.stringify(step))),
   };

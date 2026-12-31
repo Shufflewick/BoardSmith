@@ -41,7 +41,9 @@ export type FromPage =
   | { readonly type: 'seat'; readonly seat: number; readonly mode: SeatMode }
   // Whether the board holds the page while it plays back a move's events, sent after each table with events and whenever it changes, naming the last table's eventsId it was shown.
   | { readonly type: 'playback'; readonly holding: boolean; readonly eventsId?: number }
-  | { readonly type: 'leave'; readonly seat: number };
+  | { readonly type: 'leave'; readonly seat: number }
+  // The seats this page's Debug panel shows, none while it is closed: a world's host works out no other seat but those open in a page.
+  | { readonly type: 'inspect'; readonly seats: readonly number[] };
 
 // A tab follows whose turn it is, playing every seat no bot plays; stays on the seat in its address, or the one chosen where no bot can play; or, with Follow switched off or a seat chosen by name, plays its seat against the bots, which take each seat no tab has open (#2205, #2206).
 export type SeatMode = 'following' | 'seated' | 'againstBots';
@@ -152,6 +154,8 @@ export async function startSteppedDevHost(args: { readonly cwd: string; readonly
   // Whether any page has yet said its seat.
   let watched = false;
   const modes = new Map<(message: ToPage) => void, SeatMode>();
+  // The seats each page's Debug panel shows, which nobody sits in by looking at them.
+  const inspected = new Map<(message: ToPage) => void, readonly number[]>();
   // The seats of tabs closed a moment ago, which no bot takes before the grace, as a reloaded tab comes back to its seat.
   const closing = new Map<number, ReturnType<typeof setTimeout>>();
   const departing = new Map<number, ReturnType<typeof setTimeout>>();
@@ -296,7 +300,7 @@ export async function startSteppedDevHost(args: { readonly cwd: string; readonly
       const unsettled = await settle();
       const seated = await seatBots();
       const openSeats = [...new Set(pages.values())].filter((seat) => seat !== null).sort((a, b) => a - b);
-      const shown = await call('shown', openSeats);
+      const shown = await call('shown', [...openSeats, ...[...inspected.values()].flat()]);
       standing = shown.moves.slice(0, shown.at);
       if (shown.tooBig !== null && !wasTooBig) console.warn(styleText('yellow', `  [boardsmith dev] ${shown.tooBig}`));
       wasTooBig = shown.tooBig !== null;
@@ -533,6 +537,11 @@ export async function startSteppedDevHost(args: { readonly cwd: string; readonly
   const handle = async (message: FromPage, page: (message: ToPage) => void): Promise<void> => {
     if (message.type === 'request') return answer(message, page);
     if (message.type === 'save') return show(`Saved ${await save()}; \`boardsmith test\` replays it.`);
+    if (message.type === 'inspect') {
+      if (!pages.has(page)) return;
+      inspected.set(page, message.seats);
+      return show();
+    }
     if ('seat' in message) await seatChange(message, page);
     else if (message.type === 'playback') heard(message, page);
     else if (message.type === 'wake') await runNextWake(message.at);
@@ -562,6 +571,7 @@ export async function startSteppedDevHost(args: { readonly cwd: string; readonly
           const seat = pages.get(page);
           pages.delete(page);
           modes.delete(page);
+          inspected.delete(page);
           if (typeof seat === 'number' && !showing(seat) && [...modes.values()].includes('againstBots')) {
             clearTimeout(closing.get(seat));
             closing.set(
