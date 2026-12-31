@@ -174,7 +174,7 @@ describe('roles, never models (#454)', () => {
 
   it.each(SKILL_FILES)('%s runs BoardSmith with npx, as a new author has it only in the game (#2255)', (file) => {
     const text = skillMarkdown(file);
-    const fenced = [...text.matchAll(/^ *```[\s\S]*?^ *```/gm)].flatMap(([block]) => block.match(/^ *(?:\$ )?boardsmith [a-z].*/gm) ?? []);
+    const fenced = [...text.matchAll(/^ *```[\s\S]*?^ *```/gm)].flatMap(([block]) => block.match(/(?:^ *(?:\$ )?|&& *)boardsmith [a-z].*/gm) ?? []);
     // Each step and paragraph on one line; a command only named, as in "`boardsmith test` checks this", may stay bare.
     const lines = text.replace(/\n(?!\s*\n| *(?:\d+\.|[-*]) ) */g, ' ');
     const told = /(?:^ *\d+\. (?:\*\*)?(?:[^`\n]*\*\* — )?|\b(?:[Rr]un|[Tt]hen|[Ww]ith|again in) )`boardsmith [^`]*`|`boardsmith [^`]*` as the last command/gm;

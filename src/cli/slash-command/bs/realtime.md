@@ -145,7 +145,7 @@ returns no findings for a real-time game and says so.
 A real-time game has no bot-opponent chunk: `bs-build-bot` builds table bots only, and
 `boardsmith validate` asks no bot of it, so never insert one. Its bot, if it has one, is the
 optional `botInput` on `realtimeGame` (`node_modules/@boardsmith/engine/docs/realtime-games.md`), which
-`boardsmith dev --bot <seat>` plays; `dev` refuses `--bot` for a game without it.
+`npx boardsmith dev --bot <seat>` plays; `dev` refuses `--bot` for a game without it.
 
 ## Running the Game: Playtest, Design Review, Final Acceptance
 

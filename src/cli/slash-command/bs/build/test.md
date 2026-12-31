@@ -9,7 +9,7 @@ failure, only the tool output the commands themselves produce.
 
 Run the following as ONE numbered sequence immediately after `build` completes. Do not skip
 steps, do not reorder them, and do not treat an earlier step's pass as license to skip a later
-one. The type check is not a step of its own: it is part of the last step, `boardsmith verify
+one. The type check is not a step of its own: it is part of the last step, `npx boardsmith verify
 --chunk <slug>`, which runs it with the chunk's tests and records the result. The build,
 `boardsmith validate` and `boardsmith verify`'s verbs check run when the chunk lands on `main`, not here;
 the whole suite runs here once, in item 4, with the engine's own checks. A failure at any step STOPS the sequence with an actionable message (what failed, the exact
@@ -27,7 +27,7 @@ below); it does not get silently worked around here.
    test `build` wrote and saw fail before its fix, or a measurement test `repair` wrote and saw fail
    before its cap (`build/spec.md` "Persistence"). This step re-runs them and requires them all
    GREEN. Run them with `npx boardsmith test <pattern>`, naming this chunk's test files.
-   Generated projects carry no npm scripts on purpose: `boardsmith test`
+   Generated projects carry no npm scripts on purpose: `npx boardsmith test`
    is the one way to run a game's tests, so `npm test` will fail with "Missing script".
 
    Two failure modes here are NOT ordinary red-routes-to-`repair` and must be surfaced instead of

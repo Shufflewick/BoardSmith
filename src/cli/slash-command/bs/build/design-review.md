@@ -145,7 +145,7 @@ fallback, if no browser tool is otherwise available: Playwright headless, from t
 `@playwright/test`, or, when the game does not list it, from a copy installed in a temporary folder
 outside the project (`npm install @playwright/test`, then `npx playwright install chromium`, both
 run there), so the review changes nothing in the game — launch Chromium
-with `channel: 'chromium'`, the build `boardsmith install-browser` downloads,
+with `channel: 'chromium'`, the build `npx boardsmith install-browser` downloads,
 `page.goto()` the address `boardsmith dev` printed, with `?seat=1` added, use `page.frames()` to reach the table
 iframe, then screenshot each of the 6 combinations from there.
 
