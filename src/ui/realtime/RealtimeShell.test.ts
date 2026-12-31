@@ -792,6 +792,12 @@ describe('RealtimeShell under a host: its names (#2012) and its bar (#2085)', ()
     expect(shell.get('[data-testid="bs-realtime-status"]').text()).toBe(said);
   });
 
+  it('tells a seat a bot plays from a player whose name says they are one (#2271)', async () => {
+    const shell = await hosted(['Sam', 'Sam (bot)'], { ...shove, botInput: () => ({ move: 'down' as const }) });
+    await step({}, [1]);
+    expect(names(shell)).toEqual(['Sam (bot) (seat 1)', 'Sam (bot) (seat 2)']);
+  });
+
   it('tells a winner called "You" from the reader by seat, in the ending line as in the list (#2271)', async () => {
     const shell = await hosted(['Ada', 'You'], { ...shove, outcome: () => ({ winners: [2] }) });
     expect([names(shell), shell.get('[data-testid="bs-realtime-status"]').text()]).toEqual([['Ada', 'You (seat 2)'], 'Game over. You (seat 2) wins.']);
