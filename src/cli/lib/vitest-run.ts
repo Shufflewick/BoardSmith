@@ -128,6 +128,12 @@ function finishedRun(end: VitestEnd, progress: TestProgress, files: string[], sh
   }
   const failed = files.filter((f) => progress.done.get(f) === 'failed');
   if (failed.length > 0) return [`Tests failed in ${plural(failed.length, 'file', 'files')}:`, ...failed.map(show)];
+  if (end.code !== 0 && files.length === 0) {
+    return [
+      `No test file matched, so nothing ran, and vitest exited with code ${end.code}.`,
+      'Check the file names you gave, or look for an error of its own in the output.',
+    ];
+  }
   if (end.code !== 0) {
     return [
       `Every test file passed, but vitest exited with code ${end.code}: it reported errors outside any test.`,

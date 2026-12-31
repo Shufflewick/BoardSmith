@@ -54,7 +54,7 @@ export async function testCommand(patterns: string[], options: TestOptions): Pro
   }
 
   if (context === 'standalone') await runEngineChecks(cwd, patterns, options);
-  await reportPassed(cwd, run.progress.files, options);
+  await reportPassed(cwd, patterns, run.progress.files, options);
 }
 
 // A whole run of a @boardsmith/engine/stepped game's tests also runs the checks every such game needs, which ship here rather than in each game.
@@ -69,9 +69,12 @@ async function runEngineChecks(cwd: string, patterns: readonly string[], options
   for (const line of passed ?? []) console.log(styleText('green', `  ${line}`));
 }
 
-async function reportPassed(cwd: string, files: string[] | undefined, options: TestOptions): Promise<void> {
+async function reportPassed(cwd: string, patterns: readonly string[], files: string[] | undefined, options: TestOptions): Promise<void> {
   if (files?.length === 0 && options.changed !== undefined) {
     explainNoRelatedTests(cwd, await changedFiles(cwd, options.changed), options.changed);
+  } else if (files?.length === 0) {
+    const noSims = options.sims && patterns.length === 0;
+    console.log(styleText('green', noSims ? '\nThis game has no sims (*.sim.test.ts), so there was nothing to run.\n' : '\nNo test file matched, so no test ran.\n'));
   } else {
     console.log(styleText('green', '\nAll tests passed!\n'));
   }
@@ -115,6 +118,8 @@ function vitestArgs(patterns: string[], options: TestOptions): string[] {
   const args: string[] = [];
   if (options.browser) args.push('--config', BROWSER_SUITE_CONFIG);
   if (options.sims) args.push('--mode', SIM_MODE);
+  // A file named that is not there still fails.
+  if (options.sims && patterns.length === 0) args.push('--passWithNoTests');
   if (options.coverage) args.push('--coverage');
   // passWithNoTests: a run of no test is judged by explainNoRelatedTests, which names the files.
   if (options.changed !== undefined) args.push('--changed', options.changed, '--passWithNoTests');
