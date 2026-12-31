@@ -54,14 +54,16 @@ export async function addToBucket(bucket: Bucket): Promise<AddFile> {
         `Add an indefinite bucket lock rule with no prefix to ${BUCKET} in the Cloudflare dashboard, then run the release again.`,
     );
   }
-  return async (key, bytes) => {
+  const holds = async (key: string, bytes: Buffer): Promise<boolean> => {
     const there = await read(bucket, `/objects/${key}`);
-    if (there !== null) {
-      if (!Buffer.from(await there.arrayBuffer()).equals(bytes)) throw alreadyReleased(key);
-      return;
-    }
-    // Were the file added by another release since that read, the lock would refuse this.
+    if (there === null) return false;
+    if (!Buffer.from(await there.arrayBuffer()).equals(bytes)) throw alreadyReleased(key);
+    return true;
+  };
+  return async (key, bytes) => {
+    if (await holds(key, bytes)) return;
     const added = await bucket.send(at(`/objects/${key}`), { method: 'PUT', body: new Uint8Array(bytes) });
-    if (!added.ok) throw refused(`add ${key}`, added.status);
+    // Looked at again, since the lock refuses a file that another release added in between.
+    if (!added.ok && !(await holds(key, bytes))) throw refused(`add ${key}`, added.status);
   };
 }

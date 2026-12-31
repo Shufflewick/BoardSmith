@@ -3,7 +3,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { delimiter, join } from 'node:path';
-import { deployWorker, HOST, signIn } from './cloudflare.js';
+import { deployWorker, HOST, requireFree, signIn } from './cloudflare.js';
 import { rejectionMessage } from '../testing/rejection.test-helper.js';
 import { tempTree } from '../testing/temp-tree.test-helper.js';
 
@@ -55,7 +55,8 @@ describe.skipIf(WINDOWS)("wrangler's login", () => {
   afterEach(() => vi.unstubAllEnvs());
 
   it('is the one used, whatever else this machine has set or keeps in .env, on the account that holds the site', async () => {
-    wranglerIs('signed-in', {}, TOKEN, PRINTS_TOKEN);
+    vi.stubEnv('XDG_CONFIG_HOME', '/where/wrangler/keeps/it');
+    wranglerIs('signed-in', {}, TOKEN, `deepStrictEqual(process.env.XDG_CONFIG_HOME, '/where/wrangler/keeps/it');\n${PRINTS_TOKEN}`);
     const { api, asked } = await cloudflare([{ name: 'example.com', account: { id: 'another' } }, { name: HOST, account: { id: account } }]);
     const signedIn = await signIn(root, api);
     expect(signedIn.account).toBe(account);
@@ -70,8 +71,10 @@ describe.skipIf(WINDOWS)("wrangler's login", () => {
     expect(cannotSee).toMatch(/cannot see boardsmith\.dev.*wrangler login/);
     expect(cannotSee).not.toContain('wranglers-token');
 
-    wranglerIs('signed-out', {}, TOKEN, "console.error('Not logged in.'); process.exit(1);");
-    expect(await rejectionMessage(signIn(root, api))).toMatch(/Nothing was made public.*wrangler login/);
+    wranglerIs('signed-out', {}, TOKEN, `${PRINTS_TOKEN} console.error('Not logged in.'); process.exit(1);`);
+    const signedOut = await rejectionMessage(signIn(root, api));
+    expect(signedOut).toMatch(/Nothing was made public.*Not logged in\./s);
+    expect(signedOut).not.toContain('wranglers-token');
   });
 
   it('deploys the site to that account, whose ID is left out of what wrangler says', async () => {
@@ -84,5 +87,26 @@ describe.skipIf(WINDOWS)("wrangler's login", () => {
     wranglerIs('fails', { CLOUDFLARE_ACCOUNT_ID: account }, deploy, `console.error('/accounts/${account} failed'); process.exit(1);`);
     expect(await rejectionMessage(deployWorker(root, { account }, (line) => said.push(line)))).toMatch(/stopped with code 1/);
     expect(said.at(-1)).toBe('/accounts/<account> failed');
+  });
+});
+
+describe('the domain a deploy takes', () => {
+  const serving = (service: string | undefined, status = 200) => ({ send: async () => Response.json({ result: service === undefined ? [] : [{ hostname: HOST, service }] }, { status }) });
+  const nowhere = async () => { throw Object.assign(new Error('not found'), { code: 'ENOTFOUND' }); };
+  const somewhere = async () => ({ address: '192.0.2.1' });
+
+  it('is free when nothing answers there, or when the site already does', async () => {
+    await expect(requireFree(serving(undefined), nowhere)).resolves.toBeUndefined();
+    await expect(requireFree(serving('boardsmith-dev'), somewhere)).resolves.toBeUndefined();
+  });
+
+  it('is never taken from something else, since wrangler takes it without asking', async () => {
+    expect(await rejectionMessage(requireFree(serving('another-worker'), somewhere))).toMatch(/Nothing was deployed.*another-worker/);
+    expect(await rejectionMessage(requireFree(serving(undefined), somewhere))).toMatch(/Nothing was deployed.*DNS/);
+  });
+
+  it('is not guessed at when Cloudflare or DNS cannot say', async () => {
+    expect(await rejectionMessage(requireFree(serving(undefined, 403), nowhere))).toMatch(/Nothing was deployed.*403/);
+    expect(await rejectionMessage(requireFree(serving(undefined), async () => { throw Object.assign(new Error('offline'), { code: 'EAI_AGAIN' }); }))).toMatch(/offline/);
   });
 });

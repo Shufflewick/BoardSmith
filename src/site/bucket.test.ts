@@ -64,10 +64,14 @@ describe('adding a release to the bucket', () => {
     }
   });
 
-  it('stops when the lock refuses a file that another release added since it looked', async () => {
-    const r2 = bucket({ onRead: (objects, key) => objects.set(key, 'other') });
-    expect(await rejectionMessage(addToBucket(r2).then((add) => addRelease(release, add)))).toMatch(/refused to add tarballs/);
-    expect(r2.released()).toEqual({ [TARBALL]: 'other' });
+  it('looks again when the lock refuses a file that another release added since it looked', async () => {
+    const other = bucket({ onRead: (objects, key) => objects.set(key, 'other') });
+    expect(await rejectionMessage(addToBucket(other).then((add) => addRelease(release, add)))).toMatch(/already released/);
+    expect(other.released()).toEqual({ [TARBALL]: 'other' });
+
+    const same = bucket({ onRead: (objects, key) => objects.set(key, key === TARBALL ? 'tarball' : 'manifest') });
+    await addRelease(release, await addToBucket(same));
+    expect(same.wrote).toEqual([]);
   });
 
   it('never adds a manifest when its tarball could not be added', async () => {

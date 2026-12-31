@@ -10,7 +10,7 @@ import { PACKAGE_NAME } from '../cli/lib/project-paths.js';
 import { resolveUserPath } from '../cli/lib/user-path.js';
 import { askOwner, requireYes, type Ask } from './ask-owner.js';
 import { bucketReleases } from './bucket.js';
-import { deployWorker, HOST, signIn, type Cloudflare } from './cloudflare.js';
+import { deployWorker, HOST, requireFree, signIn, type Cloudflare } from './cloudflare.js';
 import { folderReleases } from './folder-releases.js';
 import { buildSite, SITE, START_COMMANDS } from './pages.js';
 import { releasedVersions, type Releases } from './registry.js';
@@ -89,7 +89,7 @@ export interface DeployRun {
 }
 
 export async function deploySite({ named, ask, say, open, check, upload }: DeployRun): Promise<void> {
-  say(`Deploying makes ${HOST} public: the home page, the docs, and every version of BoardSmith that has been released. It takes the place of whatever is there now.\n`);
+  say(`Deploying makes ${HOST} public: the home page, the docs, and every version of BoardSmith that has been released.\n`);
   await requireYes('boardsmith site deploy', HOST, named, ask);
   const cloudflare = await open();
   say('Building the site and running the home page\'s commands against a private copy of it...');
@@ -100,13 +100,14 @@ export async function deploySite({ named, ask, say, open, check, upload }: Deplo
 export async function deploySiteCommand(named: string | undefined): Promise<void> {
   const root = process.cwd();
   validateRepoRoot(root);
+  await requireMerged(root);
   await deploySite({
     named,
     ask: askOwner(),
     say: console.log,
     open: () => signIn(root),
     check: async (cloudflare) => {
-      await requireMerged(root);
+      await requireFree(cloudflare);
       await buildSite(root, builtSite(root));
       await requireStartCommands(builtSite(root), bucketReleases(cloudflare));
     },

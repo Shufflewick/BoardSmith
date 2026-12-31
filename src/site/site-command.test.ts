@@ -136,9 +136,23 @@ describe('what wrangler is told to deploy', () => {
   });
 });
 
-describe('a yes in chat', () => {
-  it('is asked for where there is no terminal, by the command as it is typed', async () => {
-    const [unnamed, misnamed] = await Promise.all([spawnCli(['site', 'deploy']), spawnCli(['site', 'deploy', 'example.com'])]);
+describe('boardsmith site deploy, as it is typed where there is no terminal', () => {
+  const git = (cwd: string, ...args: string[]) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', ...args], { cwd, stdio: 'pipe' });
+
+  it('refuses a checkout that is not merged, and then asks for a yes in chat to the domain', async () => {
+    const checkout = join(root, 'checkout');
+    mkdirSync(join(checkout, 'src', 'stepped'), { recursive: true });
+    writeFileSync(join(checkout, 'package.json'), '{}');
+    git(checkout, 'init', '-q', '-b', 'main');
+    const draft = await spawnCli(['site', 'deploy'], checkout);
+    expect(draft).toMatchObject({ code: 1, stderr: expect.stringMatching(/uncommitted/) });
+
+    git(checkout, 'add', 'package.json');
+    git(checkout, 'commit', '-q', '-m', 'one');
+    git(root, 'clone', '-q', '--bare', checkout, join(root, 'origin.git'));
+    git(checkout, 'remote', 'add', 'origin', join(root, 'origin.git'));
+    const unnamed = await spawnCli(['site', 'deploy'], checkout);
+    const misnamed = await spawnCli(['site', 'deploy', 'example.com'], checkout);
     expect(unnamed).toMatchObject({ code: 1, stderr: expect.stringMatching(/in chat.*`boardsmith site deploy boardsmith\.dev`/) });
     expect(misnamed).toMatchObject({ code: 1, stderr: expect.stringMatching(/names example\.com/) });
   }, 60_000);
