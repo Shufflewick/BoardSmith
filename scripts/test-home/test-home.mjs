@@ -1,5 +1,5 @@
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -19,21 +19,33 @@ export function playwrightBrowsers() {
 function gitSettings() {
   const read = (...args) => (spawnSync('git', ['config', '--global', '--includes', '--type=path', '--null', ...args], { encoding: 'utf8' }).stdout ?? '').split('\0').slice(0, -1);
   const [excludesFile = join(process.env.XDG_CONFIG_HOME || join(homedir(), '.config'), 'git', 'ignore')] = read('--get', 'core.excludesFile');
-  return [
-    ['core.excludesFile', excludesFile],
+  const settings = [
     // An empty one takes back the trust given above it, so order and empties are kept.
     ...read('--get-all', 'safe.directory').map((folder) => ['safe.directory', folder]),
     // Git refuses to commit for nobody, and tests commit.
     ['user.name', 'BoardSmith Tests'],
     ['user.email', 'tests@example.com'],
   ];
+  return { excludesFile, settings };
 }
 
 // Lasts until `restore()` or the process exits, and covers every process started meanwhile, since each inherits the variables.
 export function useTestHome() {
-  const git = gitSettings();
+  const { excludesFile, settings } = gitSettings();
   const home = realpathSync.native(mkdtempSync(join(tmpdir(), 'bs-test-home-')));
-  for (const [name, value] of git) execFileSync('git', ['config', '--file', join(home, '.gitconfig'), '--add', name, value]);
+  let before = {};
+  const restore = () => {
+    process.off('exit', restore);
+    setVariables(before);
+    rmSync(home, { recursive: true, force: true, maxRetries: 15, retryDelay: 200 });
+  };
+  // For a run that never gets to restore(): one that fails while it sets up, or whose teardowns vitest skips once one throws, which is how the guards fail a run.
+  process.once('exit', restore);
+
+  // A copy where git looks unasked, so no test reads the real one.
+  mkdirSync(join(home, '.config', 'git'), { recursive: true });
+  if (existsSync(excludesFile)) writeFileSync(join(home, '.config', 'git', 'ignore'), readFileSync(excludesFile));
+  for (const [name, value] of settings) execFileSync('git', ['config', '--file', join(home, '.gitconfig'), '--add', name, value]);
 
   const variables = {
     ...Object.fromEntries(Object.keys(process.env).filter((name) => NAMES_A_PLACE.test(name)).map((name) => [name, undefined])),
@@ -49,15 +61,8 @@ export function useTestHome() {
     for (const dir of [variables.APPDATA, variables.LOCALAPPDATA]) mkdirSync(dir, { recursive: true });
   }
 
-  const before = Object.fromEntries(Object.keys(variables).map((name) => [name, process.env[name]]));
+  before = Object.fromEntries(Object.keys(variables).map((name) => [name, process.env[name]]));
   setVariables(variables);
-  const restore = () => {
-    process.off('exit', restore);
-    setVariables(before);
-    rmSync(home, { recursive: true, force: true, maxRetries: 15, retryDelay: 200 });
-  };
-  // For a run that never gets to restore(): vitest skips the teardowns left once one throws, which is how the guards fail a run.
-  process.once('exit', restore);
   return { home, restore };
 }
 
