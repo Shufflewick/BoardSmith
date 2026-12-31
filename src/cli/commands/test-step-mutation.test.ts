@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, onTestFinished } from 'vitest';
 import { promises as fs } from 'node:fs';
 import { dirname, join } from 'node:path';
+import { compileTemplate, parse as parseSfc } from 'vue/compiler-sfc';
 import {
   collectMutants,
   generateMutants,
@@ -17,6 +18,7 @@ import {
   writeRunConfig,
 } from './test-step-mutation.js';
 import { parseSource } from './test-step-ast.js';
+import { decodeMappings } from './test-step-coverage.js';
 import { tempTree } from '../../testing/temp-tree.test-helper.js';
 import { writeFakeTool } from '../lib/fake-tool.test-helper.js';
 import { designProjectFixtures } from './design-project.test-helper.js';
@@ -147,6 +149,61 @@ const big = computed(() => props.n > 3);
       '3: 5 -> 6',
       '3: 5 -> 4',
     ]);
+  });
+});
+
+describe('generateMutants on a template expression written with HTML entities (#2259)', () => {
+  const component = (template: string) => `<template>\n  ${template}\n</template>\n`;
+  const compiled = (source: string) => {
+    const { descriptor, errors } = parseSfc(source);
+    expect(errors).toEqual([]);
+    const result = compileTemplate({ source: descriptor.template!.content, filename: 'Label.vue', id: 'label' });
+    expect(result.errors).toEqual([]);
+    return result.code;
+  };
+  const mutantsOf = (template: string) =>
+    generateMutants('src/ui/Label.vue', component(template), lines(1, 2, 3, 4)).map((m) => ({ ...m, code: compiled(m.source) }));
+
+  it.each([
+    ['a double-quoted attribute', '<p :title="ok === &quot;x&quot; ? 1 : 0" />'],
+    ['a single-quoted attribute', "<p :title='ok === &#34;x&#34; ? 1 : 0' />"],
+    ['an interpolation', '<p>{{ ok === &quot;x&quot; ? 1 : 0 }}</p>'],
+  ])('makes the right change in %s, and each mutant still compiles', (_, template) => {
+    const mutants = mutantsOf(template);
+    expect(mutants.map((m) => m.description)).toEqual(['condition negated', '=== -> !==', '1 -> 2', '1 -> 0', '0 -> 1']);
+    const expected = ['!(_ctx.ok === "x") ? 1 : 0', '_ctx.ok !== "x" ? 1 : 0', '_ctx.ok === "x" ? 2 : 0', '_ctx.ok === "x" ? 0 : 0', '_ctx.ok === "x" ? 1 : 1'];
+    mutants.forEach((m, i) => expect(m.code).toContain(expected[i]));
+  });
+
+  it('changes only the expression, and swaps an operator written with entities', () => {
+    const [and] = mutantsOf('<p :title="a &amp;&amp; b">x &amp; y</p>');
+    expect(and.description).toBe('&& -> ||');
+    expect(and.source).toBe(component('<p :title="a || b">x &amp; y</p>'));
+    const [or] = mutantsOf("<p :title='a || b === &#39;&amp;amp;&#39;' />");
+    expect(or.code).toContain("_ctx.a && _ctx.b === '&amp;'");
+  });
+
+  it('keeps an unquoted attribute whole', () => {
+    expect(mutantsOf('<p :title=a&gt;1 />').map((m) => m.code)).toEqual([
+      expect.stringContaining('_ctx.a>=1'),
+      expect.stringContaining('_ctx.a>2'),
+      expect.stringContaining('_ctx.a>0'),
+    ]);
+  });
+
+  it('places each mutant at its own line, at its column with the entities decoded', () => {
+    const template = '<p :title="a === &quot;x&quot; ? 1 :\n b &amp;&amp; 7" />';
+    const at = mutantsOf(template).map((m) => `${m.line}:${m.column} ${m.description}`);
+    expect(at).toEqual(['2:13 condition negated', '2:13 === -> !==', '2:25 1 -> 2', '2:25 1 -> 0', '3:1 && -> ||', '3:6 7 -> 8', '3:6 7 -> 6']);
+  });
+
+  it("gives a mutant the position Vue's source map gives its code, so coverage finds the tests that run it", () => {
+    const template = '<p :title="a === &quot;x&quot; || b > 1" />';
+    const { descriptor } = parseSfc(component(template));
+    const { map } = compileTemplate({ source: descriptor.template!.content, filename: 'Label.vue', id: 'label' });
+    const mapped = decodeMappings(map!.mappings).flat().map(([, line, column]) => `${line + 1}:${column}`);
+    const { line, column } = mutantsOf(template).find((m) => m.description === '> -> >=')!;
+    expect(mapped).toContain(`${line}:${column}`);
   });
 });
 

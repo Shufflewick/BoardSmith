@@ -12,7 +12,7 @@ import {
   type ParsedSource,
   type TestBlock,
 } from './test-step-ast.js';
-import { codeRegions } from './test-step-sfc.js';
+import { codeRegions, type Edit } from './test-step-sfc.js';
 import type { ChunkTestFile, TestStepFinding } from './test-step-check.js';
 import { COVERAGE_SETUP, coverageEnv, readCoverage, testKeyOf, type FileCoverage } from './test-step-coverage.js';
 import { GLOBAL_SETUP_MARK, REACH_SETUP, reachEnv, readReach } from './test-step-reach.js';
@@ -60,8 +60,6 @@ const TYPE_CONTEXTS = new Set([
 ]);
 
 const FUNCTION_TYPES = new Set(['FunctionDeclaration', 'FunctionExpression', 'ArrowFunctionExpression']);
-
-type Edit = [from: number, to: number, replacement: string];
 
 interface MutationSite {
   node: AstNode;
@@ -157,29 +155,22 @@ interface MutantSite {
 }
 
 function mutationSites(file: string, source: string, lines: ReadonlySet<number>): MutantSite[] {
-  const found: Array<Omit<MutantSite, 'column'> & { start: number; order: number }> = [];
+  const found: MutantSite[] = [];
   for (const region of codeRegions(file, source)) {
     const { ast, tokens } = parseSource(region.text, file);
     walk(ast, (node, ancestors) => {
       const line = region.firstLine + node.loc.start.line - 1;
       const mutator = MUTATORS[node.type];
       if (!mutator || !lines.has(line)) return;
+      // Not the edit's offset: Vue's source map counts columns with an expression's entities decoded.
+      const column = node.loc.start.column + (node.loc.start.line === 1 ? region.firstColumn : 0);
       const changes = mutator({ node, ancestors, source: region.text, tokens }) ?? [];
       for (const change of Array.isArray(changes) ? changes : [changes]) {
-        const [from, to, replacement] = change.edit;
-        found.push({
-          start: region.offset + node.range[0],
-          order: found.length,
-          line,
-          description: change.description,
-          edit: [region.offset + from, region.offset + to, replacement],
-        });
+        found.push({ line, column, description: change.description, edit: region.inFile(change.edit) });
       }
     });
   }
-  return found
-    .sort((a, b) => a.line - b.line || a.start - b.start || a.order - b.order)
-    .map(({ line, start, description, edit }) => ({ line, column: start - source.lastIndexOf('\n', start - 1) - 1, description, edit }));
+  return found.sort((a, b) => a.line - b.line || a.column - b.column);
 }
 
 const mutantAt = (file: string, source: string, { line, column, description, edit: [from, to, replacement] }: MutantSite): Mutant => ({
