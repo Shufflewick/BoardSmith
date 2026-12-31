@@ -18,10 +18,11 @@ export function table<G, T>(game: G, first: State<T>) {
     shown = Promise.all([...seats].map(([seat, page]) => page.show(sent({ ...view(rules, state, seat), offers: choices(rules, state)[seat], canUndo: canUndo(rules, state, rows, seat) === true }) as TableView)));
     return shown;
   };
+  // A browser copies what a page posts with structuredClone, which cannot copy Vue's proxies.
   const link = (seat: number): TableLink => ({
-    nextPick: async (partial) => sent(nextPick(rules, state, { seat, ...partial })),
+    nextPick: async (partial) => sent(nextPick(rules, state, { seat, ...structuredClone(partial) })),
     play: async (submission) => {
-      const played = play(rules, state, { seat, ...submission });
+      const played = play(rules, state, { seat, ...structuredClone(submission) });
       if (!played.ok) return played;
       state = played.state;
       rows = [...rows, played.undo];

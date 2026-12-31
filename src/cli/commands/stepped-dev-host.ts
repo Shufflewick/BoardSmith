@@ -164,9 +164,12 @@ export async function startSteppedDevHost(args: { readonly cwd: string; readonly
     clearTimeout(held.get(page));
     held.delete(page);
   };
+  // The first table each page was sent, until it says which seat it shows and so whose events it may play back.
+  const unseated = new Map<(message: ToPage) => void, Extract<ToPage, { type: 'table' }>>();
   // A page sent events for its seat may play them back, so the bots wait to hear.
   const awaitPlayback = (page: (message: ToPage) => void, table: Extract<ToPage, { type: 'table' }>): void => {
     const seat = pages.get(page);
+    if (seat === null && !unseated.has(page)) unseated.set(page, table);
     if (typeof seat !== 'number' || (seatPage(table, seat).frame?.events.length ?? 0) === 0) return;
     lastEvents.set(page, table.eventsId);
     wait(page);
@@ -442,6 +445,9 @@ export async function startSteppedDevHost(args: { readonly cwd: string; readonly
     if (!SEAT_MODES.includes(mode)) throw new Error(`The page sent the seat mode ${JSON.stringify(mode)}, not one of ${SEAT_MODES.join(', ')}. Reload the page.`);
     pages.set(page, seat);
     modes.set(page, mode);
+    const first = unseated.get(page);
+    unseated.delete(page);
+    if (first !== undefined) awaitPlayback(page, first);
     clearTimeout(closing.get(seat));
     closing.delete(seat);
   };
@@ -559,6 +565,7 @@ export async function startSteppedDevHost(args: { readonly cwd: string; readonly
           const seat = pages.get(page);
           pages.delete(page);
           modes.delete(page);
+          unseated.delete(page);
           if (typeof seat === 'number' && !showing(seat) && [...modes.values()].includes('againstBots')) {
             clearTimeout(closing.get(seat));
             closing.set(

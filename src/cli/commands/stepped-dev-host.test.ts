@@ -1017,6 +1017,26 @@ describe("boardsmith dev's bot and a board's playback", () => {
     await botMoved();
   });
 
+  it("waits for a page still loading to play back the setup's events before the bot moves, and hands them to its frame once (#2265)", async () => {
+    const cwd = steppedProject({ 'src/rules/index.ts': battleSource.replace('  moves: {', "  after: (draft, { emit }) => { if (draft.stones === 15) emit({ type: 'battle' }); },\n  moves: {") });
+    const host = await startSteppedDevHost({ cwd, rulesPath: join(cwd, 'src', 'rules'), seats: 2, seed: 'test', carryStore: null, bots: [], palette: [] });
+    hosts.push(host);
+    const told: ToPage[] = [];
+    const page = await host.join((message) => told.push(message));
+    const tables = () => told.filter((message) => message.type === 'table');
+    const frame = pagePlayback();
+    expect(frame.shown(tables()[0]!, 1, false)).toBeUndefined();
+    await page.receive({ type: 'seat', seat: 1, mode: 'againstBots' });
+    expect(frame.shown(tables().at(-1)!, 1, false)).toBeUndefined();
+    await page.receive({ type: 'request', requestId: 'r1', seat: 1, op: 'play', payload: { move: 'take', picks: {}, step: 0 } });
+    expect(tables().at(-1)!.moves).toHaveLength(1);
+    expect(frame.shown(tables().at(-1)!, 1, false)).toBeUndefined();
+    expect(frame.loaded()).toEqual([{ type: 'battle' }, { type: 'battle' }]);
+    expect(frame.loaded()).toEqual([]);
+    await page.receive({ type: 'playback', holding: false, eventsId: frame.ended(frame.playing)! });
+    await vi.waitFor(() => expect(tables().at(-1)!.moves).toHaveLength(2));
+  });
+
   it("keeps waiting when the page's answer is to events older than the last it was sent", async () => {
     const { page, last, moves, take } = await battle();
     await take();

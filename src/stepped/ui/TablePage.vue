@@ -88,8 +88,9 @@ const mayAct = computed(() => seat.moves.some((offer) => offer.available));
 const ending = computed(() => {
   const ended = props.frame.ending;
   if (ended === null) return null;
-  const winners = ended.winners ?? [];
-  return winners.length === 0 ? 'The game is over.' : `The game is over. ${listed(winners.map(seat.nameOf))} won.`;
+  // A world that ended has no winners, and nobody lost to it.
+  if (ended.winners === undefined || props.frame.world) return 'The game is over.';
+  return `The game is over. ${ended.winners.length === 0 ? 'Everyone lost.' : `${listed(ended.winners.map(seat.nameOf))} won.`}`;
 });
 
 const handled = computed(() => new Set(props.ui.handles ?? []));
@@ -129,10 +130,10 @@ function notices(panelShown: boolean): { readonly text: string; readonly role: '
 }
 
 const layout = useLayoutSize();
-const sidebarRail = ref(false);
+const sidebarRail = ref(props.ui.sidebarStartsCollapsed ?? false);
 const mobileExpanded = ref(false);
 // The log the page first shows is not news; lines after it are, until the log is in front of the player: the phone menu opened to it, or the sidebar showing it.
-const sidebarShowsLog = ref(true);
+const sidebarShowsLog = ref(!sidebarRail.value);
 const logShown = computed(() => (layout.isCompact.value ? mobileExpanded.value : sidebarShowsLog.value));
 const seenLog = ref<number | null>(null);
 watch(

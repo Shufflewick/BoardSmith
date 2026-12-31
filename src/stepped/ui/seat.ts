@@ -2,6 +2,8 @@ import { computed, getCurrentScope, inject, onScopeDispose, provide, shallowRef,
 import { asDeclared, drawnTable, type DrawnTable } from '../drawn.js';
 import { key } from '../moves.js';
 import type { Answer, ShownView } from '../../ui/host/format.js';
+import { createHideChrome, HIDE_CHROME_KEY } from '../../ui/composables/hideChrome.js';
+import { createMenuCommands, MENU_COMMANDS_KEY } from '../../ui/composables/menuCommands.js';
 import type { GameEvent, MovesOf, Offer, PickOffer, PicksOf } from '../moves.js';
 import type { Json } from '../state.js';
 import type { SeatView } from '../views.js';
@@ -115,6 +117,8 @@ export interface Seat<G> {
   hold(reason: string, playback: PromiseLike<unknown>, options?: { readonly open?: readonly MoveName<G>[] }): void;
   /** End every playback's hold, as the page does when the board cannot be drawn. */
   release(): void;
+  /** Used by the page, not by a board: drop the move being made and why the last thing was refused, as when the page shows another viewer. */
+  reset(): void;
   /** Start a move by name, as the action panel does. */
   start(move: MoveName<G>): Promise<void>;
   /** Pick a whole option for the move being made, or start the one move whose first pick offers it. Marks or unmarks it when the pick takes several. An option the rules list as unavailable is not picked: the seat's error says why. */
@@ -125,6 +129,7 @@ export interface Seat<G> {
   confirm(): Promise<void>;
   /** Take back the last square, mark or pick, or stop making the move when there is none. */
   back(): Promise<void>;
+  /** Stop making the move, and drop what it was refused. With no move being made, the seat's error stays. */
   cancel(): void;
   /** Take back the seat's last move; the table says why when it may not. */
   undo(): Promise<void>;
@@ -155,6 +160,9 @@ type Next = Answer<{ readonly next: PickOffer | null }>;
 type Begun = Pick<Making, 'move' | 'label'>;
 
 export const same = (a: unknown, b: unknown): boolean => key(a) === key(b);
+
+// A board may keep a pick in a ref, whose proxy no browser can post to the table.
+const plain = (value: Json): Json => (typeof value === 'object' ? (JSON.parse(JSON.stringify(value)) as Json) : value);
 
 const startsWith = (option: Json, path: readonly Json[]): option is readonly Json[] =>
   Array.isArray(option) && option.length > path.length && path.every((square, i) => same(option[i], square));
@@ -415,11 +423,14 @@ export function createSeat<G>(link: TableLink, named?: (seat: number) => string 
     making.value = null;
   };
 
-  // The player leaves the move: what it said goes with it, but not a playback's hold.
-  const leave = (): void => {
+  // What was said goes, but not a playback's hold.
+  const reset = (): void => {
     cancel();
     if (error.value !== holding.value?.reason) error.value = null;
   };
+
+  // The player leaves the move, and what it said goes with it; an error said of no move is still the player's to read.
+  const leave = (): void => (making.value === null ? cancel() : reset());
 
   // The move being made, asked again until the answer is for the picks it has then; its marks and path made meanwhile are kept where they still fit, and the whole move when the table cannot be reached.
   const recheck = async (): Promise<void> => {
@@ -516,9 +527,10 @@ export function createSeat<G>(link: TableLink, named?: (seat: number) => string 
     },
     hold,
     release: () => ended(holds.value),
+    reset,
     start,
-    pick: (option) => pick(option as Json),
-    extend: (square) => extend(square as Json),
+    pick: (option) => pick(plain(option as Json)),
+    extend: (square) => extend(plain(square as Json)),
     confirm: () => choose(making.value!.marked),
     back,
     cancel: leave,
@@ -587,8 +599,10 @@ export function createSeat<G>(link: TableLink, named?: (seat: number) => string 
 
 const SEAT: InjectionKey<Seat<unknown>> = Symbol('boardsmith-stepped-seat');
 
-/** Share a seat with the board and the action panel below this component. */
+/** Share a seat with the board and the action panel below this component, and what `useMenuCommands` and `useHideChrome` need, which the page's shell provides in place of these. */
 export function provideSeat<G>(seat: Seat<G>): void {
+  provide(MENU_COMMANDS_KEY, createMenuCommands());
+  provide(HIDE_CHROME_KEY, createHideChrome());
   provide(SEAT, seat as Seat<unknown>);
 }
 

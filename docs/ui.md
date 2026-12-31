@@ -67,6 +67,7 @@ Every entry is optional, so most games start with `defineUi<typeof game>({ board
 | `handles` | The moves the board makes whole, given only with a `board`. See [Moves the board handles](#moves-the-board-handles-handles). |
 | `labels` | How the Action Panel words the game. See [Wording moves, prompts and options](#wording-moves-prompts-and-options-labels). |
 | `stats`, `details` | What each player's card shows. See [The players](#the-players). |
+| `sidebarStartsCollapsed` | `true` starts the sidebar folded to its rail, for a board that wants the width; the player can still open it. |
 | `preferences` | The game's own settings. See [Game preferences](#game-preferences). |
 
 `<typeof game>` types every entry from the rules, so a move, a pick or an option the rules do not have fails `boardsmith typecheck`. Import the game with `type` only, so no rules code is bundled into the page. The components may have any names; only `src/ui/index.ts` is looked for. `boardsmith dev` and `boardsmith build` refuse a project with code in `src/ui` and no `src/ui/index.ts`, since nothing would show it.
@@ -172,7 +173,7 @@ The board needs only the game's type, so import it with `type`: `import type { g
 | `extend(square)` | Add one square to a path being built (a `choose` whose options are lists). When the path matches exactly one option it is picked; pressing the last square again ends the path there, when that shorter path is an option. With no move in progress, starts the one move whose first pick has a path from this square. |
 | `confirm()` | Pick the options marked so far, for a pick of several. |
 | `back()` | Take back the last square, mark or pick; with none, stop making the move. |
-| `cancel()` | Stop making the move. |
+| `cancel()` | Stop making the move, and drop what it was refused. With no move being made, `error` stays for the player to read. |
 | `undo()` | Take back this seat's last move. A refusal's reason becomes `error`. |
 | `isTarget(option)` | Whether `pick(option)` does something now: highlight it. With no move in progress, true for the first-pick options of every available move. |
 | `canExtend(square)` | Whether `extend(square)` does something now: highlight it. |
@@ -596,7 +597,7 @@ It follows the same rules as the stats: nothing is drawn until a view for the cu
 
 ## Game over
 
-The game is over once its rules call `end` (see "How a game ends" in [Writing rules](./rules.md#how-a-game-ends)). Then every seat only watches: the panel lists no moves and shows no Undo, and the page shows "The game is over." over the board. The page then names the winners the host sends, which `boardsmith dev` and the platform take from what the rules gave `end`, by the names on their player cards ("Ana and Ben won."). A winner the host lists no name for is "Seat 2". A draw, or a loss for everyone, names none. Show more of the outcome, such as the scores, on the board yourself, from state the rules keep. While the board plays back the last moves (see [Playing a move back](#playing-a-move-back)), the line waits until the playback ends.
+The game is over once its rules call `end` (see "How a game ends" in [Writing rules](./rules.md#how-a-game-ends)). Then every seat only watches: the panel lists no moves and shows no Undo, and the page shows "The game is over." over the board. The page then names the winners the host sends, which `boardsmith dev` and the platform take from what the rules gave `end`, by the names on their player cards ("Ana and Ben won."). A winner the host lists no name for is "Seat 2". When `end({ winners: [] })` ended it, the page says "Everyone lost."; a draw, and a world that ended, get "The game is over." alone. Show more of the outcome, such as the scores, on the board yourself, from state the rules keep. While the board plays back the last moves (see [Playing a move back](#playing-a-move-back)), the line waits until the playback ends.
 
 ## Animations
 
@@ -609,7 +610,7 @@ seat.onEvent((event) => {
 });
 ```
 
-The new view is already in `seat.view` when the handler runs, and Vue has not yet redrawn the board, so the handler can still measure where pieces were. An event comes only with the move that emitted it: a view the host sends again (after a reload, say) carries none, so the board must draw right from the view alone. The tutorial page sends a learner's move's events the same way, with those of the work, scripted moves and bot moves after it, and `boardsmith dev` sends each move's events, a bot's and the platform's work included.
+The new view is already in `seat.view` when the handler runs, and Vue has not yet redrawn the board, so the handler can still measure where pieces were. An event comes only with the move that emitted it: a view the host sends again (after a reload, say) carries none, so the board must draw right from the view alone. Events `after` emits as the game is set up, such as a deal, come with the first view of a new game, in `boardsmith dev`, a tutorial and a solo run alike; a game reloaded or gone on with sends none. The tutorial page sends a learner's move's events the same way, with those of the work, scripted moves and bot moves after it, and `boardsmith dev` sends each move's events, a bot's and the platform's work included.
 
 For a change of view that no event names, use CSS transitions on the board's own elements.
 

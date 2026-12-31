@@ -134,7 +134,7 @@ A CSS file `src/ui/index.ts` imports styles the whole page: put a reset or a fon
   out following in seat order. There is no `'turn'`, since a real-time game
   has no turns.
 - `sidebarStartsCollapsed`: start the sidebar on its rail; the player can still
-  open it.
+  open it. A table game's page takes it too.
 - `preferences`: the game's own player preferences, from `definePlayerPreferences`,
   listed in the controls menu (see [Game preferences](./ui.md#game-preferences)).
 - `seatOut(seat, current)`: marks a seat the game has put out, such as a pawn

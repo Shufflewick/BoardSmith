@@ -58,6 +58,22 @@ const counting = adding.game({
 });
 
 describe("the rules' events on a tutorial page", () => {
+  it('sends the table page the events of the setup once it is ready, each time a run starts, and never again (#2265)', async () => {
+    const dealt = { ...counting, after: (draft: { readonly total: number }, { emit }: { emit(event: object): void }) => (draft.total === 0 ? emit({ type: 'added', amount: 0 }) : undefined) };
+    const page = await framedTutorial(dealt as never);
+    const events = () => page.toldTable().flatMap((message) => ('events' in message ? [message.events] : []));
+    const dealing = [{ type: 'added', amount: 0 }];
+    expect(events()).toEqual([]);
+    await page.fromTable({ type: 'ready' });
+    expect(events()).toEqual([dealing]);
+    await page.fromTable({ type: 'ready' });
+    expect(events()).toEqual([dealing]);
+    [...document.querySelectorAll('button')].find((one) => one.textContent === 'Retry')!.click();
+    await page.idle();
+    await page.fromTable({ type: 'ready' });
+    expect(events()).toEqual([dealing, dealing]);
+  });
+
   it("sends the table page a played step's events with the view it led to, and only then", async () => {
     const page = await framedTutorial(counting as never);
     await page.fromTable({ type: 'ready' });

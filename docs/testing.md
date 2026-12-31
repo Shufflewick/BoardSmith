@@ -380,7 +380,7 @@ const shown = computed(() => Object.values(seat.view?.data.shown ?? {}));
 </style>
 ```
 
-The test gives the seat a table link that answers from the rules, as a host does: `nextPick` and `play` from `@boardsmith/engine/stepped`, and after each accepted move a new view with the seat's moves and their first picks, from `choices`. Everything sent to the page passes through JSON, as it does between a host and a real page. `createSeat` takes the players' names as an optional second argument, a function from a seat to its name or `undefined`, such as `(seat) => ({ 1: 'Ivy', 2: 'Rook' })[seat]`; without it `seat.nameOf(2)` is "Seat 2".
+The test gives the seat a table link that answers from the rules, as a host does: `nextPick` and `play` from `@boardsmith/engine/stepped`, and after each accepted move a new view with the seat's moves and their first picks, from `choices`. Everything sent to the page passes through JSON, as it does between a host and a real page. `createSeat` takes the players' names as an optional second argument, a function from a seat to its name or `undefined`, such as `(seat) => ({ 1: 'Ivy', 2: 'Rook' })[seat]`; without it `seat.nameOf(2)` is "Seat 2". `provideSeat` also gives the board what `useMenuCommands` and `useHideChrome` need, so a board that calls them mounts here too.
 
 <!-- typecheck: game tests/board.test.ts -->
 ```ts

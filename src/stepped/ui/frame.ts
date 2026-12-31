@@ -28,6 +28,8 @@ export interface Frame {
   readonly firstTurnTip: string | null;
   /** The seats the host says the table waits on: as they were before a playback while it runs, and none when it sends no list. */
   readonly awaiting: readonly number[];
+  /** Whether the table is a world. */
+  readonly world: boolean;
   dismissFirstTurnTip(): void;
   /** Take a message from the host page. */
   receive(message: FromHost): void;
@@ -185,7 +187,7 @@ export function connectFrame(post: (message: FromPage) => void, { firstTurnTip: 
       // The page opens for its first viewer, so any view it already has is theirs.
       if (roster.value === null) viewRoster.value = named;
       else if (named.viewer !== roster.value.viewer) {
-        seat.cancel();
+        seat.reset();
         // The log held for a playback is the viewer before's.
         heldLog.value = null;
       }
@@ -224,6 +226,7 @@ export function connectFrame(post: (message: FromPage) => void, { firstTurnTip: 
     get awaiting() {
       return heldAwaiting.value ?? awaiting.value;
     },
+    world: world === true,
     dismissFirstTurnTip: dismissTip,
     receive,
   };

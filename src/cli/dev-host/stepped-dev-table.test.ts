@@ -96,6 +96,32 @@ describe("the dev host's table for a @boardsmith/engine/stepped game", () => {
     expect(table.shown().frames[1]!.events).toEqual([]);
   });
 
+  it("hands each seat the events the setup emitted to it once, at the first showing of each deal, and none after going back to it (#2265)", () => {
+    const after = (draft: { readonly stones: number }, { emit }: { emit(event: object, options?: { to: readonly number[] }): void }): void => {
+      if (draft.stones < 7) return;
+      emit({ type: 'took', seat: 1, count: 0 });
+      emit({ type: 'took', seat: 2, count: 0 }, { to: [2] });
+    };
+    const dealt = { ...stones(3), after } as unknown as GameRules<unknown>;
+    const table = createDevTable(dealt, { seats: 2, seed: 'dev', options: {}, carried: null, bots: [] });
+    table.resume([]);
+    const events = () => {
+      const { frames } = table.shown();
+      return [frames[1]!.events, frames[2]!.events];
+    };
+    const dealing = [[{ type: 'took', seat: 1, count: 0 }], [{ type: 'took', seat: 1, count: 0 }, { type: 'took', seat: 2, count: 0 }]];
+    expect(events()).toEqual(dealing);
+    expect(events()).toEqual([[], []]);
+    table.restart(null, { seats: 2, seed: 'again', options: {} });
+    expect(events()).toEqual(dealing);
+    take(table, 1, 1);
+    table.shown();
+    table.travel(0);
+    expect(events()).toEqual([[], []]);
+    table.resume([{ seat: 1, move: 'take', picks: { count: 1 } }]);
+    expect(events()).toEqual([[], []]);
+  });
+
   it("plays a bot seat's move when it is due, as its seat's view and a seed from the move list give it, and none while the table stands back in time", () => {
     const game = stones(3);
     const table = createDevTable(game, { seats: 2, seed: 'dev', options: {}, carried: null, bots: [2] });

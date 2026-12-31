@@ -18,6 +18,8 @@ interface CommonUi {
   readonly details?: Component;
   /** What `definePlayerPreferences` returns: the game's own preferences, listed in the game controls menu. */
   readonly preferences?: PlayerPreferences;
+  /** Start with the player sidebar collapsed to its rail; the player can still open it. */
+  readonly sidebarStartsCollapsed?: boolean;
 }
 
 /** The page of a table game or a persistent world. */
@@ -76,8 +78,6 @@ export interface RealtimeUi<State, Input extends InputValue> extends CommonUi {
    * token in every view, outlines its card and strikes its name. Default: no seat is out.
    */
   seatOut?(seat: number, current: State): string | null;
-  /** Start with the player sidebar collapsed to its rail; the player can still open it. */
-  readonly sidebarStartsCollapsed?: boolean;
 }
 
 /** What `defineUi` takes for the game `G`, the type of the game or real-time game its rules export. */

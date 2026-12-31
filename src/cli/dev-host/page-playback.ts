@@ -1,3 +1,4 @@
+import type { Json } from '../../stepped/index.js';
 import type { DevTableShown } from './stepped-dev-table.js';
 import { seatPage } from './seat-page.js';
 
@@ -5,16 +6,26 @@ import { seatPage } from './seat-page.js';
 export function pagePlayback() {
   let playing: number | undefined;
   let newest: number | undefined;
+  // What came for the page while its first frame loaded, the setup's events for one, until the frame is loaded or replaced.
+  let missed: Json[] | null = [];
   return {
-    get playing(): boolean {
-      return playing !== undefined;
+    get playing(): number | undefined {
+      return playing;
     },
-    // The table to answer now, if any; a frame still loading plays nothing back.
+    // The table to answer now, if any; a frame loading again plays nothing back.
     shown(table: DevTableShown & { readonly eventsId: number }, seat: number, frameReady: boolean): number | undefined {
       if (![...Object.values(table.frames), table.watcher].some((frame) => frame.events.length > 0)) return undefined;
       newest = table.eventsId;
-      if (frameReady && (seatPage(table, seat).frame?.events.length ?? 0) > 0) playing = table.eventsId;
+      const events = seatPage(table, seat).frame?.events ?? [];
+      if (!frameReady) missed?.push(...events);
+      if ((frameReady || missed !== null) && events.length > 0) playing = table.eventsId;
       return playing === undefined ? newest : undefined;
+    },
+    // The events the first frame has yet to play back, given once, as it loads.
+    loaded(): readonly Json[] {
+      const events = missed ?? [];
+      missed = null;
+      return events;
     },
     // The table to answer once the frame says it ended the playback of `eventsId`.
     ended(eventsId: number | undefined): number | undefined {
@@ -25,6 +36,7 @@ export function pagePlayback() {
     // A frame gone or loaded afresh plays nothing back, whatever the one before it played.
     reloaded(): number | undefined {
       playing = undefined;
+      missed = null;
       return newest;
     },
   };

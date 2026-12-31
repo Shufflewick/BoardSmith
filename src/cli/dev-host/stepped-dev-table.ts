@@ -225,10 +225,10 @@ export function createDevTable(game: GameRules<unknown>, options: Deal & { reado
   // What the steps since the last showing emitted, for the next showing to hand each seat once.
   let fresh: Addressed<Json>[] = [];
 
-  const begin = (): Position => {
-    if (edited !== null) return { state: edited, log: [], wakes: [] };
-    const started = start(game, { ...deal, carried });
-    return { state: started.state, log: started.log, wakes: [] };
+  const begin = (): { readonly first: Position; readonly events: readonly Addressed<Json>[] } => {
+    if (edited !== null) return { first: { state: edited, log: [], wakes: [] }, events: [] };
+    const { state, log, events } = start(game, { ...deal, carried });
+    return { first: { state, log, wakes: [] }, events: events as readonly Addressed<Json>[] };
   };
 
   // A world's rules that throw are told in the platform's words.
@@ -251,7 +251,8 @@ export function createDevTable(game: GameRules<unknown>, options: Deal & { reado
   };
 
   // Plays the moves again; the first one the rules refuse or throw at, and every move after it, is dropped.
-  const replay = (list: readonly RecordedStep[], first = begin()): { readonly dropped?: { readonly index: number; readonly reason: string } } => {
+  const replay = (list: readonly RecordedStep[]): { readonly dropped?: { readonly index: number; readonly reason: string } } => {
+    const { first, events } = begin();
     const replayed: Position[] = [first];
     const kept: RecordedStep[] = [];
     const keptRows: UndoRow[] = [];
@@ -275,7 +276,8 @@ export function createDevTable(game: GameRules<unknown>, options: Deal & { reado
     moves = kept;
     rows = keptRows;
     at = moves.length;
-    fresh = [];
+    // The setup's events are news only to a table with no move made since.
+    fresh = list.length === 0 ? [...events] : [];
     return dropped === undefined ? {} : { dropped };
   };
 

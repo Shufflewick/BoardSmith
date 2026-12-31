@@ -161,6 +161,17 @@ describe('a table page in the host frame', () => {
     expect(host.frame.seat.making).toBeNull();
   });
 
+  it("drops why the last viewer was refused when the host names another viewer (#2265)", async () => {
+    const host = hostPage(jumpPosition());
+    const players = [{ seat: 1, name: 'Ivy' }, { seat: 2, name: 'Rook' }];
+    host.frame.receive({ type: 'roster', viewer: 1, players });
+    host.showState();
+    await host.frame.seat.undo();
+    expect(host.frame.seat.error).toBe('You have no moves to take back.');
+    host.frame.receive({ type: 'roster', viewer: 2, players });
+    expect(host.frame.seat.error).toBeNull();
+  });
+
   it("shows the game's state as its fields when the game has no board", async () => {
     const host = hostPage(jumpPosition());
     const wrapper = mount(TablePage, { props: { frame: host.frame } });

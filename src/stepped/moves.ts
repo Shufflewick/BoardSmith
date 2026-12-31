@@ -97,6 +97,8 @@ export interface MoveBuilder<T, P, E = never, Lent = TableEnd> {
   hint(loads: (context: PickContext<T, P>) => Loads<T>): MoveBuilder<T, P, E, Lent>;
   /** A rule on the whole move, once every pick is made: true, or the reason the picks together are refused. */
   check(rule: (context: PickContext<T, P>) => true | string): MoveBuilder<T, P, E, Lent>;
+  /** Why the rules forbid taking the move back, when they do, where that depends on its picks: asked in the position before the move, and returns undefined when the move may be taken back. A move gives this, `irreversible` or `skipsUndo`, never two. */
+  irreversible(rule: (context: PickContext<T, P>) => string | undefined): MoveBuilder<T, P, E, Lent>;
   /** What the move does. Nothing changes until it is submitted. It is given `end`, which a table game calls with who won and a world with nothing; in a world with wake moves it is also given the time and the clock. */
   apply(effect: (context: ApplyContext<T, P, E> & Lent) => void): Move<T, P>;
 }
@@ -154,10 +156,11 @@ interface MoveDefinition {
   readonly checks: readonly ((context: AnyContext) => true | string)[];
   readonly hints: readonly Hint[];
   readonly effect: (context: ApplyContext<unknown, Record<string, unknown>, unknown> & TableEnd & WorldEnd) => void;
+  readonly irreversible?: (context: AnyContext) => string | undefined;
   readonly reaction?: ReactionOptions<unknown>;
 }
 
-type Shape = Pick<MoveDefinition, 'options' | 'stages' | 'checks' | 'hints' | 'reaction'>;
+type Shape = Omit<MoveDefinition, 'effect'>;
 
 function builder(shape: Shape): MoveBuilder<unknown, Record<string, unknown>> {
   const { options, stages, checks, hints } = shape;
@@ -166,6 +169,12 @@ function builder(shape: Shape): MoveBuilder<unknown, Record<string, unknown>> {
     const { prompt, when, zone } = typeof given === 'object' ? given : { prompt: given };
     return builder({ ...shape, stages: [...stages, { name, kind, spec, ...(prompt === undefined ? {} : { prompt }), ...(when === undefined ? {} : { when }), ...(zone === undefined ? {} : { zone }) }] });
   };
+  const irreversible = (rule: (context: AnyContext) => string | undefined) => {
+    if (shape.irreversible !== undefined) throw new Error(`Move "${options.label}" gives .irreversible(...) twice. Give it once.`);
+    const given = (['irreversible', 'skipsUndo'] as const).find((option) => options[option] !== undefined);
+    if (given !== undefined) throw new Error(`Move "${options.label}" gives ${given} and .irreversible(...). Give one of them.`);
+    return builder({ ...shape, irreversible: rule });
+  };
   return {
     choose: stage('choose'),
     chooseMany: stage('chooseMany'),
@@ -173,6 +182,7 @@ function builder(shape: Shape): MoveBuilder<unknown, Record<string, unknown>> {
     text: stage('text'),
     hint: (loads) => builder({ ...shape, hints: [...hints, { at: stages.length, loads: loads as Hint['loads'] }] }),
     check: (rule) => builder({ ...shape, checks: [...checks, rule as MoveDefinition['checks'][number]] }),
+    irreversible,
     apply: (effect) => ({ ...shape, effect }) as unknown as Move<unknown>,
   } as MoveBuilder<unknown, Record<string, unknown>>;
 }
@@ -1000,7 +1010,7 @@ function playOnce<T, E>(game: GameRules<T, Views, unknown, unknown, E>, state: S
     const moved = made(
       game,
       state,
-      { seat, move: submission.move, picks: walked.picks, ...irreversibleOf(walked.definition, { state: state.data, seat, seats: seatsOf(state as State<unknown>).length }) },
+      { seat, move: submission.move, picks: walked.picks, ...irreversibleOf(walked.definition, { state: state.data, seat, seats: seatsOf(state as State<unknown>).length, picks: walked.picks }) },
       (draft, tools) => effect(joined({ draft: draft as Draft<unknown>, seat, picks: walked.picks }, tools)),
       clock,
     );
@@ -1071,8 +1081,8 @@ function carriedNow<T>(game: GameRules<T>, state: State<T>): void {
   }
 }
 
-function irreversibleOf(definition: MoveDefinition, context: MoveContext<unknown>): Pick<UndoRow, 'irreversible'> {
-  const { irreversible: given } = definition.options;
+function irreversibleOf(definition: MoveDefinition, context: AnyContext): Pick<UndoRow, 'irreversible'> {
+  const given = definition.irreversible ?? definition.options.irreversible;
   const irreversible = typeof given === 'function' ? given(context) : given;
   return irreversible === undefined ? {} : { irreversible };
 }

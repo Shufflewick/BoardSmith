@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { ref } from 'vue';
 import { defineSchema, nextPick, choices, play, rulesFor, start, value, view, type State } from '../index.js';
 import { checkers } from '../examples/checkers.js';
 import { createSeat, type TableLink, type TableView } from './seat.js';
@@ -50,6 +51,22 @@ const folded = folding.game({
   },
 });
 
+// Its options are objects, and its squares pairs, which a board may keep in a ref.
+const pond = rulesFor(defineSchema({ done: value<string[]>() }));
+const hopping = pond.game({
+  name: 'Hopping',
+  players: { min: 1, max: 1 },
+  setup: () => ({ done: [] }),
+  moves: {
+    drop: pond.move({ label: 'Drop', who: () => 1 }).choose('stone', () => [{ at: [0, 0] }, { at: [5, 5] }]).apply(({ draft, picks }) => {
+      draft.done = [...draft.done, `drop at ${picks.stone.at.join()}`];
+    }),
+    hop: pond.move({ label: 'Hop', who: () => 1 }).choose('route', () => [[[0, 0], [0, 1]], [[0, 0], [1, 0]]]).apply(({ draft, picks }) => {
+      draft.done = [...draft.done, `hop ${picks.route.join(' ')}`];
+    }),
+  },
+});
+
 describe('the names a seat gives its board (#2264)', () => {
   const seated = async (nameOf?: (seat: number) => string | undefined) => {
     const state = start(folded, { seed: 'folded', seats: 3 }).state;
@@ -84,6 +101,27 @@ describe('the names a seat gives its board (#2264)', () => {
 });
 
 describe('a seat shared by a board and an action panel', () => {
+  it('takes picks a board kept in a ref, whole and square by square, as a browser posts them to the table (#2265)', async () => {
+    const game = table(hopping, start(hopping, { seed: 'hopping', seats: 1 }).state);
+    await game.open();
+    const seat = game.seat(1);
+    const kept = ref({ stone: { at: [0, 0] }, route: [[0, 0], [0, 1]] });
+    await seat.pick(kept.value.stone);
+    await seat.start('hop');
+    for (const square of kept.value.route) await seat.extend(square);
+    await game.settled();
+    expect([game.state.data.done, seat.error]).toEqual([['drop at 0,0', 'hop 0,0 0,1'], null]);
+  });
+
+  it('keeps why the last thing was refused when a board cancels with no move being made (#2265)', async () => {
+    const game = table(walled, start(walled, { seed: 'walled', seats: 1 }).state);
+    await game.open();
+    const seat = game.seat(1);
+    await seat.pick('north');
+    seat.cancel();
+    expect([seat.making, seat.error]).toEqual([null, 'A wall to the north.']);
+  });
+
   it('says why an option the rules list as unavailable cannot be picked, from the board before any move is begun, square by square on a path, and drops the reason once the move is left', async () => {
     const game = table(walled, start(walled, { seed: 'walled', seats: 1 }).state);
     await game.open();

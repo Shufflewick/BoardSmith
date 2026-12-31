@@ -91,6 +91,26 @@ describe('a solo page', () => {
     expect(page.toldOf('solo_progress')).toEqual([]);
   });
 
+  it('hands the board the events of the setup as the run starts, and none when a run is gone on with (#2265)', async () => {
+    const dealt = { ...race, after: (draft: { readonly total: number }, { emit }: { emit(event: object): void }) => (draft.total === 0 ? emit({ type: 'rolled', by: 0 }) : undefined) } as unknown as GameRules<unknown>;
+    const heard: unknown[] = [];
+    const Board = defineComponent({
+      setup() {
+        useSeat().onEvent((event) => heard.push(event));
+        return () => h('p', 'The board');
+      },
+    });
+    const ui = { default: defineUi({ board: Board }) };
+    const page = await framedSolo(dealt, { ui });
+    await page.fromHost({ type: 'solo_start', seed: 'first' });
+    expect(heard).toEqual([{ type: 'rolled', by: 0 }]);
+    await page.press('Add one');
+    const { seed, moves } = page.toldOf('solo_progress').at(-1)!;
+    const again = await framedSolo(dealt, { ui });
+    await again.fromHost({ type: 'solo_start', seed, moves });
+    expect(heard).toHaveLength(1);
+  });
+
   it('gives the host the whole run after each move, the bot’s and the undo included', async () => {
     const page = await framedSolo();
     await page.fromHost({ type: 'solo_start', seed: 'kept' });

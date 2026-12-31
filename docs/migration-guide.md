@@ -2,6 +2,15 @@
 
 What changed in BoardSmith that a game or a build in progress has to act on, newest first.
 
+## Events from setup reach the board, and other small additions (#2265)
+
+- Events that `after` emits as a game is set up now reach the board in `boardsmith dev`, a tutorial and a solo run, once, with the first view. A board that worked around their absence can play them like any other.
+- A move takes `.irreversible(({ picks }) => ...)` after its picks, for one that stands for one pick and not another. Two moves that differed only in that can be one.
+- `sidebarStartsCollapsed` works in a table game's or world's `defineUi` too.
+- `seat.cancel()` with no move being made leaves `seat.error`, so a press elsewhere no longer wipes a refusal.
+- `end({ winners: [] })` now shows "Everyone lost." on the page, so a board that says it need not.
+- `provideSeat` lets a board that calls `useMenuCommands` or `useHideChrome` mount in a test. Delete any stand-in for them.
+
 ## A table game's or world's board can name its players (#2264)
 
 - `seat.nameOf(2)` from `useSeat` is what the page calls a seat: its player's name, or "Seat 2" where the host names nobody. Use it wherever a board writes `Seat ${number}`.

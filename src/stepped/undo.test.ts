@@ -67,6 +67,15 @@ const vow = move({ label: 'Vow', phase: 'turns', who: toMove, irreversible: ({ s
   draft.marks[seat]! += 10;
 });
 
+const tune = move({ label: 'Tune', phase: 'turns', who: toMove })
+  .choose('how', () => ['loud', 'soft'])
+  .irreversible(({ picks, state, seat }) => (picks.how === 'loud' && state.marks[seat] === 0 ? 'A loud tune is heard.' : undefined))
+  .apply(({ draft, seat }) => {
+    draft.marks[seat]! += 1;
+  });
+// @ts-expect-error a pick the move does not take
+move({ label: 'Typo', who: toMove }).choose('how', () => ['loud']).irreversible(({ picks }) => picks.hwo);
+
 const vote = move({ label: 'Vote to hurry', phase: 'turns', who: toMove, skipsUndo: true }).apply(({ draft }) => {
   draft.tally += 1;
 });
@@ -105,7 +114,7 @@ const game = rules.game({
       draft.phase = 'turns';
     }
   },
-  moves: { choose, cheer, copyTally, pledge, promise, drawWhole, mark, pass, roll, draw, flip, vow, vote, voteByMarks, votePass },
+  moves: { choose, cheer, copyTally, pledge, promise, drawWhole, mark, pass, roll, draw, flip, vow, tune, vote, voteByMarks, votePass },
 });
 
 interface Table {
@@ -182,6 +191,20 @@ describe('undo', () => {
   it('asks a move whose irreversible is a function, in the position before the move, whether it may be taken back', () => {
     expect(undone(played(inTurns(), 1, 'vow'), 1).state.data.marks[1]).toBe(0);
     expect(undoable(played(played(inTurns(), 1, 'mark'), 1, 'vow'), 1)).toBe('A vow on a marked seat cannot be taken back.');
+  });
+
+  it('asks a move that reads its picks whether it may be taken back, in the position before the move (#2265)', () => {
+    expect(undoable(played(inTurns(), 1, 'tune', { how: 'soft' }), 1)).toBe(true);
+    expect(undoable(played(inTurns(), 1, 'tune', { how: 'loud' }), 1)).toBe('A loud tune is heard.');
+    expect(undoable(played(played(inTurns(), 1, 'mark'), 1, 'tune', { how: 'loud' }), 1)).toBe(true);
+  });
+
+  it.each([
+    ['irreversible', { irreversible: 'Never.' }],
+    ['skipsUndo', { skipsUndo: true }],
+  ] as const)('refuses a move that says twice whether it may be taken back: %s and .irreversible (#2265)', (given, option) => {
+    expect(() => move({ label: 'Both', who: toMove, ...option }).irreversible(() => undefined)).toThrow(`Move "Both" gives ${given} and .irreversible(...). Give one of them.`);
+    expect(() => move({ label: 'Both', who: toMove }).irreversible(() => undefined).irreversible(() => undefined)).toThrow('Move "Both" gives .irreversible(...) twice. Give it once.');
   });
 
   it("refuses to take back a move when that would change whether another seat's later move may be taken back", () => {

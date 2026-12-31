@@ -112,6 +112,8 @@ export function mountTutorial(game: GameRules<unknown>, startWorker: () => Lesso
   let barred: Shown | null = null;
   let playing: number | null = null;
   let eventsSent = 0;
+  // The events the run started with, until its table page is ready to play them.
+  let opening: readonly Json[] | undefined;
   let frameReady = false;
   let settings: HostSettings = {};
   // A lesson is no player's first game, so its table shows no first-turn tip.
@@ -157,7 +159,7 @@ export function mountTutorial(game: GameRules<unknown>, startWorker: () => Lesso
   };
 
   // Each run begun from the bar is a fresh run from its own position, on a fresh table page, named in the address so it can be linked to.
-  const adopt = (run: Run, next: Shown): void => {
+  const adopt = (run: Run, next: Shown, events?: readonly Json[]): void => {
     current?.worker.terminate();
     current = run;
     asked = null;
@@ -174,13 +176,14 @@ export function mountTutorial(game: GameRules<unknown>, startWorker: () => Lesso
       frame.replaceWith(fresh);
       frame = fresh;
     }
-    show(next);
+    opening = frameReady ? undefined : events;
+    show(next, frameReady ? events : undefined);
   };
 
   // A lesson that cannot start is the author's to fix: the learner is told why, and keeps the lesson they had.
   const startHeard = (run: Run, message: FromLesson): void => {
     starting = null;
-    if (message.type === 'shown') return adopt(run, message.shown);
+    if (message.type === 'shown') return adopt(run, message.shown, message.events);
     run.worker.terminate();
     picker.value = id;
     if (message.type === 'broke') tell(message.reason);
@@ -250,9 +253,10 @@ export function mountTutorial(game: GameRules<unknown>, startWorker: () => Lesso
     toFrame({ type: 'host_chrome', items: [] });
     // A tutorial's seats are its script's, with no player's name to show.
     toFrame({ type: 'roster', viewer: learner, players: Array.from({ length: game.players.min }, (_, index) => ({ seat: index + 1, name: `Seat ${index + 1}` })) });
-    sendState();
     // A reloaded table page plays back nothing it was sent before.
     if (playing !== null) reveal();
+    sendState(opening);
+    opening = undefined;
   };
 
   const fromHost = (message: FromHost): void => {

@@ -44,7 +44,7 @@ export function serveLesson(game: GameRules<unknown>, port: LessonPort): void {
     try {
       if (data.type === 'start') {
         lesson = createLesson(game, data.lesson);
-        send({ type: 'shown', shown: lesson.shown() });
+        send({ type: 'shown', shown: lesson.shown(), events: lesson.opening as readonly Json[] });
         return;
       }
       if (lesson === null) throw new Error('the tutorial page asked the lesson for a move before it had started.');

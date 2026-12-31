@@ -2,6 +2,8 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { defineComponent, h, nextTick, type ComponentPublicInstance } from 'vue';
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
+import { useHideChrome } from '../../ui/composables/hideChrome.js';
+import { useMenuCommands } from '../../ui/composables/menuCommands.js';
 import ActionPanel from './ActionPanel.vue';
 import { createSeat, provideSeat, type Labels, type TableView } from './seat.js';
 import { defineSchema, nextPick, choices, rulesFor, start, value, view, type GameRules } from '../index.js';
@@ -484,6 +486,20 @@ describe('the action panel', () => {
     await wrapper.findAll('button').find((found) => found.text() === 'Give to Ivy')!.trigger('click');
     await flushPromises();
     expect(wrapper.get('.bs-stepped-panel__prompt').text()).toBe('Give to Ivy: What does Ivy get?');
+    wrapper.unmount();
+  });
+
+  it('mounts beside a board that lists menu commands and hides the chrome, with no shell around them (#2265)', async () => {
+    const game = table(shapes, shapesOpening());
+    const Board = defineComponent({
+      setup() {
+        useMenuCommands(() => [{ label: 'Centre the map', run: () => {} }]);
+        useHideChrome(() => true);
+        return () => h('p', 'The board');
+      },
+    });
+    const wrapper = mount(defineComponent({ setup: () => (provideSeat(game.seat(1)), () => [h(Board), h(ActionPanel)]) }));
+    expect(wrapper.text()).toContain('The board');
     wrapper.unmount();
   });
 
