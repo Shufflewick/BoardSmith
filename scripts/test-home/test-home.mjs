@@ -4,7 +4,7 @@ import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 // Each can name a place in the real home, as many of npm's settings can; without it, the program that reads it looks under HOME.
-const NAMES_A_PLACE = /^(CODEX_HOME|GIT_CONFIG_GLOBAL|XDG_(CACHE|CONFIG|DATA|STATE)_HOME|npm_config_.*)$/i;
+const NAMES_A_PLACE = /^(CODEX_HOME|GIT_CONFIG_(COUNT|GLOBAL|PARAMETERS)|XDG_(CACHE|CONFIG|DATA|STATE)_HOME|npm_config_.*)$/i;
 
 // Where Playwright keeps its browsers when PLAYWRIGHT_BROWSERS_PATH does not say.
 export function playwrightBrowsers() {
@@ -39,30 +39,35 @@ export function useTestHome() {
     setVariables(before);
     rmSync(home, { recursive: true, force: true, maxRetries: 15, retryDelay: 200 });
   };
-  // For a run that never gets to restore(): one that fails while it sets up, or whose teardowns vitest skips once one throws, which is how the guards fail a run.
+  // For a run that never gets to restore(): vitest skips the teardowns left once one throws, which is how the guards fail a run.
   process.once('exit', restore);
 
-  // A copy where git looks unasked, so no test reads the real one.
-  mkdirSync(join(home, '.config', 'git'), { recursive: true });
-  if (existsSync(excludesFile)) writeFileSync(join(home, '.config', 'git', 'ignore'), readFileSync(excludesFile));
-  for (const [name, value] of settings) execFileSync('git', ['config', '--file', join(home, '.gitconfig'), '--add', name, value]);
+  try {
+    // A copy where git looks unasked, so no test reads the real one.
+    mkdirSync(join(home, '.config', 'git'), { recursive: true });
+    if (existsSync(excludesFile)) writeFileSync(join(home, '.config', 'git', 'ignore'), readFileSync(excludesFile));
+    for (const [name, value] of settings) execFileSync('git', ['config', '--file', join(home, '.gitconfig'), '--add', name, value]);
 
-  const variables = {
-    ...Object.fromEntries(Object.keys(process.env).filter((name) => NAMES_A_PLACE.test(name)).map((name) => [name, undefined])),
-    HOME: home,
-    USERPROFILE: home,
-    // npm keeps it beside node, which a version manager keeps in the real home.
-    npm_config_prefix: join(home, '.npm-global'),
-    PLAYWRIGHT_BROWSERS_PATH: process.env.PLAYWRIGHT_BROWSERS_PATH || playwrightBrowsers(),
-  };
-  if (process.platform === 'win32') {
-    variables.APPDATA = join(home, 'AppData', 'Roaming');
-    variables.LOCALAPPDATA = join(home, 'AppData', 'Local');
-    for (const dir of [variables.APPDATA, variables.LOCALAPPDATA]) mkdirSync(dir, { recursive: true });
+    const variables = {
+      ...Object.fromEntries(Object.keys(process.env).filter((name) => NAMES_A_PLACE.test(name)).map((name) => [name, undefined])),
+      HOME: home,
+      USERPROFILE: home,
+      // npm keeps it beside node, which a version manager keeps in the real home.
+      npm_config_prefix: join(home, '.npm-global'),
+      PLAYWRIGHT_BROWSERS_PATH: process.env.PLAYWRIGHT_BROWSERS_PATH || playwrightBrowsers(),
+    };
+    if (process.platform === 'win32') {
+      variables.APPDATA = join(home, 'AppData', 'Roaming');
+      variables.LOCALAPPDATA = join(home, 'AppData', 'Local');
+      for (const dir of [variables.APPDATA, variables.LOCALAPPDATA]) mkdirSync(dir, { recursive: true });
+    }
+
+    before = Object.fromEntries(Object.keys(variables).map((name) => [name, process.env[name]]));
+    setVariables(variables);
+  } catch (error) {
+    restore();
+    throw error;
   }
-
-  before = Object.fromEntries(Object.keys(variables).map((name) => [name, process.env[name]]));
-  setVariables(variables);
   return { home, restore };
 }
 

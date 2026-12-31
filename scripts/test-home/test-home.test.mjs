@@ -54,6 +54,9 @@ function runVitest({ globalSetup, body, extraEnv = {}, starter = [join(REPO, 'no
       NPM_CONFIG_PREFIX: join(home, '.npm-global'),
       npm_config_userconfig: join(home, '.npmrc'),
       npm_config_pack_destination: home,
+      GIT_CONFIG_COUNT: '1',
+      GIT_CONFIG_KEY_0: 'core.excludesFile',
+      GIT_CONFIG_VALUE_0: join(home, '.config', 'git', 'ignore'),
       ...extraEnv,
     },
   });
@@ -119,6 +122,15 @@ const SAVES_KEYS = [
   "it('ran', () => writeFileSync('ran.txt', ''));",
 ].join('\n');
 
+// Runs vitest in a process that goes on after it, and then says which home folders are left.
+const GOES_ON = ['--input-type=module', '-e', `
+  import { readdirSync } from 'node:fs';
+  import { tmpdir } from 'node:os';
+  import { startVitest } from 'vitest/node';
+  const vitest = await startVitest('test', [], { watch: false }).catch((error) => console.log(String(error)));
+  await vitest?.close();
+  console.log('left behind: ' + JSON.stringify(readdirSync(tmpdir()).filter((name) => name.startsWith('bs-test-home-'))));`];
+
 describe('no test can write to the real home folder (#2256)', () => {
   it('saves keys, from the test and from a CLI process, in a home folder the run makes and deletes', () => {
     const run = runVitest({ globalSetup: [join(REPO, GLOBAL_SETUP)], body: SAVES_KEYS });
@@ -138,22 +150,15 @@ describe('no test can write to the real home folder (#2256)', () => {
   }, 240_000);
 
   it('deletes the home folder when git cannot write its settings there', () => {
-    const run = runVitest({ globalSetup: [join(REPO, GLOBAL_SETUP)], body: SAVES_KEYS, extraEnv: { GIT_CONFIG_COUNT: 'not a number' } });
+    const run = runVitest({ globalSetup: [join(REPO, GLOBAL_SETUP)], body: SAVES_KEYS, extraEnv: { GIT_CONFIG_COUNT: 'not a number' }, starter: GOES_ON });
 
     expect(run.output).toContain('GIT_CONFIG_COUNT');
     expect(run.ran).toBe(false);
-    expect(run.leftInTemp).toEqual([]);
+    expect(run.output).toContain('left behind: []');
   }, 240_000);
 
   it('deletes the home folder when vitest closes and the process goes on, as a watch run restarting does', () => {
-    const closesThenLooks = `
-      import { readdirSync } from 'node:fs';
-      import { tmpdir } from 'node:os';
-      import { startVitest } from 'vitest/node';
-      const vitest = await startVitest('test', [], { watch: false });
-      await vitest.close();
-      console.log('left behind: ' + JSON.stringify(readdirSync(tmpdir()).filter((name) => name.startsWith('bs-test-home-'))));`;
-    const run = runVitest({ globalSetup: [join(REPO, GLOBAL_SETUP)], body: SAVES_KEYS, starter: ['--input-type=module', '-e', closesThenLooks] });
+    const run = runVitest({ globalSetup: [join(REPO, GLOBAL_SETUP)], body: SAVES_KEYS, starter: GOES_ON });
 
     expect(run.ran, run.output).toBe(true);
     expect(run.output).toContain('left behind: []');
