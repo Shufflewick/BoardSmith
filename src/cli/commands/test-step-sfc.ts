@@ -9,7 +9,8 @@ export type Edit = [from: number, to: number, replacement: string];
 interface CodeRegion {
   text: string;
   firstLine: number;
-  firstColumn: number;
+  // The line in the file, and the column Vue's source map gives, which counts an entity as the character it stands for.
+  positionOf: (offset: number) => { line: number; column: number };
   // Turns an edit of `text` into the edit of the file that makes it.
   inFile: (edit: Edit) => Edit;
 }
@@ -39,12 +40,28 @@ function isTemplateNode(value: unknown): value is TemplateNode {
 
 const isComponent = (file: string) => file.endsWith('.vue');
 
-function positionAt(source: string, offset: number): Pick<CodeRegion, 'firstLine' | 'firstColumn'> {
-  const before = source.slice(0, offset).split('\n');
-  return { firstLine: before.length, firstColumn: before[before.length - 1].length };
+const newlinesIn = (text: string) => [...text.matchAll(/\n/g)].map((match) => match.index);
+
+function positionsFrom(source: string, start: number, newlines: readonly number[]): Pick<CodeRegion, 'firstLine' | 'positionOf'> {
+  const before = source.slice(0, start).split('\n');
+  const firstLine = before.length;
+  const firstLineStart = -before[before.length - 1].length;
+  return {
+    firstLine,
+    positionOf: (offset) => {
+      const passed = newlines.filter((newline) => newline < offset);
+      return { line: firstLine + passed.length, column: offset - (passed.length === 0 ? firstLineStart : passed[passed.length - 1] + 1) };
+    },
+  };
 }
 
-const shiftedBy = (offset: number): CodeRegion['inFile'] => ([from, to, replacement]) => [offset + from, offset + to, replacement];
+const shiftedBy = (offset: number, [from, to, replacement]: Edit): Edit => [offset + from, offset + to, replacement];
+
+const scriptRegion = (source: string, text: string, start: number): CodeRegion => ({
+  text,
+  ...positionsFrom(source, start, newlinesIn(text)),
+  inFile: (edit) => shiftedBy(start, edit),
+});
 
 function describeComponent(file: string, source: string) {
   const { descriptor, errors } = parseSfc(source, { filename: file });
@@ -58,34 +75,45 @@ function describeComponent(file: string, source: string) {
 }
 
 export function scriptRegions(file: string, source: string): CodeRegion[] {
-  if (!isComponent(file)) return [{ text: source, firstLine: 1, firstColumn: 0, inFile: shiftedBy(0) }];
+  if (!isComponent(file)) return [scriptRegion(source, source, 0)];
   const descriptor = describeComponent(file, source);
   return [descriptor.script, descriptor.scriptSetup]
     .filter((block) => block !== null)
     .sort((a, b) => a.loc.start.offset - b.loc.start.offset)
-    .map((block) => ({ text: block.content, ...positionAt(source, block.loc.start.offset), inFile: shiftedBy(block.loc.start.offset) }));
+    .map((block) => scriptRegion(source, block.content, block.loc.start.offset));
 }
 
 // Every character that could end the attribute or `{{ }}` around the expression, or start an entity in it.
-const encodeEntities = (text: string) => text.replace(/[&<>"'`=}]/g, (char) => `&#${char.charCodeAt(0)};`);
+const encodeEntities = (text: string) => text.replace(/[\s&<>"'`=}]/g, (char) => `&#${char.charCodeAt(0)};`);
 
-// The region adds parentheses, so an object literal reads as an expression: positions in it are one past those in the expression.
+const NEWLINE_OR_ITS_ENTITY = /\n|&#0*10(?!\d)|&#[xX]0*[aA](?![\da-fA-F])|&NewLine;/g;
+
 function expressionRegion(file: string, source: string, exp: ExpressionLike): CodeRegion | undefined {
   if (typeof exp.content !== 'string' || exp.content.trim() === '') return undefined;
-  const text = `(${exp.content})`;
+  const { content } = exp;
   const [start, end] = [exp.loc.start.offset, exp.loc.end.offset];
-  const { firstLine, firstColumn } = positionAt(source, start);
-  const at = { text, firstLine, firstColumn: firstColumn - 1 };
   const written = source.slice(start, end);
-  if (written === exp.content) return { ...at, inFile: shiftedBy(start - 1) };
-  if (!written.includes('&')) {
+  const hasEntities = written !== content;
+  if (hasEntities && !written.includes('&')) {
     throw new Error(
-      `Vue placed the template expression "${exp.content}" at a part of ${file} that does not hold it, so this ` +
+      `Vue placed the template expression "${content}" at a part of ${file} that does not hold it, so this ` +
         'check cannot mutate it. This is a BoardSmith bug: file an issue with the component attached.',
     );
   }
-  // Vue decoded the expression's HTML entities, so an edit of it rewrites the whole expression in the file (#2259).
-  return { ...at, inFile: ([from, to, replacement]) => [start, end, encodeEntities((text.slice(0, from) + replacement + text.slice(to)).slice(1, -1))] };
+  const startsFileLine = (written.match(NEWLINE_OR_ITS_ENTITY) ?? []).map((newline) => newline === '\n');
+  const { firstLine, positionOf } = positionsFrom(source, start, newlinesIn(content).filter((_, i) => startsFileLine[i]));
+  return {
+    // In parentheses so an object literal reads as an expression, which puts each offset one past its place in the expression.
+    text: `(${content})`,
+    firstLine,
+    positionOf: (offset) => positionOf(offset - 1),
+    inFile: (edit) => {
+      const [from, to, replacement] = shiftedBy(-1, edit);
+      const edited = content.slice(0, from) + replacement + content.slice(to);
+      // Vue reads `&lt` as an entity even with no semicolon, so `ok&&!lt` cannot just lose its `!`.
+      return hasEntities || /&\w/.test(edited) ? [start, end, encodeEntities(edited)] : shiftedBy(start - 1, edit);
+    },
+  };
 }
 
 function templateRegions(file: string, source: string): CodeRegion[] {

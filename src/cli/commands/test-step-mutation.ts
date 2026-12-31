@@ -159,11 +159,10 @@ function mutationSites(file: string, source: string, lines: ReadonlySet<number>)
   for (const region of codeRegions(file, source)) {
     const { ast, tokens } = parseSource(region.text, file);
     walk(ast, (node, ancestors) => {
-      const line = region.firstLine + node.loc.start.line - 1;
       const mutator = MUTATORS[node.type];
-      if (!mutator || !lines.has(line)) return;
-      // Not the edit's offset: Vue's source map counts columns with an expression's entities decoded.
-      const column = node.loc.start.column + (node.loc.start.line === 1 ? region.firstColumn : 0);
+      if (!mutator) return;
+      const { line, column } = region.positionOf(node.range[0]);
+      if (!lines.has(line)) return;
       const changes = mutator({ node, ancestors, source: region.text, tokens }) ?? [];
       for (const change of Array.isArray(changes) ? changes : [changes]) {
         found.push({ line, column, description: change.description, edit: region.inFile(change.edit) });
@@ -1325,7 +1324,7 @@ function equivalentMarks(file: string, source: string): Array<Omit<EquivalentMut
   const marks = codeRegions(file, source).flatMap((region) =>
     parseSource(region.text, file).comments.flatMap((comment) => {
       const text = comment.type === 'Line' ? EQUIVALENT_MARK.exec(comment.value)?.[1] : undefined;
-      return text === undefined ? [] : [{ markLine: region.firstLine + comment.loc.start.line - 1, text }];
+      return text === undefined ? [] : [{ markLine: region.positionOf(comment.range[0]).line, text }];
     }),
   );
   const markLines = new Set(marks.map((m) => m.markLine));

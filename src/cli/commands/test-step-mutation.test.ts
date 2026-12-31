@@ -178,7 +178,8 @@ describe('generateMutants on a template expression written with HTML entities (#
   it('changes only the expression, and swaps an operator written with entities', () => {
     const [and] = mutantsOf('<p :title="a &amp;&amp; b">x &amp; y</p>');
     expect(and.description).toBe('&& -> ||');
-    expect(and.source).toBe(component('<p :title="a || b">x &amp; y</p>'));
+    expect(and.code).toContain('_ctx.a || _ctx.b');
+    expect(and.source).toContain('">x &amp; y</p>');
     const [or] = mutantsOf("<p :title='a || b === &#39;&amp;amp;&#39;' />");
     expect(or.code).toContain("_ctx.a && _ctx.b === '&amp;'");
   });
@@ -189,6 +190,12 @@ describe('generateMutants on a template expression written with HTML entities (#
       expect.stringContaining('_ctx.a>2'),
       expect.stringContaining('_ctx.a>0'),
     ]);
+    expect(mutantsOf('<p :title=a&#32;?&#32;1:0 />').find((m) => m.description === '1 -> 2')!.code).toContain('_ctx.a ? 2:0');
+  });
+
+  it('keeps an edit from making an entity in an expression that had none', () => {
+    expect(mutantsOf('<p :title="ok&&!lt" />').find((m) => m.description === 'removed !')!.code).toContain('_ctx.ok&&_ctx.lt');
+    expect(mutantsOf('<p>{{ ok||gt }}</p>')[0].code).toContain('_ctx.ok&&_ctx.gt');
   });
 
   it('places each mutant at its own line, at its column with the entities decoded', () => {
@@ -197,13 +204,21 @@ describe('generateMutants on a template expression written with HTML entities (#
     expect(at).toEqual(['2:13 condition negated', '2:13 === -> !==', '2:25 1 -> 2', '2:25 1 -> 0', '3:1 && -> ||', '3:6 7 -> 8', '3:6 7 -> 6']);
   });
 
-  it("gives a mutant the position Vue's source map gives its code, so coverage finds the tests that run it", () => {
-    const template = '<p :title="a === &quot;x&quot; || b > 1" />';
+  it.each([
+    ['on one line', '<p :title="a === &quot;x&quot; || b > 1" />'],
+    ['with an encoded newline, which starts no line in the file', '<p :title="a === &quot;x&quot; ||&#10;b > 1 || &#100;" />'],
+  ])("gives a mutant the position Vue's source map gives its code, so coverage finds the tests that run it: %s", (_, template) => {
     const { descriptor } = parseSfc(component(template));
     const { map } = compileTemplate({ source: descriptor.template!.content, filename: 'Label.vue', id: 'label' });
     const mapped = decodeMappings(map!.mappings).flat().map(([, line, column]) => `${line + 1}:${column}`);
     const { line, column } = mutantsOf(template).find((m) => m.description === '> -> >=')!;
+    expect(line).toBe(2);
     expect(mapped).toContain(`${line}:${column}`);
+  });
+
+  it('counts only the newlines of the file when an expression has both kinds', () => {
+    const at = mutantsOf('<p :title="a &amp;&amp;&#10;b > 1 &amp;&amp;\n c > 2" />').filter((m) => m.description === '> -> >=');
+    expect(at.map((m) => `${m.line}:${m.column}`)).toEqual(['2:18', '3:1']);
   });
 });
 

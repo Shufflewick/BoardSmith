@@ -7,13 +7,14 @@ import { scanTestCitations } from './trace-check.js';
 export interface AstNode {
   type: string;
   range: [number, number];
-  loc: { start: { line: number; column: number }; end: { line: number } };
+  loc: { start: { line: number }; end: { line: number } };
   [key: string]: unknown;
 }
 
 interface Comment {
   type: 'Line' | 'Block';
   value: string;
+  range: [number, number];
   loc: { start: { line: number }; end: { line: number } };
 }
 
