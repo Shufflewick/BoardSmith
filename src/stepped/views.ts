@@ -47,6 +47,9 @@ function seatsView(of: Field<unknown>, data: Record<string, unknown>, seats: rea
   return shown;
 }
 
+// One object for every face-down piece, already frozen, so a view of a large hidden zone is not copied piece by piece.
+const FACE_DOWN = freezeJson({ faceDown: true }, 'view');
+
 type Declared<K extends FieldNode['kind']> = Extract<FieldNode, { kind: K }>;
 
 function zoneView(declared: Declared<'zone'>, pieces: Record<string, Record<string, unknown>>, audience: Audience, masked: boolean): unknown {
@@ -57,7 +60,7 @@ function zoneView(declared: Declared<'zone'>, pieces: Record<string, Record<stri
   // Face-down pieces carry no id and come last, so neither their identity nor their place shows.
   const up = Object.entries(pieces).filter(([, piece]) => sees(audience, piece['seenBy'] as number[]));
   const down = Object.keys(pieces).length - up.length;
-  return [...up.map(([id, piece]) => ({ faceDown: false, id, piece: fieldView(kind, piece, audience, false) })), ...Array.from({ length: down }, () => ({ faceDown: true }))];
+  return [...up.map(([id, piece]) => ({ faceDown: false, id, piece: fieldView(kind, piece, audience, false) })), ...Array.from({ length: down }, () => FACE_DOWN)];
 }
 
 function perSeatView(declared: Declared<'perSeat'>, copies: Record<string, unknown>, audience: Audience, masked: boolean): unknown {

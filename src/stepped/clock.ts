@@ -1,5 +1,6 @@
 import type { Effects } from './events.js';
 import type { WorldEnd } from './ending.js';
+import type { Loads } from './moves.js';
 import { detached, isEnded, type Draft, type Json, type Tools, type WorldState } from './state.js';
 
 declare const WAKES: unique symbol;
@@ -42,6 +43,8 @@ export interface WakeContext<T, Args, E, A> extends Tools, Effects<E>, WorldEnd,
   readonly args: Args;
   /** How many times a repeating wake fell due before `now` without running, because the host woke the world late; 0 otherwise. */
   readonly missed: number;
+  /** Name partitions this wake goes on to reach, as a move's hint does, so they load together instead of one run of the wake at a time. Call it again to name what the last load brought in. */
+  load(loads: Loads<T>): void;
 }
 
 /** What the host tells a world about a seat: its first page opened, its last page stayed closed for the host's grace, or the seat was given up. */

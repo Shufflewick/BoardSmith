@@ -169,6 +169,11 @@ describe('boardsmith build for a game written with @boardsmith/engine/stepped (#
     expect(moved.ok && moved.changes).toContainEqual({ op: 'set', path: ['data', 'pieces', piece, 'square'], value: 'a5' });
   });
 
+  it('ships the mark on checked state as a private field in the rules and the page, since lowering it brings back the weak table that stalled large worlds (#2260)', () => {
+    const native = /#\w+ in /;
+    expect({ rules: native.test(readFileSync(join(checkers, 'dist', 'rules.js'), 'utf8')), page: native.test(pageScripts(checkers)) }).toEqual({ rules: true, page: true });
+  });
+
   it('builds the table page around the board, as the platform uploads it', () => {
     const files = readDistDir(join(checkers, 'dist'));
     expect(new TextDecoder().decode(files.get('index.html'))).toContain('<title>Checkers</title>');

@@ -169,8 +169,9 @@ state as usual, and the platform loads what the move reaches.
 - **A move may run 50 times at most.** A move, a pick, a wake or a handler that still reaches for
   more partitions after its 50th run fails: "The game's rules failed, so nothing changed: the move
   reached for more partitions 50 times. For the game's developer: give it a hint naming what it
-  loads." A short walk works without a hint, and a long one needs it. Only a move takes a hint: have a
-  wake or a handler that would reach that far do part of the work, and set a wake for the rest.
+  loads." A short walk works without a hint, and a long one needs it. Only a move takes a hint. A wake
+  calls [`load`](#the-clock) instead. A handler has neither: have one that would reach that far set a
+  wake for the work. In dev and in tests, the error says which to do.
 - **`who` and `when` read only what the seat sees.** Whether a move is available is worked out from
   the seat's own partitions and never loads one. In a hosted world (`boardsmith dev`, `world()` in
   your tests, and `boardsmith test`), a `who` or `when` that reads a partition the seat does not see throws: "A
@@ -273,8 +274,13 @@ export const campfire = rules.world({
 - **A wake move takes no seat and no picks**, only its args. Its `args` parser reads them back from
   the platform's store into their type and throws a readable error when they do not fit, because the
   stored row outlives the code that wrote it: a wake whose args no longer parse is refused with that
-  error. A wake move reaches partitions as any world move does: the platform loads what it reaches
-  and runs it again.
+  error.
+- **`load` names the partitions a wake will reach.** A wake move reaches partitions as any world move
+  does: the platform loads what it reaches and runs it again, one run for each partition not loaded.
+  `load` takes what a hint returns and loads them together: where every seat sees `keys`,
+  `load({ towns: draft.keys })` before growing 60 towns takes 2 runs, and without it the wake fails
+  at its 50th. Call it before reading what it names. Call it again when what the first load brought in
+  names what to load next.
 - **Limits**, checked on each move: a key of at most 512 bytes, args of at most 4096 bytes of JSON,
   at most 32 wakes set by one move, and `at` a finite time later than `now`. A move over a limit is
   refused, naming the limit. How many wakes a world may hold pending is the platform's limit.
@@ -532,6 +538,12 @@ and a presence handler start from what their seat sees (a wake, from what every 
 each view and list of moves is worked out from that seat's partitions alone. Rules that list a
 field or reach for too much fail there with the platform's error. The one part of a seat's life dev
 does not run is a referral.
+
+The platform also refuses a change that leaves any one seat seeing more of the world than it carries.
+Dev plays on, and warns under the bar and in the terminal: which seat, or every seat when what
+everyone sees is already too much, how much it may take and the limit. The bar's warning lasts
+until no seat sees too much, whether by a later move, changed rules or going back in the move list.
+To fix it, show each seat fewer or smaller partitions.
 
 ## Testing
 

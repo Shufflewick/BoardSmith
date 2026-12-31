@@ -658,6 +658,52 @@ describe("the dev host's table loads a world's partitions as the platform does",
   });
 });
 
+describe("the dev host's table warns of a world the platform would refuse as too big", () => {
+  const cellar = worldRulesFor(defineSchema({ crates: perSeat(value<string>(), { see: 'owner' }), sign: value<string>() }));
+  const everyone = () => [1, 2];
+  const game = cellar.world({
+    name: 'Cellar',
+    seats: 2,
+    setup: () => ({ crates: { 1: '', 2: '' }, sign: '' }),
+    moves: {
+      stack: cellar.move({ label: 'Stack', who: everyone }).apply(({ draft, seat }) => {
+        draft.crates[seat] += 'c'.repeat(4096);
+      }),
+      paint: cellar.move({ label: 'Paint', who: everyone }).apply(({ draft }) => {
+        draft.sign = 's'.repeat(4096);
+      }),
+    },
+  }) as unknown as GameRules<unknown>;
+  const opened = () => createDevTable(game, { seats: 2, seed: 'dev', options: {}, carried: null, bots: [], maxStateBytes: 8 * 1024 });
+  const move = (table: ReturnType<typeof createDevTable>, seat: number, name: string) => table.play(seat, { move: name, picks: {}, step: table.shown().frames[seat]!.view.offers!.step }, 0);
+  const tooBig = (who: string, size: string) => `The platform would refuse this world as it stands: what ${who} sees of the world may take ${size}, over the 8.0 KB the platform carries. For the game's developer: show each seat fewer or smaller partitions.`;
+
+  it('names the one seat a move took past the limit, plays on, and drops the warning when the table goes back', () => {
+    const table = opened();
+    expect(table.shown().tooBig).toBeNull();
+    expect(move(table, 2, 'stack')).toEqual({ ok: true });
+    expect(table.shown().tooBig).toBe(tooBig('seat 2', '9.4 KB'));
+    expect(table.shown().tooBig).toBe(tooBig('seat 2', '9.4 KB'));
+    expect(move(table, 1, 'stack')).toEqual({ ok: true });
+    expect(table.shown()).toMatchObject({ at: 2, tooBig: tooBig('seat 1', '9.4 KB') });
+    table.travel(0);
+    expect(table.shown().tooBig).toBeNull();
+  });
+
+  it('says every seat when what everyone sees is already too much', () => {
+    const table = opened();
+    move(table, 1, 'paint');
+    expect(table.shown().tooBig).toBe(tooBig('every seat', '13.3 KB'));
+  });
+
+  it("holds a world to the platform's own limit, and warns of no table game", () => {
+    const table = createDevTable(game, { seats: 2, seed: 'dev', options: {}, carried: null, bots: [] });
+    move(table, 1, 'paint');
+    expect(table.shown().tooBig).toBeNull();
+    expect(createDevTable(cribbage as unknown as GameRules<unknown>, { seats: 2, seed: 'dev', options: {}, carried: null, bots: [], maxStateBytes: 1 }).shown().tooBig).toBeNull();
+  });
+});
+
 describe("the dev host's debug panel", () => {
   const crib = cribbage as unknown as GameRules<unknown>;
 

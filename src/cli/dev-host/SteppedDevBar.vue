@@ -109,6 +109,7 @@ function chosen(act: () => void): void {
       </div>
     </div>
     <p class="dev-bar__notice" role="status">{{ notice }}</p>
+    <p class="dev-bar__warning" role="status">{{ table.tooBig }}</p>
     <DevMoveList v-if="movesOpen" :moves="table.moves" :at="table.at" @travel="(to) => emit('travel', to)" />
     <!-- Kept alive, so closing the panel keeps an edit half written. -->
     <KeepAlive><DevDebugPanel v-if="debugOpen" :table="table" @edit="(data) => emit('edit', data)" /></KeepAlive>
@@ -299,7 +300,15 @@ function chosen(act: () => void): void {
   color: var(--bsg-ink-2);
 }
 
-.dev-bar__notice:empty {
+.dev-bar__warning {
+  margin: 0;
+  padding: 4px 12px;
+  border-top: 1px solid var(--bsg-line);
+  color: var(--bsg-warn);
+}
+
+.dev-bar__notice:empty,
+.dev-bar__warning:empty {
   display: none;
 }
 
