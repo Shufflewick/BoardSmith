@@ -95,25 +95,27 @@ function swapContents<T>(state: State<T>, slots: readonly Slot[], random: Seeded
 class HeldValues {
   readonly #values: unknown[] = [];
   readonly #byText = new Map<string, number>();
-  // So a value that stays in the state is written out as text once, not at every position.
-  readonly #byValue = new Map<unknown, number>();
+  // Where each value of the position being checked stands, so each is written out as text once however many seats are watched.
+  readonly #placed = new Map<unknown, number>();
 
-  add(value: unknown, field: string): number {
-    const known = this.#byValue.get(value);
+  // Lets go of the last position's own copies, which would otherwise pile up in a long game.
+  nextPosition(): void {
+    this.#placed.clear();
+  }
+
+  add(value: unknown): number {
+    const known = this.#placed.get(value);
     if (known !== undefined) return known;
-    if (value === undefined) throw new Error(`The state holds no value for the hidden field ${field}. Give every field its schema declares a value.`);
     const text = JSON.stringify(value);
-    const held = this.#byText.get(text);
-    if (held !== undefined) return held;
-    const index = this.#values.push(value) - 1;
+    const index = this.#byText.get(text) ?? this.#values.push(value) - 1;
     this.#byText.set(text, index);
-    this.#byValue.set(value, index);
+    this.#placed.set(value, index);
     return index;
   }
 
   // Any other value held, each as likely, or, with none, this one's items in another order.
-  other(value: unknown, field: string, random: SeededRandom): unknown {
-    const index = this.add(value, field);
+  other(value: unknown, random: SeededRandom): unknown {
+    const index = this.add(value);
     if (this.#values.length === 1) return Array.isArray(value) ? random.shuffle(value) : value;
     const picked = random.nextInt(this.#values.length - 1);
     return this.#values[picked < index ? picked : picked + 1];
@@ -125,7 +127,7 @@ function replaceValues<T>(state: State<T>, slots: readonly ValueSlot[], held: Re
   const data = state.data as Data;
   const changes = slots.flatMap(({ path, field }) => {
     const now = at(data, path) as unknown;
-    const next = held.get(field)!.other(now, field, random);
+    const next = held.get(field)!.other(now, random);
     return next === now ? [] : [setAt(path, next)];
   });
   return applyChanges(state, changes);
@@ -231,21 +233,21 @@ type Counts = { -readonly [K in keyof HiddenCheckCounts]: number };
 function checkRandomGame<T>(game: GameRules<T>, options: { seats: number; watched: number; plies: number; seed: string; name: string }, counts: Counts): void {
   const { seats, plies, seed } = options;
   const random = new SeededRandom(`${seed}:moves`);
-  const { checkPosition, checkStart } = seatChecks(game, options, random, counts);
+  const checks = seatChecks(game, options, random, counts);
   const first = setUp(game, { seed, seats });
   const begun = begin(game, first);
-  checkStart(first, { after: begun, again: (variant) => begin(game, variant), where: `In ${options.name} (seed "${seed}"), the start of the game`, undoable: false });
-  const clock = game.world === true ? worldClock(game, seed, checkPosition) : TABLE_CLOCK;
+  checks.checkStart(first, { after: begun, again: (variant) => begin(game, variant), where: `In ${options.name} (seed "${seed}"), the start of the game`, undoable: false });
+  const clock = game.world === true ? worldClock(game, seed, checks) : TABLE_CLOCK;
   const after = (moves: number) => `In ${options.name} (seed "${seed}") after ${moves} moves`;
   let position: Position<T> = { state: begun.state, where: after(0) };
   let moves = 0;
   for (let ply = 0; ; ply += 1) {
     const { state, where } = position;
     const more = ply < plies;
-    const next = more ? randomMove(game, state, random) : null;
+    const next = more ? checks.leakFirst(position, () => randomMove(game, state, random)) : null;
     if (next) {
-      const { result, step } = playedStep(game, state, next, clock.now, where);
-      checkPosition(position, step);
+      const { result, step } = checks.leakFirst(position, () => playedStep(game, state, next, clock.now, where));
+      checks.checkPosition(position, step);
       moves += 1;
       position = { state: result.state, where: after(moves) };
       if (result.wakes) position = clock.moved(result.wakes, position);
@@ -257,7 +259,7 @@ function checkRandomGame<T>(game: GameRules<T>, options: { seats: number; watche
       position = woken;
       continue;
     }
-    checkPosition(position, null);
+    checks.checkPosition(position, null);
     naming(where, () => checkCarried(game, state));
     return;
   }
@@ -271,35 +273,51 @@ interface Step<T> {
   readonly undoable: boolean;
 }
 
-type CheckPosition<T> = (position: Position<T>, step: Step<T> | null) => void;
+interface SeatChecks<T> {
+  checkPosition(position: Position<T>, step: Step<T> | null): void;
+  checkStart(state: State<T>, step: Step<T>): void;
+  /** Take the next step from a position; when it fails, a leak at that position is what to report, as it may be why. */
+  leakFirst<R>(position: Position<T>, next: () => R): R;
+}
 
 // Checks of the watched seats, a few chosen at random each time where a world has many: what each is offered at a position, and what the next step tells it, in the positions that differ only in what it cannot see.
-function seatChecks<T>(game: GameRules<T>, options: { seats: number; watched: number }, random: SeededRandom, counts: Counts): { readonly checkPosition: CheckPosition<T>; readonly checkStart: (state: State<T>, step: Step<T>) => void } {
+function seatChecks<T>(game: GameRules<T>, options: { seats: number; watched: number }, random: SeededRandom, counts: Counts): SeatChecks<T> {
   const { seats } = options;
   const held = new Map<string, HeldValues>();
   const everySeat = Array.from({ length: seats }, (_, i) => i + 1);
   const watched = () => (options.watched >= seats ? everySeat : random.shuffle(everySeat).slice(0, options.watched));
   // Each changed copy is compared, stepped and dropped before the next is made: a large world's copies do not fit in memory together.
-  const checkSeat = (state: State<T>, seat: number, step: Step<T> | null, checkOffers: (variant: Variant<T>) => void) => {
+  const checkSeat = ({ state, where }: Position<T>, seat: number, step: Step<T> | null, checkOffers: (variant: Variant<T>) => void) => {
     const checkStep = step === null ? () => 0 : replayCheck(game, step, seat);
-    for (const variant of sameView(game, state, seat, { held, random })) {
+    for (const variant of sameView(game, state, seat, { held, random, where })) {
       checkOffers(variant);
       counts.comparisons += checkStep(variant.state);
     }
   };
+  const checkPosition: SeatChecks<T>['checkPosition'] = (position, step) => {
+    const { state, where } = position;
+    counts.positions += 1;
+    counts.largestState = Math.max(counts.largestState, new TextEncoder().encode(JSON.stringify(state)).length);
+    held.forEach((values) => values.nextPosition());
+    for (const seat of watched()) {
+      const real = offered(game, state, seat);
+      checkSeat(position, seat, step, (variant) => {
+        checkOffered(real, offered(game, variant.state, seat), seat, where, variant.what);
+        counts.comparisons += 1;
+      });
+    }
+  };
   return {
-    checkPosition: ({ state, where }, step) => {
-      counts.positions += 1;
-      counts.largestState = Math.max(counts.largestState, new TextEncoder().encode(JSON.stringify(state)).length);
-      for (const seat of watched()) {
-        const real = offered(game, state, seat);
-        checkSeat(state, seat, step, (variant) => {
-          checkOffered(real, offered(game, variant.state, seat), seat, where, variant.what);
-          counts.comparisons += 1;
-        });
+    checkPosition,
+    checkStart: (state, step) => watched().forEach((seat) => checkSeat({ state, where: step.where }, seat, step, () => {})),
+    leakFirst: (position, next) => {
+      try {
+        return next();
+      } catch (error) {
+        checkPosition(position, null);
+        throw error;
       }
     },
-    checkStart: (state, step) => watched().forEach((seat) => checkSeat(state, seat, step, () => {})),
   };
 }
 
@@ -346,7 +364,7 @@ const TABLE_CLOCK: Clock<never> = {
 export const CLOCK_STEP_MS = 60_000;
 
 // A world's clock for the check: each wake that falls due runs in due order, its position checked before it and what it tells replayed, as a move is checked.
-function worldClock<T>(game: GameRules<T>, seed: string, checkPosition: CheckPosition<T>): Clock<T> {
+function worldClock<T>(game: GameRules<T>, seed: string, checks: SeatChecks<T>): Clock<T> {
   // Its own draws, so the moves a world without wakes is checked with stay as they were.
   const random = new SeededRandom(`${seed}:clock`);
   let now = 0;
@@ -357,15 +375,19 @@ function worldClock<T>(game: GameRules<T>, seed: string, checkPosition: CheckPos
     for (let due = nextDue(pending, now); due !== undefined; due = nextDue(pending, now)) {
       const run: WakeRun = { ...due, until: now };
       const named = `the wake "${due.key}" (${due.move}) at ${runsAt(due, now)}`;
-      const woke = wakeAt(game, position.state, run);
-      if (!woke.ok) throw new Error(`${base}, ${named} was refused: ${woke.reason}`);
+      const { state } = position;
+      const woke = checks.leakFirst(position, () => {
+        const done = wakeAt(game, state, run);
+        if (!done.ok) throw new Error(`${base}, ${named} was refused: ${done.reason}`);
+        return done;
+      });
       // A wake is used up when it runs: one its move sets again under the same key is a new wake.
       pending = pendingAfter(pending.filter((wake) => wake !== due), woke.wakes, woke.state);
       const again = (variant: State<T>) => {
         const replayed = wakeAt(game, variant, run);
         return replayed.ok ? replayed : null;
       };
-      checkPosition(position, { after: woke, again, where: `${base}, ${named}`, undoable: false });
+      checks.checkPosition(position, { after: woke, again, where: `${base}, ${named}`, undoable: false });
       position = { state: woke.state, where: `${base} and ${named}` };
     }
     return position;
@@ -401,6 +423,7 @@ interface Run {
   // By field, the values it has held so far in this game.
   readonly held: Map<string, HeldValues>;
   readonly random: SeededRandom;
+  readonly where: string;
 }
 
 /** A state that differs from another only in what a seat cannot see, with what was changed. */
@@ -410,11 +433,13 @@ interface Variant<T> {
 }
 
 // The state with what the seat cannot see changed, each way made only when asked for.
-function* variantsFor<T>(game: GameRules<T>, state: State<T>, unseen: Unseen, { held, random }: Run): Generator<Variant<T>> {
+function* variantsFor<T>(game: GameRules<T>, state: State<T>, unseen: Unseen, { held, random, where }: Run): Generator<Variant<T>> {
   const data = state.data as Data;
   for (const { path, field } of unseen.values) {
+    const now = at(data, path) as unknown;
+    if (now === undefined) throw new Error(`${where}: the state holds no value for the hidden field ${field.slice(1)}. Give every field its schema declares a value.`);
     if (!held.has(field)) held.set(field, new HeldValues());
-    held.get(field)!.add(at(data, path), field);
+    held.get(field)!.add(now);
   }
   yield { what: 'its hidden values were given other values', state: replaceValues(state, unseen.values, held, random) };
   if (unseen.pieces.length < 2) return;

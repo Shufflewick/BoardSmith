@@ -238,7 +238,7 @@ describe('the hidden-information check', () => {
   });
 
   // A world of hidden values, hidden cards and one public value, that notes each state its rules are asked about.
-  function noted(seats: number) {
+  function noted(seats: number, purse = (seat: number) => [seat]) {
     const asked: { readonly atlas: unknown; readonly cards: Readonly<Record<string, unknown>> }[] = [];
     const notedSchema = defineSchema({ atlas: value<number[]>(), purse: perSeat(value<number[]>(), { see: 'owner' }), cards: zone(card, { see: 'secret' }), taps: value<number>() });
     const notedRules = worldRulesFor(notedSchema);
@@ -257,7 +257,7 @@ describe('the hidden-information check', () => {
     const game = notedRules.world({
       name: 'Noted',
       seats,
-      setup: ({ newId, perSeat: eachSeat }) => ({ atlas: [1, 2, 3], purse: eachSeat((seat) => [seat]), cards: Object.fromEntries([1, 2, 3].map((rank) => [newId(), { rank }])), taps: 0 }),
+      setup: ({ newId, perSeat: eachSeat }) => ({ atlas: [1, 2, 3], purse: eachSeat(purse), cards: Object.fromEntries([1, 2, 3].map((rank) => [newId(), { rank }])), taps: 0 }),
       moves: { tap },
     });
     return { game, asked };
@@ -280,24 +280,44 @@ describe('the hidden-information check', () => {
     expect(returnedTo.size).toBeLessThanOrEqual(1);
   });
 
-  it('writes each hidden value out once, not once for every copy of its field', () => {
+  it.each([
+    ['different', (seat: number) => [seat]],
+    ['equal', () => [0]],
+  ])('writes each of many %s hidden values out once at a position, not once for every copy of its field', (_, purse) => {
     const written = (seats: number) => {
-      const { game } = noted(seats);
+      const { game } = noted(seats, purse);
       const stringify = vi.spyOn(JSON, 'stringify');
       try {
-        checkHiddenInformation(game, { seats, games: 1, plies: 0, watched: 1 });
-        return stringify.mock.calls.length;
+        checkHiddenInformation(game, { seats, games: 1, plies: 0, watched: 3 });
+        return stringify.mock.calls.filter(([written]) => Array.isArray(written) && written.length === 1 && typeof written[0] === 'number').length;
       } finally {
         stringify.mockRestore();
       }
     };
-    expect(written(80) - written(40)).toBeLessThanOrEqual(40);
+    // Each at most once in the state before the game starts, and once at the first position.
+    expect(written(40)).toBeGreaterThan(0);
+    expect(written(40)).toBeLessThanOrEqual(2 * 40);
   });
 
   it('refuses a hidden field the setup gave no value', () => {
     const game = withMoves({});
     const unset = { ...game, setup: (tools: Parameters<typeof game.setup>[0]) => Object.fromEntries(Object.entries(game.setup(tools)).filter(([name]) => name !== 'secret')) } as unknown as typeof game;
-    expect(() => checkHiddenInformation(unset, { seats: 2, games: 1, plies: 0 })).toThrow('secret');
+    expect(() => checkHiddenInformation(unset, { seats: 2, games: 1, plies: 0 })).toThrow(/^In random game 0 .*: the state holds no value for the hidden field secret\./);
+  });
+
+  it('names a leak at a position even when the next move or wake from it fails', () => {
+    const failing = rules.move({ label: 'Fail', who: toMove, when: ({ state }) => (state.order[0] === undefined ? true : `The top card is ${state.order[0]}`) }).apply(() => {});
+    const broken = rules.move({ label: 'Break', who: toMove }).apply(() => {
+      throw new Error('This move is broken.');
+    });
+    const game = rules.game({ ...withMoves({}), moves: { failing, broken } } as unknown as Parameters<typeof rules.game>[0]);
+    expect(() => checkHiddenInformation(game, { seats: 2, games: 1, plies: 1 })).toThrow(/is offered something that depends on what it cannot see/);
+
+    const brokenWake = purseWorld(() => {
+      throw new Error('This wake is broken.');
+    }, () => 1);
+    const rich = { ...brokenWake, setup: () => ({ purse: { 1: 100, 2: 0 } }) } as typeof brokenWake;
+    expect(() => checkHiddenInformation(rich, { seats: 2, games: 1, plies: 5 })).toThrow(/is offered something that depends on what it cannot see/);
   });
 
   it('checks only as many seats at each position as it is asked to watch', () => {

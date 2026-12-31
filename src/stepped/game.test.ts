@@ -160,6 +160,8 @@ describe('dev and test refuse rules that are not pure', () => {
     ['null for nothing', { a: null }, {}, false],
     ['a key JSON leaves out', { a: 1, b: undefined }, { a: 1 }, true],
     ['two functions, which JSON leaves out', { a: () => 1 }, { a: () => 2 }, true],
+    ['a list with nothing for null', [undefined, () => 1], [null, null], true],
+    ['a list with something for nothing', [undefined], [1], false],
     ['another date', { a: new Date(1) }, { a: new Date(2) }, false],
     ['the same date', { a: new Date(1) }, { a: new Date(1) }, true],
     ['an object that writes itself as text', { toJSON: () => 'x' }, { toJSON: () => 'y' }, false],
