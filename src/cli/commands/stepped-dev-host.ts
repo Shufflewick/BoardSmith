@@ -51,8 +51,8 @@ export type ToPage =
   | { readonly type: 'answer'; readonly requestId: string; readonly result: SteppedTableCalls['play' | 'nextPick' | 'undo'][1] }
   // The rules stopped running before they answered, so the page cannot know whether its request was taken.
   | { readonly type: 'unreachable'; readonly requestId: string }
-  // `deadlineAt` and `serverNow` (the host's clock as the table was sent) as the Pub's game_state carries them, and `eventsId` for a page's playback message to name the table it answers.
-  | ({ readonly type: 'table'; readonly notice?: string; readonly deadlineAt: number | null; readonly serverNow: number; readonly eventsId: number; readonly openSeats: readonly number[]; readonly hasBot: boolean; readonly palette: readonly SeatColour[]; readonly seatColours: readonly SeatColour[] } & DevTableShown)
+  // `deadlineAt` and `serverNow` (the host's clock as the table was sent) as the Pub's game_state carries them, `eventsId` for a page's playback message to name the table it answers, and `deals`, which goes up as the table starts again.
+  | ({ readonly type: 'table'; readonly notice?: string; readonly deadlineAt: number | null; readonly serverNow: number; readonly eventsId: number; readonly deals: number; readonly openSeats: readonly number[]; readonly hasBot: boolean; readonly palette: readonly SeatColour[]; readonly seatColours: readonly SeatColour[] } & DevTableShown)
   | { readonly type: 'notice'; readonly notice: string };
 
 export interface SteppedDevHost {
@@ -124,7 +124,7 @@ export async function startSteppedDevHost(args: { readonly cwd: string; readonly
   let carried: Carried | null = carryStore === null ? null : readCarried(carryStore, args.seats);
   // The state an edit started the table from, which a reload keeps and a new game drops.
   let edited: RecordedPosition | null = null;
-  let current: SteppedWorkers = await startSteppedWorkers(cwd, rulesPath, { deal, edited, moves: [], carried, bots });
+  let current: SteppedWorkers = await startSteppedWorkers(cwd, rulesPath, { deal, edited, moves: null, carried, bots });
   // The seats the table's bots play: the --bot seats, and while a tab plays against the bots, each seat no tab has open (#2205).
   let seatedBots: readonly number[] = bots;
   let standing: readonly RecordedStep[] = [];
@@ -149,6 +149,8 @@ export async function startSteppedDevHost(args: { readonly cwd: string; readonly
   const deadlines = createNodeWorldClock();
   // Each open page, with the seat it shows once it has said.
   const pages = new Map<(message: ToPage) => void, number | null>();
+  // Whether any page has yet said its seat.
+  let watched = false;
   const modes = new Map<(message: ToPage) => void, SeatMode>();
   // The seats of tabs closed a moment ago, which no bot takes before the grace, as a reloaded tab comes back to its seat.
   const closing = new Map<number, ReturnType<typeof setTimeout>>();
@@ -158,18 +160,17 @@ export async function startSteppedDevHost(args: { readonly cwd: string; readonly
   // The last table with events each page was sent, which only its answer ends the wait for.
   const lastEvents = new Map<(message: ToPage) => void, number>();
   let tables = 0;
+  // How many times the table has started again from a deal or an edit.
+  let deals = 0;
   // A world that stays too big is told once in the terminal, however its size changes.
   let wasTooBig = false;
   const unwait = (page: (message: ToPage) => void): void => {
     clearTimeout(held.get(page));
     held.delete(page);
   };
-  // The first table each page was sent, until it says which seat it shows and so whose events it may play back.
-  const unseated = new Map<(message: ToPage) => void, Extract<ToPage, { type: 'table' }>>();
   // A page sent events for its seat may play them back, so the bots wait to hear.
   const awaitPlayback = (page: (message: ToPage) => void, table: Extract<ToPage, { type: 'table' }>): void => {
     const seat = pages.get(page);
-    if (seat === null && !unseated.has(page)) unseated.set(page, table);
     if (typeof seat !== 'number' || (seatPage(table, seat).frame?.events.length ?? 0) === 0) return;
     lastEvents.set(page, table.eventsId);
     wait(page);
@@ -294,15 +295,15 @@ export async function startSteppedDevHost(args: { readonly cwd: string; readonly
     try {
       const unsettled = await settle();
       const seated = await seatBots();
-      const shown = await call('shown');
+      const openSeats = [...new Set(pages.values())].filter((seat) => seat !== null).sort((a, b) => a - b);
+      const shown = await call('shown', openSeats);
       standing = shown.moves.slice(0, shown.at);
       if (shown.tooBig !== null && !wasTooBig) console.warn(styleText('yellow', `  [boardsmith dev] ${shown.tooBig}`));
       wasTooBig = shown.tooBig !== null;
       const serverNow = Date.now();
       const deadlineAt = startTimeLimit(shown, serverNow);
       tables += 1;
-      const openSeats = [...new Set(pages.values())].filter((seat) => seat !== null).sort((a, b) => a - b);
-      const table = { type: 'table', ...shown, deadlineAt, serverNow, eventsId: tables, openSeats, hasBot: current.hasBot, palette, seatColours } as const;
+      const table = { type: 'table', ...shown, deadlineAt, serverNow, eventsId: tables, openSeats, deals, hasBot: current.hasBot, palette, seatColours } as const;
       message = (said) => {
         const told = [shown.notice, notice, said, ...unsettled, seated].filter((one) => one !== undefined).join(' ');
         return told === '' ? table : { ...table, notice: told };
@@ -346,10 +347,10 @@ export async function startSteppedDevHost(args: { readonly cwd: string; readonly
       );
   };
 
-  // The work the game waits on and the bots' moves, each shown as it is made, as the platform makes them after the step before.
+  // The work the game waits on and the bots' moves, each shown as it is made, as the platform makes them after the step before. None is made until a first page has said its seat, so somebody sees the deal.
   const playOwed = async (): Promise<void> => {
     for (;;) {
-      if (held.size > 0) return;
+      if (held.size > 0 || !watched) return;
       let owed: SteppedTableCalls['owed'][1];
       try {
         owed = await call('owed');
@@ -444,10 +445,8 @@ export async function startSteppedDevHost(args: { readonly cwd: string; readonly
   const sitDown = (page: (message: ToPage) => void, seat: number, mode: SeatMode): void => {
     if (!SEAT_MODES.includes(mode)) throw new Error(`The page sent the seat mode ${JSON.stringify(mode)}, not one of ${SEAT_MODES.join(', ')}. Reload the page.`);
     pages.set(page, seat);
+    watched = true;
     modes.set(page, mode);
-    const first = unseated.get(page);
-    unseated.delete(page);
-    if (first !== undefined) awaitPlayback(page, first);
     clearTimeout(closing.get(seat));
     closing.delete(seat);
   };
@@ -525,6 +524,7 @@ export async function startSteppedDevHost(args: { readonly cwd: string; readonly
       for (const [open, at] of pages) if (at !== null && at > deal.seats) pages.set(open, 1);
     }
     else told = await newSitting();
+    if (message.type !== 'travel') deals += 1;
     timeLimit = null;
     await reclock();
     await show(told);
@@ -540,9 +540,6 @@ export async function startSteppedDevHost(args: { readonly cwd: string; readonly
     else await startOver(message);
     await playOwed();
   };
-
-  // A bot in the first seat, or work the setup leaves, plays once the host is up; pages that join wait their turn behind it.
-  void inTurn(playOwed);
 
   return {
     async join(page) {
@@ -565,7 +562,6 @@ export async function startSteppedDevHost(args: { readonly cwd: string; readonly
           const seat = pages.get(page);
           pages.delete(page);
           modes.delete(page);
-          unseated.delete(page);
           if (typeof seat === 'number' && !showing(seat) && [...modes.values()].includes('againstBots')) {
             clearTimeout(closing.get(seat));
             closing.set(

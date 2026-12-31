@@ -224,6 +224,9 @@ export function createDevTable(game: GameRules<unknown>, options: Deal & { reado
   let at = 0;
   // What the steps since the last showing emitted, for the next showing to hand each seat once.
   let fresh: Addressed<Json>[] = [];
+  // What a new deal's setup emitted, for the first showing to each seat until a move is made, and the seats shown it.
+  let opening: readonly Addressed<Json>[] = [];
+  let heard: readonly number[] = [];
 
   const begin = (): { readonly first: Position; readonly events: readonly Addressed<Json>[] } => {
     if (edited !== null) return { first: { state: edited, log: [], wakes: [] }, events: [] };
@@ -276,8 +279,10 @@ export function createDevTable(game: GameRules<unknown>, options: Deal & { reado
     moves = kept;
     rows = keptRows;
     at = moves.length;
-    // The setup's events are news only to a table with no move made since.
-    fresh = list.length === 0 ? [...events] : [];
+    fresh = [];
+    // A world is set up before any seat arrives to hear it.
+    opening = game.world === true ? [] : events;
+    heard = [];
     return dropped === undefined ? {} : { dropped };
   };
 
@@ -285,6 +290,7 @@ export function createDevTable(game: GameRules<unknown>, options: Deal & { reado
     const played = after(positions[at]!, step);
     if (!played.ok) return played;
     fresh = [...fresh, ...played.events];
+    opening = [];
     moves = [...moves.slice(0, at), step];
     rows = [...rows.slice(0, at), played.row];
     positions = [...positions.slice(0, at + 1), played.position];
@@ -378,11 +384,11 @@ export function createDevTable(game: GameRules<unknown>, options: Deal & { reado
   };
 
   // What the pages are shown of where the table stands, with what the next showing tells; throws what the rules throw.
-  const showing = (): DevTableShown => {
+  const showing = (looking: readonly number[]): DevTableShown => {
     const position = positions[at]!;
     const sight = seen(position.state);
     const seatOffers = sight.offers;
-    const frames = Object.fromEntries(Array.from({ length: deal.seats }, (_, i) => [i + 1, frame(i + 1, position, fresh, sight)]));
+    const frames = Object.fromEntries(Array.from({ length: deal.seats }, (_, i) => [i + 1, frame(i + 1, position, looking.includes(i + 1) && !heard.includes(i + 1) ? opening : fresh, sight)]));
     const watching = watcher(position, fresh, sight);
     const notice = notices.join(' ');
     const seated = game.world === true ? held() : Array.from({ length: deal.seats }, (_, i) => i + 1);
@@ -420,7 +426,7 @@ export function createDevTable(game: GameRules<unknown>, options: Deal & { reado
     if (authored === undefined) return;
     try {
       checkGoesOn(game, positions[0]!.state);
-      showing();
+      showing([]);
     } catch (error) {
       throw new Error(`${authored} a position dev cannot show: ${error instanceof Error ? error.message : String(error)}`);
     }
@@ -429,21 +435,23 @@ export function createDevTable(game: GameRules<unknown>, options: Deal & { reado
 
   // A new start that cannot be dealt leaves the table as it was.
   const startAgain = (change: () => void): void => {
-    const was = { carried, deal, edited, positions, moves, rows, at, fresh };
+    const was = { carried, deal, edited, positions, moves, rows, at, fresh, opening, heard };
     change();
     try {
       dealFresh();
     } catch (error) {
-      ({ carried, deal, edited, positions, moves, rows, at, fresh } = was);
+      ({ carried, deal, edited, positions, moves, rows, at, fresh, opening, heard } = was);
       throw error;
     }
   };
 
   return {
-    shown(): DevTableShown {
-      const shown = showing();
+    // Shown to pages looking at the seats named.
+    shown(looking: readonly number[] = []): DevTableShown {
+      const shown = showing(looking);
       notices = [];
       fresh = [];
+      heard = [...heard, ...looking];
       return shown;
     },
     // Plays the work the game waits on, or hands out a bot seat's search: null when it owes neither, or while the table stands back in time.
@@ -571,9 +579,11 @@ export function createDevTable(game: GameRules<unknown>, options: Deal & { reado
     dealt(): Deal {
       return deal;
     },
+    // Goes on from the moves the table before reloaded rules stood after, whose pages have seen the deal.
     resume(list: readonly RecordedStep[]): string | undefined {
       if (editDropped) return undefined;
       const { dropped } = replay(list);
+      opening = [];
       return dropped === undefined ? undefined : `Move ${dropped.index + 1} no longer plays under the changed rules, so the table stands after move ${dropped.index}: ${dropped.reason}`;
     },
     recording(): Recording {

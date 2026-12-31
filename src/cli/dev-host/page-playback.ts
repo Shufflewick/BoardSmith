@@ -8,14 +8,22 @@ export function pagePlayback() {
   let newest: number | undefined;
   // What came for the page while its first frame loaded, the setup's events for one, until the frame is loaded or replaced.
   let missed: Json[] | null = [];
+  let deals: number | undefined;
   return {
     get playing(): number | undefined {
       return playing;
     },
     // The table to answer now, if any; a frame loading again plays nothing back.
-    shown(table: DevTableShown & { readonly eventsId: number }, seat: number, frameReady: boolean): number | undefined {
-      if (![...Object.values(table.frames), table.watcher].some((frame) => frame.events.length > 0)) return undefined;
-      newest = table.eventsId;
+    shown(table: DevTableShown & { readonly eventsId: number; readonly deals: number }, seat: number, frameReady: boolean): number | undefined {
+      // A game dealt again while the frame loads leaves nothing of the one before it to play.
+      const dropped = table.deals !== deals && !frameReady && missed !== null;
+      deals = table.deals;
+      if (dropped) {
+        missed = [];
+        playing = undefined;
+      }
+      if ([...Object.values(table.frames), table.watcher].some((frame) => frame.events.length > 0)) newest = table.eventsId;
+      else if (!dropped) return undefined;
       const events = seatPage(table, seat).frame?.events ?? [];
       if (!frameReady) missed?.push(...events);
       if ((frameReady || missed !== null) && events.length > 0) playing = table.eventsId;

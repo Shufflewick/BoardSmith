@@ -8,7 +8,7 @@ import { mountTutorial } from './tutorial-page.js';
 import { serveLesson, type FromLesson, type ToLesson } from './tutorial-worker.js';
 
 // The platform page that frames the tutorial, and the table pages it frames: a new lesson run loads a fresh one.
-async function framedTutorial(game: GameRules<unknown> = checkers as never) {
+async function framedTutorial(game: GameRules<unknown> = checkers as never, { readyFirst = false } = {}) {
   const host = { postMessage: vi.fn() };
   vi.spyOn(window, 'parent', 'get').mockReturnValue(host as unknown as Window);
   const workers = pageWorkers<ToLesson, FromLesson>((port) => serveLesson(game, port));
@@ -30,6 +30,7 @@ async function framedTutorial(game: GameRules<unknown> = checkers as never) {
   const toldTable = () => toTable.mock.calls.map(read as never) as Record<string, unknown>[];
   // The page says nothing but ready until its host answers.
   fromHost({ type: 'init' });
+  if (readyFirst) void fromTable({ type: 'ready' });
   await workers.idle();
   return { fromHost, fromTable, told, toldTable, workers, idle: workers.idle };
 }
@@ -72,6 +73,26 @@ describe("the rules' events on a tutorial page", () => {
     await page.idle();
     await page.fromTable({ type: 'ready' });
     expect(events()).toEqual([dealing, dealing]);
+  });
+
+  it("keeps the bar's first instruction, and a notice of a link that names no lesson, until the setup's events have played back (#2265)", async () => {
+    history.replaceState(null, '', '?lesson=chess');
+    const dealt = { ...counting, after: (draft: { readonly total: number }, { emit }: { emit(event: object): void }) => (draft.total === 0 ? emit({ type: 'added', amount: 0 }) : undefined) };
+    const page = await framedTutorial(dealt as never);
+    const bar = () => document.querySelector('.bs-tutorial-bar')!.textContent;
+    expect(bar()).not.toContain('Add two.');
+    await page.fromTable({ type: 'ready' });
+    expect(bar()).not.toContain('Add two.');
+    await page.fromTable({ type: 'playback', holding: false, playing: false, eventsId: 1 });
+    expect(bar()).toContain('Add two.');
+    expect(bar()).toContain('There is no lesson "chess"');
+  });
+
+  it('keeps the notice of a link that names no lesson when the table page is ready before the lesson (#2265)', async () => {
+    history.replaceState(null, '', '?lesson=chess');
+    const page = await framedTutorial(counting as never, { readyFirst: true });
+    expect(page.toldTable().some(({ type }) => type === 'game_state')).toBe(true);
+    expect(document.querySelector('.bs-tutorial-bar')!.textContent).toContain('There is no lesson "chess"');
   });
 
   it("sends the table page a played step's events with the view it led to, and only then", async () => {

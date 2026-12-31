@@ -151,18 +151,18 @@ export function mountTutorial(game: GameRules<unknown>, startWorker: () => Lesso
   const show = (next: Shown, events?: readonly Json[]): void => {
     shown = next;
     if (next.outcome?.passed !== undefined) passed.add(id);
-    if (events !== undefined) tell('');
     playing = null;
     sendState(events);
-    if (playing === null) reveal();
+    if (playing === null && opening === undefined) reveal();
     else drawBar();
   };
 
   // Each run begun from the bar is a fresh run from its own position, on a fresh table page, named in the address so it can be linked to.
-  const adopt = (run: Run, next: Shown, events?: readonly Json[]): void => {
+  const adopt = (run: Run, next: Shown, events: readonly Json[] = []): void => {
     current?.worker.terminate();
     current = run;
     asked = null;
+    barred = null;
     id = run.id;
     picker.value = id;
     if (run.begun) {
@@ -176,7 +176,7 @@ export function mountTutorial(game: GameRules<unknown>, startWorker: () => Lesso
       frame.replaceWith(fresh);
       frame = fresh;
     }
-    opening = frameReady ? undefined : events;
+    opening = frameReady || events.length === 0 ? undefined : events;
     show(next, frameReady ? events : undefined);
   };
 
@@ -193,7 +193,10 @@ export function mountTutorial(game: GameRules<unknown>, startWorker: () => Lesso
   const heard = (run: Run, message: FromLesson): void => {
     if (run === starting) return startHeard(run, message);
     if (run !== current) return;
-    if (message.type === 'shown') return show(message.shown, message.events);
+    if (message.type === 'shown') {
+      tell('');
+      return show(message.shown, message.events);
+    }
     if (message.type === 'broke') return tell(message.reason);
     if (message.requestId === asked?.requestId) asked = null;
     drawBar();
