@@ -100,7 +100,7 @@ export function createState<S extends Schema<unknown>, const R extends DeepReado
 }
 
 function checked<S extends object>(state: S): S {
-  return CHECKED.has(state) ? state : (freezeJson(state, 'state') as unknown as S);
+  return Checked.has(state) ? state : (freezeJson(state, 'state') as unknown as S);
 }
 
 /** What a draft does with a part of the state it does not hold: a world's state holds only the partitions loaded. */
@@ -183,9 +183,27 @@ export function randomTools(source: SeededRandom | (() => SeededRandom)): Random
 }
 
 const NODE = Symbol('draft node');
-// A frozen object the engine did not freeze may hold anything, so only these skip the check.
-const CHECKED = new WeakSet<object>();
 const ABSENT = Symbol('absent');
+
+// Returning the object from the constructor puts a subclass's private field on it.
+class Itself {
+  constructor(value: object) {
+    return value;
+  }
+}
+
+// A frozen object the engine did not freeze may hold anything, so only marked ones skip the check. A mark, not a WeakSet: V8 slows down sharply as a weak table grows (#2260).
+class Checked extends Itself {
+  readonly #checked = true;
+
+  static mark(value: object): void {
+    new Checked(value);
+  }
+
+  static has(value: unknown): boolean {
+    return typeof value === 'object' && value !== null && #checked in value;
+  }
+}
 
 interface Scope {
   open: boolean;
@@ -200,8 +218,8 @@ interface Finalizing {
 }
 
 function seal<O extends object>(value: O): O {
-  CHECKED.add(Object.freeze(value));
-  return value;
+  Checked.mark(value);
+  return Object.freeze(value);
 }
 
 function checkKey(key: string, where: string): void {
@@ -268,7 +286,7 @@ function draftNode(base: object, parent: Node | null, key: string, scope: Scope)
       ensureOpen(node);
       if (typeof prop === 'string') reachOut(node, prop);
       const value = (current(node) as Record<PropertyKey, unknown>)[prop];
-      if (typeof prop === 'symbol' || !isPlainObject(value) || !CHECKED.has(value)) return value;
+      if (typeof prop === 'symbol' || !isPlainObject(value) || !Checked.has(value)) return value;
       const known = node.children.get(prop);
       if (known && known.base === value) return known.proxy;
       const child = draftNode(value, node, prop, scope);
@@ -362,7 +380,7 @@ function finalizeValue(value: unknown, where: string, run: Finalizing): unknown 
   if (!Array.isArray(value) && !isPlainObject(value)) {
     throw new Error(`Cannot store ${describe(value)} at ${where}: game state is plain JSON data (strings, finite numbers, booleans, null, arrays and plain objects), and this would not survive a JSON round trip.`);
   }
-  if (CHECKED.has(value)) return value;
+  if (Checked.has(value)) return value;
   if (run.walking.has(value)) throw new Error(`Cannot store ${where} inside itself: game state is plain JSON data, which has no cycles.`);
   run.walking.add(value);
   const copy = Array.isArray(value) ? copyArray(value, where, run) : copyObject(value, where, run);
