@@ -17,7 +17,8 @@ The game is written with `@boardsmith/engine/stepped` only (`node_modules/@board
   `defineUi<typeof game>({ board, handles, ... })` (`node_modules/@boardsmith/engine/docs/ui.md` "The game's own UI").
 - **The board**, when the chunk has one, is `src/ui/Board.vue`, the one `board` that file names,
   reading the seat through `useSeat` from `@boardsmith/engine/stepped/ui`. It gets only the seat's
-  view, so it cannot show what the seat may not see. `handles` lists the moves
+  view, so it cannot show what the seat may not see. It names a seat with `seat.nameOf(2)`, never
+  `Seat 2`. `handles` lists the moves
   the board makes whole, start to last pick (`node_modules/@boardsmith/engine/docs/ui.md` "Moves the board handles"). With no
   board the page is BoardSmith's shell with the Action Panel held open and a listing of the seat's
   view, so a chunk with no UI of its own is still playable. Each player's score, health or gear goes

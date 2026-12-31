@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { createServer } from 'vite';
 import { describe, expect, it, vi } from 'vitest';
 import { checkers } from '../../stepped/examples/checkers.js';
+import { notes } from '../../stepped/examples/notes.js';
 import type { GameRules } from '../../stepped/index.js';
 import { steppedProject } from '../commands/stepped-project.test-helper.js';
 import { freePort } from './free-port.js';
@@ -90,7 +91,7 @@ describe("a @boardsmith/engine/stepped game's table page entry", () => {
       await server.close();
     }
   });
-  it("marks no seat as waited on for a game whose rules turn the marker off, and leaves it on otherwise (#2222)", async () => {
+  it("marks no seat as waited on for a game whose rules turn the marker off, and tells a world's page that it is one (#2222, #2264)", async () => {
     const cwd = steppedProject();
     const entryFor = async (game: GameRules<unknown>) => {
       const server = await createServer({ ...(await steppedPageConfig(cwd, join(cwd, 'src', 'rules'), game, undefined)), appType: 'custom', logLevel: 'silent', server: { middlewareMode: true, hmr: false, watch: null } });
@@ -101,7 +102,8 @@ describe("a @boardsmith/engine/stepped game's table page entry", () => {
       }
     };
     expect(await entryFor({ ...(checkers as unknown as GameRules<unknown>), waitingMarker: false })).toMatch(/mountTable\('#app', \{.* marksWaiting: false/);
-    expect(await entryFor(checkers as unknown as GameRules<unknown>)).not.toContain('marksWaiting');
+    expect(await entryFor(checkers as unknown as GameRules<unknown>)).not.toMatch(/marksWaiting|world/);
+    expect(await entryFor(notes as unknown as GameRules<unknown>)).toMatch(/mountTable\('#app', \{.* world: true/);
   });
 });
 

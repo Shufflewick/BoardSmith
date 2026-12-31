@@ -1,6 +1,7 @@
 import type { DrawnTable, DrawnZone } from '../drawn.js';
 import type { Json } from '../state.js';
 import { plainly } from '../words.js';
+import { withNames } from './seat-names.js';
 import type { PanelLabels, Seat } from './seat.js';
 
 // A piece's name with what tells it from another of the same name: its cell, and whose it is when it is not the viewer's.
@@ -20,14 +21,15 @@ function optionWords(drawn: DrawnTable | undefined, move: string, pick: string, 
 // The one place a move, a prompt and an option get their words, so the Action Panel and the table never word one two ways. The move being made is worded from the view its picks were made against, which the seat keeps until the table has checked them against a newer one.
 export function wordingOf(seat: Seat<unknown>, labels: () => PanelLabels | undefined, names: (seat: number) => string) {
   return {
-    move: (move: string, label: string, view: unknown = seat.view): string => labels()?.move?.({ move, view } as never) ?? label,
+    move: (move: string, label: string, view: unknown = seat.view): string => withNames(labels()?.move?.({ move, view } as never) ?? label, names),
     prompt: (): string => {
       const { move, picks, next, view } = seat.making!;
-      return labels()?.prompt?.({ move, pick: next.name, picks, view } as never) ?? next.prompt ?? next.name;
+      return withNames(labels()?.prompt?.({ move, pick: next.name, picks, view } as never) ?? next.prompt ?? next.name, names);
     },
     option: (option: Json): string => {
       const { move, picks, next, view } = seat.making!;
-      return labels()?.option?.({ move, pick: next.name, option, picks, view } as never) ?? optionWords(seat.table?.named, move, next.name, option, names);
+      const label = labels()?.option?.({ move, pick: next.name, option, picks, view } as never);
+      return label === undefined ? optionWords(seat.table?.named, move, next.name, option, names) : withNames(label, names);
     },
   };
 }

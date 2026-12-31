@@ -353,7 +353,7 @@ const shown = computed(() => Object.values(seat.view?.data.shown ?? {}));
 
 <template>
   <section class="showdown" aria-label="Your hand">
-    <p v-if="shown.length > 0">Last round: {{ shown.map((card) => `seat ${card.by} showed ${card.rank}`).join(', ') }}</p>
+    <p v-if="shown.length > 0">Last round: {{ shown.map((card) => `${seat.nameOf(card.by)} showed ${card.rank}`).join(', ') }}</p>
     <button
       v-for="[id, card] in hand"
       :key="id"
@@ -380,7 +380,7 @@ const shown = computed(() => Object.values(seat.view?.data.shown ?? {}));
 </style>
 ```
 
-The test gives the seat a table link that answers from the rules, as a host does: `nextPick` and `play` from `@boardsmith/engine/stepped`, and after each accepted move a new view with the seat's moves and their first picks, from `choices`. Everything sent to the page passes through JSON, as it does between a host and a real page.
+The test gives the seat a table link that answers from the rules, as a host does: `nextPick` and `play` from `@boardsmith/engine/stepped`, and after each accepted move a new view with the seat's moves and their first picks, from `choices`. Everything sent to the page passes through JSON, as it does between a host and a real page. `createSeat` takes the players' names as an optional second argument, a function from a seat to its name or `undefined`, such as `(seat) => ({ 1: 'Ivy', 2: 'Rook' })[seat]`; without it `seat.nameOf(2)` is "Seat 2".
 
 <!-- typecheck: game tests/board.test.ts -->
 ```ts

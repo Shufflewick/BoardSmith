@@ -2,8 +2,10 @@
 // A value of the seat's view in words, for a field the rules give no kind: one line where it fits, a list where it does not.
 import { computed } from 'vue';
 import { labelOf, plainly } from '../words.js';
+import { useSeat } from './seat.js';
 
 const props = defineProps<{ value: unknown }>();
+const seat = useSeat();
 
 const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> => typeof value === 'object' && value !== null && !Array.isArray(value);
 const isFaceDown = (value: unknown): boolean => isRecord(value) && value['faceDown'] === true;
@@ -11,15 +13,15 @@ const isHidden = (value: unknown): boolean => isRecord(value) && value['hidden']
 // Fits one line: nothing in it holds a record.
 const isFlat = (value: unknown): boolean => (Array.isArray(value) ? value : isRecord(value) ? Object.values(value) : []).every((inner) => (Array.isArray(inner) ? inner.every((one) => typeof one !== 'object') : !isRecord(inner)));
 
-// A copy of another seat's field sits under `others` by seat number.
-const labelled = (of: string | null, name: string): string => (of === 'others' ? `Seat ${name}` : name === 'mine' ? 'Yours' : labelOf(name));
+const labelled = (name: string): string => (name === 'mine' ? 'Yours' : labelOf(name));
 
 interface Row {
   readonly label: string;
   readonly value: unknown;
 }
+// A copy of another seat's field sits under `others` by seat number.
 function rowsOf(value: Readonly<Record<string, unknown>>): Row[] {
-  return Object.entries(value).flatMap(([name, inner]) => (name === 'others' && isRecord(inner) ? Object.entries(inner).map(([seat, copy]) => ({ label: labelled('others', seat), value: copy })) : [{ label: labelled(null, name), value: inner }]));
+  return Object.entries(value).flatMap(([name, inner]) => (name === 'others' && isRecord(inner) ? Object.entries(inner).map(([number, copy]) => ({ label: seat.nameOf(Number(number)), value: copy })) : [{ label: labelled(name), value: inner }]));
 }
 
 const shown = computed((): { readonly line: string } | { readonly items: readonly unknown[]; readonly down: number } | { readonly rows: readonly Row[] } => {

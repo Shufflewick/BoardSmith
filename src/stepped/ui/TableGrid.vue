@@ -6,6 +6,7 @@ import type { ContrastInk } from '../../ui/utils/color-contrast.js';
 import { marksOf } from './marks.js';
 import TablePiece from './TablePiece.vue';
 import TableZone from './TableZone.vue';
+import { useSeat } from './seat.js';
 import { boardOf, type TableMoves } from './table-moves.js';
 import { pieceWords } from './wording.js';
 
@@ -15,11 +16,11 @@ const props = defineProps<{
   owner?: string;
   moves: TableMoves;
   viewer: number | null;
-  names: (seat: number) => string;
   // The colour a seat's pieces take, and the ink that reads on it.
   colours: (seat: number) => { readonly fill: string } & ContrastInk;
 }>();
 
+const seat = useSeat();
 const grid = computed(() => props.zone.grid!);
 
 // The key under the grid says what each mark stands for.
@@ -41,7 +42,7 @@ const standing = computed(() => {
     const piece = {
       id,
       mark: marks.value.get(props.zone.names[id]!)!,
-      words: pieceWords(props.zone, id, props.viewer, props.names),
+      words: pieceWords(props.zone, id, props.viewer, seat.nameOf),
       lit: props.moves.lit(props.zone, id),
       picked: props.moves.picked(props.zone, id),
       style: colour && { background: colour.fill, color: colour.ink, textShadow: colour.textShadow },

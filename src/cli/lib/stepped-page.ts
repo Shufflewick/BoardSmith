@@ -51,7 +51,7 @@ function pageHtml(title: string, entry: string): string {
 }
 
 const mountOptions = (game: GameRules<unknown>, firstTurnTip: string | undefined): string =>
-  `${game.waitingMarker === false ? ', marksWaiting: false' : ''}${firstTurnTip === undefined ? '' : `, firstTurnTip: ${JSON.stringify({ text: firstTurnTip, game: game.name })}`}`;
+  `${game.world === true ? ', world: true' : ''}${game.waitingMarker === false ? ', marksWaiting: false' : ''}${firstTurnTip === undefined ? '' : `, firstTurnTip: ${JSON.stringify({ text: firstTurnTip, game: game.name })}`}`;
 
 const builtUi = `const ui = import.meta.glob(${JSON.stringify(`/${UI_FILE}`)}, { eager: true })[${JSON.stringify(`/${UI_FILE}`)}];`;
 

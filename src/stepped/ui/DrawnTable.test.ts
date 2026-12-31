@@ -296,7 +296,7 @@ describe('a game with no kinds and no board', () => {
     const take = bare.move({ label: 'Take', who: () => 1 }).apply(() => {});
     const page = await pageOf(bare.game({ name: 'Bare', players: { min: 2, max: 2 }, setup: () => ({}) as never, moves: { take } }), { stones: 15, playerAt: { 1: 'mill', 2: 'square' }, hidden: { 1: { 3: { rank: 4, suit: 'S' } }, 2: { 4: { rank: 5, suit: 'S' } } }, open: true, row: [{ kind: 'well', costs: [1, 2] }], none: null });
     const state = page.wrapper.get('[aria-label="Game state"]').text().replace(/\s+/g, ' ');
-    for (const words of ['Stones', '15', 'Player at', 'mill', 'Seat 2', '1 face down', 'Rank 4, Suit S', 'yes', 'Kind well, Costs 1 and 2', 'none']) expect(state).toContain(words);
+    for (const words of ['Stones', '15', 'Player at', 'mill', 'Ben', '1 face down', 'Rank 4, Suit S', 'yes', 'Kind well, Costs 1 and 2', 'none']) expect(state).toContain(words);
     expect(page.wrapper.text()).not.toMatch(/[{}[\]"]/);
     expect(page.panel().exists()).toBe(true);
   });

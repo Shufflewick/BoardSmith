@@ -113,7 +113,7 @@ const dark = (square: string): boolean => {
         'grid__square--target': seat.isTarget(square),
         'grid__square--picked': seat.isPicked(square),
       }"
-      :aria-label="`${square}${occupant.get(square) ? `, seat ${occupant.get(square)}'s pawn` : ''}`"
+      :aria-label="`${square}${occupant.get(square) ? `, ${seat.nameOf(occupant.get(square)!)}'s pawn` : ''}`"
       @click="seat.pick(square)"
     >
       <span v-if="occupant.get(square)" class="grid__pawn" :style="{ background: `var(--bsg-seat-${occupant.get(square)})` }" />

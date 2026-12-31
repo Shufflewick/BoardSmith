@@ -124,7 +124,7 @@ const red = (suit: keyof typeof SYMBOL): boolean => suit === 'H' || suit === 'D'
 <template>
   <div v-if="data" class="cards">
     <ul class="cards__others">
-      <li v-for="[who, held] in others" :key="who">Seat {{ who }}: {{ held.count }} cards</li>
+      <li v-for="[who, held] in others" :key="who">{{ seat.nameOf(Number(who)) }}: {{ held.count }} cards</li>
     </ul>
 
     <div class="cards__middle">

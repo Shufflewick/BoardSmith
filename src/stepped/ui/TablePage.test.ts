@@ -132,6 +132,25 @@ describe("the table page's players, as the host names them", () => {
     expect(cards(wrapper)).toEqual(['Sam (seat 1)', 'Ben', 'Sam (seat 4)(You)']);
   });
 
+  it("gives a board the words the cards use for each seat, as the roster changes, and a seat's number where the host names none (#2264)", async () => {
+    const host = hostPage();
+    const Names = defineComponent({
+      setup() {
+        const seat = useSeat<typeof checkers>();
+        return () => h('p', { class: 'names' }, [1, 2, 4].map((number) => seat.nameOf(number)).join(', '));
+      },
+    });
+    const wrapper = table(host, { board: Names });
+    const names = () => wrapper.get('.names').text();
+    expect(names()).toBe('Seat 1, Seat 2, Seat 4');
+    host.roster('spectator', [sam, ben, sam4]);
+    await flushPromises();
+    expect(names()).toBe('Sam (seat 1), Ben, Sam (seat 4)');
+    host.roster('spectator', [ben, sam4]);
+    await flushPromises();
+    expect(names()).toBe('Seat 1, Ben, Sam');
+  });
+
   it('takes a new roster in place of the last, as a world sends when seats come and go', async () => {
     const host = hostPage();
     const wrapper = table(host);
@@ -591,6 +610,28 @@ describe("the table page's log", () => {
     expect(wrapper.get('.sidebar [aria-label="Message log"]').text()).toBe('Seat 1 moved.');
   });
 
+  it("shows each seat a line names by its player's name, once, and a seat with no name as it was written (#2264)", async () => {
+    const host = hostPage();
+    const wrapper = table(host);
+    host.roster(1, [{ seat: 1, name: 'Sam' }, { seat: 2, name: '$& Rook' }, { seat: 12, name: 'Sam' }]);
+    host.receive({ type: 'game_state', view: { data: {}, derived: {} }, log: ["Seat 2 asks Seat 12 for seat 1's sevens.", 'Round 3: seat 3 won.', 'Seats 1 and 2 drew.'], ending: null });
+    await flushPromises();
+    const lines = () => wrapper.findAll('[aria-label="Message log"] li').map((line) => line.text());
+    expect(lines()).toEqual(['Seats 1 and 2 drew.', 'Round 3: seat 3 won.', "$& Rook asks Sam (seat 12) for Sam (seat 1)'s sevens."]);
+    host.roster(1, [{ seat: 1, name: 'Ivy' }, { seat: 3, name: 'Wren' }]);
+    await flushPromises();
+    expect(lines()).toEqual(['Seats 1 and 2 drew.', 'Round 3: Wren won.', "Seat 2 asks Seat 12 for Ivy's sevens."]);
+  });
+
+  it('leaves words a line quotes as the player wrote them (#2264)', async () => {
+    const host = hostPage();
+    const wrapper = table(host);
+    host.roster(1);
+    host.receive({ type: 'game_state', view: { data: {}, derived: {} }, log: ['Seat 1 told seat 2: "I saved seat 2 a chair."', 'Seat 2 answered “Not seat 1 again”.'], ending: null });
+    await flushPromises();
+    expect(wrapper.findAll('[aria-label="Message log"] li').map((line) => line.text())).toEqual(['Rook answered “Not seat 1 again”.', 'Ivy told Rook: "I saved seat 2 a chair."']);
+  });
+
   it('lists the newest line first and keeps each line in its own element when another arrives', async () => {
     const host = hostPage();
     const wrapper = table(host);
@@ -792,7 +833,7 @@ describe('a board playing back the last move', () => {
     host.roster(2);
     host.receive({ type: 'game_state', view: { data: {}, derived: {} }, log: ['Seat 1 drew a card.'], ending: null });
     await flushPromises();
-    expect(host.frame.log).toEqual(['Seat 1 drew a card.']);
+    expect(host.frame.log).toEqual(['Ivy drew a card.']);
   });
 
   it('leaves the panel shut for a move the board does not make that the playback leaves open', async () => {
