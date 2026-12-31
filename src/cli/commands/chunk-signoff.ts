@@ -613,7 +613,7 @@ async function fixBaseHash(dir: string, path: string, base: string, fix: string)
   }
   const before = await blobAtCommit(dir, base, path);
   if (before !== undefined) return codeHash(before);
-  if ((await git(dir, ['--literal-pathspecs', 'ls-tree', '--name-only', base, '--', path])).trim() !== '') {
+  if ((await gitNames(dir, ['--literal-pathspecs', 'ls-tree', '--name-only', base, '--', path])).length > 0) {
     throw new Error(`Cannot read ${path} at ${base}, though git lists it there. Run \`git fsck\` to find what the repository has lost, or \`git fetch\` in a partial clone.`);
   }
   return MISSING;
