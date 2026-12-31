@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { checkHiddenInformation, defineSchema, events, perSeat, piece, rulesFor, value, wakes, worldRulesFor, zone, type Move, type StateOf } from './index.js';
 import { cribbage } from './examples/cribbage.js';
 import { checkers } from './examples/checkers.js';
@@ -235,6 +235,89 @@ describe('the hidden-information check', () => {
       },
     });
     expect(() => checkHiddenInformation(slow, { seats: 2, games: 1, plies: 10 })).toThrow(/the wake "pay" \(payday\) at \d+ told seat 2 something hidden/);
+  });
+
+  // A world of hidden values, hidden cards and one public value, that notes each state its rules are asked about.
+  function noted(seats: number, purse = (seat: number) => [seat]) {
+    const asked: { readonly atlas: unknown; readonly cards: Readonly<Record<string, unknown>> }[] = [];
+    const notedSchema = defineSchema({ atlas: value<number[]>(), purse: perSeat(value<number[]>(), { see: 'owner' }), cards: zone(card, { see: 'secret' }), taps: value<number>() });
+    const notedRules = worldRulesFor(notedSchema);
+    const tap = notedRules
+      .move({
+        label: 'Tap',
+        who: () => [1],
+        when: ({ state }) => {
+          asked.push(state);
+          return true;
+        },
+      })
+      .apply(({ draft }) => {
+        draft.taps += 1;
+      });
+    const game = notedRules.world({
+      name: 'Noted',
+      seats,
+      setup: ({ newId, perSeat: eachSeat }) => ({ atlas: [1, 2, 3], purse: eachSeat(purse), cards: Object.fromEntries([1, 2, 3].map((rank) => [newId(), { rank }])), taps: 0 }),
+      moves: { tap },
+    });
+    return { game, asked };
+  }
+
+  it('changes only what a seat cannot see, so its copies share the rest and the hidden pieces themselves', () => {
+    const { game, asked } = noted(2);
+    checkHiddenInformation(game, { seats: 2, games: 1, plies: 1 });
+    expect(new Set(asked.map((state) => state.atlas)).size).toBe(1);
+    expect(new Set(asked.flatMap((state) => Object.values(state.cards))).size).toBe(3);
+  });
+
+  it('is done with one changed copy before it makes the next, so it never holds them all', () => {
+    const { game, asked } = noted(4);
+    const { comparisons } = checkHiddenInformation(game, { seats: 4, games: 1, plies: 1 });
+    const turns = asked.filter((state, i) => state !== asked[i - 1]);
+    const returnedTo = new Set(turns.filter((state, i) => turns.indexOf(state) !== i));
+    expect(comparisons).toBeGreaterThan(4);
+    // Only the first position itself is asked about again, once its copies are done with.
+    expect(returnedTo.size).toBeLessThanOrEqual(1);
+  });
+
+  it.each([
+    ['different', (seat: number) => [seat]],
+    ['equal', () => [0]],
+  ])('writes each of many %s hidden values out once at a position, not once for every copy of its field', (_, purse) => {
+    const written = (seats: number) => {
+      const { game } = noted(seats, purse);
+      const stringify = vi.spyOn(JSON, 'stringify');
+      try {
+        checkHiddenInformation(game, { seats, games: 1, plies: 0, watched: 3 });
+        return stringify.mock.calls.filter(([written]) => Array.isArray(written) && written.length === 1 && typeof written[0] === 'number').length;
+      } finally {
+        stringify.mockRestore();
+      }
+    };
+    // Each at most once in the state before the game starts, and once at the first position.
+    expect(written(40)).toBeGreaterThan(0);
+    expect(written(40)).toBeLessThanOrEqual(2 * 40);
+  });
+
+  it('refuses a hidden field the setup gave no value', () => {
+    const game = withMoves({});
+    const unset = { ...game, setup: (tools: Parameters<typeof game.setup>[0]) => Object.fromEntries(Object.entries(game.setup(tools)).filter(([name]) => name !== 'secret')) } as unknown as typeof game;
+    expect(() => checkHiddenInformation(unset, { seats: 2, games: 1, plies: 0 })).toThrow(/^In random game 0 .*: the state holds no value for the hidden field secret\./);
+  });
+
+  it('names a leak at a position even when the next move or wake from it fails', () => {
+    const failing = rules.move({ label: 'Fail', who: toMove, when: ({ state }) => (state.order[0] === undefined ? true : `The top card is ${state.order[0]}`) }).apply(() => {});
+    const broken = rules.move({ label: 'Break', who: toMove }).apply(() => {
+      throw new Error('This move is broken.');
+    });
+    const game = rules.game({ ...withMoves({}), moves: { failing, broken } } as unknown as Parameters<typeof rules.game>[0]);
+    expect(() => checkHiddenInformation(game, { seats: 2, games: 1, plies: 1 })).toThrow(/is offered something that depends on what it cannot see/);
+
+    const brokenWake = purseWorld(() => {
+      throw new Error('This wake is broken.');
+    }, () => 1);
+    const rich = { ...brokenWake, setup: () => ({ purse: { 1: 100, 2: 0 } }) } as typeof brokenWake;
+    expect(() => checkHiddenInformation(rich, { seats: 2, games: 1, plies: 5 })).toThrow(/is offered something that depends on what it cannot see/);
   });
 
   it('checks only as many seats at each position as it is asked to watch', () => {

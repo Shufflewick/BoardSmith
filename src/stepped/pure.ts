@@ -1,4 +1,5 @@
 import { isDevMode } from '../utils/dev.js';
+import { sameJson } from './state.js';
 
 const TRAP = Symbol('boardsmith ambient trap');
 
@@ -64,7 +65,7 @@ export function pure<R>(label: string, run: () => R): R {
   if (!isDevMode() || (Math.random as { [TRAP]?: true })[TRAP]) return run();
   const first = guarded(label, run);
   const again = guarded(label, run);
-  if (JSON.stringify(first) !== JSON.stringify(again)) {
+  if (!sameJson(first, again)) {
     throw new Error(`${label} gave a different result when run twice from the same state, so it depends on something outside the game state, such as a module variable. Keep everything the rules remember in the game state.`);
   }
   return first;

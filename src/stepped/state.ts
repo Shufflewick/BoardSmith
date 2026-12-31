@@ -410,6 +410,23 @@ export function freezeJson(value: unknown, where: string): Json {
   return finalizeValue(value, where, { scope: { open: false }, walking: new Set() }) as Json;
 }
 
+// JSON writes null in a list for what it leaves out of an object.
+const listed = (item: unknown): unknown => (item === undefined || typeof item === 'function' || typeof item === 'symbol' ? null : item);
+
+// Whether two values are the same JSON text, without writing out the frozen parts they share.
+export function sameJson(a: unknown, b: unknown): boolean {
+  if (a === b && (isJsonPrimitive(a) || Checked.has(a))) return true;
+  // findIndex, unlike every, also visits a list's gaps.
+  if (Array.isArray(a) && Array.isArray(b)) return a.length === b.length && a.findIndex((item, i) => !sameJson(listed(item), listed(b[i]))) === -1;
+  if (isPlainObject(a) && isPlainObject(b) && !('toJSON' in a) && !('toJSON' in b)) {
+    const keys = Object.keys(a);
+    const others = Object.keys(b);
+    if (keys.length === others.length && keys.every((key, i) => key === others[i])) return keys.every((key) => sameJson(a[key], b[key]));
+    if (Checked.has(a) && Checked.has(b)) return false;
+  }
+  return JSON.stringify(a) === JSON.stringify(b);
+}
+
 // Copied when an event is emitted, so later edits in the same move do not change what was emitted.
 export function detached(value: unknown, where: string): Json {
   return finalizeValue(value, where, { scope: { open: false }, walking: new Set(), detach: true }) as Json;
