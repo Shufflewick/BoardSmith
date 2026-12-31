@@ -18,6 +18,9 @@ const GLOBAL_SETUP = 'scripts/test-home/global-setup.mjs';
 const REFUSAL = 'scripts/test-home/refuse-real-home.mjs';
 const SAVED = JSON.stringify({ apiKeys: { dev: 'spk_the-developers-own-key' } });
 
+// spawnSync holds up vitest's own time limits, so each run carries one, under the 240 seconds its test has.
+const HANG_GUARD = { timeout: 180_000, killSignal: 'SIGKILL' };
+
 // Runs a test file from a home folder standing in for the developer's, with a key saved in it.
 function runVitest({ globalSetup, body, starter = [join(REPO, 'node_modules', 'vitest', 'vitest.mjs'), 'run'] }) {
   const { root, env } = fixtureSandbox('bs-test-home-run-', { tools: ['git', 'npm'] });
@@ -38,6 +41,7 @@ function runVitest({ globalSetup, body, starter = [join(REPO, 'node_modules', 'v
   );
   writeFileSync(join(project, 'saves.test.mjs'), body);
   const run = spawnSync(process.execPath, starter, {
+    ...HANG_GUARD,
     cwd: project,
     encoding: 'utf8',
     env: {
@@ -52,6 +56,7 @@ function runVitest({ globalSetup, body, starter = [join(REPO, 'node_modules', 'v
       npm_config_pack_destination: home,
     },
   });
+  if (run.error) throw new Error(`The nested run did not finish: ${run.error.message}\n${run.stdout}${run.stderr}`);
   return {
     status: run.status,
     output: run.stdout + run.stderr,
@@ -161,7 +166,7 @@ describe('no test can write to the real home folder (#2256)', () => {
 
   it("finds Playwright's browsers where Playwright does", () => {
     const { PLAYWRIGHT_BROWSERS_PATH: _, ...env } = process.env;
-    const run = spawnSync(process.execPath, ['--input-type=module', '-e', "import { chromium } from '@playwright/test'; console.log(chromium.executablePath());"], { cwd: REPO, encoding: 'utf8', env });
+    const run = spawnSync(process.execPath, ['--input-type=module', '-e', "import { chromium } from '@playwright/test'; console.log(chromium.executablePath());"], { ...HANG_GUARD, cwd: REPO, encoding: 'utf8', env });
     expect(run.stdout, run.stderr).toContain(playwrightBrowsers());
   });
 });
