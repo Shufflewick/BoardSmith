@@ -96,6 +96,35 @@ describe("the dev host's table for a @boardsmith/engine/stepped game", () => {
     expect(table.shown().frames[1]!.events).toEqual([]);
   });
 
+  it("hands each seat the events the setup emitted to it once, at the first showing to it of each deal, and none once a move is made or the rules reload (#2265)", () => {
+    const after = (draft: { readonly stones: number }, { emit }: { emit(event: object, options?: { to: readonly number[] }): void }): void => {
+      if (draft.stones < 7) return;
+      emit({ type: 'took', seat: 1, count: 0 });
+      emit({ type: 'took', seat: 2, count: 0 }, { to: [2] });
+    };
+    const dealt = { ...stones(3), after } as unknown as GameRules<unknown>;
+    const table = createDevTable(dealt, { seats: 2, seed: 'dev', options: {}, carried: null, bots: [] });
+    const events = (...looking: number[]) => {
+      const { frames } = table.shown(looking);
+      return [frames[1]!.events, frames[2]!.events];
+    };
+    const dealing = [[{ type: 'took', seat: 1, count: 0 }], [{ type: 'took', seat: 1, count: 0 }, { type: 'took', seat: 2, count: 0 }]];
+    expect(events()).toEqual([[], []]);
+    expect(events(1)).toEqual([dealing[0], []]);
+    expect(events(1, 2)).toEqual([[], dealing[1]]);
+    expect(events(1, 2)).toEqual([[], []]);
+    table.restart(null, { seats: 2, seed: 'again', options: {} });
+    expect(events(1, 2)).toEqual(dealing);
+    table.restart(null, { seats: 2, seed: 'once more', options: {} });
+    table.play(1, { move: 'take', picks: { count: 1 }, step: 0 }, 0);
+    table.shown([]);
+    table.travel(0);
+    expect(events(1, 2)).toEqual([[], []]);
+    table.restart(null, { seats: 2, seed: 'and again', options: {} });
+    table.resume([]);
+    expect(events(1, 2)).toEqual([[], []]);
+  });
+
   it("plays a bot seat's move when it is due, as its seat's view and a seed from the move list give it, and none while the table stands back in time", () => {
     const game = stones(3);
     const table = createDevTable(game, { seats: 2, seed: 'dev', options: {}, carried: null, bots: [2] });

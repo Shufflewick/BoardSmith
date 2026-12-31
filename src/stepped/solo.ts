@@ -155,6 +155,8 @@ export function createSoloRun<T, E>(game: GameRules<T, Views, unknown, unknown, 
   }
 
   return {
+    // The events of the setup the player is shown as a new run starts; one gone on with has shown them.
+    opening: kept.length === 0 ? addressedTo(begun.events, SOLO_SEAT) : [],
     // The seed and everything done, to keep and to replay.
     run: (): SoloRun => ({ seed, moves: [...list] }),
     shown(): SoloShown {

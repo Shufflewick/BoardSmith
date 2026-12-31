@@ -110,7 +110,7 @@ export function serveSolo(game: GameRules<unknown>, port: SoloPort): void {
       },
       (message) => message,
     );
-    if (run !== null) guarded(() => show(run!, []));
+    if (run !== null) guarded(() => show(run!, run!.opening));
   };
 
   port.addEventListener('message', ({ data }) => {

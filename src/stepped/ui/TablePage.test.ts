@@ -113,7 +113,7 @@ describe("the table page's players, as the host names them", () => {
     ['a winner another player shares a name with', [sam, ben, sam4], { winners: [4] }, 'Sam (seat 4) won.'],
     ['winners who share a name, and one who does not', [sam, ben, sam4], { winners: [1, 2, 4] }, 'Sam (seat 1), Ben and Sam (seat 4) won.'],
     ['a seat the host does not list', [ana, ben], { winners: [1, 3] }, 'Ana and Seat 3 won.'],
-    ['nobody, as when a cooperative game is lost', [ana, ben], { winners: [] }, ''],
+    ['nobody, as when a cooperative game is lost (#2265)', [ana, ben], { winners: [] }, 'Everyone lost.'],
     ['a draw', [ana, ben], { draw: true }, ''],
   ] as const)('names who won in the ending line by the names the cards show: %s (#2253)', async (_, players, ending, said) => {
     const host = hostPage();
@@ -601,7 +601,30 @@ describe("the table page's connection while the phone menu is open", () => {
   });
 });
 
+describe("the end of a world on its page", () => {
+  it('says only that the game is over, since a world that ended has no winners to have lost to (#2265)', async () => {
+    const frame = connectFrame(() => {}, { world: true });
+    const wrapper = mount(TablePage, { props: { frame } });
+    mounted.push(wrapper);
+    frame.receive({ type: 'game_state', view: { data: {}, derived: {} }, log: [], ending: { winners: [] } });
+    await flushPromises();
+    expect(wrapper.get('.bs-stepped-page__notice--ending').text()).toBe('The game is over.');
+  });
+});
+
 describe("the table page's log", () => {
+  it('starts on the rail, counting the lines that come, for a game whose sidebar starts collapsed, until the player opens it (#2265)', async () => {
+    const host = hostPage();
+    const wrapper = table(host, { sidebarStartsCollapsed: true });
+    host.receive({ type: 'game_state', view: { data: {}, derived: {} }, log: [], ending: null });
+    await flushPromises();
+    host.receive({ type: 'game_state', view: { data: {}, derived: {} }, log: ['Seat 1 moved.', 'Seat 2 moved.'], ending: null });
+    await flushPromises();
+    expect(wrapper.get('.sidebar [aria-controls="bs-stepped-log"]').attributes('aria-label')).toBe('Message log, 2 new');
+    await wrapper.get('[aria-label="Expand panel"]').trigger('click');
+    expect(wrapper.get('.sidebar section[aria-label="Message log"]').text()).toContain('Seat 2 moved.');
+  });
+
   it('keeps the log in the sidebar', async () => {
     const host = hostPage();
     const wrapper = table(host);

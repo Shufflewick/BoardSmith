@@ -8,7 +8,8 @@ import { serveRules } from './rules-worker.js';
 export interface SteppedTableStart {
   readonly deal: Deal;
   readonly edited: RecordedPosition | null;
-  readonly moves: readonly RecordedStep[];
+  // Null for a game just dealt.
+  readonly moves: readonly RecordedStep[] | null;
   readonly carried: Carried | null;
   readonly bots: readonly number[];
 }
@@ -27,7 +28,7 @@ export type SteppedWorkerStart = { readonly role: 'table'; readonly start: Stepp
 type MoveSoFar = { readonly move: string; readonly picks: Readonly<Record<string, Json>> };
 
 export interface SteppedTableCalls {
-  shown: [[], DevTableShown];
+  shown: [[looking: readonly number[]], DevTableShown];
   nextPick: [[seat: number, partial: MoveSoFar], Answer<{ readonly next: PickOffer | null }>];
   play: [[seat: number, submission: MoveSoFar & { readonly step: number }, now: number], Answer];
   due: [[], number | null];
@@ -61,9 +62,9 @@ export function serveSteppedTable(game: GameRules<unknown> | undefined, index: s
     }
     const { deal, edited, moves, carried, bots } = started.start;
     const table = createDevTable(loaded, { ...deal, carried, bots, edited });
-    const dropped = table.resume(moves) ?? null;
+    const dropped = moves === null ? null : (table.resume(moves) ?? null);
     const handlers: { [K in keyof SteppedTableCalls]: (args: SteppedTableCalls[K][0]) => SteppedTableCalls[K][1] } = {
-      shown: () => table.shown(),
+      shown: ([looking]) => table.shown(looking),
       nextPick: ([seat, partial]) => table.nextPick(seat, partial),
       play: ([seat, submission, now]) => table.play(seat, submission, now),
       due: () => table.due(),

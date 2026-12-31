@@ -128,12 +128,15 @@ export function createLesson<T, E>(game: GameRules<T, Views, unknown, unknown, E
   };
 
   const started = pure(`The setup of the lesson "${id}"`, () => begin(game, setUp({ ...game, setup: lesson.setup ?? game.setup } as GameRules<T>, { seed: TUTORIAL_SEED, seats: game.players.min })));
-  let position = settled({ state: started.state, log: started.log, done: 0, events: [] });
+  const { events: opening, ...opened } = settled({ state: started.state, log: started.log, done: 0, events: started.events });
+  let position: Position<T, E> = { ...opened, events: [] };
   // The position before each move the learner made, latest last.
   const before: Position<T, E>[] = [];
 
   return {
     learner,
+    // The events of the setup, and of what was made before the learner's first move, for the learner's first view.
+    opening: addressedTo(opening, learner),
     get state(): State<T> {
       return position.state;
     },

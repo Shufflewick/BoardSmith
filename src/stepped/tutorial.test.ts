@@ -100,6 +100,13 @@ describe('a lesson of steps', () => {
     expect(total(lesson)).toBe(3);
   });
 
+  it('gives the events of its setup and of the moves scripted before the learner’s first, and none of them again with that step (#2265)', () => {
+    const opened = counting({ learner: 2, lessons: [{ id: 'second', title: 'Second', steps: [{ seat: 1, move: 'add', picks: { amount: 1 }, text: 'Your opponent adds one.' }, { move: 'add', picks: { amount: 2 }, text: 'Add two.' }] }] });
+    const lesson = createLesson({ ...opened, after: (draft, { emit }) => draft.total === 0 && emit({ type: 'added', amount: 0, by: 0 }) } as typeof opened, 'second');
+    expect(lesson.opening).toEqual([{ type: 'added', amount: 0, by: 0 }, { type: 'added', amount: 1, by: 1 }, { type: 'added', amount: 1, by: 1 }]);
+    expect(lesson.play({ move: 'add', picks: { amount: 2 }, step: lesson.shown().view.offers!.step })).toEqual({ ok: true, events: [{ type: 'added', amount: 2, by: 2 }] });
+  });
+
   it('undoes the learner’s last step with the scripted reply after it, back to the earlier instruction', () => {
     const lesson = createLesson(scripted, 'basics');
     expect(lesson.shown().view.canUndo).toBe(false);

@@ -63,13 +63,13 @@ const unanswered = new Set<string>();
 const unreachable = (requestId: string) => toFrame({ type: 'unreachable', requestId });
 const { post: toFrame } = framePage(() => frame.contentWindow, location.origin, (message) => hearFrame(message));
 
-// A table's events go to the frame with the showing they came in, never again with a view sent once more.
-function showFrame(fresh: boolean): void {
+// A table's events go to the frame with the showing they came in, or once its first load is done, never again with a view sent once more.
+function showFrame(play?: { readonly events: readonly Json[]; readonly eventsId: number }): void {
   if (!frameReady || shown === null) return;
   const seatFrame = seatPage(shown, seat).frame;
   if (seatFrame === undefined) return;
-  const { events, ...rest } = seatFrame;
-  toFrame({ type: 'game_state', ...rest, awaiting: shown.awaiting, timeLimit: shown.deadlineAt === null ? null : { deadlineAt: shown.deadlineAt, serverNow: shown.serverNow, receivedAt }, ...(fresh && events.length > 0 ? { events, eventsId: shown.eventsId } : {}) });
+  const { events: _events, ...rest } = seatFrame;
+  toFrame({ type: 'game_state', ...rest, awaiting: shown.awaiting, timeLimit: shown.deadlineAt === null ? null : { deadlineAt: shown.deadlineAt, serverNow: shown.serverNow, receivedAt }, ...(play !== undefined && play.events.length > 0 ? play : {}) });
 }
 
 // The page applies a theme sent again without a reload, so a colour picked in the bar shows at once.
@@ -123,7 +123,7 @@ function answerPlayback(eventsId: number | undefined): void {
 }
 
 function follow(): void {
-  if (mode === 'following' && shown !== null && !playback.playing) changeSeat(followedSeat(shown, seat));
+  if (mode === 'following' && shown !== null && playback.playing === undefined) changeSeat(followedSeat(shown, seat));
 }
 
 // Until the first table comes there is no seat to show, only what the bar may say.
@@ -198,7 +198,7 @@ function showTable(message: Extract<ToPage, { type: 'table' }>, arrived: number)
   if (first) takeSeat(message);
   showColours();
   showRoster();
-  showFrame(true);
+  showFrame({ events: seatPage(message, seat).frame?.events ?? [], eventsId: message.eventsId });
   answerPlayback(playback.shown(message, seat, frameReady));
   follow();
 }
@@ -231,9 +231,13 @@ function frameLoaded(): void {
   // Dev draws no control of its own over the frame, so the shell keeps no corner for one.
   toFrame({ type: 'host_chrome', items: [] });
   showRoster();
-  showFrame(false);
-  // Before any table with events, the socket may still be connecting and the host awaits no answer.
-  answerPlayback(playback.reloaded());
+  const missed = playback.loaded();
+  if (playback.playing !== undefined && missed.length > 0) showFrame({ events: missed, eventsId: playback.playing });
+  else {
+    showFrame();
+    // Before any table with events, the socket may still be connecting and the host awaits no answer.
+    answerPlayback(playback.reloaded());
+  }
   follow();
 }
 

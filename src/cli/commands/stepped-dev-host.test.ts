@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { liveRulesWorkers } from '../dev-host/rules-worker.js';
 import { pagePlayback } from '../dev-host/page-playback.js';
 import { steppedHostHtml } from './dev-stepped.js';
-import { startSteppedDevHost, type FromPage, type SteppedDevHost, type ToPage } from './stepped-dev-host.js';
+import { startSteppedDevHost, type FromPage, type SeatMode, type SteppedDevHost, type ToPage } from './stepped-dev-host.js';
 import { steppedProject } from './stepped-project.test-helper.js';
 import { projectSteppedGame, steppedGameChecks } from '../lib/stepped-game.js';
 
@@ -152,7 +152,8 @@ describe("boardsmith dev's table for a @boardsmith/engine/stepped game", () => {
   });
 
   it("plays the bot's seat after the move that makes it due, showing the seat's move before the bot's", async () => {
-    const { take, told, tableWhere } = await hosted(undefined, [2]);
+    const { page, take, told, tableWhere } = await hosted(undefined, [2]);
+    await page.receive({ type: 'seat', seat: 1, mode: 'seated' });
     expect(await take(1, 1)).toMatchObject({ result: { ok: true } });
     await tableWhere((table) => table.moves.length === 2);
     const tables = told.filter((message) => message.type === 'table');
@@ -279,7 +280,8 @@ export const game = rules.game({
     });
 
     it('readies the idle seat and fights the battle once, when one seat readied and the other did nothing', async () => {
-      const { last, pass, play, tableWhere } = await clocked(deploySource);
+      const { page, last, pass, play, tableWhere } = await clocked(deploySource);
+      await page.receive({ type: 'seat', seat: 1, mode: 'seated' });
       await play(1, 'ready');
       await pass(30_000);
       await tableWhere((table) => table.moves.some((step) => 'work' in step));
@@ -1017,6 +1019,63 @@ describe("boardsmith dev's bot and a board's playback", () => {
     await botMoved();
   });
 
+  describe("with events from the setup: one both seats hear and one for seat 2's eyes only (#2265)", () => {
+    const dealing = "  after: (draft, { emit }) => { if (draft.stones === 15) { emit({ type: 'battle' }); emit({ type: 'battle' }, { to: [2] }); } },\n  moves: {";
+    const [toOne, toTwo] = [[{ type: 'battle' }], [{ type: 'battle' }, { type: 'battle' }]];
+
+    async function dealt(bots: readonly number[] = []) {
+      const cwd = steppedProject({ 'src/rules/index.ts': battleSource.replace('  moves: {', dealing) });
+      const host = await startSteppedDevHost({ cwd, rulesPath: join(cwd, 'src', 'rules'), seats: 2, seed: 'test', carryStore: null, bots, palette: [] });
+      hosts.push(host);
+      const open = async (seat: number, mode: SeatMode = 'seated') => {
+        const { told, page: listener, tableWhere } = listening();
+        const page = await host.join(listener);
+        await page.receive({ type: 'seat', seat, mode });
+        const last = () => told.filter((message) => message.type === 'table').at(-1)!;
+        return { page, last, tableWhere, events: () => last().frames[seat]!.events };
+      };
+      return { open, reload: () => host.reload(join(cwd, 'src', 'rules', 'index.ts')) };
+    }
+
+    it('hands each seat them once, with its first view, and none after a reload', async () => {
+      const { open, reload } = await dealt();
+      const one = await open(1);
+      expect(one.events()).toEqual(toOne);
+      const two = await open(2);
+      expect(two.events()).toEqual(toTwo);
+      expect(one.events()).toEqual([]);
+      await one.page.receive({ type: 'restart' });
+      expect([one.events(), two.events()]).toEqual([toOne, toTwo]);
+      await reload();
+      expect([one.events(), two.events()]).toEqual([[], []]);
+    });
+
+    it('hands them out before a bot in the first seat moves, which waits for their playback', async () => {
+      const { open } = await dealt([1]);
+      const { page, last, events, tableWhere } = await open(2);
+      expect(last().moves).toEqual([]);
+      expect(events()).toEqual(toTwo);
+      await page.receive({ type: 'playback', holding: false, eventsId: last().eventsId });
+      expect((await tableWhere(({ moves }) => moves.length > 0)).moves).toMatchObject([{ seat: 1, move: 'take' }]);
+    });
+
+    it('keeps them for a frame still loading, the bot waiting, but not once the game is dealt again', async () => {
+      const { open } = await dealt();
+      const { page, last, tableWhere } = await open(1, 'againstBots');
+      const frame = pagePlayback();
+      expect(frame.shown(last(), 1, false)).toBeUndefined();
+      await page.receive({ type: 'restart' });
+      expect(frame.shown(last(), 1, false)).toBeUndefined();
+      await page.receive({ type: 'request', requestId: 'r1', seat: 1, op: 'play', payload: { move: 'take', picks: {}, step: 0 } });
+      expect(last().moves).toHaveLength(1);
+      expect(frame.shown(last(), 1, false)).toBeUndefined();
+      expect(frame.loaded()).toEqual([{ type: 'battle' }, { type: 'battle' }]);
+      expect(frame.loaded()).toEqual([]);
+      await page.receive({ type: 'playback', holding: false, eventsId: frame.ended(frame.playing)! });
+      await tableWhere(({ moves }) => moves.length === 2);
+    });
+  });
+
   it("keeps waiting when the page's answer is to events older than the last it was sent", async () => {
     const { page, last, moves, take } = await battle();
     await take();
@@ -1132,6 +1191,7 @@ describe("boardsmith dev's table while a bot searches", () => {
     hosts.push(host);
     const { told, page: listener, tableWhere } = listening();
     const page = await host.join(listener);
+    await page.receive({ type: 'seat', seat: 1, mode: 'seated' });
     const botSaid = () => tableWhere((table) => table.moves.some((step) => 'move' in step && step.move === 'say'));
     return { host, told, page, tableWhere, botSaid, rules, open: () => writeFileSync(gate, '') };
   }

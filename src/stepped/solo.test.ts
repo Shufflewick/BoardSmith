@@ -101,6 +101,14 @@ describe('a solo run', () => {
     expect(move(run, 'roll', { dice: 1 })).toEqual([{ type: 'rolled', by: 1 }]);
   });
 
+  it('gives the player the events of the setup at the start of a new run, and none when one is gone on with (#2265)', () => {
+    const dealt: typeof race = { ...race, after: (draft, { emit }) => draft.left === 2 && draft.total === 0 && emit({ type: 'rolled', by: 0 }) };
+    const run = createSoloRun(dealt, { seed: 'told', moves: [] });
+    expect(run.opening).toEqual([{ type: 'rolled', by: 0 }]);
+    move(run, 'roll', { dice: 1 });
+    expect(createSoloRun(dealt, run.run()).opening).toEqual([]);
+  });
+
   it.each<[string, SoloMove]>([
     ['a move the rules refuse', { seat: 1, move: 'done', picks: {} }],
     ['a move they do not have', { seat: 1, move: 'jump', picks: {} }],

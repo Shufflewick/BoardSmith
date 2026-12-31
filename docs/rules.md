@@ -639,7 +639,7 @@ const commit = rules
 
 That seat then cannot take back this move or its own earlier ones, and is told the reason.
 
-When whether a move stands depends on the position, give `irreversible` a function instead. It gets the same `{ state, seat, seats }` as `when`, in the position before the move (not the picks, and not what `apply` did), and returns the reason, or `undefined` when the move may be taken back. One move then covers both cases, instead of two moves with opposite `who`:
+When whether a move stands depends on the position, give `irreversible` a function instead. It gets the same `{ state, seat, seats }` as `when`, in the position before the move (not what `apply` did), and returns the reason, or `undefined` when the move may be taken back. One move then covers both cases, instead of two moves with opposite `who`:
 
 ```ts
 const march = rules
@@ -653,7 +653,19 @@ const march = rules
   });
 ```
 
-A move that should never be taken back, but should not stop the seat taking back its earlier moves either, such as a vote to speed up playback, takes `skipsUndo: true` instead. Undo passes over it: the seat's Undo takes back its last move before it and leaves this one in place. If this move depends on the earlier one (it would come out differently without it), or is itself fenced, the earlier move cannot be taken back. A move takes `irreversible` or `skipsUndo`, never both. Since the seat's earlier moves stay open to undo, `boardsmith test` fails a `skipsUndo` move that copies hidden information into view, as it does an ordinary move.
+When it depends on the picks, declare it after them, where they are typed as in `check`:
+
+```ts
+const dispatch = rules
+  .move({ label: 'Send a rider', who: marchers })
+  .choose('order', () => ['scout', 'attack'])
+  .irreversible(({ picks }) => (picks.order === 'attack' ? 'An attack stands once ordered.' : undefined))
+  .apply(({ draft, seat, picks }) => {
+    draft.orders[seat] = picks.order;
+  });
+```
+
+A move that should never be taken back, but should not stop the seat taking back its earlier moves either, such as a vote to speed up playback, takes `skipsUndo: true` instead. Undo passes over it: the seat's Undo takes back its last move before it and leaves this one in place. If this move depends on the earlier one (it would come out differently without it), or is itself fenced, the earlier move cannot be taken back. A move takes one of `irreversible`, `.irreversible(...)` and `skipsUndo`, never two. Since the seat's earlier moves stay open to undo, `boardsmith test` fails a `skipsUndo` move that copies hidden information into view, as it does an ordinary move.
 
 ## Reactions out of turn
 
