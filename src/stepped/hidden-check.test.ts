@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { checkHiddenInformation, defineSchema, events, perSeat, piece, rulesFor, value, wakes, worldRulesFor, zone, type Move, type StateOf } from './index.js';
 import { cribbage } from './examples/cribbage.js';
 import { checkers } from './examples/checkers.js';
@@ -235,6 +235,69 @@ describe('the hidden-information check', () => {
       },
     });
     expect(() => checkHiddenInformation(slow, { seats: 2, games: 1, plies: 10 })).toThrow(/the wake "pay" \(payday\) at \d+ told seat 2 something hidden/);
+  });
+
+  // A world of hidden values, hidden cards and one public value, that notes each state its rules are asked about.
+  function noted(seats: number) {
+    const asked: { readonly atlas: unknown; readonly cards: Readonly<Record<string, unknown>> }[] = [];
+    const notedSchema = defineSchema({ atlas: value<number[]>(), purse: perSeat(value<number[]>(), { see: 'owner' }), cards: zone(card, { see: 'secret' }), taps: value<number>() });
+    const notedRules = worldRulesFor(notedSchema);
+    const tap = notedRules
+      .move({
+        label: 'Tap',
+        who: () => [1],
+        when: ({ state }) => {
+          asked.push(state);
+          return true;
+        },
+      })
+      .apply(({ draft }) => {
+        draft.taps += 1;
+      });
+    const game = notedRules.world({
+      name: 'Noted',
+      seats,
+      setup: ({ newId, perSeat: eachSeat }) => ({ atlas: [1, 2, 3], purse: eachSeat((seat) => [seat]), cards: Object.fromEntries([1, 2, 3].map((rank) => [newId(), { rank }])), taps: 0 }),
+      moves: { tap },
+    });
+    return { game, asked };
+  }
+
+  it('changes only what a seat cannot see, so its copies share the rest and the hidden pieces themselves', () => {
+    const { game, asked } = noted(2);
+    checkHiddenInformation(game, { seats: 2, games: 1, plies: 1 });
+    expect(new Set(asked.map((state) => state.atlas)).size).toBe(1);
+    expect(new Set(asked.flatMap((state) => Object.values(state.cards))).size).toBe(3);
+  });
+
+  it('is done with one changed copy before it makes the next, so it never holds them all', () => {
+    const { game, asked } = noted(4);
+    const { comparisons } = checkHiddenInformation(game, { seats: 4, games: 1, plies: 1 });
+    const turns = asked.filter((state, i) => state !== asked[i - 1]);
+    const returnedTo = new Set(turns.filter((state, i) => turns.indexOf(state) !== i));
+    expect(comparisons).toBeGreaterThan(4);
+    // Only the first position itself is asked about again, once its copies are done with.
+    expect(returnedTo.size).toBeLessThanOrEqual(1);
+  });
+
+  it('writes each hidden value out once, not once for every copy of its field', () => {
+    const written = (seats: number) => {
+      const { game } = noted(seats);
+      const stringify = vi.spyOn(JSON, 'stringify');
+      try {
+        checkHiddenInformation(game, { seats, games: 1, plies: 0, watched: 1 });
+        return stringify.mock.calls.length;
+      } finally {
+        stringify.mockRestore();
+      }
+    };
+    expect(written(80) - written(40)).toBeLessThanOrEqual(40);
+  });
+
+  it('refuses a hidden field the setup gave no value', () => {
+    const game = withMoves({});
+    const unset = { ...game, setup: (tools: Parameters<typeof game.setup>[0]) => Object.fromEntries(Object.entries(game.setup(tools)).filter(([name]) => name !== 'secret')) } as unknown as typeof game;
+    expect(() => checkHiddenInformation(unset, { seats: 2, games: 1, plies: 0 })).toThrow('secret');
   });
 
   it('checks only as many seats at each position as it is asked to watch', () => {

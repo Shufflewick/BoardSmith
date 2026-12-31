@@ -1,5 +1,6 @@
-import { describe, expect, expectTypeOf, it } from 'vitest';
+import { describe, expect, expectTypeOf, it, vi } from 'vitest';
 import { defineSchema, nextPick, play, rulesFor, start, value, worldRulesFor } from './index.js';
+import { pure } from './pure.js';
 
 const schema = defineSchema({ target: value<number>(), mode: value<string>(), tally: value<number>(), turn: value<number>() });
 const rules = rulesFor(schema);
@@ -146,6 +147,48 @@ describe('dev and test refuse rules that are not pure', () => {
         .apply(() => {}),
     });
     expect(() => nextPick(picking, start(picking, { seed: 's', seats: 1 }).state, { seat: 1, move: 'pick', picks: {} })).toThrow('Move "pick" called Math.random.');
+  });
+
+  const LISTED = [1, 2];
+  it.each<readonly [string, unknown, unknown, boolean]>([
+    ['the same text', 'a', 'a', true],
+    ['another number', { a: [1, { b: 2 }] }, { a: [1, { b: 3 }] }, false],
+    ['a longer list', [1], [1, 2], false],
+    ['one more key', { a: 1 }, { a: 1, b: 2 }, false],
+    ['the same keys in another order', { a: 1, b: 2 }, { b: 2, a: 1 }, false],
+    ['a list for an object', { 0: 1 }, [1], false],
+    ['null for nothing', { a: null }, {}, false],
+    ['a key JSON leaves out', { a: 1, b: undefined }, { a: 1 }, true],
+    ['two functions, which JSON leaves out', { a: () => 1 }, { a: () => 2 }, true],
+    ['another date', { a: new Date(1) }, { a: new Date(2) }, false],
+    ['the same date', { a: new Date(1) }, { a: new Date(1) }, true],
+    ['an object that writes itself as text', { toJSON: () => 'x' }, { toJSON: () => 'y' }, false],
+    ['not a number twice', NaN, NaN, true],
+    ['one list twice', LISTED, LISTED, true],
+  ])('compares what two runs gave as JSON: %s', (_, first, again, same) => {
+    const given = [first, again];
+    const twice = () => pure('The rule', () => given.shift());
+    if (same) expect(twice()).toBe(first);
+    else expect(twice).toThrow('The rule gave a different result when run twice from the same state');
+  });
+
+  it('refuses a result JSON cannot hold, even when both runs give the very same one', () => {
+    const options = [1n];
+    expect(() => pure('The rule', () => options)).toThrow();
+  });
+
+  it('compares two runs without writing out the state they share', () => {
+    const wide = rules.game({ name: 'Wide', players: { min: 1, max: 1 }, setup: () => ({ target: 0, mode: 'x'.repeat(10_000), tally: 0, turn: 1 }), moves: { add: rules.move({ label: 'Add', who: () => 1 }).apply(({ draft }) => void (draft.tally += 1)) } });
+    const { state } = start(wide, { seed: 's', seats: 1 });
+    const stringify = vi.spyOn(JSON, 'stringify');
+    let written: string[];
+    try {
+      play(wide, state, { seat: 1, move: 'add', picks: {}, step: 0 });
+      written = stringify.mock.results.map(({ value: text }) => String(text));
+    } finally {
+      stringify.mockRestore();
+    }
+    expect(written.filter((text) => text.length > 1000)).toEqual([]);
   });
 
   it('names the setup when it calls Math.random', () => {
