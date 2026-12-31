@@ -40,7 +40,7 @@ export default [
     rules: {
       'no-restricted-syntax': ['error', ...POST_MESSAGE_AS_STATEMENT, {
         selector: 'NewExpression[callee.name=/^Weak(Map|Set)$/]:not(:function *):not([typeArguments.params.0.typeName.name=/^(Schema|GameRules)$/])',
-        message: 'A module-wide weak table with an entry per state object stalls a large world, because V8 slows down sharply as the table grows (#2260). Mark the object with a private class field, as Checked in src/stepped/state.ts does; only a table keyed by a Schema or GameRules, one per game, may stay.',
+        message: 'A module-wide weak table with an entry per state object stalls a large world, because V8 slows down sharply as the table grows (#2260). Mark the object with a private class field, as Checked in src/stepped/state.ts does; only a table keyed by a Schema or GameRules, one per game, may stay, with that type written on the call: new WeakMap<Schema<unknown>, ...>().',
       }],
     },
   },
