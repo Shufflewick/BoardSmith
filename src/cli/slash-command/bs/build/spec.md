@@ -149,7 +149,7 @@ implementation files:
 ## Run the Tests. Observe the Failure. Record It.
 
 Writing failing tests is not the deliverable — **observing** them fail is. Run this chunk's new
-tests with `boardsmith test <pattern>`, naming this chunk's test files. (Generated projects carry
+tests with `npx boardsmith test <pattern>`, naming this chunk's test files. (Generated projects carry
 no npm scripts on purpose: `boardsmith test` is the one way to run a game's tests, so `npm test`
 will fail with "Missing script".)
 

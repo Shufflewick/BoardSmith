@@ -319,10 +319,10 @@ Run the tests after each change; they turn green one by one.
 
 ## Phase 6: Validation
 
-1. `boardsmith typecheck`: fix every error. Never plain `tsc`: it cannot read `.vue` files.
-2. `boardsmith test` with no file patterns, so the engine's own checks run too: random games,
+1. `npx boardsmith typecheck`: fix every error. Never plain `tsc`: it cannot read `.vue` files.
+2. `npx boardsmith test` with no file patterns, so the engine's own checks run too: random games,
    hidden information and recordings, after the bot tests.
-3. Commit, then `boardsmith verify --chunk <slug>`, which runs the chunk's tests and the type check.
+3. Commit, then `npx boardsmith verify --chunk <slug>`, which runs the chunk's tests and the type check.
 
 Put the bot tests' results in the report: which positions the bot solved, and its record against
 the random player.
@@ -388,6 +388,6 @@ The designer judges the bot by playing it:
 5. **Seats are numbered from 1**: in a two-seat game, 1 and 2.
 6. **The search is BoardSmith's**: `candidates` may prune and order what it tries, but write no
    move choice of your own and reshape no move for it.
-7. **`boardsmith typecheck`**, never plain `tsc`.
-8. **The designer plays the bot** with `boardsmith dev --bot <seats>`, and what they find becomes
+7. **`npx boardsmith typecheck`**, never plain `tsc`.
+8. **The designer plays the bot** with `npx boardsmith dev --bot <seats>`, and what they find becomes
    position tests.

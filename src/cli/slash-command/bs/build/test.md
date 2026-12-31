@@ -17,7 +17,7 @@ error, what to fix) — never proceed past a failing step assuming a later step 
 anyway." A failing step routes this chunk back to `build` ("Failures Loop Back to `build`"
 below); it does not get silently worked around here.
 
-1. **Sandbox lint** — `boardsmith lint`. Its `error` findings are the hard gate; its warnings are
+1. **Sandbox lint** — `npx boardsmith lint`. Its `error` findings are the hard gate; its warnings are
    informational, not a `test`-step failure.
 
 2. **Chunk unit/integration tests — the red-to-green check.** These tests are NOT authored here:
@@ -26,7 +26,7 @@ below); it does not get silently worked around here.
    existed, and `build` wrote the code that makes them pass. A row can also come later: a regression
    test `build` wrote and saw fail before its fix, or a measurement test `repair` wrote and saw fail
    before its cap (`build/spec.md` "Persistence"). This step re-runs them and requires them all
-   GREEN. Run them with `boardsmith test <pattern>`, naming this chunk's test files.
+   GREEN. Run them with `npx boardsmith test <pattern>`, naming this chunk's test files.
    Generated projects carry no npm scripts on purpose: `boardsmith test`
    is the one way to run a game's tests, so `npm test` will fail with "Missing script".
 
@@ -177,7 +177,7 @@ below); it does not get silently worked around here.
    move and the seat: the rules let what a seat cannot see change what it is offered or told, so
    the fix is in the rules (or in the schema's `see`), never in the check. A recording that no
    longer replays means this chunk changed what an earlier game's moves do: if the change is the
-   approved interpretation, delete the file and record the game again in `boardsmith dev`;
+   approved interpretation, delete the file and record the game again in `npx boardsmith dev`;
    otherwise it is a regression. A rule that applies only under a game option the random games do
    not choose is covered by the chunk's own tests, started with `table(game, { seats, options })`.
 
