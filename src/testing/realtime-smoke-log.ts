@@ -20,7 +20,6 @@ export const controlName = (control: RealtimeSmokeControl): string =>
 
 export const PHONE_SIZE = { width: 390, height: 844 } as const;
 
-/** Where a touch control that could not be pressed was on seat 1's page, and the page's own words on the match, if any. */
 export interface MissingControlPage {
   readonly control: 'absent' | 'hidden' | 'shown';
   readonly notice: string;

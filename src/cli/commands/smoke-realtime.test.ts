@@ -72,11 +72,14 @@ describe('boardsmith smoke on a real-time game (#1922)', () => {
     expect(outcome.summary).toContain('the phone page: a console error: the touch controls broke');
   });
 
-  it("gives the rules' own error when a step throws, not only that the page lost the relay (#1955)", async () => {
-    const dir = await scaffoldWith('src/rules/index.ts', ['    return { pawns, cells };\n  },\n\n  // The match ends', "    if (pawns[0].x > 0) throw new Error('the rules broke');\n    return { pawns, cells };\n  },\n\n  // The match ends"]);
+  it.each([
+    ['the phone page', '<'],
+    ['the desktop page, framed by a host', '>'],
+  ])("gives the rules' own error when a step throws on %s, not only that the page lost the relay (#1955)", async (page, width) => {
+    const dir = await scaffoldWith('src/rules/index.ts', ['    return { pawns, cells };\n  },\n\n  // The match ends', `    if (pawns[0].x > 0 && innerWidth ${width} 1000) throw new Error('the rules broke');\n    return { pawns, cells };\n  },\n\n  // The match ends`]);
     const { outcome } = await smokeIn(dir);
     expect(outcome.passed).toBe(false);
-    expect(outcome.summary).toContain('it lost the relay, and says: The game stopped: the rules broke');
+    expect(outcome.summary).toContain(`${page}: it lost the relay, and says: The game stopped: the rules broke`);
   });
 
   it('presses the shown touch control when a hidden one matching it comes first on the page', async () => {

@@ -52,17 +52,16 @@ async function turnTheActionPanelOn(page: Page): Promise<void> {
   await actions.first().evaluate((toggle: HTMLElement) => toggle.click(), undefined, { timeout: HUNG_MS });
 }
 
-// What the page tells its player about the match: why the game stopped, or a notice such as a pause.
+// Every frame, since a host's page frames the game's.
 async function noticeOn(page: Page): Promise<string> {
-  const notices = await page.locator('.realtime-shell__notice--stopped, [data-testid="bs-realtime-status"]').allTextContents();
-  return notices.filter((notice) => notice !== '').join(' ');
+  const notices = await Promise.all(page.frames().map((frame) => frame.locator('.realtime-shell__notice--stopped, [data-testid="bs-realtime-status"]').allTextContents()));
+  return notices.flat().filter((notice) => notice !== '').join(' ');
 }
 
 class Watch {
   private readonly waiters = new Set<() => void>();
   readonly problems: string[] = [];
   private fail: (problems: Error) => void = () => {};
-  /** Rejects with the first problem a page reports, for a wait the browser runs. */
   readonly failed = new Promise<never>((_resolve, reject) => (this.fail = reject));
 
   constructor() {
