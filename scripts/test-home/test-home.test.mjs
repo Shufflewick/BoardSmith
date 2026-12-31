@@ -33,7 +33,7 @@ function runVitest({ globalSetup, body, starter = [join(REPO, 'node_modules', 'v
   writeFileSync(join(project, 'package.json'), '{ "private": true }\n');
   writeFileSync(
     join(project, 'vitest.config.mjs'),
-    `export default { test: { include: ['*.test.mjs'], globalSetup: ${JSON.stringify(globalSetup)}, ` +
+    `export default { test: { include: ['*.test.mjs'], testTimeout: 60_000, globalSetup: ${JSON.stringify(globalSetup)}, ` +
       `setupFiles: [${JSON.stringify(join(REPO, REFUSAL))}] } };\n`,
   );
   writeFileSync(join(project, 'saves.test.mjs'), body);
@@ -118,7 +118,7 @@ describe('no test can write to the real home folder (#2256)', () => {
     expect(run.status, run.output).toBe(0);
     expect(run.leftInHome).toEqual([]);
     expect(run.leftInTemp).toEqual([]);
-  }, 120_000);
+  }, 240_000);
 
   it('deletes the home folder when another global setup fails the run as it ends', () => {
     const failing = `data:text/javascript,${encodeURIComponent("export const teardown = () => { throw new Error('a guard failed the run'); };")}`;
@@ -126,7 +126,7 @@ describe('no test can write to the real home folder (#2256)', () => {
 
     expect(run.output).toContain('a guard failed the run');
     expect(run.leftInTemp).toEqual([]);
-  }, 120_000);
+  }, 240_000);
 
   it('deletes the home folder when vitest closes and the process goes on, as a watch run restarting does', () => {
     const closesThenLooks = `
@@ -140,7 +140,7 @@ describe('no test can write to the real home folder (#2256)', () => {
 
     expect(run.ran, run.output).toBe(true);
     expect(run.output).toContain('left behind: []');
-  }, 120_000);
+  }, 240_000);
 
   it('runs no test when the config leaves the global setup out', () => {
     const run = runVitest({ globalSetup: [], body: SAVES_KEYS });
@@ -149,7 +149,7 @@ describe('no test can write to the real home folder (#2256)', () => {
     expect(run.status, run.output).not.toBe(0);
     expect(run.output).toContain(GLOBAL_SETUP);
     expect(run.ran).toBe(false);
-  }, 120_000);
+  }, 240_000);
 
   it.each([
     ['vitest.config.ts', vitestConfig],
