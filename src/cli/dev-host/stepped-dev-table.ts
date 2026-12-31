@@ -482,7 +482,7 @@ export function createDevTable(game: GameRules<unknown>, options: Deal & { reado
     },
     nextPick(seat: number, partial: { readonly move: string; readonly picks: Readonly<Record<string, Json>> }): Answer<{ readonly next: PickOffer | null }> {
       const { state } = positions[at]!;
-      return running(() => (game.world === true ? hosted(game, state).loading(seat, (resident) => worldNextPick(game, resident, { seat, ...partial })).answer : nextPick(game, state, { seat, ...partial })));
+      return running(() => (game.world === true ? hosted(game, state).loading('move', seat, (resident) => worldNextPick(game, resident, { seat, ...partial })).answer : nextPick(game, state, { seat, ...partial })));
     },
     // Wakes already due run first, so the move list's times never go back.
     play(seat: number, submission: { readonly move: string; readonly picks: Readonly<Record<string, Json>>; readonly step: number }, now: number): Answer {
