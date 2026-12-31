@@ -67,14 +67,14 @@ describe('the real-time smoke check (#1922)', () => {
 
   it('says at which point a touch control was missing, and what the page showed then (#1955)', () => {
     const pad = { touch: '.pad' };
-    expect(touchControlMissing(pad, 'with the Action Panel not found either', { matching: 0, status: null })).toBe(
-      "the touch control .pad was not shown on seat 1's page, a 390x844 touch screen, with the Action Panel not found either. Nothing on the page matches it.",
+    expect(touchControlMissing(pad, 'with the Action Panel not found either', { control: 'absent', notice: '' })).toBe(
+      "the touch control .pad could not be pressed on seat 1's page, a 390x844 touch screen, with the Action Panel not found either. Nothing on the page matches it.",
     );
-    expect(touchControlMissing(pad, 'after the Action Panel was turned on', { matching: 1, status: '' })).toBe(
-      "the touch control .pad was not shown on seat 1's page, a 390x844 touch screen, after the Action Panel was turned on. The page has it, but hidden.",
+    expect(touchControlMissing(pad, 'after the Action Panel was turned on', { control: 'hidden', notice: '' })).toBe(
+      "the touch control .pad could not be pressed on seat 1's page, a 390x844 touch screen, after the Action Panel was turned on. The page has it, but hidden.",
     );
-    expect(touchControlMissing(pad, 'when it was about to be pressed', { matching: 1, status: 'The game is paused.' })).toBe(
-      "the touch control .pad was not shown on seat 1's page, a 390x844 touch screen, when it was about to be pressed. The page has it, but hidden, and says: The game is paused.",
+    expect(touchControlMissing(pad, 'just after it was found', { control: 'absent', notice: 'The game is paused.' })).toBe(
+      "the touch control .pad could not be pressed on seat 1's page, a 390x844 touch screen, just after it was found. Nothing on the page matches it. The page says: The game is paused.",
     );
   });
 });

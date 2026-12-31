@@ -52,6 +52,12 @@ async function turnTheActionPanelOn(page: Page): Promise<void> {
   await actions.first().evaluate((toggle: HTMLElement) => toggle.click(), undefined, { timeout: HUNG_MS });
 }
 
+// What the page tells its player about the match: why the game stopped, or a notice such as a pause.
+async function noticeOn(page: Page): Promise<string> {
+  const notices = await page.locator('.realtime-shell__notice--stopped, [data-testid="bs-realtime-status"]').allTextContents();
+  return notices.filter((notice) => notice !== '').join(' ');
+}
+
 class Watch {
   private readonly waiters = new Set<() => void>();
   readonly problems: string[] = [];
@@ -111,7 +117,11 @@ function watchThePage(page: Page, log: RealtimePageLog, watch: Watch): void {
     if (new URL(socket.url()).pathname !== REALTIME_RELAY_PATH) return;
     socket.on('framereceived', (frame) => read(() => log.heard(String(frame.payload))));
     socket.on('framesent', (frame) => read(() => log.said(String(frame.payload))));
-    socket.on('close', () => noted('it lost the relay.'));
+    socket.on('close', async () => {
+      // A page that has gone, as at the end of a run, has nothing left to say.
+      const notice = await noticeOn(page).catch(() => '');
+      noted(notice === '' ? 'it lost the relay.' : `it lost the relay, and says: ${notice}`);
+    });
   });
 }
 
@@ -152,28 +162,25 @@ async function holdWhile(page: Page, control: RealtimeSmokeControl, held: () => 
     }
     return;
   }
-  const missing = async (when: string) => {
-    const status = page.locator('[data-testid="bs-realtime-status"]');
-    return new Error(touchControlMissing(control, when, {
-      matching: await page.locator(control.touch).count(),
-      status: (await status.count()) === 0 ? null : await status.textContent(),
-    }));
-  };
   const shown = page.locator(control.touch).filter({ visible: true });
-  const appears = (what: Locator, when: string) =>
-    what.first().waitFor({ state: 'visible', timeout: HUNG_MS }).catch(async (error: unknown) => {
-      if (ranOut(error)) throw await missing(`${HUNG_MS / 1000}s ${when}`);
-      throw new Error(`${controlName(control)} could not be looked for on seat 1's page: ${(error as Error).message.split('\n')[0]}`);
-    });
-  await appears(shown.or(page.locator(PANEL_OFF)), 'after it was looked for, and neither was the closed Action Panel');
+  const where = async () => ((await shown.count()) > 0 ? 'shown' : (await page.locator(control.touch).count()) > 0 ? 'hidden' : 'absent');
+  const missing = async (when: string) => new Error(touchControlMissing(control, when, { control: await where(), notice: await noticeOn(page) }));
+  const orMissing = (when: string) => async (error: unknown) => {
+    if (ranOut(error)) throw await missing(`${HUNG_MS / 1000}s ${when}`);
+    throw new Error(`${controlName(control)} could not be looked for on seat 1's page: ${(error as Error).message.split('\n')[0]}`);
+  };
+  const appears = (what: Locator, when: string) => what.first().waitFor({ state: 'visible', timeout: HUNG_MS }).catch(orMissing(when));
+  await appears(shown.or(page.locator(PANEL_OFF)), 'after it was looked for, with no closed Action Panel there either');
   if ((await shown.count()) === 0) {
     await turnTheActionPanelOn(page);
     await appears(shown, 'after the Action Panel was turned on');
   }
   const target = shown.first();
-  await target.scrollIntoViewIfNeeded({ timeout: HUNG_MS });
-  const box = await target.boundingBox();
-  if (box === null) throw await missing('when it was about to be pressed, though it had been a moment before');
+  const box = await target
+    .scrollIntoViewIfNeeded({ timeout: HUNG_MS })
+    .then(() => target.boundingBox({ timeout: HUNG_MS }))
+    .catch(orMissing('after it was found'));
+  if (box === null) throw await missing('just after it was found');
   const at = control.at ?? { x: 0.5, y: 0.5 };
   const point = { x: box.x + box.width * at.x, y: box.y + box.height * at.y };
   const touch = await page.context().newCDPSession(page);

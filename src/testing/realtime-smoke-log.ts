@@ -20,16 +20,21 @@ export const controlName = (control: RealtimeSmokeControl): string =>
 
 export const PHONE_SIZE = { width: 390, height: 844 } as const;
 
-/** What seat 1's page showed when a touch control was missing: how many elements match it, and the page's own words on the match. */
+/** Where a touch control that could not be pressed was on seat 1's page, and the page's own words on the match, if any. */
 export interface MissingControlPage {
-  readonly matching: number;
-  readonly status: string | null;
+  readonly control: 'absent' | 'hidden' | 'shown';
+  readonly notice: string;
 }
 
-export function touchControlMissing(control: RealtimeSmokeControl, when: string, { matching, status }: MissingControlPage): string {
-  const found = matching === 0 ? 'Nothing on the page matches it' : 'The page has it, but hidden';
-  const said = status ? `, and says: ${status}` : '.';
-  return `${controlName(control)} was not shown on seat 1's page, a ${PHONE_SIZE.width}x${PHONE_SIZE.height} touch screen, ${when}. ${found}${said}`;
+const WHERE_IT_WAS = {
+  absent: 'Nothing on the page matches it.',
+  hidden: 'The page has it, but hidden.',
+  shown: 'The page shows it now, so it came late or never held still.',
+} as const;
+
+export function touchControlMissing(control: RealtimeSmokeControl, when: string, page: MissingControlPage): string {
+  const said = page.notice === '' ? '' : ` The page says: ${page.notice}`;
+  return `${controlName(control)} could not be pressed on seat 1's page, a ${PHONE_SIZE.width}x${PHONE_SIZE.height} touch screen, ${when}. ${WHERE_IT_WAS[page.control]}${said}`;
 }
 
 export function realtimeSmokeSummary(record: RealtimeSmokeRecord): string {
