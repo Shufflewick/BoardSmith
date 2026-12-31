@@ -4,12 +4,14 @@ import type { InputValue, RealtimeGame } from '../realtime/game.js';
 import { REALTIME_RELAY_PATH } from '../realtime/protocol.js';
 import { posted } from '../ui/host/format.js';
 import {
+  PHONE_SIZE,
   REALTIME_SMOKE_ANNOTATION,
   RealtimePageLog,
   changedTheState,
   controlName,
   controlProblem,
   matchEnded,
+  touchControlMissing,
   type RealtimeSmokeControl,
   type RealtimeSmokeRecord,
 } from './realtime-smoke-log.js';
@@ -37,7 +39,7 @@ const MOST_PRESSES = 20;
 // Only stops a page that never answers; every wait ends as soon as what it waits for happens.
 const HUNG_MS = 60_000;
 
-const PHONE = { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true } as const;
+const PHONE = { viewport: PHONE_SIZE, hasTouch: true, isMobile: true } as const;
 const DESKTOP = { viewport: { width: 1280, height: 800 } } as const;
 const PANEL_OFF = '.game-shell__game.action-panel-off';
 
@@ -53,8 +55,16 @@ async function turnTheActionPanelOn(page: Page): Promise<void> {
 class Watch {
   private readonly waiters = new Set<() => void>();
   readonly problems: string[] = [];
+  private fail: (problems: Error) => void = () => {};
+  /** Rejects with the first problem a page reports, for a wait the browser runs. */
+  readonly failed = new Promise<never>((_resolve, reject) => (this.fail = reject));
+
+  constructor() {
+    this.failed.catch(() => undefined);
+  }
 
   notify(): void {
+    if (this.problems.length > 0) this.fail(new Error(this.problems.join(' ')));
     for (const waiter of [...this.waiters]) waiter();
   }
 
@@ -142,22 +152,28 @@ async function holdWhile(page: Page, control: RealtimeSmokeControl, held: () => 
     }
     return;
   }
-  const notShown = `${controlName(control)} is not shown on seat 1's page, a ${PHONE.viewport.width}x${PHONE.viewport.height} touch screen.`;
+  const missing = async (when: string) => {
+    const status = page.locator('[data-testid="bs-realtime-status"]');
+    return new Error(touchControlMissing(control, when, {
+      matching: await page.locator(control.touch).count(),
+      status: (await status.count()) === 0 ? null : await status.textContent(),
+    }));
+  };
   const shown = page.locator(control.touch).filter({ visible: true });
-  const appears = (what: Locator) =>
-    what.first().waitFor({ state: 'visible', timeout: HUNG_MS }).catch((error: unknown) => {
-      if (ranOut(error)) throw new Error(notShown);
+  const appears = (what: Locator, when: string) =>
+    what.first().waitFor({ state: 'visible', timeout: HUNG_MS }).catch(async (error: unknown) => {
+      if (ranOut(error)) throw await missing(`${HUNG_MS / 1000}s ${when}`);
       throw new Error(`${controlName(control)} could not be looked for on seat 1's page: ${(error as Error).message.split('\n')[0]}`);
     });
-  await appears(shown.or(page.locator(PANEL_OFF)));
+  await appears(shown.or(page.locator(PANEL_OFF)), 'after it was looked for, and neither was the closed Action Panel');
   if ((await shown.count()) === 0) {
     await turnTheActionPanelOn(page);
-    await appears(shown);
+    await appears(shown, 'after the Action Panel was turned on');
   }
   const target = shown.first();
   await target.scrollIntoViewIfNeeded({ timeout: HUNG_MS });
   const box = await target.boundingBox();
-  if (box === null) throw new Error(notShown);
+  if (box === null) throw await missing('when it was about to be pressed, though it had been a moment before');
   const at = control.at ?? { x: 0.5, y: 0.5 };
   const point = { x: box.x + box.width * at.x, y: box.y + box.height * at.y };
   const touch = await page.context().newCDPSession(page);
@@ -181,7 +197,10 @@ async function pressEachControl<State, Input extends InputValue>(
   const press = async (control: RealtimeSmokeControl): Promise<boolean> => {
     const name = controlName(control);
     const before = driver.log.inputs.length;
-    await holdWhile(driver.page, control, () => watch.until(() => driver.log.inputs.length > before, `${driver.log.name} to send an input while ${name} was held`));
+    await Promise.race([
+      holdWhile(driver.page, control, () => watch.until(() => driver.log.inputs.length > before, `${driver.log.name} to send an input while ${name} was held`)),
+      watch.failed,
+    ]);
     const lastAsked = () => Math.max(...driver.log.inputs.slice(before));
     await watch.until(() => driver.log.lastStep >= lastAsked() + SETTLE_STEPS, `the relay to play ${SETTLE_STEPS} steps after ${name} was let go`);
     const end = lastAsked() + SETTLE_STEPS;

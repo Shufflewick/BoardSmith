@@ -56,7 +56,7 @@ describe('boardsmith init --realtime (#1922)', () => {
   it('passes boardsmith smoke: keys, touch controls and Action Panel buttons on one page change the state both pages hold, the other page in a host\'s frame (#1928)', async () => {
     const { outcome } = await smokeIn(project);
     expect(outcome.summary).toContain('seat 2 on a desktop, in a host\'s frame');
-    expect(outcome.summary).toMatch(/Each of 9 controls .*\[data-bs-control="paint"\], \[data-bs-control="right"\], \[data-bs-control="down"\], \[data-bs-control="up"\], \[data-bs-control="left"\]\.$/);
+    expect(outcome.summary).toMatch(/Each of 9 controls .*\[data-bs-control="paint"\], \[data-bs-control="left"\], \[data-bs-control="right"\], \[data-bs-control="up"\], \[data-bs-control="down"\]\.$/);
     expect(outcome.passed).toBe(true);
   });
 });

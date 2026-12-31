@@ -494,8 +494,8 @@ import { realtimeGame } from '../../src/rules/index.js';
 // \`key\` is a key as Playwright names it ('Space', 'ArrowRight', 'w'). \`touch\` is a selector for a
 // touch control or an Action Panel button (\`[data-bs-control="<name>"]\`), held at \`at\` (a share of
 // its width and height, the middle unless given). List every control a player has, each way it can be
-// pressed, in an order where each one can change the state: seat 1 starts in the top left,
-// so it moves away from the edge before Up and Left.
+// pressed, in an order where each one can change the state. On a busy machine a press can last many
+// steps and carry the pawn to the edge, so Left comes after Right has moved it, and Right after Left.
 defineRealtimeSmokeTest({
   game: realtimeGame,
   controls: [
@@ -504,10 +504,10 @@ defineRealtimeSmokeTest({
     { touch: '.bs-touch-action-button' },
     { touch: '.bs-touch-dpad', at: { x: 0.5, y: 0.9 } },
     { touch: '[data-bs-control="paint"]' },
-    { touch: '[data-bs-control="right"]' },
-    { touch: '[data-bs-control="down"]' },
-    { touch: '[data-bs-control="up"]' },
     { touch: '[data-bs-control="left"]' },
+    { touch: '[data-bs-control="right"]' },
+    { touch: '[data-bs-control="up"]' },
+    { touch: '[data-bs-control="down"]' },
   ],
 });
 `;

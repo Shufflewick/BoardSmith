@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { stateChecksum } from '../realtime/checksum.js';
 import { playRealtime, type RealtimeGame, type StepRecord } from '../realtime/game.js';
 import { REALTIME_PROTOCOL_VERSION } from '../realtime/protocol.js';
-import { RealtimePageLog, changedTheState, controlProblem, matchEnded } from './realtime-smoke-log.js';
+import { RealtimePageLog, changedTheState, controlProblem, matchEnded, touchControlMissing } from './realtime-smoke-log.js';
 
 const counter: RealtimeGame<number, number> = {
   seats: { min: 1, max: 2 },
@@ -63,5 +63,18 @@ describe('the real-time smoke check (#1922)', () => {
     const one = pageWith('page one', 1, []);
     one.heard(JSON.stringify({ type: 'snapshot', version: REALTIME_PROTOCOL_VERSION, match, seat: 1, base: { from: 'setup' }, steps, status }));
     expect(one.problems).toEqual([expect.stringMatching(/^page one was sent the match again by the relay/)]);
+  });
+
+  it('says at which point a touch control was missing, and what the page showed then (#1955)', () => {
+    const pad = { touch: '.pad' };
+    expect(touchControlMissing(pad, 'with the Action Panel not found either', { matching: 0, status: null })).toBe(
+      "the touch control .pad was not shown on seat 1's page, a 390x844 touch screen, with the Action Panel not found either. Nothing on the page matches it.",
+    );
+    expect(touchControlMissing(pad, 'after the Action Panel was turned on', { matching: 1, status: '' })).toBe(
+      "the touch control .pad was not shown on seat 1's page, a 390x844 touch screen, after the Action Panel was turned on. The page has it, but hidden.",
+    );
+    expect(touchControlMissing(pad, 'when it was about to be pressed', { matching: 1, status: 'The game is paused.' })).toBe(
+      "the touch control .pad was not shown on seat 1's page, a 390x844 touch screen, when it was about to be pressed. The page has it, but hidden, and says: The game is paused.",
+    );
   });
 });

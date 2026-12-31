@@ -18,6 +18,20 @@ export interface RealtimeSmokeRecord {
 export const controlName = (control: RealtimeSmokeControl): string =>
   'key' in control ? `the ${control.key} key` : `the touch control ${control.touch}`;
 
+export const PHONE_SIZE = { width: 390, height: 844 } as const;
+
+/** What seat 1's page showed when a touch control was missing: how many elements match it, and the page's own words on the match. */
+export interface MissingControlPage {
+  readonly matching: number;
+  readonly status: string | null;
+}
+
+export function touchControlMissing(control: RealtimeSmokeControl, when: string, { matching, status }: MissingControlPage): string {
+  const found = matching === 0 ? 'Nothing on the page matches it' : 'The page has it, but hidden';
+  const said = status ? `, and says: ${status}` : '.';
+  return `${controlName(control)} was not shown on seat 1's page, a ${PHONE_SIZE.width}x${PHONE_SIZE.height} touch screen, ${when}. ${found}${said}`;
+}
+
 export function realtimeSmokeSummary(record: RealtimeSmokeRecord): string {
   const second = record.watcherSeat === null ? 'a watcher' : `seat ${record.watcherSeat}`;
   return (
