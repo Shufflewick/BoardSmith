@@ -97,7 +97,7 @@ export interface Making {
 export interface Seat<G> {
   /** What the seat sees now, typed from the game's rules; null until the table first shows it. */
   readonly view: SeatView<G> | null;
-  /** The words the page uses for a seat: its player's name, with the seat for players who share one, or "Seat 2" for a seat with no name. */
+  /** The words the page uses for a seat: its player's name, with the seat for players who share one or are called "You", or "Seat 2" for a seat with no name. */
   nameOf(seat: number): string;
   readonly moves: readonly Offer[];
   readonly making: Making | null;

@@ -353,6 +353,15 @@ describe('the message log of a world', () => {
   });
 });
 
+describe('a player named "You"', () => {
+  it.each([['You', 1], ['YOU', 1], ['You', 2]])('is told apart from the reader by seat, whoever reads: %s, read by seat %i', (name, viewer) => {
+    const page = connectFrame(() => {});
+    page.receive({ type: 'roster', viewer, players: [{ seat: 1, name: 'Youssef' }, { seat: 2, name }] });
+    page.receive({ type: 'game_state', view: { data: {}, derived: {} }, log: ['Seat 2 wins.'], ending: null });
+    expect([page.seat.nameOf(1), page.seat.nameOf(2), page.log]).toEqual(['Youssef', `${name} (seat 2)`, [`${name} (seat 2) wins.`]]);
+  });
+});
+
 describe("the time limit's deadline on a table page", () => {
   const gameState = (frame: ReturnType<typeof connectFrame>, timeLimit?: TimeLimit | null, ending: { winners: [] } | null = null) =>
     frame.receive({ type: 'game_state', view: { data: {}, derived: {}, offers: { step: 1, moves: [], first: {} } }, log: [], ending, timeLimit });
