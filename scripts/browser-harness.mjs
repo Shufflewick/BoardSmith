@@ -91,6 +91,19 @@ export async function assertMenuAtEdge(frame) {
   assert(gap <= 7, `the menu button stops ${gap}px short of the screen's right edge`);
 }
 
+// Two players may share a long name and be told apart only by the seat at its end (#2271), so where a page draws a name, a long one is drawn whole.
+export async function assertLongNameWhole(name) {
+  const cut = await name.evaluate((el) => {
+    const { textContent } = el;
+    el.textContent = 'Maximiliana_Featherstonehaugh_the_Unabridged_and_Never_Hyphenated (seat 2)';
+    const { scrollWidth, clientWidth, parentElement } = el;
+    const past = el.getBoundingClientRect().right - parentElement.getBoundingClientRect().right;
+    el.textContent = textContent;
+    return Math.max(scrollWidth - clientWidth, Math.round(past));
+  });
+  assert(cut <= 0, `${cut}px of a long name is cut off`);
+}
+
 const results = [];
 
 let engineName = 'chromium';

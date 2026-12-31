@@ -93,7 +93,8 @@ export default defineUi<typeof realtimeGame>({
 BoardSmith's page joins the match once, so it plays the same served directly and
 inside a host's frame (see "Running under a host" below). It draws the same shell
 as a table game's page: a row for each seat, named as the host names its player
-(`Seat 1` and so on for a seat it does not name, see "Running under a host"),
+(`Seat 1` and so on for a seat it does not name, see "Running under a host"; `Sam (seat 2)`
+for one of two players who share a name, and `You (seat 2)` for a player called "You"),
 with the viewer's marked, the connection dot, the controls menu, toasts, the
 shared theme and the Action Panel. Presence, turn status and a log are not part
 of it, since the relay sends none: the drawer and the phone toggle name only the

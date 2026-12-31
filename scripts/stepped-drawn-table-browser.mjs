@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Crazy Eights as docs/getting-started.md writes it, with no board of its own, is played to its end by two people from the table BoardSmith draws, one at a desktop and one on a phone, with the Action Panel closed throughout (#2238).
 import { readFileSync } from 'node:fs';
-import { assert, check, runBrowserRegression, summarise, waitUntil } from './browser-harness.mjs';
+import { assert, assertLongNameWhole, check, runBrowserRegression, summarise, waitUntil } from './browser-harness.mjs';
 
 const GUIDE = readFileSync(new URL('../docs/getting-started.md', import.meta.url), 'utf8');
 const RULES = GUIDE.match(/<!-- typecheck: game src\/rules\/index\.ts -->\n```ts\n([\s\S]*?)```/)?.[1];
@@ -35,6 +35,9 @@ await runBrowserRegression({ script: 'stepped-drawn-table-browser.mjs', stepped:
       assert(seen.wide <= 390 && seen.region <= 390, `the table is ${Math.max(seen.wide, seen.region)}px wide on a 390px screen`);
       assert(seen.cards.length >= 5 && seen.cards.every(({ width, height, right }) => width >= 44 && height >= 44 && right <= 390), `the hand's cards are ${JSON.stringify(seen.cards)}`);
     });
+    for (const [seat, page] of Object.entries(pages)) {
+      await check(`seat ${seat}: a long name is whole over its player's place, so its seat still tells it from another like it (#2271)`, () => assertLongNameWhole(frameOf(page).locator('.bs-table__place h3')));
+    }
     await check('two people play Crazy Eights to its end from the table alone: by keyboard and mouse at the desktop, and by touch on the phone', async () => {
       let moves = 0;
       for (let seat = 1; ; seat = 3 - seat) {

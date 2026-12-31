@@ -15,6 +15,7 @@ import type { RealtimeUi } from '../define-ui.js';
 import { useToast } from '../composables/useToast.js';
 import { useLayoutSize } from '../composables/useLayoutSize.js';
 import { orderSeats } from '../seat-defaults.js';
+import { namesBySeat } from '../seat-display.js';
 import { useSeatColors } from '../composables/seatColors.js';
 import { applyTheme } from '../theme.js';
 import { syncReducedMotionClass } from '../composables/reducedMotion.js';
@@ -75,10 +76,10 @@ const outLabels = computed<readonly (string | null)[]>((previous) => {
   return same ? previous : labels;
 });
 
+const playerNames = computed(() => namesBySeat(names.value.map((name, index) => ({ seat: index + 1, name: bots.value.includes(index + 1) ? `${name} (bot)` : name }))));
+
 function seatPlayer(seatNumber: number): Player {
-  const named = names.value[seatNumber - 1]!;
-  const name = bots.value.includes(seatNumber) ? `${named} (bot)` : named;
-  const player: Player = { seat: seatNumber, name, color: colourOf(seatNumber) };
+  const player: Player = { seat: seatNumber, name: playerNames.value.get(seatNumber)!, color: colourOf(seatNumber) };
   const out = outLabels.value[seatNumber - 1] ?? null;
   return out === null ? player : { ...player, out };
 }
@@ -317,6 +318,7 @@ onUnmounted(() => {
   margin: 0;
   background: var(--bsg-surface);
   color: var(--bsg-ink);
+  overflow-wrap: anywhere;
 }
 
 .realtime-shell__notice:not(:empty) {

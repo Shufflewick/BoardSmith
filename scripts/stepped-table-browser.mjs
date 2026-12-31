@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // A @boardsmith/engine/stepped table page under `boardsmith dev` is drawn in BoardSmith's one shell (#2082): the host's players, an Action Panel that takes no room while closed, and new log lines counted on the phone's menu button.
-import { assert, assertMenuAtEdge, check, runBrowserRegression, setPhoneMenu, summarise, waitUntil } from './browser-harness.mjs';
+import { assert, assertLongNameWhole, assertMenuAtEdge, check, runBrowserRegression, setPhoneMenu, summarise, waitUntil } from './browser-harness.mjs';
 
 const DESKTOP = { width: 1440, height: 900 };
 const PHONE = { width: 390, height: 844 };
@@ -244,6 +244,7 @@ await runBrowserRegression({ script: 'stepped-table-browser.mjs', stepped: { fil
       const named = await waitUntil(() => cards(desktop), (seen) => seen.length === 2);
       assert(JSON.stringify(named) === JSON.stringify(['Seat 1 (You)', 'Seat 2']), `the cards read ${JSON.stringify(named)}`);
     });
+    await check('desktop: a long name is whole on its card, so its seat still tells it from another like it (#2271)', () => assertLongNameWhole(tableOf(desktop).locator('.side-scroll .player-name').last()));
     await check('desktop: only the seat the table waits on has a ringed token (#2222)', async () => {
       const marks = await waitUntil(() => waitMarks(desktop, '.side-scroll .player-card'), (seen) => seen.length === 2);
       assert(JSON.stringify(marks) === JSON.stringify([{ waited: true, ring: true }, { waited: false, ring: false }]), `the cards are marked ${JSON.stringify(marks)}`);
