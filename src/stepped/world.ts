@@ -152,18 +152,23 @@ function unloaded(world: Residency): Unloaded {
   };
 }
 
+function partitionsNamed(layout: Readonly<Record<string, Part>>, loads: Loads<unknown>, asker: string): string[] {
+  return Object.entries(loads as Readonly<Record<string, true | readonly (string | number)[]>>).flatMap(([field, wanted]) => {
+    const part = Object.hasOwn(layout, field) ? layout[field]! : undefined;
+    if (part === undefined) throw new Error(`${asker} names ${field}, which is not part of this world's state.`);
+    if ((part.kind === 'single') !== (wanted === true)) throw new Error(`${asker} names ${field} with ${JSON.stringify(wanted)}: name a field kept whole with true, and one kept per key or per seat with a list of its keys.`);
+    return wanted === true ? [field] : wanted.map((key) => `${field}/${key}`);
+  });
+}
+
 function prefetch(world: Residency, has: (name: string) => boolean = known(world), asker = 'A hint'): (loads: Loads<unknown>) => void {
   return (loads) => {
-    const names = Object.entries(loads as Readonly<Record<string, true | readonly (string | number)[]>>).flatMap(([field, wanted]) => {
-      const part = Object.hasOwn(world.layout, field) ? world.layout[field]! : undefined;
-      if (part === undefined) throw new Error(`${asker} names ${field}, which is not part of this world's state.`);
-      if ((part.kind === 'single') !== (wanted === true)) throw new Error(`${asker} names ${field} with ${JSON.stringify(wanted)}: name a field kept whole with true, and one kept per key or per seat with a list of its keys.`);
-      return wanted === true ? [field] : wanted.map((key) => `${field}/${key}`);
-    });
-    const missing = [...new Set(names)].filter((name) => !has(name));
+    const missing = [...new Set(partitionsNamed(world.layout, loads, asker))].filter((name) => !has(name));
     if (missing.length > 0) throw new Unreached(missing);
   };
 }
+
+const A_LOAD = "A wake's load";
 
 function asWorld<T>(game: GameRules<T>): GameRules<unknown> {
   return game as unknown as GameRules<unknown>;
@@ -275,7 +280,7 @@ export function worldWake<T, E>(rules: GameRules<T, Views, unknown, unknown, E>,
       const found = wakeToRun(game, run);
       if (!found.ok) return found;
       const clock = clocked(game, found.now);
-      const load = prefetch(world, known(world), "A wake's load");
+      const load = prefetch(world, known(world), A_LOAD);
       const moved = applied<E>(game, world, clock.tools, (draft, tools) => found.wake.apply(joined({ draft, args: found.args, missed: found.missed, load }, tools)));
       return { ok: true as const, ...moved, wakes: wakesAfter(moved.state, repeated(run, found.now, clock.wakes())) };
     }),
@@ -328,7 +333,9 @@ export function wakeAt<T, E>(rules: GameRules<T, Views, unknown, unknown, E>, st
       const found = wakeToRun(rules, run);
       if (!found.ok) return found;
       const clock = clocked(rules, found.now);
-      const done = made(rules, state, { seat: 0, move: run.move, picks: {} }, (draft, tools) => found.wake.apply(joined({ draft, args: found.args, missed: found.missed, load: () => {} }, tools as Tools & Effects<E> & WorldEnd & AnyClock)), clock.tools);
+      // The whole world is loaded here, so a load is only checked.
+      const load = (loads: Loads<unknown>) => void partitionsNamed(layoutOf(rules.schema), loads, A_LOAD);
+      const done = made(rules, state, { seat: 0, move: run.move, picks: {} }, (draft, tools) => found.wake.apply(joined({ draft, args: found.args, missed: found.missed, load }, tools as Tools & Effects<E> & WorldEnd & AnyClock)), clock.tools);
       return { ...done, undo: { ...done.undo, fence: `The world's clock ran ${run.move} since, so no move before it can be taken back.` }, wakes: repeated(run, found.now, clock.wakes()) };
     }) as Timed<T, E>,
   );

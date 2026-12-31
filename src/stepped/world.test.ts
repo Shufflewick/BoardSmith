@@ -185,6 +185,7 @@ describe('a wake names the partitions it will reach with load', () => {
       setup: () => ({ keys: names, ledger: names, towns: Object.fromEntries(names.map((name, k) => [name, { seenBy: [], people: 1, next: `t${k + 1}` }])), grown: 0 }),
       moves: { sow: landRules.move({ label: 'Sow', who: () => [1] }).apply(({ now, wake }) => wake('grow', { at: now + 1000, move: 'grow', args: null })) },
       wakes: { grow: landRules.wake({ args: () => null, apply }) },
+      presence: { arrive: ({ draft }) => grow(draft, draft.keys) },
     });
   };
   const grow = (draft: Land['draft'], names: readonly string[]) => {
@@ -233,9 +234,19 @@ describe('a wake names the partitions it will reach with load', () => {
     expect(oneByOne.land.partitions['grown']).toBe(0);
   });
 
-  it('refuses a load that names no field, or a field kept per key without its keys', () => {
-    expect(woken(1, ({ load }) => load({ cities: ['t0'] } as Loads<unknown>)).wake).toThrow("A wake's load names cities, which is not part of this world's state.");
-    expect(woken(1, ({ load }) => load({ towns: true })).wake).toThrow("A wake's load names towns with true: name a field kept whole with true, and one kept per key or per seat with a list of its keys.");
+  it('gives up on a handler that reached for more partitions in each of 50 runs, naming a wake', () => {
+    expect(() => woken(60, () => {}).land.arrive(1)).toThrow(
+      "The game's rules failed, so nothing changed: the handler reached for more partitions 50 times. For the game's developer: have it set a wake that calls load, naming what it loads.",
+    );
+  });
+
+  it.each([
+    ['no field', { cities: ['t0'] }, "A wake's load names cities, which is not part of this world's state."],
+    ['a field kept per key without its keys', { towns: true }, "A wake's load names towns with true: name a field kept whole with true, and one kept per key or per seat with a list of its keys."],
+  ])('refuses a load that names %s, in a world and in the hidden-information check', (_, loads, refusal) => {
+    const wrong = ({ load }: Land) => load(loads as Loads<unknown>);
+    expect(woken(1, wrong).wake).toThrow(refusal);
+    expect(() => checkHiddenInformation(growing(1, wrong), { seats: 1, games: 1, plies: 5 })).toThrow(refusal);
   });
 
   it('passes the hidden-information check, which holds the whole world', () => {

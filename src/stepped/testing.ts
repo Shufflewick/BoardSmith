@@ -69,8 +69,8 @@ const submissionOf = (state: State<unknown>, { seat, move, picks }: RecordedMove
 
 function playInWorld(rules: GameRules<unknown>, state: State<unknown>, step: RecordedMove | RecordedWake | RecordedPresence): Played<unknown> & { readonly wakes?: Wakes } {
   const { loading } = hosted(rules, state);
-  const settled = (row: Pick<UndoRow, 'seat' | 'move' | 'picks'>, seat: number, call: (resident: Resident) => WorldMoved<unknown>): Played<unknown> & { readonly wakes?: Wakes } => {
-    const { answer } = loading(seat, call);
+  const settled = (what: 'move' | 'wake' | 'handler', row: Pick<UndoRow, 'seat' | 'move' | 'picks'>, seat: number, call: (resident: Resident) => WorldMoved<unknown>): Played<unknown> & { readonly wakes?: Wakes } => {
+    const { answer } = loading(what, seat, call);
     // Fenced, so nothing is kept to take it back by.
     return answer.ok ? { ...answer, state: applyChanges(state, answer.changes), undo: { ...row, nextId: state.nextId, inverses: [], raised: [], fence: 'A world has no undo, in dev or on the platform.' } } : answer;
   };
@@ -78,14 +78,14 @@ function playInWorld(rules: GameRules<unknown>, state: State<unknown>, step: Rec
     // A recording is a file, kept beside the rules that may have changed since.
     if (typeof step.at !== 'number' || typeof step.until !== 'number') return { ok: false, reason: 'It gives no "at" and "until", the time the wake was due and the time the clock ran to, as a recording made before wakes could repeat does. Record the game again.' };
     const { wake: key, ...run } = step;
-    return settled({ seat: 0, move: run.move, picks: {} }, 0, (resident) => worldWake(rules, resident, { key, ...run }));
+    return settled('wake', { seat: 0, move: run.move, picks: {} }, 0, (resident) => worldWake(rules, resident, { key, ...run }));
   }
   if ('presence' in step) {
     const { seat, presence: change, now } = step;
-    return settled({ seat: 0, move: change, picks: {} }, seat, (resident) => worldPresence(rules, resident, { seat, change, now }));
+    return settled('handler', { seat: 0, move: change, picks: {} }, seat, (resident) => worldPresence(rules, resident, { seat, change, now }));
   }
   const { seat, move, picks, now } = step;
-  return settled({ seat, move, picks }, seat, (resident) => worldMove(rules, resident, { ...submissionOf(state, step), now }));
+  return settled('move', { seat, move, picks }, seat, (resident) => worldMove(rules, resident, { ...submissionOf(state, step), now }));
 }
 
 function stepName(step: RecordedStep): string {
@@ -365,10 +365,10 @@ function hosting(rules: GameRules<unknown>, seed: string, startAt: number) {
   return {
     seats: rules.players.max,
     attempt: (seat: number, move: string, picks: unknown = {}) => {
-      const { answer, runs } = held.loading(seat, (given) => worldMove(rules, given, { seat, move, picks: picks as Readonly<Record<string, unknown>>, step: state.steps[seat] ?? 0, now }));
+      const { answer, runs } = held.loading('move', seat, (given) => worldMove(rules, given, { seat, move, picks: picks as Readonly<Record<string, unknown>>, step: state.steps[seat] ?? 0, now }));
       return { played: answer, runs };
     },
-    nextPick: (partial: Omit<Submission, 'step'>) => held.loading(partial.seat, (given) => worldNextPick(rules, given, partial)).answer,
+    nextPick: (partial: Omit<Submission, 'step'>) => held.loading('move', partial.seat, (given) => worldNextPick(rules, given, partial)).answer,
     // Started from what the seat sees, as a move is: a handler is about its seat.
     presence(seat: number, change: PresenceChange): WorldMove {
       return this.handle(seat, change, (given) => worldPresence(rules, given, { seat, change, now }));
@@ -380,7 +380,7 @@ function hosting(rules: GameRules<unknown>, seed: string, startAt: number) {
       return this.handle(seat, 'grant', (given) => worldGrant(rules, given, { seat, grant, now }));
     },
     handle(seat: number, name: string, run: (given: Resident) => WorldMoved<unknown>): WorldMove {
-      const { answer, runs } = held.loading(seat, run);
+      const { answer, runs } = held.loading('handler', seat, run);
       if (!answer.ok) throw new Error(`Seat ${seat}'s ${name} was refused: ${answer.reason}`);
       this.keep(answer);
       return { runs, log: answer.log, events: answer.events };
@@ -396,7 +396,7 @@ function hosting(rules: GameRules<unknown>, seed: string, startAt: number) {
       const woken: WokenMove[] = [];
       for (let due = nextDue(pending, until); due !== undefined; due = nextDue(pending, until)) {
         const run: WakeRun = { ...due, until };
-        const { answer, runs } = held.loading(0, (given) => worldWake(rules, given, run));
+        const { answer, runs } = held.loading('wake', 0, (given) => worldWake(rules, given, run));
         if (!answer.ok) throw new Error(`The wake ${due.key} was refused, so the clock stands at ${now}, before it: ${answer.reason}`);
         // A wake is used up when it runs: one its move sets again under the same key is a new wake.
         pending = pending.filter((wake) => wake !== due);

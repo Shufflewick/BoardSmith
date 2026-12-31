@@ -170,8 +170,8 @@ state as usual, and the platform loads what the move reaches.
   more partitions after its 50th run fails: "The game's rules failed, so nothing changed: the move
   reached for more partitions 50 times. For the game's developer: give it a hint naming what it
   loads." A short walk works without a hint, and a long one needs it. Only a move takes a hint. A wake
-  calls [`load`](#the-clock) instead, as its error in dev and in tests says. A handler has neither:
-  have one that would reach that far set a wake for the work.
+  calls [`load`](#the-clock) instead. A handler has neither: have one that would reach that far set a
+  wake for the work. In dev and in tests, the error says which to do.
 - **`who` and `when` read only what the seat sees.** Whether a move is available is worked out from
   the seat's own partitions and never loads one. In a hosted world (`boardsmith dev`, `world()` in
   your tests, and `boardsmith test`), a `who` or `when` that reads a partition the seat does not see throws: "A

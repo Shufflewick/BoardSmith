@@ -7,6 +7,12 @@ import type { Missing, Resident } from './world.js';
 // The platform's own limit, so rules that pass here pass there.
 export const MAX_RUNS = 50;
 
+const TOO_FAR = {
+  move: 'give it a hint naming what it loads.',
+  wake: 'have it call load, naming what it loads.',
+  handler: 'have it set a wake that calls load, naming what it loads.',
+};
+
 // In the platform's words, so an author meets the same error in dev as once published.
 export class RulesFailed extends Error {
   constructor(why: string, options?: ErrorOptions) {
@@ -35,7 +41,7 @@ export function hosted(game: GameRules<unknown>, { data, ...engine }: WorldState
   return {
     partitions,
     resident: (seat: number): Resident => ({ state: stateOf(seenBy(seat)), absent: [] }),
-    loading<R extends object>(seat: number, call: (resident: Resident) => R | Missing): { readonly answer: Exclude<R, Missing>; readonly runs: number } {
+    loading<R extends object>(what: keyof typeof TOO_FAR, seat: number, call: (resident: Resident) => R | Missing): { readonly answer: Exclude<R, Missing>; readonly runs: number } {
       const loaded: Record<string, Json> = { ...seenBy(seat) };
       const absent = new Set<string>();
       for (let runs = 1; runs <= MAX_RUNS; runs += 1) {
@@ -47,8 +53,7 @@ export function hosted(game: GameRules<unknown>, { data, ...engine }: WorldState
           else absent.add(name);
         }
       }
-      const [who, fix] = seat === 0 ? ['wake', 'have it call load,'] : ['move', 'give it a hint'];
-      throw new RulesFailed(`the ${who} reached for more partitions ${MAX_RUNS} times. For the game's developer: ${fix} naming what it loads.`);
+      throw new RulesFailed(`the ${what} reached for more partitions ${MAX_RUNS} times. For the game's developer: ${TOO_FAR[what]}`);
     },
     view(audience: number | 'spectator'): { readonly data: Json; readonly derived: Json } {
       const seat = audience === 'spectator' ? undefined : { view: viewOf(schema, stateOf(seenBy(audience)), audience), seat: audience };
