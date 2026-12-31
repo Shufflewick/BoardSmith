@@ -47,7 +47,8 @@ export function hosted(game: GameRules<unknown>, { data, ...engine }: WorldState
           else absent.add(name);
         }
       }
-      throw new RulesFailed(`the move reached for more partitions ${MAX_RUNS} times. For the game's developer: give it a hint naming what it loads.`);
+      const [who, fix] = seat === 0 ? ['wake', 'have it call load,'] : ['move', 'give it a hint'];
+      throw new RulesFailed(`the ${who} reached for more partitions ${MAX_RUNS} times. For the game's developer: ${fix} naming what it loads.`);
     },
     view(audience: number | 'spectator'): { readonly data: Json; readonly derived: Json } {
       const seat = audience === 'spectator' ? undefined : { view: viewOf(schema, stateOf(seenBy(audience)), audience), seat: audience };

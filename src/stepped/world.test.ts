@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { defineSchema, perSeat, piece, rulesFor, value, worldRulesFor, zone } from './index.js';
+import { checkHiddenInformation, defineSchema, perSeat, piece, rulesFor, value, wakes, worldRulesFor, zone, type Loads } from './index.js';
 import { world } from './testing.js';
 import { residentState, worldChoices, worldMove } from './index.js';
 
@@ -169,6 +169,81 @@ describe('a world runs a move again when it reaches a partition that is not load
     const corridor = surveyor({ survey: hintedSurvey });
     const state = residentState(corridor.schema, { random: { s0: 1, s1: 2, s2: 3, s3: 4 } as never, nextId: 1, steps: { 1: 0, 2: 0 } }, { standing: { 1: 'r0', 2: 'r0' }, report: [] });
     expect(worldMove(corridor, { state, absent: [] }, { seat: 1, move: 'survey', picks: {}, step: 0, now: 0 })).toEqual({ ok: false, missing: OTHERS.map((id) => `rooms/${id}`) });
+  });
+});
+
+describe('a wake names the partitions it will reach with load', () => {
+  const town = piece({ seenBy: value<number[]>(), people: value<number>(), next: value<string>() });
+  const landSchema = defineSchema({ keys: value<string[]>(), ledger: value<string[]>({ see: 'nobody' }), towns: zone(town, { see: 'each' }), grown: value<number>() });
+  const landRules = worldRulesFor(landSchema, { wakes: wakes<{ grow: null }>() });
+  type Land = Parameters<Parameters<typeof landRules.wake<null>>[0]['apply']>[0];
+  const growing = (size: number, apply: (context: Land) => void) => {
+    const names = Array.from({ length: size }, (_, k) => `t${k}`);
+    return landRules.world({
+      name: 'Land',
+      seats: 1,
+      setup: () => ({ keys: names, ledger: names, towns: Object.fromEntries(names.map((name, k) => [name, { seenBy: [], people: 1, next: `t${k + 1}` }])), grown: 0 }),
+      moves: { sow: landRules.move({ label: 'Sow', who: () => [1] }).apply(({ now, wake }) => wake('grow', { at: now + 1000, move: 'grow', args: null })) },
+      wakes: { grow: landRules.wake({ args: () => null, apply }) },
+    });
+  };
+  const grow = (draft: Land['draft'], names: readonly string[]) => {
+    for (const name of names) draft.towns[name]!.people += 1;
+    draft.grown += names.length;
+  };
+  const woken = (size: number, apply: (context: Land) => void) => {
+    const land = world(growing(size, apply));
+    land.play(1, 'sow');
+    return { land, wake: () => land.advance(1000)[0]!.runs };
+  };
+
+  it('grows 60 towns in 2 runs when every seat sees their names, and in 3 when none does', () => {
+    const seen = woken(60, ({ draft, load }) => {
+      load({ towns: draft.keys });
+      grow(draft, draft.keys);
+    });
+    expect(seen.wake()).toBe(2);
+    expect(seen.land.partitions).toMatchObject({ grown: 60, 'towns/t0': { people: 2 }, 'towns/t59': { people: 2 } });
+    const unseen = woken(60, ({ draft, load }) => {
+      load({ ledger: true });
+      load({ towns: draft.ledger });
+      grow(draft, draft.ledger);
+    });
+    expect(unseen.wake()).toBe(3);
+    expect(unseen.land.partitions['grown']).toBe(60);
+  });
+
+  it('loads again, naming what the first load brought in', () => {
+    const { land, wake } = woken(6, ({ draft, load }) => {
+      const first = ['t0', 't2'];
+      load({ towns: first });
+      const next = first.map((name) => draft.towns[name]!.next);
+      load({ towns: next });
+      grow(draft, [...first, ...next]);
+    });
+    expect(wake()).toBe(3);
+    expect(land.partitions['grown']).toBe(4);
+  });
+
+  it('gives up on a wake that reached for more partitions in each of 50 runs, naming load', () => {
+    const oneByOne = woken(60, ({ draft }) => grow(draft, draft.keys));
+    expect(oneByOne.wake).toThrow(
+      "The game's rules failed, so nothing changed: the wake reached for more partitions 50 times. For the game's developer: have it call load, naming what it loads.",
+    );
+    expect(oneByOne.land.partitions['grown']).toBe(0);
+  });
+
+  it('refuses a load that names no field, or a field kept per key without its keys', () => {
+    expect(woken(1, ({ load }) => load({ cities: ['t0'] } as Loads<unknown>)).wake).toThrow("A wake's load names cities, which is not part of this world's state.");
+    expect(woken(1, ({ load }) => load({ towns: true })).wake).toThrow("A wake's load names towns with true: name a field kept whole with true, and one kept per key or per seat with a list of its keys.");
+  });
+
+  it('passes the hidden-information check, which holds the whole world', () => {
+    const land = growing(3, ({ draft, load }) => {
+      load({ towns: draft.keys });
+      grow(draft, draft.keys);
+    });
+    expect(checkHiddenInformation(land, { seats: 1, games: 1, plies: 5 }).positions).toBeGreaterThan(5);
   });
 });
 
