@@ -53,10 +53,10 @@ describe('initCommand --additional-source (#305)', () => {
     const sourcesDir = tempTree('bs-init-305-sources-');
     const rules = join(sourcesDir, 'REQUIREMENTS.md');
     const reference = join(sourcesDir, 'REFERENCE.md');
-    writeFileSync(rules, '# Requirements\n\nBattles follow the reference.\n');
-    writeFileSync(reference, '# Reference\n\nUnit stats.\n');
+    writeFileSync(rules, '# Requirements\n\nFerries follow the reference.\n');
+    writeFileSync(reference, '# Reference\n\nFerry times.\n');
 
-    const { projectPath } = await scaffoldProject('bs-init-305-', 'windup', {
+    const { projectPath } = await scaffoldProject('bs-init-305-', 'rivers', {
       rulebook: rules,
       additionalSource: [reference],
     });

@@ -2,7 +2,7 @@
  * The Action Panel parity doctrine must stay stated, and the vocabulary for it
  * must stay unified.
  *
- * A game port (SotF, BUG-011) built a custom compass board, read the panel's
+ * A game port built a custom compass board, read the panel's
  * copy of the same eight directions as a defect, and filed a request for a way
  * to suppress it — reasonably, because `.suppressFromDock()` read from its name
  * as the supported answer and nothing in the docs said the panel is meant to be

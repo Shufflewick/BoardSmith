@@ -1,0 +1,96 @@
+{
+  "facts": [
+    {
+      "statement": "Your hand is whatever cards you are holding.",
+      "sourceSentence": "Hand: what you are holding."
+    },
+    {
+      "statement": "Everyone begins a game with 4 cards in hand.",
+      "sourceSentence": "It is 4 cards at the start and 12 at the end.",
+      "numericValue": {
+        "magnitude": 4,
+        "unit": "cards",
+        "approximate": false
+      }
+    },
+    {
+      "statement": "Everyone finishes a game with 12 cards in hand.",
+      "sourceSentence": "It is 4 cards at the start and 12 at the end.",
+      "numericValue": {
+        "magnitude": 12,
+        "unit": "cards",
+        "approximate": false
+      }
+    },
+    {
+      "statement": "A Set takes at least three cards that share a number.",
+      "sourceSentence": "Set: three or more cards of one number.",
+      "numericValue": {
+        "magnitude": 3,
+        "unit": "cards (minimum)",
+        "approximate": false
+      }
+    },
+    {
+      "statement": "Three 4s are printed as an example of a Set.",
+      "sourceSentence": "example: 4, 4, 4"
+    },
+    {
+      "statement": "A Run takes at least three cards in unbroken sequence.",
+      "sourceSentence": "Run: three or more cards whose numbers follow on.",
+      "numericValue": {
+        "magnitude": 3,
+        "unit": "cards (minimum)",
+        "approximate": false
+      }
+    },
+    {
+      "statement": "The cards 4, 5, 6 are printed as an example of a Run.",
+      "sourceSentence": "example: 4, 5, 6"
+    },
+    {
+      "statement": "The numbers in each color go up to 9.",
+      "sourceSentence": "Each of the 3 colors has the numbers 1 to 9, and every card is in the deck 4 times.",
+      "numericValue": {
+        "magnitude": 9,
+        "unit": "highest card number",
+        "approximate": false
+      }
+    },
+    {
+      "statement": "The deck is made of 3 different colors.",
+      "sourceSentence": "Each of the 3 colors has the numbers 1 to 9, and every card is in the deck 4 times.",
+      "numericValue": {
+        "magnitude": 3,
+        "unit": "colors",
+        "approximate": false
+      }
+    },
+    {
+      "statement": "Every card appears in 4 copies.",
+      "sourceSentence": "Each of the 3 colors has the numbers 1 to 9, and every card is in the deck 4 times.",
+      "numericValue": {
+        "magnitude": 4,
+        "unit": "copies per card",
+        "approximate": false
+      }
+    },
+    {
+      "statement": "Besides the numbered cards the deck holds 9 bonus cards.",
+      "sourceSentence": "Shuffle in the 9 bonus cards as well.",
+      "numericValue": {
+        "magnitude": 9,
+        "unit": "bonus cards",
+        "approximate": false
+      }
+    },
+    {
+      "statement": "The rules were written by Oda Fenwick.",
+      "sourceSentence": "Oda Fenwick"
+    },
+    {
+      "statement": "Six people are thanked for trying the game out: Per Lundqvist, Wren Castellan, Joss Adeyemi, Tamsin Brodie, Ilse Marchetti, Bo Harkness.",
+      "sourceSentence": "Per Lundqvist, Wren Castellan, Joss Adeyemi, Tamsin Brodie, Ilse Marchetti, Bo Harkness"
+    }
+  ]
+}

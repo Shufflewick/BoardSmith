@@ -13,8 +13,8 @@ import.meta.glob([
 ]);
 
 describe('assertGameName', () => {
-  it('accepts the kebab-case names the catalogue actually uses', () => {
-    for (const name of ['hex', 'go-fish', 'doom-machine', 'one-two-punch', 'lacuna-expanse', 'seven']) {
+  it('accepts the kebab-case names a catalogue uses', () => {
+    for (const name of ['hex', 'go-fish', 'night-bakery', 'king-of-nothing', 'hollow-keep', 'larkspur']) {
       expect(() => assertGameName(name)).not.toThrow();
     }
     expect(() => assertGameName('catan-1995')).not.toThrow();

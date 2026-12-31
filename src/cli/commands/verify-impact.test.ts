@@ -469,9 +469,9 @@ describe('marker write-order — writeRulesStalenessMarker', () => {
   });
 });
 
-async function readRealContradictoryClassification(): Promise<ClassificationRecord> {
+async function readFixtureContradictoryClassification(): Promise<ClassificationRecord> {
   const runMdText = await fs.readFile(
-    join(CONTRADICTORY_FIXTURE_ROOT, 'one-two-punch/RUN.md'),
+    join(CONTRADICTORY_FIXTURE_ROOT, 'hollow-keep/RUN.md'),
     'utf-8',
   );
   const { lines } = parseLedgerBody(runMdText, 'RUN.md');
@@ -483,22 +483,22 @@ async function readRealContradictoryClassification(): Promise<ClassificationReco
   return contradictory;
 }
 
-describe('contradictory — collectContradictions, over the REAL 174-07 contradictory verdict', () => {
-  it('contradictory: the real fixture ledger line yields exactly one entry with both verbatim readings', async () => {
-    const record = await readRealContradictoryClassification();
+describe('contradictory — collectContradictions, over a recorded contradictory verdict', () => {
+  it('contradictory: the fixture ledger line yields exactly one entry with both verbatim readings', async () => {
+    const record = await readFixtureContradictoryClassification();
     const contradictions = collectContradictions({
       classifications: [record],
       adjudications: [],
       chunkVerdicts: [],
     });
     expect(contradictions).toHaveLength(1);
-    expect(contradictions[0].quotedPass1).toContain('lower timing');
-    expect(contradictions[0].quotedPass2).toContain('higher timing');
+    expect(contradictions[0].quotedPass1).toContain('more bells');
+    expect(contradictions[0].quotedPass2).toContain('fewer bells');
     expect(contradictions[0].adjudication).toBe('pending');
   });
 
   it('contradictory: one entry per FINDING, never per affected chunk — 6 synthetic ChunkVerdicts collapse to one Contradiction carrying all 6 slugs', async () => {
-    const record = await readRealContradictoryClassification();
+    const record = await readFixtureContradictoryClassification();
     const chunkVerdicts: ChunkVerdict[] = Array.from({ length: 6 }, (_, i) => ({
       slug: `chunk-${i}`,
       citedLiveSlices: record.liveSlices,
@@ -518,7 +518,7 @@ describe('contradictory — collectContradictions, over the REAL 174-07 contradi
   });
 
   it('contradictory: a pair recorded UNADJUDICATED stays pending; a pair recorded resolved does not', async () => {
-    const record = await readRealContradictoryClassification();
+    const record = await readFixtureContradictoryClassification();
     const otherRecord: ClassificationRecord = { ...record, pairId: 'pages-9-9' };
     const adjudications: AdjudicationRecord[] = [
       {
@@ -555,7 +555,7 @@ describe('contradictory — collectContradictions, over the REAL 174-07 contradi
   });
 
   it('contradictory: formatBothReadings lists every affected chunk uncapped — no ellipsis, no "and N more"', async () => {
-    const record = await readRealContradictoryClassification();
+    const record = await readFixtureContradictoryClassification();
     const contradiction: Contradiction = {
       pairId: record.pairId,
       liveSlices: record.liveSlices,
@@ -613,7 +613,7 @@ async function singleContradictoryPairProject(
   await fs.mkdir(rulebookDir, { recursive: true });
   await fs.writeFile(
     join(rulebookDir, 'a.md'),
-    'p.1, A:\n"The player with the lower timing on their card must resolve their action first."\n',
+    'p.1, A:\n"The Order with more bells is carried out first."\n',
   );
 
   const initResult = await verifyRunInitCommand({ project, json: true });
@@ -621,7 +621,7 @@ async function singleContradictoryPairProject(
   const stagingDirAbs = join(project, initResult.stagingDir);
   await fs.writeFile(
     join(stagingDirAbs, 'ua.md'),
-    'p.1, A:\n"The player with the higher timing on their card must resolve their action first."\n',
+    'p.1, A:\n"The Order with fewer bells is carried out first."\n',
   );
   await verifyRunRecordCommand({ project, runId, unit: 'ua', slice: 'ua.md', json: true });
 
@@ -633,8 +633,8 @@ async function singleContradictoryPairProject(
     runId,
     pairId,
     label: 'contradictory',
-    quotedPass1: 'The player with the lower timing on their card must resolve their action first.',
-    quotedPass2: 'The player with the higher timing on their card must resolve their action first.',
+    quotedPass1: 'The Order with more bells is carried out first.',
+    quotedPass2: 'The Order with fewer bells is carried out first.',
     json: true,
   });
 
@@ -803,10 +803,10 @@ describe('contradictory — nextRulingNumber / appendRuling — over a self-cont
   it('contradictory: the appended entry contains both real quotedPass1 and quotedPass2 verbatim, and does NOT match /supersede[sd]?/i', async () => {
     const text = rulingsCorpus();
     await fs.writeFile(join(dir, DESIGN_DIR, 'RULINGS.md'), text);
-    const record = await readRealContradictoryClassification();
+    const record = await readFixtureContradictoryClassification();
 
     await appendRuling(dir, {
-      decision: 'The higher-timing reading applies going forward.',
+      decision: 'The fewer-bells reading applies going forward.',
       citation: `Reading as built: "${record.quotedPass1}" — Reading in the fresh transcription: "${record.quotedPass2}"`,
       rationale: 'Designer confirmed at the adjudication gate.',
     });
@@ -998,7 +998,7 @@ describe('unadjudicated — verifyImpactAdjudicateCommand: resolved requires hum
       runId,
       pairId,
       outcome: 'resolved',
-      decision: 'The higher-timing reading applies going forward.',
+      decision: 'The fewer-bells reading applies going forward.',
       citation: 'rulebook/a.md, p.1',
       rationale: 'Designer confirmed at the adjudication gate.',
       json: true,
@@ -1024,7 +1024,7 @@ describe('unadjudicated — verifyImpactAdjudicateCommand: resolved requires hum
       runId,
       pairId,
       outcome: 'resolved' as const,
-      decision: 'The higher-timing reading applies.',
+      decision: 'The fewer-bells reading applies.',
       citation: 'rulebook/a.md, p.1',
       rationale: 'Designer confirmed.',
       json: true,
@@ -1215,7 +1215,7 @@ describe('repair-gate — computeRepairGate (pure, total)', () => {
   });
 });
 
-const IMPACT_QUOTED_PASS1 = 'The lower timing on their card resolves first.';
+const IMPACT_QUOTED_PASS1 = 'The card with more bells is settled first.';
 
 async function buildImpactTestProject(
   root: string,
@@ -1248,7 +1248,7 @@ async function buildImpactTestProject(
       `Status: verified\n` +
       `<!-- Valid values (exact, case-sensitive): proposed | approved | built | verified | verified (user-waived) | stale — re-derive before build -->\n\n` +
       `Cites rulebook/x.md.\n\n` +
-      `## Interpretation\n1. **Movement resolves by timing.** "${IMPACT_QUOTED_PASS1}" (p.1)\n\n` +
+      `## Interpretation\n1. **Movement goes by bells.** "${IMPACT_QUOTED_PASS1}" (p.1)\n\n` +
       `## Verified Against\n\n${VERIFIED_AGAINST_BEGIN}\n_Not yet recorded._\n${VERIFIED_AGAINST_END}\n\n` +
       `## Findings Ledger\n\n` +
       `## Build Manifest\n\n| File | Status |\n|---|---|\n| src/movement.ts | NEW |\n\n` +
@@ -1284,8 +1284,8 @@ async function buildImpactTestProject(
 
   const changedLine =
     opts.ruleDelta === 'contradictory'
-      ? 'The higher timing on their card resolves first.'
-      : 'The lower timing on their card resolves first, and ties favor the active player.';
+      ? 'The card with fewer bells is settled first.'
+      : 'The card with more bells is settled first, and Amber goes first on a tie.';
   await fs.writeFile(join(stagingDirAbs, 'ux.md'), `p.1, X:\n"${changedLine}"\n`);
   await fs.writeFile(join(stagingDirAbs, 'uy.md'), 'p.2, Y:\n"Scoring is unaffected by this change."\n');
   await verifyRunRecordCommand({ project, runId, unit: 'ux', slice: 'ux.md', json: true });

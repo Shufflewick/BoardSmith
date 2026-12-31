@@ -14,20 +14,20 @@ import { writeFakeTool } from '../lib/fake-tool.test-helper.js';
 import { INSTALLED_MODULES } from '../../testing/installed-modules.test-helper.js';
 import { fixtureSandbox, stubSandboxEnv } from '../../testing/fixture-sandbox.test-helper.js';
 
-const SLICE_PATH = 'rulebook/02-punch.md';
+const SLICE_PATH = 'rulebook/02-towers.md';
 const SLICE_TEXT =
-  'p.2, Punch Examples:\n' +
-  '"If you are punched while READY, you become EXHAUSTED."\n' +
-  '"If you are punched while EXHAUSTED, you stay EXHAUSTED."\n';
+  'p.2, Attack Examples:\n' +
+  '"If you are attacked while your Tower is UP, it turns DOWN."\n' +
+  '"If you are attacked while your Tower is DOWN, it stays DOWN."\n';
 
 async function mkProject(dir: string): Promise<string> {
   const project = join(dir, 'project');
   await fs.mkdir(join(project, DESIGN_DIR, 'rulebook'), { recursive: true });
   await fs.writeFile(join(project, DESIGN_DIR, SLICE_PATH), SLICE_TEXT);
-  await fs.mkdir(join(project, DESIGN_DIR, 'chunks', 'punch'), { recursive: true });
+  await fs.mkdir(join(project, DESIGN_DIR, 'chunks', 'attack'), { recursive: true });
   await fs.writeFile(
-    join(project, DESIGN_DIR, 'chunks', 'punch', 'CHUNK.md'),
-    `# punch\n\n## Verified Against\n\nCites ${SLICE_PATH}.\n`,
+    join(project, DESIGN_DIR, 'chunks', 'attack', 'CHUNK.md'),
+    `# attack\n\n## Verified Against\n\nCites ${SLICE_PATH}.\n`,
   );
   await fs.symlink(
     INSTALLED_MODULES,
@@ -48,13 +48,13 @@ function notRunRecord(lineNumber: number, testCode: string, provenance = 'quote-
     kind: 'transition',
     verdict: 'not-run',
     reason: 'Translated into a test that has not been run yet.',
-    expected: 'The Guard ends EXHAUSTED.',
-    supportingQuoteLines: ['"If you are punched while READY, you become EXHAUSTED."'],
+    expected: 'The Tower ends DOWN.',
+    supportingQuoteLines: ['"If you are attacked while your Tower is UP, it turns DOWN."'],
     provenance,
     extractionHash: EXTRACTION_HASH,
     translation: {
-      pageCitation: 'p.2, Punch Examples',
-      sourceText: 'If you are punched while READY, you become EXHAUSTED.',
+      pageCitation: 'p.2, Attack Examples',
+      sourceText: 'If you are attacked while your Tower is UP, it turns DOWN.',
       testCode,
       imports: [],
     },
@@ -62,14 +62,14 @@ function notRunRecord(lineNumber: number, testCode: string, provenance = 'quote-
 }
 
 async function expectRunRefused(project: string, message: RegExp): Promise<void> {
-  await expect(verifyExampleRunCommand({ project, chunk: 'punch' })).rejects.toThrow(message);
+  await expect(verifyExampleRunCommand({ project, chunk: 'attack' })).rejects.toThrow(message);
   for (const record of await readExampleReplayVerdicts(project)) {
     expect(record.verdict).toBe('not-run');
   }
 }
 
-const PASSING = "it('ends EXHAUSTED', () => {\n  expect('EXHAUSTED').toBe('EXHAUSTED');\n});";
-const FAILING = "it('ends EXHAUSTED', () => {\n  expect('READY').toBe('EXHAUSTED');\n});";
+const PASSING = "it('ends DOWN', () => {\n  expect('DOWN').toBe('DOWN');\n});";
+const FAILING = "it('ends DOWN', () => {\n  expect('UP').toBe('DOWN');\n});";
 
 describe('verifyExampleRunCommand', () => {
   let dir: string;
@@ -89,9 +89,9 @@ describe('verifyExampleRunCommand', () => {
       notRunRecord(2, PASSING),
       notRunRecord(3, FAILING, 'quote-unverified'),
     ]);
-    await verifyExampleEmitCommand({ project, chunk: 'punch' });
+    await verifyExampleEmitCommand({ project, chunk: 'attack' });
 
-    const result = await verifyExampleRunCommand({ project, chunk: 'punch' });
+    const result = await verifyExampleRunCommand({ project, chunk: 'attack' });
     expect(result.records.map((r) => [r.lineNumber, r.verdict])).toEqual([
       [2, 'agrees'],
       [3, 'disagrees'],
@@ -101,33 +101,33 @@ describe('verifyExampleRunCommand', () => {
       (await readExampleReplayVerdicts(project)).map((r) => [r.lineNumber, r]),
     );
     const disagrees = byLine.get(3)!;
-    expect(disagrees.expected).toBe('The Guard ends EXHAUSTED.');
-    expect(disagrees.observed).toContain("expected 'READY' to be 'EXHAUSTED'");
+    expect(disagrees.expected).toBe('The Tower ends DOWN.');
+    expect(disagrees.observed).toContain("expected 'UP' to be 'DOWN'");
     expect(disagrees.observed).not.toMatch(/\bat\s.*:\d+:\d+/);
     expect(disagrees.provenance).toBe('quote-unverified');
     expect(disagrees.translation?.testCode).toBe(FAILING);
-    expect(disagrees.testFilePath).toBe('tests/examples/punch.examples.test.ts');
+    expect(disagrees.testFilePath).toBe('tests/examples/attack.examples.test.ts');
     expect(disagrees.extractionHash).toBe(EXTRACTION_HASH);
     expect(byLine.get(2)!.provenance).toBe('quote-verified');
 
-    const again = await verifyExampleRunCommand({ project, chunk: 'punch' });
+    const again = await verifyExampleRunCommand({ project, chunk: 'attack' });
     expect(again.records.map((r) => r.verdict)).toEqual(['agrees', 'disagrees']);
   }, 60_000);
 
   it('refuses to run before the file is emitted, naming the command to run first', async () => {
     await recordExampleReplayVerdicts(project, [notRunRecord(2, PASSING)]);
-    await expectRunRefused(project, /missing.*boardsmith-pipeline verify-example-emit --chunk punch/s);
+    await expectRunRefused(project, /missing.*boardsmith-pipeline verify-example-emit --chunk attack/s);
   });
 
   it('refuses to run when it cannot read the emitted file, rather than calling it missing', async () => {
     await recordExampleReplayVerdicts(project, [notRunRecord(2, PASSING)]);
-    await fs.mkdir(join(project, 'tests', 'examples', 'punch.examples.test.ts'), { recursive: true });
-    await expectRunRefused(project, /Could not read .*tests[\\/]examples[\\/]punch\.examples\.test\.ts \(EISDIR\)/);
+    await fs.mkdir(join(project, 'tests', 'examples', 'attack.examples.test.ts'), { recursive: true });
+    await expectRunRefused(project, /Could not read .*tests[\\/]examples[\\/]attack\.examples\.test\.ts \(EISDIR\)/);
   });
 
   it("names vitest's report when it cannot read it, rather than saying vitest wrote none (#1174)", async () => {
     await recordExampleReplayVerdicts(project, [notRunRecord(2, PASSING)]);
-    await verifyExampleEmitCommand({ project, chunk: 'punch' });
+    await verifyExampleEmitCommand({ project, chunk: 'attack' });
     const sandbox = fixtureSandbox('bs-example-run-report-');
     await fs.rm(join(project, 'node_modules'));
     writeFakeTool(
@@ -146,7 +146,7 @@ describe('verifyExampleRunCommand', () => {
 
   it('refuses to run a file that no longer matches the ledger, writing nothing', async () => {
     await recordExampleReplayVerdicts(project, [notRunRecord(2, PASSING)]);
-    await verifyExampleEmitCommand({ project, chunk: 'punch' });
+    await verifyExampleEmitCommand({ project, chunk: 'attack' });
     await recordExampleReplayVerdicts(project, [notRunRecord(2, FAILING)]);
 
     await expectRunRefused(project, /out of date with the ledger/);
@@ -155,60 +155,60 @@ describe('verifyExampleRunCommand', () => {
   it('a skipped test observed nothing: it is refused, and nothing is recorded', async () => {
     await recordExampleReplayVerdicts(project, [
       notRunRecord(2, PASSING),
-      notRunRecord(3, "it.skip('ends EXHAUSTED', () => {\n  expect(1).toBe(1);\n});"),
+      notRunRecord(3, "it.skip('ends DOWN', () => {\n  expect(1).toBe(1);\n});"),
     ]);
-    await verifyExampleEmitCommand({ project, chunk: 'punch' });
+    await verifyExampleEmitCommand({ project, chunk: 'attack' });
 
-    await expectRunRefused(project, /rulebook\/02-punch\.md:3 was skipped/);
+    await expectRunRefused(project, /rulebook\/02-towers\.md:3 was skipped/);
   }, 60_000);
 
   it('a translated test that makes no assertions is refused, not recorded as agrees (#826)', async () => {
     await recordExampleReplayVerdicts(project, [
       notRunRecord(2, PASSING),
-      notRunRecord(3, "it('ends EXHAUSTED', () => {});"),
+      notRunRecord(3, "it('ends DOWN', () => {});"),
     ]);
-    await verifyExampleEmitCommand({ project, chunk: 'punch' });
+    await verifyExampleEmitCommand({ project, chunk: 'attack' });
 
     await expectRunRefused(
       project,
-      /test "ends EXHAUSTED" for the worked example at rulebook\/02-punch\.md:3 makes no assertions.*expect\(/s,
+      /test "ends DOWN" for the worked example at rulebook\/02-towers\.md:3 makes no assertions.*expect\(/s,
     );
   }, 60_000);
 
   it('a test that throws before asserting anything still failed against the game: disagrees, not refused (#826)', async () => {
     await recordExampleReplayVerdicts(project, [
-      notRunRecord(2, "it('ends EXHAUSTED', () => {\n  throw new Error('punch is not modelled');\n});"),
+      notRunRecord(2, "it('ends DOWN', () => {\n  throw new Error('attacks are not modelled');\n});"),
     ]);
-    await verifyExampleEmitCommand({ project, chunk: 'punch' });
+    await verifyExampleEmitCommand({ project, chunk: 'attack' });
 
-    const result = await verifyExampleRunCommand({ project, chunk: 'punch' });
+    const result = await verifyExampleRunCommand({ project, chunk: 'attack' });
     expect(result.records.map((r) => [r.verdict, r.observed])).toEqual([
-      ['disagrees', 'Error: punch is not modelled'],
+      ['disagrees', 'Error: attacks are not modelled'],
     ]);
   }, 60_000);
 
   it('a file that fails to load is refused with what vitest said, and nothing is recorded', async () => {
-    const usesMissingModule = "it('ends EXHAUSTED', () => {\n  expect(punch()).toBe('EXHAUSTED');\n});";
+    const usesMissingModule = "it('ends DOWN', () => {\n  expect(attack()).toBe('DOWN');\n});";
     await recordExampleReplayVerdicts(project, [
       createExampleReplayRecord({
         ...notRunRecord(2, usesMissingModule),
         supportingQuoteLines: [],
         translation: {
-          pageCitation: 'p.2, Punch Examples',
-          sourceText: 'If you are punched while READY, you become EXHAUSTED.',
+          pageCitation: 'p.2, Attack Examples',
+          sourceText: 'If you are attacked while your Tower is UP, it turns DOWN.',
           testCode: usesMissingModule,
-          imports: ["import { punch } from '../../src/rules/missing.js';"],
+          imports: ["import { attack } from '../../src/rules/missing.js';"],
         },
       }),
     ]);
-    await verifyExampleEmitCommand({ project, chunk: 'punch' });
+    await verifyExampleEmitCommand({ project, chunk: 'attack' });
 
-    await expectRunRefused(project, /rulebook\/02-punch\.md:2 did not run.*vitest said:.*missing/s);
+    await expectRunRefused(project, /rulebook\/02-towers\.md:2 did not run.*vitest said:.*missing/s);
   }, 60_000);
 
   it('a chunk with no translated examples has nothing to run and records nothing', async () => {
-    await verifyExampleEmitCommand({ project, chunk: 'punch' });
-    const result = await verifyExampleRunCommand({ project, chunk: 'punch' });
+    await verifyExampleEmitCommand({ project, chunk: 'attack' });
+    const result = await verifyExampleRunCommand({ project, chunk: 'attack' });
     expect(result.records).toEqual([]);
     expect(await readExampleReplayVerdicts(project)).toEqual([]);
   });
@@ -225,16 +225,16 @@ describe('verifyExampleRunCommand', () => {
         reason:
           'deferred-to-later-chunk: the example tests a rule or mechanic explicitly deferred to a later, unbuilt chunk.',
         provenance: 'quote-verified',
-        evaluatedForChunk: 'punch',
+        evaluatedForChunk: 'attack',
       }),
     ]);
-    await verifyExampleEmitCommand({ project, chunk: 'punch' });
-    const result = await verifyExampleRunCommand({ project, chunk: 'punch' });
+    await verifyExampleEmitCommand({ project, chunk: 'attack' });
+    const result = await verifyExampleRunCommand({ project, chunk: 'attack' });
     expect(result.records).toEqual([]);
     const verdicts = await readExampleReplayVerdicts(project);
     expect(verdicts).toHaveLength(1);
     expect(verdicts[0].verdict).toBe('unexecutable');
-    expect(verdicts[0].evaluatedForChunk).toBe('punch');
+    expect(verdicts[0].evaluatedForChunk).toBe('attack');
   });
 
   it('runs in-scope translated examples and skips deferred-to-later-chunk examples, preserving evaluatedForChunk (#2079)', async () => {
@@ -242,7 +242,7 @@ describe('verifyExampleRunCommand', () => {
       createExampleReplayRecord({
         ...notRunRecord(2, PASSING),
         supportingQuoteLines: [...notRunRecord(2, PASSING).supportingQuoteLines],
-        evaluatedForChunk: 'punch',
+        evaluatedForChunk: 'attack',
       }),
       createExampleReplayRecord({
         exampleId: `${SLICE_PATH}:3`,
@@ -254,20 +254,20 @@ describe('verifyExampleRunCommand', () => {
         reason:
           'deferred-to-later-chunk: the example tests a rule or mechanic explicitly deferred to a later, unbuilt chunk.',
         provenance: 'quote-verified',
-        evaluatedForChunk: 'punch',
+        evaluatedForChunk: 'attack',
       }),
     ]);
-    await verifyExampleEmitCommand({ project, chunk: 'punch' });
-    const result = await verifyExampleRunCommand({ project, chunk: 'punch' });
+    await verifyExampleEmitCommand({ project, chunk: 'attack' });
+    const result = await verifyExampleRunCommand({ project, chunk: 'attack' });
     expect(result.records.map((r) => [r.lineNumber, r.verdict, r.evaluatedForChunk])).toEqual([
-      [2, 'agrees', 'punch'],
+      [2, 'agrees', 'attack'],
     ]);
     const byLine = new Map(
       (await readExampleReplayVerdicts(project)).map((r) => [r.lineNumber, r]),
     );
     expect(byLine.get(2)?.verdict).toBe('agrees');
-    expect(byLine.get(2)?.evaluatedForChunk).toBe('punch');
+    expect(byLine.get(2)?.evaluatedForChunk).toBe('attack');
     expect(byLine.get(3)?.verdict).toBe('unexecutable');
-    expect(byLine.get(3)?.evaluatedForChunk).toBe('punch');
+    expect(byLine.get(3)?.evaluatedForChunk).toBe('attack');
   }, 60_000);
 });

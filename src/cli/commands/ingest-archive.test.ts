@@ -164,7 +164,7 @@ describe('ingest-archive — multiple sources (177-19)', () => {
   });
 
   async function twoSourceProject(): Promise<string> {
-    const project = join(dir, 'doom-machine');
+    const project = join(dir, 'night-bakery');
     await fs.mkdir(project, { recursive: true });
     await ingestArchiveCommand(rulesPath, { project, json: true });
     await ingestArchiveCommand(cardsPath, { project, json: true });
@@ -251,7 +251,7 @@ describe('ingest-archive — multiple sources (177-19)', () => {
   });
 
   it('the JSON result reports recordedAsAdditionalSource for the second call, not for the first', async () => {
-    const project = join(dir, 'doom-machine-json');
+    const project = join(dir, 'night-bakery-json');
     await fs.mkdir(project, { recursive: true });
     const firstOut: string[] = [];
     const origLog = console.log;
@@ -344,7 +344,7 @@ describe('ingest-archive --additional-source (#305)', () => {
     await fs.writeFile(appendixPath, APPENDIX_BYTES);
   });
 
-  async function freshProject(name = 'windup'): Promise<string> {
+  async function freshProject(name = 'larkspur'): Promise<string> {
     const project = join(dir, name);
     await fs.mkdir(project, { recursive: true });
     return project;
@@ -580,14 +580,14 @@ describe('ingest-archive — INDEX.md contract', () => {
     const indexPath = join(project, DESIGN_DIR, 'rulebook', 'INDEX.md');
     const filled = (await fs.readFile(indexPath, 'utf-8')).replace(
       GAPS_EMPTY,
-      'Named-but-undefined (p.1): Ways to Score',
+      'Named-but-undefined (p.1): Petal Chart',
     );
     await fs.writeFile(indexPath, filled);
 
     await ingestArchiveCommand(sourcePath, { project, json: true, edition: 'later edition' });
 
     const after = await fs.readFile(indexPath, 'utf-8');
-    expect(after).toContain('Named-but-undefined (p.1): Ways to Score');
+    expect(after).toContain('Named-but-undefined (p.1): Petal Chart');
     expect(after).toContain('Edition: later edition');
     expect(after).toContain(`Source hash: ${SOURCE_HASH}`);
   });
@@ -649,18 +649,18 @@ describe('machine-owned gaps section and ingest-check', () => {
 
   it('sweeps EVERY slice marker, not the subset an orchestrator would summarise', async () => {
     const project = await withSlices([
-      'Named-but-undefined (p.1): "Ways to Score" card',
-      'Named-but-undefined (p.2): the 7 scoring hands',
-      'Named-but-undefined (p.2): match',
+      'Named-but-undefined (p.1): "Petal Chart"',
+      'Named-but-undefined (p.2): the 5 bouquets',
+      'Named-but-undefined (p.2): season',
       'Named-but-undefined (p.2): game',
-      'Named-but-undefined (p.2): total score',
+      'Named-but-undefined (p.2): points on paper',
     ]);
     const result = await ingestGapsCommand({ project, quiet: true });
     expect(result.gapsWritten).toBe(5);
 
     const index = await readIndex(project);
     const inner = index.slice(index.indexOf(GAPS_BEGIN) + GAPS_BEGIN.length, index.indexOf(GAPS_END));
-    expect(inner).toContain('total score');
+    expect(inner).toContain('points on paper');
     expect(inner.split('\n').filter((l) => l.startsWith('Named-but-undefined'))).toHaveLength(5);
   });
 
@@ -915,8 +915,8 @@ describe('machine-owned gaps section and ingest-check', () => {
   it('leaves rule-bearing lines that merely mention a diagram alone', async () => {
     // 'depicted' and 'shown' are left out on purpose: a rule inferred from a diagram is a correct Derived line.
     const ruleLine =
-      'Derived (p.1): Sets match on number only — the depicted Set example mixes two green ' +
-      'cards with one purple card, so color is not required to match within a Set.';
+      'Derived (p.1): A Set goes by number alone — the depicted Set example is a white, an orange ' +
+      'and a black card, so color plays no part in it.';
     const project = await withSlices([], [ruleLine]);
     const result = await relabelDerivedLines({ project, quiet: true });
     expect(result.relabelled).toBe(0);
@@ -924,11 +924,11 @@ describe('machine-owned gaps section and ingest-check', () => {
 });
 
 describe('edition normalization (F-1)', () => {
-  const SEVEN_EDITION =
-    'not stated in the rulebook (no edition/printing on cover, title page, or colophon) — ' +
-    'pending designer confirmation';
-  const ONE_TWO_PUNCH_EDITION =
-    'none stated in the rulebook — © 2020 Alright Games (transcribed from `rules.pdf`, 2 pages)';
+  const LARKSPUR_EDITION =
+    'not stated in the rulebook (neither page carries an edition or a date) — ' +
+    'to be confirmed with the designer';
+  const HOLLOW_KEEP_EDITION =
+    'none stated in the rulebook — © 2031 Two Herons Press (transcribed from `rules.pdf`, 2 pages)';
 
   it('normalizes undefined to EDITION_UNKNOWN', () => {
     expect(normalizeEdition(undefined)).toBe(EDITION_UNKNOWN);
@@ -938,12 +938,12 @@ describe('edition normalization (F-1)', () => {
     expect(normalizeEdition('   ')).toBe(EDITION_UNKNOWN);
   });
 
-  it("normalizes seven's real free-text edition to EDITION_UNKNOWN", () => {
-    expect(normalizeEdition(SEVEN_EDITION)).toBe(EDITION_UNKNOWN);
+  it('normalizes a free-text edition that opens with "not stated" to EDITION_UNKNOWN', () => {
+    expect(normalizeEdition(LARKSPUR_EDITION)).toBe(EDITION_UNKNOWN);
   });
 
-  it("normalizes one-two-punch's real free-text edition to EDITION_UNKNOWN", () => {
-    expect(normalizeEdition(ONE_TWO_PUNCH_EDITION)).toBe(EDITION_UNKNOWN);
+  it('normalizes a free-text edition that opens with "none stated" and goes on to a copyright year to EDITION_UNKNOWN', () => {
+    expect(normalizeEdition(HOLLOW_KEEP_EDITION)).toBe(EDITION_UNKNOWN);
   });
 
   it('preserves a real edition string verbatim, trimmed', () => {
@@ -961,10 +961,10 @@ describe('edition normalization (F-1)', () => {
   });
 
   it('writes the machine-checkable sentinel for a free-text edition, preserving the original on Edition note:', async () => {
-    const project = await run({ edition: ONE_TWO_PUNCH_EDITION });
+    const project = await run({ edition: HOLLOW_KEEP_EDITION });
     const index = await fs.readFile(join(project, DESIGN_DIR, 'rulebook', 'INDEX.md'), 'utf-8');
     expect(index).toContain(`Edition: ${EDITION_UNKNOWN}`);
-    expect(index).toContain(`Edition note: ${ONE_TWO_PUNCH_EDITION}`);
+    expect(index).toContain(`Edition note: ${HOLLOW_KEEP_EDITION}`);
   });
 
   it('writes a real edition string with no Edition note: line', async () => {
@@ -986,9 +986,9 @@ describe('ingest-archive — existing INDEX.md adoption (decision 1b)', () => {
   const WRAPPED_SOURCE_LINE1 =
     'Source: `rules.pdf` (2 pages). This index is the term → slice cross-reference. It is built from the';
   const WRAPPED_SOURCE_LINE2 = "transcription subagents' returned `citedTerms[]` lists.";
-  const SEVEN_EDITION =
-    'not stated in the rulebook (no edition/printing on cover, title page, or colophon) — ' +
-    'pending designer confirmation';
+  const LARKSPUR_EDITION =
+    'not stated in the rulebook (neither page carries an edition or a date) — ' +
+    'to be confirmed with the designer';
 
   async function writePreProvenanceIndex(
     baseDir: string,
@@ -1002,8 +1002,8 @@ describe('ingest-archive — existing INDEX.md adoption (decision 1b)', () => {
       noSource?: boolean;
     } = {},
   ): Promise<string> {
-    const gameName = opts.gameName ?? 'seven';
-    const edition = opts.edition ?? SEVEN_EDITION;
+    const gameName = opts.gameName ?? 'larkspur';
+    const edition = opts.edition ?? LARKSPUR_EDITION;
     const sourceLines = opts.sourceLines ?? [WRAPPED_SOURCE_LINE1, WRAPPED_SOURCE_LINE2];
     const sliceRow = `| \`01-core.md\` | p.1 | ${opts.sliceMarker ?? 'core rules'} |`;
     const headerLines = [
@@ -1075,7 +1075,7 @@ describe('ingest-archive — existing INDEX.md adoption (decision 1b)', () => {
     const project = await writePreProvenanceIndex(dir);
     await ingestArchiveCommand(rulesPdfPath, { project, json: true });
     const index = await readIndex(project);
-    expect(index).toContain(`Edition: ${SEVEN_EDITION}`);
+    expect(index).toContain(`Edition: ${LARKSPUR_EDITION}`);
   });
 
   it('B5 Edition still settable: with --edition supplied, the line updates', async () => {
@@ -1083,7 +1083,7 @@ describe('ingest-archive — existing INDEX.md adoption (decision 1b)', () => {
     await ingestArchiveCommand(rulesPdfPath, { project, json: true, edition: '2nd edition' });
     const index = await readIndex(project);
     expect(index).toContain('Edition: 2nd edition');
-    expect(index).not.toContain(SEVEN_EDITION);
+    expect(index).not.toContain(LARKSPUR_EDITION);
   });
 
   it('B6 F-1 unchanged: a recognizably-empty --edition normalizes to EDITION_UNKNOWN with an Edition note:', async () => {

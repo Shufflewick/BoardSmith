@@ -10,13 +10,13 @@ import { skillMarkdown } from '../slash-command/skill-markdown.test-helper.js';
 
 let project: string;
 
-const RULEBOOK_SLICE = `# Combat
+const RULEBOOK_SLICE = `# Battles
 
-## The exchange
+## Rolling
 
-All combat resolves through one exchange.
-Ties favour combatant 2: an equal roll sends damage
-to combatant 1.
+Both players roll one die at the same time.
+When both players roll the same number, the defender
+wins the battle.
 
 ## Armour
 
@@ -29,13 +29,13 @@ const RULINGS = `# Rulings
 
 ### Ruling 1
 
-Decision: a partial heal restores half, rounded down.
+Decision: half of an odd score is always rounded down.
 `;
 
 const CODE_SOURCE = [
-  'sub fight {',
-  '  my ($roll1, $roll2) = @_;',
-  '  if ($roll1 > $roll2) {',
+  'sub battle {',
+  '  my ($attack, $defense) = @_;',
+  '  if ($attack > $defense) {',
   '    return 2;',
   '  }',
   '  return 1;',
@@ -72,16 +72,16 @@ async function refusalsFor(interpretation: string): Promise<string[]> {
 
 beforeEach(async () => {
   project = tempTree('bs-claim-quotes-');
-  await write('design/rulebook/08-combat.md', RULEBOOK_SLICE);
+  await write('design/rulebook/08-battles.md', RULEBOOK_SLICE);
   await write('design/RULINGS.md', RULINGS);
-  await write('old/lib/combat.pm', CODE_SOURCE);
+  await write('old/lib/battle.pm', CODE_SOURCE);
 });
 
 describe('checkClaimQuotes: rulebook-sourced claims', () => {
   it('accepts a claim whose quote appears in the cited section, across wrapped lines', async () => {
-    await writeChunk(`1. **Ties go against combatant 1.**
-   > Ties favour combatant 2: an equal roll sends damage to combatant 1.
-   Source: rulebook/08-combat.md §"The exchange"`);
+    await writeChunk(`1. **The defender wins ties.**
+   > When both players roll the same number, the defender wins the battle.
+   Source: rulebook/08-battles.md §"Rolling"`);
     const result = await checkClaimQuotes(project, 'combat');
     expect(result.refusals).toEqual([]);
     expect(result.claims).toEqual([
@@ -91,8 +91,8 @@ describe('checkClaimQuotes: rulebook-sourced claims', () => {
         preGate: false,
         quotes: [
           {
-            quote: 'Ties favour combatant 2: an equal roll sends damage to combatant 1.',
-            source: 'rulebook/08-combat.md §"The exchange"',
+            quote: 'When both players roll the same number, the defender wins the battle.',
+            source: 'rulebook/08-battles.md §"Rolling"',
             found: true,
           },
         ],
@@ -101,18 +101,18 @@ describe('checkClaimQuotes: rulebook-sourced claims', () => {
   });
 
   it('accepts the same claim when git checked the chunk and the slice out with CRLF line endings (#2118)', async () => {
-    await write('design/rulebook/08-combat.md', RULEBOOK_SLICE.replaceAll('\n', '\r\n'));
-    await writeChunk(`1. **Ties go against combatant 1.**
-   > Ties favour combatant 2: an equal roll sends damage to combatant 1.
-   Source: rulebook/08-combat.md §"The exchange"`);
+    await write('design/rulebook/08-battles.md', RULEBOOK_SLICE.replaceAll('\n', '\r\n'));
+    await writeChunk(`1. **The defender wins ties.**
+   > When both players roll the same number, the defender wins the battle.
+   Source: rulebook/08-battles.md §"Rolling"`);
     const chunkPath = join(project, 'design/chunks/combat/CHUNK.md');
     await fs.writeFile(chunkPath, (await fs.readFile(chunkPath, 'utf-8')).replaceAll('\n', '\r\n'));
     expect((await checkClaimQuotes(project, 'combat')).refusals).toEqual([]);
   });
 
   it('accepts a quote from a RULINGS.md entry cited by its heading', async () => {
-    const refusals = await refusalsFor(`1. **A partial heal restores half.**
-   > a partial heal restores half, rounded down.
+    const refusals = await refusalsFor(`1. **Half a point is lost.**
+   > half of an odd score is always rounded down.
    Source: RULINGS.md §"Ruling 1"`);
     expect(refusals).toEqual([]);
   });
@@ -135,7 +135,7 @@ describe('checkClaimQuotes: rulebook-sourced claims', () => {
   });
 
   it('refuses a claim with no quote and routes it to an open question', async () => {
-    const refusals = await refusalsFor(`1. **Ties go against combatant 1.** — cites rulebook/08-combat.md`);
+    const refusals = await refusalsFor(`1. **The defender wins ties.** — cites rulebook/08-battles.md`);
     expect(refusals).toHaveLength(1);
     expect(refusals[0]).toMatch(/Claim 1 has no quoted passage/);
     expect(refusals[0]).toMatch(/open question/);
@@ -144,7 +144,7 @@ describe('checkClaimQuotes: rulebook-sourced claims', () => {
   it('refuses an empty quote, which every location would contain (#819)', async () => {
     const refusals = await refusalsFor(`1. **Armour subtracts.**
    >
-   Source: rulebook/08-combat.md §"Armour"`);
+   Source: rulebook/08-battles.md §"Armour"`);
     expect(refusals).toHaveLength(1);
     expect(refusals[0]).toMatch(/Claim 1: the quote "" .*has 0 words.*at least 3.*Copy the whole sentence/);
   });
@@ -153,7 +153,7 @@ describe('checkClaimQuotes: rulebook-sourced claims', () => {
     for (const quote of ['Armour', 'Armour subtracts']) {
       const refusals = await refusalsFor(`1. **Armour subtracts.**
    > ${quote}
-   Source: rulebook/08-combat.md §"Armour"`);
+   Source: rulebook/08-battles.md §"Armour"`);
       expect(refusals).toHaveLength(1);
       expect(refusals[0]).toMatch(new RegExp(`Claim 1: the quote "${quote}" .*at least 3`));
     }
@@ -162,14 +162,14 @@ describe('checkClaimQuotes: rulebook-sourced claims', () => {
   it('accepts a three-word quote found in the cited section (#819)', async () => {
     const refusals = await refusalsFor(`1. **Armour subtracts.**
    > Armour subtracts from
-   Source: rulebook/08-combat.md §"Armour"`);
+   Source: rulebook/08-battles.md §"Armour"`);
     expect(refusals).toEqual([]);
   });
 
   it('refuses a paraphrase: the quote is not in the cited section', async () => {
-    await writeChunk(`1. **Ties go against the attacker.**
-   > Ties favour the defender.
-   Source: rulebook/08-combat.md §"The exchange"`);
+    await writeChunk(`1. **Ties go to the defender.**
+   > The defender wins every tie.
+   Source: rulebook/08-battles.md §"Rolling"`);
     const result = await checkClaimQuotes(project, 'combat');
     expect(result.refusals).toHaveLength(1);
     expect(result.refusals[0]).toMatch(/Claim 1/);
@@ -180,7 +180,7 @@ describe('checkClaimQuotes: rulebook-sourced claims', () => {
   it('refuses a quote that exists in the file but under a different section than cited', async () => {
     const refusals = await refusalsFor(`1. **Armour subtracts.**
    > Armour subtracts from damage.
-   Source: rulebook/08-combat.md §"The exchange"`);
+   Source: rulebook/08-battles.md §"Rolling"`);
     expect(refusals).toHaveLength(1);
     expect(refusals[0]).toMatch(/not found/);
   });
@@ -188,7 +188,7 @@ describe('checkClaimQuotes: rulebook-sourced claims', () => {
   it('refuses a citation to a section that does not exist, naming the sections that do', async () => {
     const refusals = await refusalsFor(`1. **Armour subtracts.**
    > Armour subtracts from damage.
-   Source: rulebook/08-combat.md §"Armor"`);
+   Source: rulebook/08-battles.md §"Armor"`);
     expect(refusals[0]).toMatch(/no heading or citation prefix "Armor"/);
     expect(refusals[0]).toMatch(/Armour/);
   });
@@ -211,7 +211,7 @@ describe('checkClaimQuotes: rulebook-sourced claims', () => {
   it('refuses a citation with no section or line range', async () => {
     const refusals = await refusalsFor(`1. **Armour subtracts.**
    > Armour subtracts from damage.
-   Source: rulebook/08-combat.md`);
+   Source: rulebook/08-battles.md`);
     expect(refusals[0]).toMatch(/does not say where in the file/);
   });
 
@@ -220,7 +220,7 @@ describe('checkClaimQuotes: rulebook-sourced claims', () => {
    > Armour subtracts from damage.
 
 2. **Ties.**
-   Source: rulebook/08-combat.md §"The exchange"`);
+   Source: rulebook/08-battles.md §"Rolling"`);
     expect(refusals.some((r) => /Claim 1: a quoted passage is not followed by a `Source:` line/.test(r))).toBe(true);
     expect(refusals.some((r) => /Claim 2: a `Source:` line has no quoted passage/.test(r))).toBe(true);
   });
@@ -261,13 +261,13 @@ describe('checkClaimQuotes: rulebook-sourced claims', () => {
   });
 
   it('does not check a claim a later claim supersedes', async () => {
-    await writeChunk(`1. **Ties go against the attacker.**
-   > Ties favour the defender.
-   Source: rulebook/08-combat.md §"The exchange"
+    await writeChunk(`1. **Ties go to the defender.**
+   > The defender wins every tie.
+   Source: rulebook/08-battles.md §"Rolling"
 
-2. **Ties go against combatant 1.** Supersedes claim 1 per redteam objection.
-   > Ties favour combatant 2
-   Source: rulebook/08-combat.md §"The exchange"`);
+2. **The defender wins ties.** Supersedes claim 1 per redteam objection.
+   > When both players roll the same number
+   Source: rulebook/08-battles.md §"Rolling"`);
     const result = await checkClaimQuotes(project, 'combat');
     expect(result.refusals).toEqual([]);
     expect(result.claims.find((c) => c.number === 1)?.superseded).toBe(true);
@@ -276,22 +276,22 @@ describe('checkClaimQuotes: rulebook-sourced claims', () => {
 
 describe('checkClaimQuotes: what a claim is (#402)', () => {
   it('checks a plain claim, written without bold, exactly as it checks a bold one', async () => {
-    const accepted = await refusalsFor(`1. Ties go against combatant 1.
-   > Ties favour combatant 2: an equal roll sends damage to combatant 1.
-   Source: rulebook/08-combat.md §"The exchange"`);
+    const accepted = await refusalsFor(`1. The defender wins ties.
+   > When both players roll the same number, the defender wins the battle.
+   Source: rulebook/08-battles.md §"Rolling"`);
     expect(accepted).toEqual([]);
 
-    const refusals = await refusalsFor(`1. Ties go against combatant 1. — cites rulebook/08-combat.md`);
+    const refusals = await refusalsFor(`1. The defender wins ties. — cites rulebook/08-battles.md`);
     expect(refusals).toHaveLength(1);
     expect(refusals[0]).toMatch(/Claim 1 has no quoted passage/);
   });
 
   it('sees every plain claim, before and after a bold one, as a claim of its own', async () => {
-    await writeChunk(`1. Ties go against combatant 1. — cites rulebook/08-combat.md
+    await writeChunk(`1. The defender wins ties. — cites rulebook/08-battles.md
 2. **Armour subtracts from damage.**
    > Armour subtracts from damage.
-   Source: rulebook/08-combat.md §"Armour"
-3. A partial heal restores half. — cites RULINGS.md`);
+   Source: rulebook/08-battles.md §"Armour"
+3. Half a point is lost. — cites RULINGS.md`);
     const result = await checkClaimQuotes(project, 'combat');
     expect(result.claims.map((c) => c.number)).toEqual([1, 2, 3]);
     expect(result.refusals).toHaveLength(2);
@@ -310,7 +310,7 @@ describe('checkClaimQuotes: what a claim is (#402)', () => {
    > <!-- quote -->
    Source: <!-- where -->
 Q1. A plain open question.
-   Searched: rulebook/08-combat.md §"Armour"
+   Searched: rulebook/08-battles.md §"Armour"
 
 ## Build Manifest
 `;
@@ -323,23 +323,23 @@ Q1. A plain open question.
 
 describe('checkClaimQuotes: code-sourced claims', () => {
   it('accepts a quote found inside the cited line range', async () => {
-    const refusals = await refusalsFor(`1. **The higher roll wins; a tie goes to combatant 1.**
-   > if ($roll1 > $roll2) {
-   Source: ../old/lib/combat.pm:2-4`);
+    const refusals = await refusalsFor(`1. **The higher roll wins; a tie goes to the defender.**
+   > if ($attack > $defense) {
+   Source: ../old/lib/battle.pm:2-4`);
     expect(refusals).toEqual([]);
   });
 
   it('refuses a quote outside the cited line range', async () => {
     const refusals = await refusalsFor(`1. **The higher roll wins.**
-   > if ($roll1 > $roll2) {
-   Source: ../old/lib/combat.pm:5-7`);
+   > if ($attack > $defense) {
+   Source: ../old/lib/battle.pm:5-7`);
     expect(refusals[0]).toMatch(/not found/);
   });
 
   it('refuses a line range past the end of the file', async () => {
     const refusals = await refusalsFor(`1. **The higher roll wins.**
-   > if ($roll1 > $roll2) {
-   Source: ../old/lib/combat.pm:3-40`);
+   > if ($attack > $defense) {
+   Source: ../old/lib/battle.pm:3-40`);
     expect(refusals[0]).toMatch(/has 7 lines/);
   });
 
@@ -354,15 +354,15 @@ describe('checkClaimQuotes: code-sourced claims', () => {
 
   it('refuses a :LINE:COLUMN location: a claim is cited by line or line range (#414)', async () => {
     const refusals = await refusalsFor(`1. **The higher roll wins.**
-   > if ($roll1 > $roll2) {
-   Source: ../old/lib/combat.pm:3:5`);
-    expect(refusals[0]).toMatch(/"\.\.\/old\/lib\/combat\.pm:3:5" gives a column.*:N or :N-M/);
+   > if ($attack > $defense) {
+   Source: ../old/lib/battle.pm:3:5`);
+    expect(refusals[0]).toMatch(/"\.\.\/old\/lib\/battle\.pm:3:5" gives a column.*:N or :N-M/);
   });
 
   it('refuses a section citation into code: code is cited by line', async () => {
     const refusals = await refusalsFor(`1. **The higher roll wins.**
-   > if ($roll1 > $roll2) {
-   Source: ../old/lib/combat.pm §"fight"`);
+   > if ($attack > $defense) {
+   Source: ../old/lib/battle.pm §"battle"`);
     expect(refusals[0]).toMatch(/cite it by line/);
   });
 });
@@ -448,17 +448,17 @@ describe('checkClaimQuotes: code as it was in a commit of the chunk (#426)', () 
 
 describe('checkClaimQuotes: open questions', () => {
   it('accepts an open question that shows where it looked, and reports it for the ask step', async () => {
-    await writeChunk(`1. **Ties go against combatant 1.**
-   > Ties favour combatant 2
-   Source: rulebook/08-combat.md §"The exchange"
+    await writeChunk(`1. **The defender wins ties.**
+   > When both players roll the same number
+   Source: rulebook/08-battles.md §"Rolling"
 
 Q1. **Does armour apply to healing?** The source is silent.
-   Searched: rulebook/08-combat.md §"Armour"
+   Searched: rulebook/08-battles.md §"Armour"
    Searched: RULINGS.md §"Ruling 1"`);
     const result = await checkClaimQuotes(project, 'combat');
     expect(result.refusals).toEqual([]);
     expect(result.questions).toEqual([
-      { id: 'Q1', searched: ['rulebook/08-combat.md §"Armour"', 'RULINGS.md §"Ruling 1"'] },
+      { id: 'Q1', searched: ['rulebook/08-battles.md §"Armour"', 'RULINGS.md §"Ruling 1"'] },
     ]);
   });
 
@@ -468,10 +468,10 @@ Q1. **Does armour apply to healing?** The source is silent.
   });
 
   it('refuses an open question whose searched location does not exist', async () => {
-    const refusals = await refusalsFor(`Q1. **Where are the rumour texts?**
-   Searched: rulebook/12-rumours.md §"Rumours"`);
+    const refusals = await refusalsFor(`Q1. **Where are the event texts?**
+   Searched: rulebook/12-events.md §"Events"`);
     expect(refusals[0]).toMatch(/Q1/);
-    expect(refusals[0]).toMatch(/no file at design\/rulebook\/12-rumours\.md/);
+    expect(refusals[0]).toMatch(/no file at design\/rulebook\/12-events\.md/);
   });
 });
 
@@ -505,7 +505,7 @@ describe('claimQuoteCheckCommand', () => {
   });
 
   it('exits non-zero and explains every refusal', async () => {
-    await writeChunk(`1. **Ties go against the attacker.**`);
+    await writeChunk(`1. **Ties go to the defender.**`);
     const errors: string[] = [];
     vi.spyOn(console, 'error').mockImplementation((m: unknown) => void errors.push(String(m)));
     vi.spyOn(console, 'log').mockImplementation(() => undefined);
@@ -515,9 +515,9 @@ describe('claimQuoteCheckCommand', () => {
   });
 
   it('exits zero when every claim is backed, and prints the quotes as JSON without claim text', async () => {
-    await writeChunk(`1. **Ties go against combatant 1 (paraphrase).**
-   > Ties favour combatant 2
-   Source: rulebook/08-combat.md §"The exchange"`);
+    await writeChunk(`1. **The defender wins ties (paraphrase).**
+   > When both players roll the same number
+   Source: rulebook/08-battles.md §"Rolling"`);
     const logs: string[] = [];
     vi.spyOn(console, 'log').mockImplementation((m: unknown) => void logs.push(String(m)));
     process.exitCode = 0;
@@ -525,7 +525,7 @@ describe('claimQuoteCheckCommand', () => {
     expect(process.exitCode).toBe(0);
     const out = JSON.parse(logs.join('\n'));
     expect(out.ok).toBe(true);
-    expect(out.claims[0].quotes[0].quote).toBe('Ties favour combatant 2');
+    expect(out.claims[0].quotes[0].quote).toBe('When both players roll the same number');
     expect(JSON.stringify(out)).not.toMatch(/paraphrase/);
   });
 
@@ -551,7 +551,7 @@ describe('claim-quote-check through the real CLI entry point', () => {
 
   // One spawn: the refusal must survive the real entry point; in-process tests cover the exit-0 path (#340).
   it('is registered and exits 1 on an unquoted claim', async () => {
-    await writeChunk(`1. **Ties go against combatant 1.**`);
+    await writeChunk(`1. **The defender wins ties.**`);
     const refused = await spawnPipelineCli(['claim-quote-check', 'combat', '--project', project]);
     expect(refused.code).toBe(1);
     expect(refused.stderr).toMatch(/Claim 1 has no quoted passage/);
@@ -571,29 +571,29 @@ describe('the CHUNK.md template', () => {
 describe('claim-quote-check: an unreadable CHUNK.md (#1110)', () => {
   it('names the file rather than calling it missing', async () => {
     const dir = tempTree('bs-claim-quotes-unreadable-');
-    const chunk = join(dir, 'design', 'chunks', 'punch', 'CHUNK.md');
+    const chunk = join(dir, 'design', 'chunks', 'attack', 'CHUNK.md');
     await fs.mkdir(dirname(chunk), { recursive: true });
     await fs.symlink(chunk, chunk);
-    await expect(claimQuoteCheckCommand('punch', { project: dir })).rejects.toThrow(`Could not read ${chunk} (ELOOP)`);
+    await expect(claimQuoteCheckCommand('attack', { project: dir })).rejects.toThrow(`Could not read ${chunk} (ELOOP)`);
   });
 });
 
 describe('withoutQuotedPassages — the source text a claim quotes is not a citation (#1687)', () => {
   it('blanks only the quote lines of the claims in force it checks, keeping every line in place', () => {
     const text = [
-      '# Chunk: sectors', // 1
+      '# Chunk: places', // 1
       '',
       '## Interpretation',
       '',
-      '1. **Ambrico City is a city.**', // 5
-      '   > p.1: `Ambrico City,City,sectors/town---c.webp`',
-      '   Source: rulebook/01-sectors.md §"Rows"',
+      '1. **Pebble Quay is a harbor.**', // 5
+      '   > p.1: `Pebble Quay,Harbor,places/quay---c.webp`',
+      '   Source: rulebook/01-places.md §"Rows"',
       '2. **Retired.** [superseded by claim 3 — do not review]',
-      '   > old `sectors/old.webp`',
-      '   Source: rulebook/01-sectors.md §"Rows"', // 10
+      '   > old `places/old.webp`',
+      '   Source: rulebook/01-places.md §"Rows"', // 10
       '3. **Supersedes claim 2 in full.**',
-      '   > p.1: `sectors/new.webp`',
-      '   Source: rulebook/01-sectors.md §"Rows"',
+      '   > p.1: `places/new.webp`',
+      '   Source: rulebook/01-places.md §"Rows"',
       '### Notes',
       '> ran `../scripts/check.sh`', // 15
       'Source: rulebook/x.md §"X"',

@@ -98,7 +98,7 @@ function normalizeForMatch(text: string): string {
     .trim();
 }
 
-// A judgment call: above a short noun match like 'guard card' (10) yet below a specific restatement like 'seven bonus cards' (18).
+// A judgment call: above a short noun match like 'tower card' (10) yet below a specific restatement like 'seven bonus cards' (17).
 const MIN_MATCH_LENGTH = 12;
 
 // Deliberately not edit distance, which would accept 5 cards for 7 cards; containment is stricter.

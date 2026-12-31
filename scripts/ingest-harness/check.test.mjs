@@ -18,7 +18,7 @@ const NONCONFORMING_DIR = path.join(FIXTURES_DIR, 'nonconforming');
 // The checker reads the fixture from disk; importing it links this test to it (#1370).
 import.meta.glob('./__fixtures__/nonconforming/**/*.md', { query: '?raw', eager: true });
 
-const SEVEN_SOURCE_HASH = '5138858e789452d6d366e3ba3a898b5d5417a3561ee23bd53123fd98fe337880';
+const EXPECTED_SOURCE_HASH = '7'.repeat(64);
 
 function findCheck(result, id) {
   const check = result.checks.find((c) => c.id === id);
@@ -26,11 +26,11 @@ function findCheck(result, id) {
   return check;
 }
 
-describe('ingest harness checker — non-conforming fixture (the real 2026-07-27 failed run)', () => {
+describe('ingest harness checker — non-conforming fixture (the defects of the failed 2026-07-27 run)', () => {
   const result = checkIngestArtifacts({
     projectDir: NONCONFORMING_DIR,
     sourceFileName: 'rules.pdf',
-    expectedSourceHash: SEVEN_SOURCE_HASH,
+    expectedSourceHash: EXPECTED_SOURCE_HASH,
   });
 
   it('reports top-level pass: false', () => {
@@ -70,9 +70,9 @@ describe('ingest harness checker — non-conforming fixture (the real 2026-07-27
     expect(detail).toContain('## Slice Manifest');
   });
 
-  it('the "derived-purity" detail names 02-solo-variant.md', () => {
+  it('the "derived-purity" detail names 02-playing-alone.md', () => {
     const detail = findCheck(result, 'derived-purity').detail;
-    expect(detail).toContain('02-solo-variant.md');
+    expect(detail).toContain('02-playing-alone.md');
   });
 });
 
@@ -118,7 +118,7 @@ describe('visual-lines (h) — separability, not an inline-line count', () => {
     const r = checkIngestArtifacts({
       projectDir: NONCONFORMING_DIR,
       sourceFileName: 'rules.pdf',
-      expectedSourceHash: SEVEN_SOURCE_HASH,
+      expectedSourceHash: EXPECTED_SOURCE_HASH,
     });
     const h = r.checks.find((c) => c.id === 'visual-lines');
     expect(h.pass).toBe(false);
@@ -158,8 +158,8 @@ describe('gaps-machine-owned (e0)', () => {
   it('fails a hand-authored section — the exact 2026-07-28 defect', () => {
     const result = withGapsSection(
       [
-        'Named-but-undefined (p.1): "Ways to Score" card',
-        'Named-but-undefined (p.2): the 7 scoring hands',
+        'Named-but-undefined (p.1): "Petal Chart"',
+        'Named-but-undefined (p.2): the 5 bouquets',
       ].join('\n'),
     );
     const check = findCheck(result, 'gaps-machine-owned');

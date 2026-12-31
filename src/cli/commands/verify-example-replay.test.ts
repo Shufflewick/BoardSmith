@@ -59,7 +59,7 @@ async function expectRecordRefused(
   await expect(
     verifyExampleRecordCommand({
       project,
-      slicePath: 'rulebook/02-punch.md',
+      slicePath: 'rulebook/02-towers.md',
       extraction,
       translations,
     }),
@@ -78,9 +78,9 @@ async function printedReport(project: string): Promise<string> {
 }
 
 const TRANSLATION = {
-  pageCitation: 'p.2, Punch Examples',
-  sourceText: 'If you are punched while READY, you become EXHAUSTED.',
-  testCode: "it('a READY guard becomes EXHAUSTED', () => {\n  expect(true).toBe(true);\n});",
+  pageCitation: 'p.2, Attack Examples',
+  sourceText: 'If you are attacked while your Tower is UP, it turns DOWN.',
+  testCode: "it('an UP Tower turns DOWN', () => {\n  expect(true).toBe(true);\n});",
   imports: [] as string[],
 };
 
@@ -88,14 +88,14 @@ const TRANSLATED_VERDICTS = ['not-run', 'agrees', 'disagrees'];
 
 function validAgreesInput(overrides: Partial<Parameters<typeof createExampleReplayRecord>[0]> = {}) {
   const input = {
-    exampleId: 'rulebook/02-punch.md:84',
-    slicePath: 'rulebook/02-punch.md',
+    exampleId: 'rulebook/02-towers.md:84',
+    slicePath: 'rulebook/02-towers.md',
     lineNumber: 84,
     kind: 'transition',
     verdict: 'agrees',
     reason: 'The generated test executed and matched the expected outcome.',
     provenance: 'quote-verified',
-    lineText: '"If you are punched while READY, become EXHAUSTED."',
+    lineText: '"If you are attacked while your Tower is UP, turn it DOWN."',
     ...overrides,
   };
   return TRANSLATED_VERDICTS.includes(input.verdict) && !('translation' in overrides)
@@ -107,7 +107,7 @@ describe('createExampleReplayRecord — verdict', () => {
   it('constructs a valid "agrees" record', () => {
     const record = createExampleReplayRecord(validAgreesInput());
     expect(record.verdict).toBe('agrees');
-    expect(record.exampleId).toBe('rulebook/02-punch.md:84');
+    expect(record.exampleId).toBe('rulebook/02-towers.md:84');
     expect(record.kind).toBe('transition');
     expect(record.provenance).toBe('quote-verified');
     expect(record.expected).toBe('');
@@ -145,7 +145,7 @@ describe('createExampleReplayRecord — verdict', () => {
         validAgreesInput({
           verdict: 'example-inconsistent',
           reason: 'The printed text and the card art disagree.',
-          contradictionB: 'card art shows 1, 2, 3',
+          contradictionB: 'card art shows 7, 8, 9',
         }),
       ),
     ).toThrow(/missing one of its contradicting excerpts/);
@@ -157,7 +157,7 @@ describe('createExampleReplayRecord — verdict', () => {
         validAgreesInput({
           verdict: 'example-inconsistent',
           reason: 'The printed text and the card art disagree.',
-          contradictionA: 'text reads "5, 6, 7"',
+          contradictionA: 'text reads "4, 5, 6"',
         }),
       ),
     ).toThrow(/missing one of its contradicting excerpts/);
@@ -168,13 +168,13 @@ describe('createExampleReplayRecord — verdict', () => {
       validAgreesInput({
         verdict: 'example-inconsistent',
         reason: 'The printed text and the card art disagree.',
-        contradictionA: 'text reads "5, 6, 7"',
-        contradictionB: 'card art shows 1, 2, 3',
+        contradictionA: 'text reads "4, 5, 6"',
+        contradictionB: 'card art shows 7, 8, 9',
       }),
     );
     expect(record.verdict).toBe('example-inconsistent');
-    expect(record.contradictionA).toBe('text reads "5, 6, 7"');
-    expect(record.contradictionB).toBe('card art shows 1, 2, 3');
+    expect(record.contradictionA).toBe('text reads "4, 5, 6"');
+    expect(record.contradictionB).toBe('card art shows 7, 8, 9');
   });
 
   it('"disagrees" requires the expected AND observed outcome — missing expected throws', () => {
@@ -183,7 +183,7 @@ describe('createExampleReplayRecord — verdict', () => {
         validAgreesInput({
           verdict: 'disagrees',
           reason: 'The generated test failed.',
-          observed: 'Guard remained EXHAUSTED',
+          observed: 'Tower stayed DOWN',
         }),
       ),
     ).toThrow(/missing its expected\/observed outcome/);
@@ -195,7 +195,7 @@ describe('createExampleReplayRecord — verdict', () => {
         validAgreesInput({
           verdict: 'disagrees',
           reason: 'The generated test failed.',
-          expected: 'Guard becomes READY',
+          expected: 'Tower turns UP',
         }),
       ),
     ).toThrow(/missing its expected\/observed outcome/);
@@ -206,12 +206,12 @@ describe('createExampleReplayRecord — verdict', () => {
       validAgreesInput({
         verdict: 'disagrees',
         reason: 'The generated test failed.',
-        expected: 'Guard becomes READY',
-        observed: 'Guard remained EXHAUSTED',
+        expected: 'Tower turns UP',
+        observed: 'Tower stayed DOWN',
       }),
     );
-    expect(record.expected).toBe('Guard becomes READY');
-    expect(record.observed).toBe('Guard remained EXHAUSTED');
+    expect(record.expected).toBe('Tower turns UP');
+    expect(record.observed).toBe('Tower stayed DOWN');
   });
 
   it('any free-prose field containing a ledger fence marker throws (fence injection)', () => {
@@ -346,8 +346,8 @@ describe('exampleReplayLedgerPath / recordExampleReplayVerdicts / readExampleRep
     const a2 = recordFor('rulebook/01-a.md', 1, {
       verdict: 'disagrees',
       reason: 'Second dispatch disagreed.',
-      expected: 'Guard becomes READY',
-      observed: 'Guard remained EXHAUSTED',
+      expected: 'Tower turns UP',
+      observed: 'Tower stayed DOWN',
     });
     await recordExampleReplayVerdicts(dir, [a2]);
 
@@ -376,13 +376,13 @@ describe('exampleReplayLedgerPath / recordExampleReplayVerdicts / readExampleRep
   it('a ledger entry missing a required field for its verdict makes the read THROW', async () => {
     const good = recordFor('rulebook/01-a.md', 1, {
       verdict: 'disagrees',
-      expected: 'Guard becomes READY',
-      observed: 'Guard remained EXHAUSTED',
+      expected: 'Tower turns UP',
+      observed: 'Tower stayed DOWN',
     });
     await recordExampleReplayVerdicts(dir, [good]);
     const ledgerPath = exampleReplayLedgerPath(dir);
     const original = await fs.readFile(ledgerPath, 'utf-8');
-    const corrupted = original.replace('"Guard becomes READY"', '""');
+    const corrupted = original.replace('"Tower turns UP"', '""');
     await fs.writeFile(ledgerPath, corrupted);
 
     await expect(readExampleReplayVerdicts(dir)).rejects.toThrow(
@@ -402,15 +402,15 @@ describe('verifyExampleReplayCommand — command', () => {
 
   it('never sets process.exitCode, even when every recorded verdict is "disagrees"', async () => {
     const project = await makeProject({
-      'rulebook/02-punch.md':
-        'p.2, Punch Examples:\n"If you are punched while READY, become EXHAUSTED."\n',
+      'rulebook/02-towers.md':
+        'p.2, Attack Examples:\n"If you are attacked while your Tower is UP, turn it DOWN."\n',
     });
     await recordExampleReplayVerdicts(project, [
-      recordFor('rulebook/02-punch.md', 2, {
+      recordFor('rulebook/02-towers.md', 2, {
         verdict: 'disagrees',
         reason: 'The generated test failed.',
-        expected: 'Guard becomes EXHAUSTED',
-        observed: 'Guard remained READY',
+        expected: 'Tower turns DOWN',
+        observed: 'Tower stayed UP',
       }),
     ]);
 
@@ -422,7 +422,7 @@ describe('verifyExampleReplayCommand — command', () => {
 
   it('enumerates PROJECT-WIDE from readLiveSlices, ignoring a .verify/<runId>/ staging decoy', async () => {
     const project = await makeProject({
-      'rulebook/01-x.md': 'p.1, Definitions:\n"A worked example lives here."\n',
+      'rulebook/01-x.md': 'p.1, Words you will need:\n"A worked example lives here."\n',
       'rulebook/.verify/run-abc123/slices/decoy.md': 'STALE STAGED COPY — must never be read.\n',
     });
 
@@ -465,7 +465,7 @@ describe('verifyExampleReplayCommand — command', () => {
   });
 
   it('a pending slice\'s extractionPayload is byte-equal to buildExampleExtractionPayload(slice).payload', async () => {
-    const text = 'p.1, Definitions:\n"A worked example lives here."\n';
+    const text = 'p.1, Words you will need:\n"A worked example lives here."\n';
     const project = await makeProject({ 'rulebook/01-x.md': text });
 
     const result = await verifyExampleReplayCommand({ project });
@@ -487,7 +487,7 @@ describe('verifyExampleReplayCommand — command', () => {
   });
 
   it('a slice with a recorded verdict is reported not-pending', async () => {
-    const text = 'p.1, Definitions:\n"A worked example lives here."\n';
+    const text = 'p.1, Words you will need:\n"A worked example lives here."\n';
     const project = await makeProject({ 'rulebook/01-x.md': text });
     const { lines } = buildExampleExtractionPayload({ path: 'rulebook/01-x.md', text });
     const extractionHash = createHash('sha256').update(lines.map((l) => l.text).join('\n')).digest('hex');
@@ -501,7 +501,7 @@ describe('verifyExampleReplayCommand — command', () => {
 
   it('--json output never contains a percentage field', async () => {
     const project = await makeProject({
-      'rulebook/01-x.md': 'p.1, Definitions:\n"A worked example lives here."\n',
+      'rulebook/01-x.md': 'p.1, Words you will need:\n"A worked example lives here."\n',
     });
     await recordExampleReplayVerdicts(project, [
       recordFor('rulebook/01-x.md', 2, {
@@ -519,7 +519,7 @@ describe('verifyExampleReplayCommand — command', () => {
 
   it('counts are raw per-verdict integers, and perGameBreakdown groups by slicePath', async () => {
     const project = await makeProject({
-      'rulebook/01-x.md': 'p.1, Definitions:\n"A worked example lives here."\n',
+      'rulebook/01-x.md': 'p.1, Words you will need:\n"A worked example lives here."\n',
     });
     await recordExampleReplayVerdicts(project, [
       recordFor('rulebook/01-x.md', 2, { verdict: 'agrees' }),
@@ -552,7 +552,7 @@ describe('verifyExampleReplayCommand — command', () => {
 
   it('names each translated example that has not been run, and the two commands that run it', async () => {
     const project = await makeProject({
-      'rulebook/01-x.md': 'p.1, Definitions:\n"A worked example lives here."\n',
+      'rulebook/01-x.md': 'p.1, Words you will need:\n"A worked example lives here."\n',
     });
     await recordExampleReplayVerdicts(project, [
       recordFor('rulebook/01-x.md', 2, { verdict: 'not-run', reason: 'Not run yet.' }),
@@ -576,27 +576,27 @@ describe('verifyExampleRecordCommand — record', () => {
   const { writeExtraction, writeTranslations } = exampleReturnWriters(writeJson);
 
   const SLICE_TEXT =
-    'p.2, Punch Examples:\n' +
-    '"If you are punched while READY, you become EXHAUSTED."\n' +
-    '"If you are punched while EXHAUSTED, you stay EXHAUSTED."\n';
+    'p.2, Attack Examples:\n' +
+    '"If you are attacked while your Tower is UP, it turns DOWN."\n' +
+    '"If you are attacked while your Tower is DOWN, it stays DOWN."\n';
 
   function extractionEntry(overrides: Partial<Record<string, unknown>> = {}) {
     return {
       lineNumber: 2,
-      pageCitation: 'p.2, Punch Examples',
+      pageCitation: 'p.2, Attack Examples',
       kind: 'transition',
-      sourceText: 'If you are punched while READY, you become EXHAUSTED.',
-      setup: 'Guard is READY.',
-      action: 'Guard is punched.',
-      expected: 'Guard becomes EXHAUSTED.',
-      supportingQuoteLines: ['If you are punched while READY, you become EXHAUSTED.'],
+      sourceText: 'If you are attacked while your Tower is UP, it turns DOWN.',
+      setup: 'Tower is UP.',
+      action: 'Tower is attacked.',
+      expected: 'Tower turns DOWN.',
+      supportingQuoteLines: ['If you are attacked while your Tower is UP, it turns DOWN.'],
       ...overrides,
     };
   }
 
   function translationEntry(overrides: Partial<Record<string, unknown>> = {}) {
     return {
-      slicePath: 'rulebook/02-punch.md',
+      slicePath: 'rulebook/02-towers.md',
       lineNumber: 2,
       testCode: TRANSLATION.testCode,
       imports: [],
@@ -607,7 +607,7 @@ describe('verifyExampleRecordCommand — record', () => {
 
   it('rejects a --slice-path that escapes rulebook/, naming rulebook, and never reads it', async () => {
     const project = await makeProject({
-      'rulebook/02-punch.md': SLICE_TEXT,
+      'rulebook/02-towers.md': SLICE_TEXT,
     });
     const extractionPath = await writeExtraction('extraction.json', [extractionEntry()]);
     const translationPath = await writeTranslations('translations.json', [translationEntry()]);
@@ -630,13 +630,13 @@ describe('verifyExampleRecordCommand — record', () => {
 
   it('two extraction entries sharing lineNumber cause the command to throw naming both, writing nothing', async () => {
     const project = await makeProject({
-      'rulebook/02-punch.md': SLICE_TEXT,
+      'rulebook/02-towers.md': SLICE_TEXT,
     });
     const extractionPath = await writeExtraction('extraction.json', [
-      extractionEntry({ sourceText: 'If you are punched while READY, you become EXHAUSTED.' }),
+      extractionEntry({ sourceText: 'If you are attacked while your Tower is UP, it turns DOWN.' }),
       extractionEntry({
-        sourceText: 'If you are punched while EXHAUSTED, you stay EXHAUSTED.',
-        expected: 'Guard stays EXHAUSTED.',
+        sourceText: 'If you are attacked while your Tower is DOWN, it stays DOWN.',
+        expected: 'Tower stays DOWN.',
       }),
     ]);
     const translationPath = await writeTranslations('translations.json', [translationEntry()]);
@@ -646,7 +646,7 @@ describe('verifyExampleRecordCommand — record', () => {
 
   it('a sourceText absent from the slice is rejected, quoting the offending text, writing nothing', async () => {
     const project = await makeProject({
-      'rulebook/02-punch.md': SLICE_TEXT,
+      'rulebook/02-towers.md': SLICE_TEXT,
     });
     const extractionPath = await writeExtraction('extraction.json', [
       extractionEntry({ sourceText: 'This sentence does not appear in the slice at all.' }),
@@ -658,17 +658,17 @@ describe('verifyExampleRecordCommand — record', () => {
 
   it('records two examples and readExampleReplayVerdicts returns exactly those two, each with the id workedExampleId computes', async () => {
     const project = await makeProject({
-      'rulebook/02-punch.md': SLICE_TEXT,
+      'rulebook/02-towers.md': SLICE_TEXT,
     });
     const extractionPath = await writeExtraction('extraction.json', [
       extractionEntry({
         lineNumber: 2,
-        sourceText: 'If you are punched while READY, you become EXHAUSTED.',
+        sourceText: 'If you are attacked while your Tower is UP, it turns DOWN.',
       }),
       extractionEntry({
         lineNumber: 3,
-        sourceText: 'If you are punched while EXHAUSTED, you stay EXHAUSTED.',
-        expected: 'Guard stays EXHAUSTED.',
+        sourceText: 'If you are attacked while your Tower is DOWN, it stays DOWN.',
+        expected: 'Tower stays DOWN.',
       }),
     ]);
     const translationPath = await writeTranslations('translations.json', [
@@ -678,7 +678,7 @@ describe('verifyExampleRecordCommand — record', () => {
 
     const result = await verifyExampleRecordCommand({
       project,
-      slicePath: 'rulebook/02-punch.md',
+      slicePath: 'rulebook/02-towers.md',
       extraction: extractionPath,
       translations: translationPath,
     });
@@ -687,31 +687,31 @@ describe('verifyExampleRecordCommand — record', () => {
     const recorded = await readExampleReplayVerdicts(project);
     expect(recorded).toHaveLength(2);
     expect(recorded.map((r) => r.exampleId).sort()).toEqual(
-      ['rulebook/02-punch.md:2', 'rulebook/02-punch.md:3'].sort(),
+      ['rulebook/02-towers.md:2', 'rulebook/02-towers.md:3'].sort(),
     );
   });
 
   it('records an example under the slice\'s rulebook/ path when --slice-path starts with ./ (#839)', async () => {
-    const project = await makeProject({ 'rulebook/02-punch.md': SLICE_TEXT });
+    const project = await makeProject({ 'rulebook/02-towers.md': SLICE_TEXT });
     const extractionPath = await writeExtraction('extraction.json', [
-      extractionEntry({ lineNumber: 2, sourceText: 'If you are punched while READY, you become EXHAUSTED.' }),
+      extractionEntry({ lineNumber: 2, sourceText: 'If you are attacked while your Tower is UP, it turns DOWN.' }),
     ]);
     const translationPath = await writeTranslations('translations.json', [translationEntry({ lineNumber: 2 })]);
 
     await verifyExampleRecordCommand({
       project,
-      slicePath: './rulebook/02-punch.md',
+      slicePath: './rulebook/02-towers.md',
       extraction: extractionPath,
       translations: translationPath,
     });
 
     const recorded = await readExampleReplayVerdicts(project);
-    expect(recorded.map((r) => r.exampleId)).toEqual(['rulebook/02-punch.md:2']);
+    expect(recorded.map((r) => r.exampleId)).toEqual(['rulebook/02-towers.md:2']);
   });
 
   it('a fabricated --extraction lineNumber not among the slice\'s retained lines is rejected, naming the slice and value, writing nothing', async () => {
     const project = await makeProject({
-      'rulebook/02-punch.md': SLICE_TEXT,
+      'rulebook/02-towers.md': SLICE_TEXT,
     });
     const extractionPath = await writeExtraction('extraction.json', [
       extractionEntry({ lineNumber: 99 }),
@@ -720,18 +720,18 @@ describe('verifyExampleRecordCommand — record', () => {
       translationEntry({ lineNumber: 99 }),
     ]);
 
-    await expectRecordRefused(project, extractionPath, translationPath, /rulebook\/02-punch\.md:99.*never retained/s);
+    await expectRecordRefused(project, extractionPath, translationPath, /rulebook\/02-towers\.md:99.*never retained/s);
   });
 
   it('a fabricated lineNumber cannot silently overwrite a genuine, different example already in the ledger', async () => {
     const project = await makeProject({
-      'rulebook/02-punch.md': SLICE_TEXT,
+      'rulebook/02-towers.md': SLICE_TEXT,
     });
     const extractionPath1 = await writeExtraction('extraction1.json', [
       extractionEntry({
         lineNumber: 3,
-        sourceText: 'If you are punched while EXHAUSTED, you stay EXHAUSTED.',
-        expected: 'Guard stays EXHAUSTED.',
+        sourceText: 'If you are attacked while your Tower is DOWN, it stays DOWN.',
+        expected: 'Tower stays DOWN.',
       }),
     ]);
     const translationPath1 = await writeTranslations('translations1.json', [
@@ -739,13 +739,13 @@ describe('verifyExampleRecordCommand — record', () => {
     ]);
     await verifyExampleRecordCommand({
       project,
-      slicePath: 'rulebook/02-punch.md',
+      slicePath: 'rulebook/02-towers.md',
       extraction: extractionPath1,
       translations: translationPath1,
     });
     const before = await readExampleReplayVerdicts(project);
     expect(before).toHaveLength(1);
-    expect(before[0].exampleId).toBe('rulebook/02-punch.md:3');
+    expect(before[0].exampleId).toBe('rulebook/02-towers.md:3');
 
     const extractionPath2 = await writeExtraction('extraction2.json', [
       extractionEntry({ lineNumber: 50, sourceText: 'A sentence never present in this slice.' }),
@@ -756,11 +756,11 @@ describe('verifyExampleRecordCommand — record', () => {
     await expect(
       verifyExampleRecordCommand({
         project,
-        slicePath: 'rulebook/02-punch.md',
+        slicePath: 'rulebook/02-towers.md',
         extraction: extractionPath2,
         translations: translationPath2,
       }),
-    ).rejects.toThrow(/rulebook\/02-punch\.md:50.*never retained/s);
+    ).rejects.toThrow(/rulebook\/02-towers\.md:50.*never retained/s);
 
     const after = await readExampleReplayVerdicts(project);
     expect(after).toEqual(before);
@@ -776,39 +776,39 @@ describe('verifyExampleRecordCommand — record', () => {
     ).rejects.toThrow(/--translations/);
   });
 
-  const SEVEN_SLICE_TEXT =
-    'p.1, Definitions:\n' +
-    '"Run: 3+ cards in numeric order."\n' +
-    '"example: 5, 6, 7"\n' +
+  const LARKSPUR_SLICE_TEXT =
+    'p.1, Words you will need:\n' +
+    '"Run: three or more cards whose numbers follow on."\n' +
+    '"example: 4, 5, 6"\n' +
     '\n' +
-    'Visual (p.1): The Run example is illustrated by three card images side by side: a red 1, ' +
-    'a blue 2, and a red 3 (the printed example text reads 5, 6, 7 while the accompanying card ' +
-    'images show 1, 2, 3).\n';
+    'Visual (p.1): Three cards stand beside the Run example: a white 7, an orange 8 and ' +
+    'a white 9 (the example text reads 4, 5, 6 while the cards beside ' +
+    'it show 7, 8, 9).\n';
 
   function inconsistentEntry(overrides: Partial<Record<string, unknown>> = {}) {
     return {
       lineNumber: 3,
-      pageCitation: 'p.1, Definitions',
+      pageCitation: 'p.1, Words you will need',
       kind: 'example-inconsistent',
-      reason: 'The quoted text reads "5, 6, 7" but the Visual line names card images 1, 2, 3.',
+      reason: 'The quoted text reads "4, 5, 6" but the Visual line names cards 7, 8, 9.',
       supportingQuoteLines: [
-        '"example: 5, 6, 7"',
-        'Visual (p.1): ...the accompanying card images show 1, 2, 3.',
+        '"example: 4, 5, 6"',
+        'Visual (p.1): ...the cards beside it show 7, 8, 9.',
       ],
       ...overrides,
     };
   }
 
-  it('a seven-shaped example-inconsistent --extraction entry is recorded end to end (the 178-07 seam), never thrown for', async () => {
+  it('a self-contradicting example-inconsistent --extraction entry is recorded end to end (the 178-07 seam), never thrown for', async () => {
     const project = await makeProject({
-      'rulebook/01-definitions.md': SEVEN_SLICE_TEXT,
+      'rulebook/01-terms.md': LARKSPUR_SLICE_TEXT,
     });
     const extractionPath = await writeExtraction('extraction.json', [inconsistentEntry()]);
     const translationPath = await writeTranslations('translations.json', []);
 
     const result = await verifyExampleRecordCommand({
       project,
-      slicePath: 'rulebook/01-definitions.md',
+      slicePath: 'rulebook/01-terms.md',
       extraction: extractionPath,
       translations: translationPath,
     });
@@ -816,11 +816,11 @@ describe('verifyExampleRecordCommand — record', () => {
     expect(result.records).toHaveLength(1);
     expect(result.records[0].verdict).toBe('example-inconsistent');
     expect(result.records[0].kind).toBe('example-inconsistent');
-    expect(result.records[0].exampleId).toBe('rulebook/01-definitions.md:3');
-    expect(result.records[0].contradictionA).toBe('"example: 5, 6, 7"');
-    expect(result.records[0].contradictionB).toContain('1, 2, 3');
+    expect(result.records[0].exampleId).toBe('rulebook/01-terms.md:3');
+    expect(result.records[0].contradictionA).toBe('"example: 4, 5, 6"');
+    expect(result.records[0].contradictionB).toContain('7, 8, 9');
     expect(result.records[0].reason).toBe(
-      'The quoted text reads "5, 6, 7" but the Visual line names card images 1, 2, 3.',
+      'The quoted text reads "4, 5, 6" but the Visual line names cards 7, 8, 9.',
     );
 
     const recorded = await readExampleReplayVerdicts(project);
@@ -830,7 +830,7 @@ describe('verifyExampleRecordCommand — record', () => {
 
   it('an example-inconsistent entry with an empty reason throws, writing nothing', async () => {
     const project = await makeProject({
-      'rulebook/01-definitions.md': SEVEN_SLICE_TEXT,
+      'rulebook/01-terms.md': LARKSPUR_SLICE_TEXT,
     });
     const extractionPath = await writeExtraction('extraction.json', [
       inconsistentEntry({ reason: '' }),
@@ -840,7 +840,7 @@ describe('verifyExampleRecordCommand — record', () => {
     await expect(
       verifyExampleRecordCommand({
         project,
-        slicePath: 'rulebook/01-definitions.md',
+        slicePath: 'rulebook/01-terms.md',
         extraction: extractionPath,
         translations: translationPath,
       }),
@@ -851,20 +851,20 @@ describe('verifyExampleRecordCommand — record', () => {
 
   it('a mixed extraction (one transition, one example-inconsistent) records both, keeping the transition example paired with its --translations entry and the inconsistent one standing alone', async () => {
     const project = await makeProject({
-      'rulebook/01-definitions.md':
-        SEVEN_SLICE_TEXT + '"If you are punched while READY, you become EXHAUSTED."\n',
+      'rulebook/01-terms.md':
+        LARKSPUR_SLICE_TEXT + '"If you are attacked while your Tower is UP, it turns DOWN."\n',
     });
     const extractionPath = await writeExtraction('extraction.json', [
       inconsistentEntry({ lineNumber: 3 }),
       extractionEntry({ lineNumber: 6 }),
     ]);
     const translationPath = await writeTranslations('translations.json', [
-      translationEntry({ slicePath: 'rulebook/01-definitions.md', lineNumber: 6 }),
+      translationEntry({ slicePath: 'rulebook/01-terms.md', lineNumber: 6 }),
     ]);
 
     const result = await verifyExampleRecordCommand({
       project,
-      slicePath: 'rulebook/01-definitions.md',
+      slicePath: 'rulebook/01-terms.md',
       extraction: extractionPath,
       translations: translationPath,
     });
@@ -877,7 +877,7 @@ describe('verifyExampleRecordCommand — record', () => {
   });
 
   it('refuses a bare extraction array, naming the { "examples": [...] } shape, writing nothing', async () => {
-    const project = await makeProject({ 'rulebook/02-punch.md': SLICE_TEXT });
+    const project = await makeProject({ 'rulebook/02-towers.md': SLICE_TEXT });
     const extractionPath = await writeJson('extraction.json', [extractionEntry()]);
     const translationPath = await writeTranslations('translations.json', [translationEntry()]);
 
@@ -885,7 +885,7 @@ describe('verifyExampleRecordCommand — record', () => {
   });
 
   it('refuses a translations file that is not an object keyed by exampleId', async () => {
-    const project = await makeProject({ 'rulebook/02-punch.md': SLICE_TEXT });
+    const project = await makeProject({ 'rulebook/02-towers.md': SLICE_TEXT });
     const extractionPath = await writeExtraction('extraction.json', [extractionEntry()]);
     const translationPath = await writeJson('translations.json', [translationEntry()]);
 
@@ -893,7 +893,7 @@ describe('verifyExampleRecordCommand — record', () => {
   });
 
   it('a translated example is recorded not-run, carrying its test and the spec it came from', async () => {
-    const project = await makeProject({ 'rulebook/02-punch.md': SLICE_TEXT });
+    const project = await makeProject({ 'rulebook/02-towers.md': SLICE_TEXT });
     const extractionPath = await writeExtraction('extraction.json', [extractionEntry()]);
     const translationPath = await writeTranslations('translations.json', [
       translationEntry({ imports: ["import { strictEqual } from 'node:assert';"] }),
@@ -901,7 +901,7 @@ describe('verifyExampleRecordCommand — record', () => {
 
     const result = await verifyExampleRecordCommand({
       project,
-      slicePath: 'rulebook/02-punch.md',
+      slicePath: 'rulebook/02-towers.md',
       extraction: extractionPath,
       translations: translationPath,
     });
@@ -909,17 +909,17 @@ describe('verifyExampleRecordCommand — record', () => {
     const [recorded] = await readExampleReplayVerdicts(project);
     expect(recorded).toEqual(result.records[0]);
     expect(recorded.verdict).toBe('not-run');
-    expect(recorded.expected).toBe('Guard becomes EXHAUSTED.');
+    expect(recorded.expected).toBe('Tower turns DOWN.');
     expect(recorded.translation).toEqual({
-      pageCitation: 'p.2, Punch Examples',
-      sourceText: 'If you are punched while READY, you become EXHAUSTED.',
+      pageCitation: 'p.2, Attack Examples',
+      sourceText: 'If you are attacked while your Tower is UP, it turns DOWN.',
       testCode: TRANSLATION.testCode,
       imports: ["import { strictEqual } from 'node:assert';"],
     });
   });
 
   it('never takes agrees/disagrees from verdictHint: a "disagrees" hint is still recorded not-run', async () => {
-    const project = await makeProject({ 'rulebook/02-punch.md': SLICE_TEXT });
+    const project = await makeProject({ 'rulebook/02-towers.md': SLICE_TEXT });
     const extractionPath = await writeExtraction('extraction.json', [extractionEntry()]);
     const translationPath = await writeTranslations('translations.json', [
       translationEntry({ verdictHint: 'disagrees' }),
@@ -927,7 +927,7 @@ describe('verifyExampleRecordCommand — record', () => {
 
     const result = await verifyExampleRecordCommand({
       project,
-      slicePath: 'rulebook/02-punch.md',
+      slicePath: 'rulebook/02-towers.md',
       extraction: extractionPath,
       translations: translationPath,
     });
@@ -935,7 +935,7 @@ describe('verifyExampleRecordCommand — record', () => {
   });
 
   it.each(['unmodeled-component-state', 'missing-api-declaration', 'deferred-to-later-chunk'])('an unexecutable translator return is recorded unexecutable with its named reason (%s) and no test', async (unexecutableReason) => {
-    const project = await makeProject({ 'rulebook/02-punch.md': SLICE_TEXT });
+    const project = await makeProject({ 'rulebook/02-towers.md': SLICE_TEXT });
     const extractionPath = await writeExtraction('extraction.json', [extractionEntry()]);
     const translationPath = await writeTranslations('translations.json', [
       translationEntry({
@@ -947,7 +947,7 @@ describe('verifyExampleRecordCommand — record', () => {
 
     const result = await verifyExampleRecordCommand({
       project,
-      slicePath: 'rulebook/02-punch.md',
+      slicePath: 'rulebook/02-towers.md',
       extraction: extractionPath,
       translations: translationPath,
     });
@@ -981,7 +981,7 @@ describe('verifyExampleRecordCommand — record', () => {
     ['a return with an unknown verdictHint', { verdictHint: 'maybe' }, /return shape/],
     ['a return with no imports array', { imports: undefined }, /return shape/],
   ])('refuses %s, writing nothing', async (_label, overrides, message) => {
-    const project = await makeProject({ 'rulebook/02-punch.md': SLICE_TEXT });
+    const project = await makeProject({ 'rulebook/02-towers.md': SLICE_TEXT });
     const extractionPath = await writeExtraction('extraction.json', [extractionEntry()]);
     const translationPath = await writeTranslations('translations.json', [
       translationEntry(overrides),
@@ -990,7 +990,7 @@ describe('verifyExampleRecordCommand — record', () => {
     await expect(
       verifyExampleRecordCommand({
         project,
-        slicePath: 'rulebook/02-punch.md',
+        slicePath: 'rulebook/02-towers.md',
         extraction: extractionPath,
         translations: translationPath,
       }),
@@ -998,7 +998,7 @@ describe('verifyExampleRecordCommand — record', () => {
   });
 
   it('refuses a translations entry keyed by an id no translatable example has', async () => {
-    const project = await makeProject({ 'rulebook/02-punch.md': SLICE_TEXT });
+    const project = await makeProject({ 'rulebook/02-towers.md': SLICE_TEXT });
     const extractionPath = await writeExtraction('extraction.json', [extractionEntry()]);
     const translationPath = await writeTranslations('translations.json', [
       translationEntry(),
@@ -1009,7 +1009,7 @@ describe('verifyExampleRecordCommand — record', () => {
       project,
       extractionPath,
       translationPath,
-      /"rulebook\/02-punch\.md:3" with no matching translatable --extraction entry/,
+      /"rulebook\/02-towers\.md:3" with no matching translatable --extraction entry/,
     );
   });
 });
@@ -1024,10 +1024,10 @@ describe('worked examples stay anchored to their slice line (#350)', () => {
   const { makeProject, writeJson } = designProjectFixtures(() => dir);
   const { writeExtraction, writeTranslations } = exampleReturnWriters(writeJson);
 
-  const SLICE = 'rulebook/02-punch.md';
-  const READY_LINE = 'Example (p.2): "If you are punched while READY, you become EXHAUSTED."';
-  const TIRED_LINE = 'Example (p.2): "If you are punched while EXHAUSTED, you stay EXHAUSTED."';
-  const SLICE_TEXT = `# Punch\n\np.2, Punch Examples:\n${READY_LINE}\n${TIRED_LINE}\n`;
+  const SLICE = 'rulebook/02-towers.md';
+  const UP_LINE = 'Example (p.2): "If you are attacked while your Tower is UP, it turns DOWN."';
+  const DOWN_LINE = 'Example (p.2): "If you are attacked while your Tower is DOWN, it stays DOWN."';
+  const SLICE_TEXT = `# Towers\n\np.2, Attack Examples:\n${UP_LINE}\n${DOWN_LINE}\n`;
 
   const slicePathOnDisk = (project: string) => join(project, DESIGN_DIR, SLICE);
 
@@ -1035,21 +1035,21 @@ describe('worked examples stay anchored to their slice line (#350)', () => {
     const extraction = await writeExtraction(`extraction-${lines[0]}.json`, [
       {
         lineNumber: lines[0],
-        pageCitation: 'p.2, Punch Examples',
+        pageCitation: 'p.2, Attack Examples',
         kind: 'transition',
-        sourceText: 'If you are punched while READY, you become EXHAUSTED.',
-        setup: 'Guard is READY.',
-        action: 'Guard is punched.',
-        expected: 'Guard becomes EXHAUSTED.',
+        sourceText: 'If you are attacked while your Tower is UP, it turns DOWN.',
+        setup: 'Tower is UP.',
+        action: 'Tower is attacked.',
+        expected: 'Tower turns DOWN.',
       },
       {
         lineNumber: lines[1],
-        pageCitation: 'p.2, Punch Examples',
+        pageCitation: 'p.2, Attack Examples',
         kind: 'transition',
-        sourceText: 'If you are punched while EXHAUSTED, you stay EXHAUSTED.',
-        setup: 'Guard is EXHAUSTED.',
-        action: 'Guard is punched.',
-        expected: 'Guard stays EXHAUSTED.',
+        sourceText: 'If you are attacked while your Tower is DOWN, it stays DOWN.',
+        setup: 'Tower is DOWN.',
+        action: 'Tower is attacked.',
+        expected: 'Tower stays DOWN.',
       },
     ]);
     const translations = await writeTranslations(`translations-${lines[0]}.json`, [
@@ -1070,7 +1070,7 @@ describe('worked examples stay anchored to their slice line (#350)', () => {
     const text = await fs.readFile(slicePathOnDisk(project), 'utf-8');
     await fs.writeFile(
       slicePathOnDisk(project),
-      text.replace('# Punch\n', '# Punch\n\nSource: rulebook/source/rules.pdf\n'),
+      text.replace('# Towers\n', '# Towers\n\nSource: rulebook/source/rules.pdf\n'),
     );
   }
 
@@ -1080,8 +1080,8 @@ describe('worked examples stay anchored to their slice line (#350)', () => {
 
     const recorded = await readExampleReplayVerdicts(project);
     expect(recorded.map((r) => [r.exampleId, r.lineText])).toEqual([
-      [`${SLICE}:4`, READY_LINE],
-      [`${SLICE}:5`, TIRED_LINE],
+      [`${SLICE}:4`, UP_LINE],
+      [`${SLICE}:5`, DOWN_LINE],
     ]);
   });
 
@@ -1111,7 +1111,7 @@ describe('worked examples stay anchored to their slice line (#350)', () => {
   it('re-recording one slice leaves every other slice\'s records alone', async () => {
     const project = await makeProject({
       [SLICE]: SLICE_TEXT,
-      'rulebook/01-x.md': 'p.1, Definitions:\n"A worked example lives here."\n',
+      'rulebook/01-x.md': 'p.1, Words you will need:\n"A worked example lives here."\n',
     });
     await recordExampleReplayVerdicts(project, [
       recordFor('rulebook/01-x.md', 2, { lineText: '"A worked example lives here."' }),
@@ -1165,13 +1165,13 @@ describe('worked examples stay anchored to their slice line (#350)', () => {
     const project = await makeProject({ [SLICE]: SLICE_TEXT });
     await recordBoth(project);
     const before = await readExampleReplayVerdicts(project);
-    await fs.writeFile(slicePathOnDisk(project), SLICE_TEXT.replace('become EXHAUSTED', 'become TIRED'));
+    await fs.writeFile(slicePathOnDisk(project), SLICE_TEXT.replace('it turns DOWN', 'it turns GREY'));
 
     const result = await reanchorExampleLedger(project);
 
     expect(result.moved).toEqual([]);
     expect(result.lost).toEqual([
-      { exampleId: `${SLICE}:4`, slicePath: SLICE, lineText: READY_LINE, reason: 'text-gone' },
+      { exampleId: `${SLICE}:4`, slicePath: SLICE, lineText: UP_LINE, reason: 'text-gone' },
     ]);
     expect(await readExampleReplayVerdicts(project)).toEqual(before);
   });
@@ -1181,13 +1181,13 @@ describe('worked examples stay anchored to their slice line (#350)', () => {
     await recordBoth(project);
     await fs.writeFile(
       slicePathOnDisk(project),
-      `# Punch\n\np.2, Punch Examples:\n\n${READY_LINE}\n${TIRED_LINE}\n${READY_LINE}\n`,
+      `# Towers\n\np.2, Attack Examples:\n\n${UP_LINE}\n${DOWN_LINE}\n${UP_LINE}\n`,
     );
 
     const result = await reanchorExampleLedger(project);
 
     expect(result.lost).toEqual([
-      { exampleId: `${SLICE}:4`, slicePath: SLICE, lineText: READY_LINE, reason: 'text-ambiguous' },
+      { exampleId: `${SLICE}:4`, slicePath: SLICE, lineText: UP_LINE, reason: 'text-ambiguous' },
     ]);
     expect(result.moved.map((m) => m.from)).toEqual([`${SLICE}:5`]);
   });
@@ -1196,23 +1196,23 @@ describe('worked examples stay anchored to their slice line (#350)', () => {
     const project = await makeProject({ [SLICE]: SLICE_TEXT });
     await recordBoth(project);
     const before = await readExampleReplayVerdicts(project);
-    await fs.writeFile(slicePathOnDisk(project), `# Punch\n\np.2, Punch Examples:\n${TIRED_LINE}\n`);
+    await fs.writeFile(slicePathOnDisk(project), `# Towers\n\np.2, Attack Examples:\n${DOWN_LINE}\n`);
 
     const result = await reanchorExampleLedger(project);
 
     expect(result.moved).toEqual([]);
     expect(result.lost).toEqual([
-      { exampleId: `${SLICE}:4`, slicePath: SLICE, lineText: READY_LINE, reason: 'text-gone' },
-      { exampleId: `${SLICE}:5`, slicePath: SLICE, lineText: TIRED_LINE, reason: 'text-ambiguous' },
+      { exampleId: `${SLICE}:4`, slicePath: SLICE, lineText: UP_LINE, reason: 'text-gone' },
+      { exampleId: `${SLICE}:5`, slicePath: SLICE, lineText: DOWN_LINE, reason: 'text-ambiguous' },
     ]);
     expect(await readExampleReplayVerdicts(project)).toEqual(before);
   });
 
   it('two records whose texts both lose their lines to the same one are both reported lost (#836)', () => {
-    const slice = { path: SLICE, text: `# Punch\n\np.2, Punch Examples:\n\n\n${READY_LINE}\n` };
+    const slice = { path: SLICE, text: `# Towers\n\np.2, Attack Examples:\n\n\n${UP_LINE}\n` };
     const records = [
-      recordFor(SLICE, 4, { lineText: READY_LINE }),
-      recordFor(SLICE, 5, { lineText: READY_LINE }),
+      recordFor(SLICE, 4, { lineText: UP_LINE }),
+      recordFor(SLICE, 5, { lineText: UP_LINE }),
     ];
 
     expect(findUnanchoredExamples(records, [slice]).map((u) => [u.exampleId, u.reason])).toEqual([
@@ -1222,11 +1222,11 @@ describe('worked examples stay anchored to their slice line (#350)', () => {
   });
 
   it('a move blocked only once another move is blocked is reported lost too (#836)', () => {
-    const slice = { path: SLICE, text: `# Punch\n\n${READY_LINE}\n${TIRED_LINE}\n` };
+    const slice = { path: SLICE, text: `# Towers\n\n${UP_LINE}\n${DOWN_LINE}\n` };
     const records = [
-      recordFor(SLICE, 2, { lineText: READY_LINE }),
-      recordFor(SLICE, 3, { lineText: TIRED_LINE }),
-      recordFor(SLICE, 4, { lineText: TIRED_LINE }),
+      recordFor(SLICE, 2, { lineText: UP_LINE }),
+      recordFor(SLICE, 3, { lineText: DOWN_LINE }),
+      recordFor(SLICE, 4, { lineText: DOWN_LINE }),
     ];
 
     const unanchored = findUnanchoredExamples(records, [slice]);
@@ -1236,24 +1236,24 @@ describe('worked examples stay anchored to their slice line (#350)', () => {
       [`${SLICE}:3`, 'text-ambiguous'],
     ]);
     expect(describeUnanchoredExamples(unanchored)[0]).toBe(
-      `  ${SLICE}:2: its line "${READY_LINE}" is on several other lines, or its new line is kept by, ` +
+      `  ${SLICE}:2: its line "${UP_LINE}" is on several other lines, or its new line is kept by, ` +
         `or also wanted by, another example, so it cannot be placed.`,
     );
   });
 
   it('a record that may not move keeps its id, so no other record moves onto it (#836)', () => {
-    const slice = { path: SLICE, text: `# Punch\n\n\n${READY_LINE}\n${TIRED_LINE}\n` };
-    const records = [recordFor(SLICE, 3, { lineText: READY_LINE }), recordFor(SLICE, 4, { lineText: TIRED_LINE })];
+    const slice = { path: SLICE, text: `# Towers\n\n\n${UP_LINE}\n${DOWN_LINE}\n` };
+    const records = [recordFor(SLICE, 3, { lineText: UP_LINE }), recordFor(SLICE, 4, { lineText: DOWN_LINE })];
 
     expect(findUnanchoredExamples(records, [slice], new Set([`${SLICE}:3`]))).toEqual([
-      { exampleId: `${SLICE}:3`, slicePath: SLICE, lineText: READY_LINE, reason: 'text-ambiguous' },
+      { exampleId: `${SLICE}:3`, slicePath: SLICE, lineText: UP_LINE, reason: 'text-ambiguous' },
     ]);
   });
 
   it('two records whose lines swapped both move, each to the other\'s line (#836)', async () => {
     const project = await makeProject({ [SLICE]: SLICE_TEXT });
     await recordBoth(project);
-    await fs.writeFile(slicePathOnDisk(project), `# Punch\n\np.2, Punch Examples:\n${TIRED_LINE}\n${READY_LINE}\n`);
+    await fs.writeFile(slicePathOnDisk(project), `# Towers\n\np.2, Attack Examples:\n${DOWN_LINE}\n${UP_LINE}\n`);
 
     const result = await reanchorExampleLedger(project);
 
@@ -1269,13 +1269,13 @@ describe('worked examples stay anchored to their slice line (#350)', () => {
     await recordBoth(project);
     await insertSourceLine(project);
     const slice = await fs.readFile(slicePathOnDisk(project), 'utf-8');
-    await fs.writeFile(slicePathOnDisk(project), slice.replace('become EXHAUSTED', 'become TIRED'));
+    await fs.writeFile(slicePathOnDisk(project), slice.replace('it turns DOWN', 'it turns GREY'));
 
     const result = await verifyExampleReplayCommand({ project, json: true });
 
     expect(result.unanchored).toEqual([
-      { exampleId: `${SLICE}:4`, slicePath: SLICE, lineText: READY_LINE, reason: 'text-gone' },
-      { exampleId: `${SLICE}:5`, slicePath: SLICE, lineText: TIRED_LINE, reason: 'moved', movedTo: 7 },
+      { exampleId: `${SLICE}:4`, slicePath: SLICE, lineText: UP_LINE, reason: 'text-gone' },
+      { exampleId: `${SLICE}:5`, slicePath: SLICE, lineText: DOWN_LINE, reason: 'moved', movedTo: 7 },
     ]);
     expect(result.slices.find((s) => s.slicePath === SLICE)?.pending).toBe(true);
     const printed = await printedReport(project);
@@ -1307,7 +1307,7 @@ describe('a slice recorded with no worked examples (#370)', () => {
 
   const SLICE = 'rulebook/03-terrain.md';
   const SLICE_TEXT = '# Terrain\n\np.3, Terrain:\n"Hills slow every unit that crosses them."\n';
-  const EXAMPLE_LINE = 'Example (p.3): "A Crawler crossing a hill moves 1 space."';
+  const EXAMPLE_LINE = 'Example (p.3): "A Heron crossing a hill moves 1 space."';
 
   const slicePathOnDisk = (project: string) => join(project, DESIGN_DIR, SLICE);
   const sliceReport = async (project: string) =>
@@ -1379,9 +1379,9 @@ describe('a slice recorded with no worked examples (#370)', () => {
         lineNumber: 5,
         pageCitation: 'p.3, Terrain',
         kind: 'transition',
-        sourceText: 'A Crawler crossing a hill moves 1 space.',
-        setup: 'A Crawler stands before a hill.',
-        action: 'The Crawler moves.',
+        sourceText: 'A Heron crossing a hill moves 1 space.',
+        setup: 'A Heron stands before a hill.',
+        action: 'The Heron moves.',
         expected: 'It moves 1 space.',
       },
     ]);
@@ -1400,7 +1400,7 @@ describe('a slice recorded with no worked examples (#370)', () => {
   it('survives the other ledger writers: verify-example-run\'s upsert and ingest-check\'s re-anchoring', async () => {
     const project = await makeProject({
       [SLICE]: SLICE_TEXT,
-      'rulebook/01-x.md': 'p.1, Definitions:\n"A worked example lives here."\n',
+      'rulebook/01-x.md': 'p.1, Words you will need:\n"A worked example lives here."\n',
     });
     await recordNoExamples(project);
     await recordExampleReplayVerdicts(project, [
@@ -1444,8 +1444,8 @@ describe('a slice recorded with worked examples goes pending when its text chang
   const SLICE = 'rulebook/03-terrain.md';
   const SLICE_TEXT =
     '# Terrain\n\np.3, Terrain:\n"Hills slow every unit that crosses them."\n' +
-    'Example (p.3): "A Crawler crossing a hill moves 1 space."\n';
-  const SECOND_EXAMPLE = 'Example (p.3): "A Walker crossing a hill moves 2 spaces."';
+    'Example (p.3): "A Heron crossing a hill moves 1 space."\n';
+  const SECOND_EXAMPLE = 'Example (p.3): "An Otter crossing a hill moves 2 spaces."';
 
   const slicePathOnDisk = (project: string) => join(project, DESIGN_DIR, SLICE);
   const sliceReport = async (project: string) =>
@@ -1521,7 +1521,7 @@ describe('a slice recorded with worked examples goes pending when its text chang
   it('a record with no extraction hash leaves its slice pending: nothing says its extraction is current', async () => {
     const project = await makeProject({ [SLICE]: SLICE_TEXT });
     await recordExampleReplayVerdicts(project, [
-      recordFor(SLICE, 5, { lineText: 'Example (p.3): "A Crawler crossing a hill moves 1 space."' }),
+      recordFor(SLICE, 5, { lineText: 'Example (p.3): "A Heron crossing a hill moves 1 space."' }),
     ]);
 
     const slice = await sliceReport(project);
@@ -1538,18 +1538,18 @@ describe('verifyExampleRecordCommand / verifyExampleReplayCommand — provenance
   });
 
   const SLICE_TEXT =
-    'p.2, Punch Examples:\n"If you are punched while READY, you become EXHAUSTED."\n';
+    'p.2, Attack Examples:\n"If you are attacked while your Tower is UP, it turns DOWN."\n';
 
   function extractionEntry() {
     return {
       lineNumber: 2,
-      pageCitation: 'p.2, Punch Examples',
+      pageCitation: 'p.2, Attack Examples',
       kind: 'transition' as const,
-      sourceText: 'If you are punched while READY, you become EXHAUSTED.',
-      setup: 'Guard is READY.',
-      action: 'Guard is punched.',
-      expected: 'Guard becomes EXHAUSTED.',
-      supportingQuoteLines: ['If you are punched while READY, you become EXHAUSTED.'],
+      sourceText: 'If you are attacked while your Tower is UP, it turns DOWN.',
+      setup: 'Tower is UP.',
+      action: 'Tower is attacked.',
+      expected: 'Tower turns DOWN.',
+      supportingQuoteLines: ['If you are attacked while your Tower is UP, it turns DOWN.'],
     };
   }
 
@@ -1574,7 +1574,7 @@ describe('verifyExampleRecordCommand / verifyExampleReplayCommand — provenance
         supportingQuoteLines: [...notRun.supportingQuoteLines],
         verdict: 'disagrees',
         reason: 'The emitted test failed against the game.',
-        observed: 'Guard remained READY.',
+        observed: 'Tower stayed UP.',
       }),
     ]);
     return result;
@@ -1583,7 +1583,7 @@ describe('verifyExampleRecordCommand / verifyExampleReplayCommand — provenance
   async function makeUnverifiedProject(): Promise<string> {
     const project = join(dir, 'unverified-project');
     await fs.mkdir(join(project, DESIGN_DIR, 'rulebook'), { recursive: true });
-    await fs.writeFile(join(project, DESIGN_DIR, 'rulebook', '02-punch.md'), SLICE_TEXT);
+    await fs.writeFile(join(project, DESIGN_DIR, 'rulebook', '02-towers.md'), SLICE_TEXT);
     return project;
   }
 
@@ -1591,7 +1591,7 @@ describe('verifyExampleRecordCommand / verifyExampleReplayCommand — provenance
     const project = join(dir, 'verified-project');
     const { bytes: sourceBuf } = await archiveRulebookSource(project);
     await fs.writeFile(join(project, 'rules.pdf'), sourceBuf);
-    await fs.writeFile(join(project, DESIGN_DIR, 'rulebook', '02-punch.md'), SLICE_TEXT);
+    await fs.writeFile(join(project, DESIGN_DIR, 'rulebook', '02-towers.md'), SLICE_TEXT);
     return project;
   }
 
@@ -1606,7 +1606,7 @@ describe('verifyExampleRecordCommand / verifyExampleReplayCommand — provenance
 
   it('no archived source at all — every recorded "disagrees" carries quote-unverified, and the report never accuses the code', async () => {
     const project = await makeUnverifiedProject();
-    const result = await recordThenObserveFailure(project, 'rulebook/02-punch.md');
+    const result = await recordThenObserveFailure(project, 'rulebook/02-towers.md');
     expect(result.provenance).toBe('quote-unverified');
     expect(result.records[0].provenance).toBe('quote-unverified');
     expect((await readExampleReplayVerdicts(project))[0].verdict).toBe('disagrees');
@@ -1627,7 +1627,7 @@ describe('verifyExampleRecordCommand / verifyExampleReplayCommand — provenance
 
   it('a fully-verified project records the example as quote-verified, and a later "disagrees" keeps both', async () => {
     const project = await makeVerifiedProject();
-    const result = await recordThenObserveFailure(project, 'rulebook/02-punch.md');
+    const result = await recordThenObserveFailure(project, 'rulebook/02-towers.md');
     expect(result.provenance).toBe('quote-verified');
     expect(result.records[0].provenance).toBe('quote-verified');
     const [observed] = await readExampleReplayVerdicts(project);
@@ -1638,10 +1638,10 @@ describe('verifyExampleRecordCommand / verifyExampleReplayCommand — provenance
   it('createExampleReplayRecord throws when provenance is omitted', () => {
     expect(() =>
       createExampleReplayRecord({
-        exampleId: 'rulebook/02-punch.md:2',
-        slicePath: 'rulebook/02-punch.md',
+        exampleId: 'rulebook/02-towers.md:2',
+        slicePath: 'rulebook/02-towers.md',
         lineNumber: 2,
-        lineText: '"If you are punched while READY, you become EXHAUSTED."',
+        lineText: '"If you are attacked while your Tower is UP, it turns DOWN."',
         kind: 'transition',
         verdict: 'agrees',
         reason: 'ok',
@@ -1672,18 +1672,18 @@ describe('verifyExampleTranslateCommand — translate', () => {
   });
 
   const SLICE_TEXT =
-    'p.2, Punch Examples:\n' +
-    '"If you are punched while READY, you become EXHAUSTED."\n' +
-    '"If you are punched while EXHAUSTED, you stay EXHAUSTED."\n';
+    'p.2, Attack Examples:\n' +
+    '"If you are attacked while your Tower is UP, it turns DOWN."\n' +
+    '"If you are attacked while your Tower is DOWN, it stays DOWN."\n';
 
   async function makeProject(files: Record<string, string> = {}): Promise<string> {
     const project = join(dir, 'project');
     const withDefaults = {
-      'rulebook/02-punch.md': SLICE_TEXT,
+      'rulebook/02-towers.md': SLICE_TEXT,
       'tsconfig.json': gameTsConfig(),
       'src/rules/index.ts':
-        "export function checkPunch(input: { ready: boolean }): boolean {\n" +
-        '  return input.ready;\n' +
+        "export function checkAttack(input: { up: boolean }): boolean {\n" +
+        '  return input.up;\n' +
         '}\n',
       ...files,
     };
@@ -1701,13 +1701,13 @@ describe('verifyExampleTranslateCommand — translate', () => {
   function extractionEntry(overrides: Partial<Record<string, unknown>> = {}) {
     return {
       lineNumber: 2,
-      pageCitation: 'p.2, Punch Examples',
+      pageCitation: 'p.2, Attack Examples',
       kind: 'transition',
-      sourceText: 'If you are punched while READY, you become EXHAUSTED.',
-      setup: 'Guard is READY.',
-      action: 'Guard is punched.',
-      expected: 'Guard becomes EXHAUSTED.',
-      supportingQuoteLines: ['If you are punched while READY, you become EXHAUSTED.'],
+      sourceText: 'If you are attacked while your Tower is UP, it turns DOWN.',
+      setup: 'Tower is UP.',
+      action: 'Tower is attacked.',
+      expected: 'Tower turns DOWN.',
+      supportingQuoteLines: ['If you are attacked while your Tower is UP, it turns DOWN.'],
       ...overrides,
     };
   }
@@ -1731,10 +1731,10 @@ describe('verifyExampleTranslateCommand — translate', () => {
 
     const result = await verifyExampleTranslateCommand({
       project,
-      slicePath: './rulebook/../rulebook/02-punch.md',
+      slicePath: './rulebook/../rulebook/02-towers.md',
       extraction: extractionPath,
     });
-    expect(result.payloads[0].exampleId).toBe('rulebook/02-punch.md:2');
+    expect(result.payloads[0].exampleId).toBe('rulebook/02-towers.md:2');
   });
 
   it('each emitted exampleId deep-equals workedExampleId for its own entry, unaffected by changing the model-supplied text', async () => {
@@ -1743,12 +1743,12 @@ describe('verifyExampleTranslateCommand — translate', () => {
 
     const result = await verifyExampleTranslateCommand({
       project,
-      slicePath: 'rulebook/02-punch.md',
+      slicePath: 'rulebook/02-towers.md',
       extraction: extractionPath,
     });
     expect(result.payloads).toHaveLength(1);
     expect(result.payloads[0].exampleId).toBe(
-      workedExampleId({ slicePath: 'rulebook/02-punch.md', lineNumber: 2 }),
+      workedExampleId({ slicePath: 'rulebook/02-towers.md', lineNumber: 2 }),
     );
 
     const extractionPath2 = await writeExtraction('extraction2.json', [
@@ -1756,7 +1756,7 @@ describe('verifyExampleTranslateCommand — translate', () => {
     ]);
     const result2 = await verifyExampleTranslateCommand({
       project,
-      slicePath: 'rulebook/02-punch.md',
+      slicePath: 'rulebook/02-towers.md',
       extraction: extractionPath2,
     });
     expect(result2.payloads[0].exampleId).toBe(result.payloads[0].exampleId);
@@ -1768,15 +1768,15 @@ describe('verifyExampleTranslateCommand — translate', () => {
 
     const result = await verifyExampleTranslateCommand({
       project,
-      slicePath: 'rulebook/02-punch.md',
+      slicePath: 'rulebook/02-towers.md',
       extraction: extractionPath,
     });
 
     const api = await collectGameApiSurface(project);
     const spec = createWorkedExampleSpec({
-      id: workedExampleId({ slicePath: 'rulebook/02-punch.md', lineNumber: 2 }),
+      id: workedExampleId({ slicePath: 'rulebook/02-towers.md', lineNumber: 2 }),
       sliceText: SLICE_TEXT,
-      returned: { ...extractionEntry(), slicePath: 'rulebook/02-punch.md', kind: 'transition' } as Parameters<
+      returned: { ...extractionEntry(), slicePath: 'rulebook/02-towers.md', kind: 'transition' } as Parameters<
         typeof createWorkedExampleSpec
       >[0]['returned'],
     });
@@ -1787,17 +1787,17 @@ describe('verifyExampleTranslateCommand — translate', () => {
   it('two returned entries sharing lineNumber throw naming both, emitting nothing', async () => {
     const project = await makeProject();
     const extractionPath = await writeExtraction('extraction.json', [
-      extractionEntry({ sourceText: 'If you are punched while READY, you become EXHAUSTED.' }),
+      extractionEntry({ sourceText: 'If you are attacked while your Tower is UP, it turns DOWN.' }),
       extractionEntry({
-        sourceText: 'If you are punched while EXHAUSTED, you stay EXHAUSTED.',
-        expected: 'Guard stays EXHAUSTED.',
+        sourceText: 'If you are attacked while your Tower is DOWN, it stays DOWN.',
+        expected: 'Tower stays DOWN.',
       }),
     ]);
 
     await expect(
       verifyExampleTranslateCommand({
         project,
-        slicePath: 'rulebook/02-punch.md',
+        slicePath: 'rulebook/02-towers.md',
         extraction: extractionPath,
       }),
     ).rejects.toThrow(/two entries resolving to the same slicePath\+lineNumber/);
@@ -1812,10 +1812,10 @@ describe('verifyExampleTranslateCommand — translate', () => {
     await expect(
       verifyExampleTranslateCommand({
         project,
-        slicePath: 'rulebook/02-punch.md',
+        slicePath: 'rulebook/02-towers.md',
         extraction: extractionPath,
       }),
-    ).rejects.toThrow(/rulebook\/02-punch\.md:99.*never retained/s);
+    ).rejects.toThrow(/rulebook\/02-towers\.md:99.*never retained/s);
   });
 
   it('an example-inconsistent entry appears in notTranslated[] with its reason, builds no payload, and exit stays clean', async () => {
@@ -1830,7 +1830,7 @@ describe('verifyExampleTranslateCommand — translate', () => {
 
     const result = await verifyExampleTranslateCommand({
       project,
-      slicePath: 'rulebook/02-punch.md',
+      slicePath: 'rulebook/02-towers.md',
       extraction: extractionPath,
     });
     expect(result.payloads).toEqual([]);
@@ -1850,7 +1850,7 @@ describe('verifyExampleTranslateCommand — translate', () => {
     await expect(
       verifyExampleTranslateCommand({
         project,
-        slicePath: 'rulebook/02-punch.md',
+        slicePath: 'rulebook/02-towers.md',
         extraction: extractionPath,
       }),
     ).rejects.toThrow(/\{ "examples": \[ \.\.\. \] \}/);
@@ -1862,7 +1862,7 @@ describe('verifyExampleTranslateCommand — translate', () => {
 
     const result = await verifyExampleTranslateCommand({
       project,
-      slicePath: 'rulebook/02-punch.md',
+      slicePath: 'rulebook/02-towers.md',
       extraction: extractionPath,
     });
     expect(result.payloads).toEqual([]);
@@ -1883,7 +1883,7 @@ describe('verifyExampleTranslateCommand — translate', () => {
 
     await verifyExampleTranslateCommand({
       project,
-      slicePath: 'rulebook/02-punch.md',
+      slicePath: 'rulebook/02-towers.md',
       extraction: extractionPath,
     });
 

@@ -51,13 +51,13 @@ describe('ANNOTATION_CITATION_RE', () => {
     expect(ANNOTATION_CITATION_RE.test('Derived (p.1): the board has 8 spaces')).toBe(true);
     expect(ANNOTATION_CITATION_RE.test('Visual (p.2): a blue border')).toBe(true);
     expect(ANNOTATION_CITATION_RE.test('Named-but-undefined (p.3): "the active player"')).toBe(true);
-    expect(ANNOTATION_CITATION_RE.test('Example (p.1): three READY guards become two')).toBe(true);
+    expect(ANNOTATION_CITATION_RE.test('Example (p.1): three UP Towers become two')).toBe(true);
   });
 
   it('matches a multi-page citation body, including for Example', () => {
     expect(ANNOTATION_CITATION_RE.test('Derived (p.1, continues on p.2): the turn order')).toBe(true);
     expect(
-      ANNOTATION_CITATION_RE.test('Example (p.1, continues on p.2): three READY guards become two'),
+      ANNOTATION_CITATION_RE.test('Example (p.1, continues on p.2): three UP Towers become two'),
     ).toBe(true);
   });
 
@@ -65,8 +65,8 @@ describe('ANNOTATION_CITATION_RE', () => {
     expect(ANNOTATION_CITATION_RE.test('p.1, Setup: Deal five cards to each player.')).toBe(false);
   });
 
-  it('does not match seven\'s real quote line — no (p. citation, so citation-keyed check is blind to it (expected)', () => {
-    expect(ANNOTATION_CITATION_RE.test('"example: 5, 5, 5"')).toBe(false);
+  it('does not match an example line in quotes — no (p. citation, so citation-keyed check is blind to it (expected)', () => {
+    expect(ANNOTATION_CITATION_RE.test('"example: 4, 4, 4"')).toBe(false);
   });
 });
 
@@ -91,15 +91,15 @@ describe('ANNOTATION_VOCABULARY_RE (178-01 Task 3 — MUST stay byte-equal, Exam
   });
 
   it('does not match a bare "Example:" line — Example is deliberately excluded from the vocabulary-keyed family list', () => {
-    expect(ANNOTATION_VOCABULARY_RE.test('Example: three READY guards become two')).toBe(false);
+    expect(ANNOTATION_VOCABULARY_RE.test('Example: three UP Towers become two')).toBe(false);
   });
 
-  it('does not match seven\'s real quote line "example: 5, 5, 5"', () => {
-    expect(ANNOTATION_VOCABULARY_RE.test('"example: 5, 5, 5"')).toBe(false);
+  it('does not match a quote line that says "example: 4, 4, 4"', () => {
+    expect(ANNOTATION_VOCABULARY_RE.test('"example: 4, 4, 4"')).toBe(false);
   });
 
-  it('does not match seven\'s real quote line "example: 5, 6, 7"', () => {
-    expect(ANNOTATION_VOCABULARY_RE.test('"example: 5, 6, 7"')).toBe(false);
+  it('does not match a quote line that says "example: 4, 5, 6"', () => {
+    expect(ANNOTATION_VOCABULARY_RE.test('"example: 4, 5, 6"')).toBe(false);
   });
 });
 
@@ -116,13 +116,13 @@ describe('annotationLineStartRe', () => {
 
   it('matches Example (p.1): ... and a multi-page Example citation', () => {
     const re = annotationLineStartRe('Example');
-    expect(re.test('Example (p.1): three READY guards become two')).toBe(true);
-    expect(re.test('Example (p.1, continues on p.2): three READY guards become two')).toBe(true);
+    expect(re.test('Example (p.1): three UP Towers become two')).toBe(true);
+    expect(re.test('Example (p.1, continues on p.2): three UP Towers become two')).toBe(true);
   });
 
-  it('does not match seven\'s real quote line "example: 5, 5, 5"', () => {
+  it('does not match a quote line that says "example: 4, 4, 4"', () => {
     const re = annotationLineStartRe('Example');
-    expect(re.test('"example: 5, 5, 5"')).toBe(false);
+    expect(re.test('"example: 4, 4, 4"')).toBe(false);
   });
 });
 

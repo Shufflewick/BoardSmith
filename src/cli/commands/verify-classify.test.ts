@@ -75,11 +75,11 @@ function sha256(buf: Buffer): string {
 }
 
 describe('presentation — Visual note exclusion filter', () => {
-  it('presentation-2: seven staged units — Visual (p.N): lines are classified as presentation and excluded from ruleBearingLines()', async () => {
-    const files = await listFixtureFiles('seven/staged');
+  it('presentation-2: larkspur staged units — Visual (p.N): lines are classified as presentation and excluded from ruleBearingLines()', async () => {
+    const files = await listFixtureFiles('larkspur/staged');
     let sawAtLeastOneVisualLine = false;
     for (const file of files) {
-      const text = await readFixture(`seven/staged/${file}`);
+      const text = await readFixture(`larkspur/staged/${file}`);
       const visualLines = text
         .split('\n')
         .map((l) => l.trim())
@@ -144,11 +144,11 @@ describe('staleness — single-input derivation from the rule delta alone', () =
   });
 });
 
-describe('pairing — m:n page-overlap group join, over REAL archived fixtures', () => {
-  it('pairing-1: livePageSpan() over real seven live slices derives spans from their own p.N, citation lines, no INDEX.md read', async () => {
-    const definitions = await readFixture('seven/live/01-definitions-and-components.md');
-    const overview = await readFixture('seven/live/01-overview-setup-and-play.md');
-    const solo = await readFixture('seven/live/02-solo-variant.md');
+describe('pairing — m:n page-overlap group join, over whole-rulebook fixtures', () => {
+  it('pairing-1: livePageSpan() over the larkspur live slices derives spans from their own p.N, citation lines, no INDEX.md read', async () => {
+    const definitions = await readFixture('larkspur/live/01-terms-and-deck.md');
+    const overview = await readFixture('larkspur/live/01-overview-and-rounds.md');
+    const solo = await readFixture('larkspur/live/02-playing-alone.md');
 
     expect(livePageSpan(definitions)).toEqual({ first: 1, last: 1 });
     expect(livePageSpan(overview)).toEqual({ first: 1, last: 1 });
@@ -159,35 +159,35 @@ describe('pairing — m:n page-overlap group join, over REAL archived fixtures',
     expect(livePageSpan('Do step.3 and then setup.9 (p.2).')).toEqual({ first: 2, last: 2 });
   });
 
-  it('pairing-2: livePageSpan() works identically on one-two-punch live slices, which has NO INDEX.md Slices table', async () => {
-    const index = await readFixture('one-two-punch/live/INDEX.md');
+  it('pairing-2: livePageSpan() works identically on the hollow-keep live slices, which have NO INDEX.md Slices table', async () => {
+    const index = await readFixture('hollow-keep/live/INDEX.md');
     expect(index).not.toMatch(/## Slices/);
 
-    const setup = await readFixture('one-two-punch/live/01-setup-and-round-structure.md');
-    const action = await readFixture('one-two-punch/live/02-action-cards-and-resolution.md');
+    const setup = await readFixture('hollow-keep/live/01-setup-and-day-structure.md');
+    const action = await readFixture('hollow-keep/live/02-order-cards-and-nightfall.md');
     expect(livePageSpan(setup)).toEqual({ first: 1, last: 1 });
     expect(livePageSpan(action)).toEqual({ first: 2, last: 2 });
   });
 
-  it('pairing-3 (corrective, symmetric span derivation): each seven staged unit\'s OWN content yields its own span — most single-page, one genuinely cross-page, never the ledger rangeId', async () => {
-    const stagedNames = await listFixtureFiles('seven/staged');
+  it('pairing-3 (corrective, symmetric span derivation): each larkspur staged unit\'s OWN content yields its own span — most single-page, one genuinely cross-page, never the ledger rangeId', async () => {
+    const stagedNames = await listFixtureFiles('larkspur/staged');
     expect(stagedNames.length).toBe(6);
 
     const expectedSpans: Record<string, { first: number; last: number }> = {
-      '01-about-and-setup.md': { first: 1, last: 2 },
-      '01-definitions.md': { first: 1, last: 1 },
-      '01-distribution-of-cards.md': { first: 1, last: 1 },
-      '01-game-end-and-match.md': { first: 1, last: 1 },
-      '01-round.md': { first: 1, last: 1 },
-      '02-solo-variant.md': { first: 2, last: 2 },
+      '01-players-and-table.md': { first: 1, last: 2 },
+      '01-terms.md': { first: 1, last: 1 },
+      '01-the-deck.md': { first: 1, last: 1 },
+      '01-scoring-and-season.md': { first: 1, last: 1 },
+      '01-rounds.md': { first: 1, last: 1 },
+      '02-playing-alone.md': { first: 2, last: 2 },
     };
     for (const name of stagedNames) {
-      const text = await readFixture(`seven/staged/${name}`);
+      const text = await readFixture(`larkspur/staged/${name}`);
       expect(livePageSpan(text)).toEqual(expectedSpans[name]);
     }
   });
 
-  it('pairing-3b (corrective, real fixture, both games): pairSlices() over the real seven and one-two-punch fixtures produces exactly ONE paired group per game — genuine cross-page staged content bridges the p.1/p.2 split, not a collapsed rangeId artifact', async () => {
+  it('pairing-3b (corrective, both games): pairSlices() over the larkspur and hollow-keep fixtures produces exactly ONE paired group per game — genuine cross-page staged content bridges the p.1/p.2 split, not a collapsed rangeId artifact', async () => {
     async function pairGame(
       game: string,
       liveNames: string[],
@@ -216,21 +216,21 @@ describe('pairing — m:n page-overlap group join, over REAL archived fixtures',
       return { liveCount: liveNames.length, stagedNames };
     }
 
-    const seven = await pairGame('seven', [
-      '01-definitions-and-components.md',
-      '01-overview-setup-and-play.md',
-      '02-solo-variant.md',
+    const larkspur = await pairGame('larkspur', [
+      '01-terms-and-deck.md',
+      '01-overview-and-rounds.md',
+      '02-playing-alone.md',
     ]);
-    expect(seven.stagedNames.length).toBe(6);
+    expect(larkspur.stagedNames.length).toBe(6);
 
-    const otp = await pairGame('one-two-punch', [
-      '01-setup-and-round-structure.md',
-      '02-action-cards-and-resolution.md',
+    const hollowKeep = await pairGame('hollow-keep', [
+      '01-setup-and-day-structure.md',
+      '02-order-cards-and-nightfall.md',
     ]);
-    expect(otp.stagedNames.length).toBe(6);
+    expect(hollowKeep.stagedNames.length).toBe(6);
   });
 
-  it('pairing-3c (corrective): the mechanism itself CAN produce finer per-page groups — it is the real fixtures\' genuine cross-page prose, not a pairSlices() limitation, that collapses seven/one-two-punch to one group', () => {
+  it('pairing-3c (corrective): the mechanism itself CAN produce finer per-page groups — it is the fixtures\' cross-page prose, not a pairSlices() limitation, that collapses larkspur and hollow-keep to one group each', () => {
     const liveSlices = [
       { path: 'rulebook/a.md', text: 'p.1, A:\n"one"\n' },
       { path: 'rulebook/b.md', text: 'p.2, B:\n"two"\n' },
@@ -352,8 +352,8 @@ async function provenanceProject(): Promise<{ project: string; liveSliceRel: str
     }),
   );
 
-  const liveSliceName = '01-setup-and-round-structure.md';
-  const liveText = await readFixture(`one-two-punch/live/${liveSliceName}`);
+  const liveSliceName = '01-setup-and-day-structure.md';
+  const liveText = await readFixture(`hollow-keep/live/${liveSliceName}`);
   await fs.writeFile(join(rulebookDir, liveSliceName), liveText);
 
   return { project, liveSliceRel: `rulebook/${liveSliceName}`, sourceHash };
@@ -612,30 +612,30 @@ describe('provenance — three states, hash-only, never the subagent\'s opinion'
   });
 });
 
-const SEVEN_LIVE_FILES = [
+const LARKSPUR_LIVE_FILES = [
   '00-visual-survey.md',
-  '01-definitions-and-components.md',
-  '01-overview-setup-and-play.md',
-  '02-solo-variant.md',
+  '01-terms-and-deck.md',
+  '01-overview-and-rounds.md',
+  '02-playing-alone.md',
 ];
-const SEVEN_STAGED_FILES = [
-  '01-about-and-setup.md',
-  '01-definitions.md',
-  '01-distribution-of-cards.md',
-  '01-game-end-and-match.md',
-  '01-round.md',
-  '02-solo-variant.md',
+const LARKSPUR_STAGED_FILES = [
+  '01-players-and-table.md',
+  '01-terms.md',
+  '01-the-deck.md',
+  '01-scoring-and-season.md',
+  '01-rounds.md',
+  '02-playing-alone.md',
 ];
 
-async function recordedSevenRun(opts?: {
+async function recordedLarkspurRun(opts?: {
   deleteAfterRecording?: string[];
   skipRecordingUnits?: string[];
 }): Promise<{ project: string; runId: string; stagingDirAbs: string }> {
   const project = join(dir, 'game');
   const rulebookDir = join(project, DESIGN_DIR, 'rulebook');
   await fs.mkdir(rulebookDir, { recursive: true });
-  for (const name of SEVEN_LIVE_FILES) {
-    const text = await readFixture(`seven/live/${name}`);
+  for (const name of LARKSPUR_LIVE_FILES) {
+    const text = await readFixture(`larkspur/live/${name}`);
     await fs.writeFile(join(rulebookDir, name), text);
   }
 
@@ -645,8 +645,8 @@ async function recordedSevenRun(opts?: {
 
   const deleteAfter = new Set(opts?.deleteAfterRecording ?? []);
   const skipRecord = new Set(opts?.skipRecordingUnits ?? []);
-  for (const name of SEVEN_STAGED_FILES) {
-    const text = await readFixture(`seven/staged/${name}`);
+  for (const name of LARKSPUR_STAGED_FILES) {
+    const text = await readFixture(`larkspur/staged/${name}`);
     await fs.writeFile(join(stagingDirAbs, name), text);
     const unit = name.replace(/\.md$/, '');
     if (skipRecord.has(name)) continue;
@@ -659,8 +659,8 @@ async function recordedSevenRun(opts?: {
   return { project, runId, stagingDirAbs };
 }
 
-async function recordedSevenRunFirstPair(): Promise<{ project: string; runId: string; pairId: string }> {
-  const { project, runId } = await recordedSevenRun();
+async function recordedLarkspurRunFirstPair(): Promise<{ project: string; runId: string; pairId: string }> {
+  const { project, runId } = await recordedLarkspurRun();
   const pairsResult = await verifyClassifyPairsCommand({ project, runId, json: true });
   return { project, runId, pairId: pairsResult.pairs[0].pairId };
 }
@@ -688,7 +688,7 @@ describe('verify-classify names what it cannot read instead of calling it missin
   });
 
   it('a --run-id run is read even when another run cannot be', async () => {
-    const { project, runId } = await recordedSevenRun();
+    const { project, runId } = await recordedLarkspurRun();
     const other = await verifyRunInitCommand({ project, runId: '2099-01-01T00-00-00Z', json: true });
     const otherLedger = join(project, other.ledgerPath);
     await fs.rm(otherLedger);
@@ -699,7 +699,7 @@ describe('verify-classify names what it cannot read instead of calling it missin
 
   // Windows chmod sets only the read-only flag, which a folder ignores, so it cannot make one unreadable.
   it.skipIf(process.platform === 'win32')('names a rulebook/ it cannot list rather than saying there is none', async () => {
-    const { project, runId } = await recordedSevenRun();
+    const { project, runId } = await recordedLarkspurRun();
     const rulebookDir = join(project, DESIGN_DIR, 'rulebook');
     await fs.chmod(rulebookDir, 0o300);
     try {
@@ -712,7 +712,7 @@ describe('verify-classify names what it cannot read instead of calling it missin
 
 describe('verifyClassifyPairsCommand — enumerate pairs with provenance, over a real recorded run', () => {
   it('pairs-1: every pair carries live/staged arrays and rule-bearing counts; provenance is a sibling map keyed identically', async () => {
-    const { project, runId } = await recordedSevenRun();
+    const { project, runId } = await recordedLarkspurRun();
     const result = await verifyClassifyPairsCommand({ project, runId, json: true });
 
     expect(result.pairs.length).toBeGreaterThan(0);
@@ -737,28 +737,28 @@ describe('verifyClassifyPairsCommand — enumerate pairs with provenance, over a
     expect(paired).toHaveLength(1);
     expect(paired[0].liveSlices.sort()).toEqual(
       [
-        'rulebook/01-definitions-and-components.md',
-        'rulebook/01-overview-setup-and-play.md',
-        'rulebook/02-solo-variant.md',
+        'rulebook/01-terms-and-deck.md',
+        'rulebook/01-overview-and-rounds.md',
+        'rulebook/02-playing-alone.md',
       ].sort(),
     );
     expect(paired[0].stagedUnits).toHaveLength(6);
   });
 
   it('pairs-2: a staged file present on disk but NOT recorded in the ledger never appears in any pair; a recorded unit whose file is missing is reported as a warning, never silently dropped', async () => {
-    const { project, runId } = await recordedSevenRun({ skipRecordingUnits: ['02-solo-variant.md'] });
+    const { project, runId } = await recordedLarkspurRun({ skipRecordingUnits: ['02-playing-alone.md'] });
     const result = await verifyClassifyPairsCommand({ project, runId, json: true });
 
     const allStagedUnitsSeen = result.pairs.flatMap((p) => p.stagedUnits);
-    expect(allStagedUnitsSeen).not.toContain('02-solo-variant');
+    expect(allStagedUnitsSeen).not.toContain('02-playing-alone');
 
-    const { runId: runId2, project: project2 } = await recordedSevenRun({
-      deleteAfterRecording: ['01-round.md'],
+    const { runId: runId2, project: project2 } = await recordedLarkspurRun({
+      deleteAfterRecording: ['01-rounds.md'],
     });
     const result2 = await verifyClassifyPairsCommand({ project: project2, runId: runId2, json: true });
-    expect(result2.warnings.some((w) => w.includes('01-round') && w.includes('not found'))).toBe(true);
+    expect(result2.warnings.some((w) => w.includes('01-rounds') && w.includes('not found'))).toBe(true);
     const allUnitsSeen2 = result2.pairs.flatMap((p) => p.stagedUnits);
-    expect(allUnitsSeen2).toContain('01-round');
+    expect(allUnitsSeen2).toContain('01-rounds');
   });
 
   it('pairs-3: unpaired-slice and presentation-only groups carry kind/missingSide and roll up into summary', async () => {
@@ -808,14 +808,14 @@ describe('verifyClassifyPairsCommand — enumerate pairs with provenance, over a
   });
 
   it('pairs-4: a --live-slice path escaping rulebook/ is refused with an actionable error naming the offending value', async () => {
-    const { project, runId } = await recordedSevenRun();
+    const { project, runId } = await recordedLarkspurRun();
     await expect(
       verifyClassifyPairsCommand({ project, runId, liveSlice: '../../etc/passwd', json: true }),
     ).rejects.toThrow(/\.\.\/\.\.\/etc\/passwd/);
   });
 
   it('pairs-5: an unknown --run-id is an actionable tool failure listing the runs that DO exist; a normal call with findings resolves without throwing', async () => {
-    const { project, runId } = await recordedSevenRun();
+    const { project, runId } = await recordedLarkspurRun();
     await expect(
       verifyClassifyPairsCommand({ project, runId: '2020-01-01T00-00-00Z', json: true }),
     ).rejects.toThrow(/No verify run/);
@@ -835,7 +835,7 @@ async function ledgerBody(project: string, runId: string): Promise<string> {
 
 describe('verifyClassifyRecordCommand — one verdict, atomically appended, stale/provenance derived', () => {
   it('keeps every classification when several record calls run in parallel (#831)', async () => {
-    const { project, runId, pairId } = await recordedSevenRunFirstPair();
+    const { project, runId, pairId } = await recordedLarkspurRunFirstPair();
     const evidence = ['one', 'two', 'three', 'four', 'five'];
 
     await Promise.all(
@@ -851,7 +851,7 @@ describe('verifyClassifyRecordCommand — one verdict, atomically appended, stal
   });
 
   it('ledger-1: recording cosmetic appends exactly one classification line inside the fences, stale:false, provenance derived', async () => {
-    const { project, runId, pairId } = await recordedSevenRunFirstPair();
+    const { project, runId, pairId } = await recordedLarkspurRunFirstPair();
 
     const result = await verifyClassifyRecordCommand({
       project,
@@ -876,7 +876,7 @@ describe('verifyClassifyRecordCommand — one verdict, atomically appended, stal
   });
 
   it('ledger-2: sharper and contradictory both record stale:true', async () => {
-    const { project, runId, pairId } = await recordedSevenRunFirstPair();
+    const { project, runId, pairId } = await recordedLarkspurRunFirstPair();
 
     const sharper = await verifyClassifyRecordCommand({
       project,
@@ -904,7 +904,7 @@ describe('verifyClassifyRecordCommand — one verdict, atomically appended, stal
   });
 
   it('unclassified-1: an out-of-enum --label records unclassified/stale, warns naming the received value verbatim, never throws', async () => {
-    const { project, runId, pairId } = await recordedSevenRunFirstPair();
+    const { project, runId, pairId } = await recordedLarkspurRunFirstPair();
     const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
 
     const result = await verifyClassifyRecordCommand({
@@ -922,7 +922,7 @@ describe('verifyClassifyRecordCommand — one verdict, atomically appended, stal
   });
 
   it('unclassified-2: a missing --label behaves identically to an out-of-enum label, never defaulting to cosmetic', async () => {
-    const { project, runId, pairId } = await recordedSevenRunFirstPair();
+    const { project, runId, pairId } = await recordedLarkspurRunFirstPair();
 
     const result = await verifyClassifyRecordCommand({ project, runId, pairId, json: true });
     expect(result.record.ruleDelta).toBe('unclassified');
@@ -930,7 +930,7 @@ describe('verifyClassifyRecordCommand — one verdict, atomically appended, stal
   });
 
   it('unclassified-3: sharper with an empty --quoted-pass1 demotes to unclassified, naming quotedPass1', async () => {
-    const { project, runId, pairId } = await recordedSevenRunFirstPair();
+    const { project, runId, pairId } = await recordedLarkspurRunFirstPair();
 
     const result = await verifyClassifyRecordCommand({
       project,
@@ -947,7 +947,7 @@ describe('verifyClassifyRecordCommand — one verdict, atomically appended, stal
   });
 
   it('unclassified-4: contradictory with a non-empty pass1 but empty --quoted-pass2 demotes to unclassified, naming quotedPass2', async () => {
-    const { project, runId, pairId } = await recordedSevenRunFirstPair();
+    const { project, runId, pairId } = await recordedLarkspurRunFirstPair();
 
     const result = await verifyClassifyRecordCommand({
       project,
@@ -963,7 +963,7 @@ describe('verifyClassifyRecordCommand — one verdict, atomically appended, stal
   });
 
   it('unclassified-5: cosmetic with both quotes empty stays cosmetic — the quote requirement is scoped to sharper/contradictory only', async () => {
-    const { project, runId, pairId } = await recordedSevenRunFirstPair();
+    const { project, runId, pairId } = await recordedLarkspurRunFirstPair();
 
     const result = await verifyClassifyRecordCommand({ project, runId, pairId, label: 'cosmetic', json: true });
     expect(result.record.ruleDelta).toBe('cosmetic');
@@ -972,7 +972,7 @@ describe('verifyClassifyRecordCommand — one verdict, atomically appended, stal
   });
 
   it('ledger-3: pre-existing ledger content is byte-identical before/after, except for the one added line', async () => {
-    const { project, runId, pairId } = await recordedSevenRunFirstPair();
+    const { project, runId, pairId } = await recordedLarkspurRunFirstPair();
     const bodyBefore = await ledgerBody(project, runId);
 
     await verifyClassifyRecordCommand({ project, runId, pairId, label: 'cosmetic', json: true });
@@ -985,7 +985,7 @@ describe('verifyClassifyRecordCommand — one verdict, atomically appended, stal
   });
 
   it('ledger-4: re-recording the same pairId appends a second line; resolveLedgerState reports only the newer verdict', async () => {
-    const { project, runId, pairId } = await recordedSevenRunFirstPair();
+    const { project, runId, pairId } = await recordedLarkspurRunFirstPair();
 
     await verifyClassifyRecordCommand({ project, runId, pairId, label: 'cosmetic', json: true });
     await verifyClassifyRecordCommand({
@@ -1015,14 +1015,14 @@ describe('verifyClassifyRecordCommand — one verdict, atomically appended, stal
   });
 
   it('ledger-5: an unknown --pair-id is a tool failure with an actionable error listing valid pair ids', async () => {
-    const { project, runId } = await recordedSevenRun();
+    const { project, runId } = await recordedLarkspurRun();
     await expect(
       verifyClassifyRecordCommand({ project, runId, pairId: 'pages-99-99', label: 'cosmetic', json: true }),
     ).rejects.toThrow(/pages-99-99/);
   });
 
   it('ledger-6: there is no CLI option through which stale or provenance can be supplied — passing them has no effect on the derived values', async () => {
-    const { project, runId, pairId } = await recordedSevenRunFirstPair();
+    const { project, runId, pairId } = await recordedLarkspurRunFirstPair();
 
     const forged = {
       project,
@@ -1599,7 +1599,7 @@ describe('per-chunk verdict roll-up (VERIFY-01) — decision 18: line-level attr
 });
 
 describe('decision-19 — claim-level citation anchors (parseClaimCitationAnchors)', () => {
-  const SECOND_ACTION_RESOLUTION_INTERPRETATION = `<!-- Numbered list of factual claims this chunk's design rests on, each with a citation into
+  const LOWER_ORDERS_INTERPRETATION = `<!-- Numbered list of factual claims this chunk's design rests on, each with a citation into
      the rulebook (via INDEX.md) or RULINGS.md. Every agent that reads a rulebook slice
      (investigate, redteam, audit) also reads RULINGS.md — the rulebook plus RULINGS.md together
      form the composite source of truth. Append new claims as investigate discovers them; never
@@ -1607,37 +1607,36 @@ describe('decision-19 — claim-level citation anchors (parseClaimCitationAnchor
 
      Cited slices carried from the SKETCH.md tail entry when this chunk was detailed (investigate
      confirms and expands these):
-       - rulebook/01-setup-and-round-structure.md — "2) Fight" (timing comparison / resolution order)
-       - rulebook/02-action-cards-and-resolution.md — second-action resolution procedure
-         ("When you are done comparing and resolving the first action cards, DO NOT discard them
-         yet. Leave them in place and flip the second action cards face up. Then, compare and
-         resolve the second action cards just like you did with the first action cards.") and the
-         Tips bullet "the first set of action cards are always completely resolved before the
-         second set of action cards." -->
+       - rulebook/01-setup-and-day-structure.md — "Noon" (counting the bells / which Order goes first)
+       - rulebook/02-order-cards-and-nightfall.md — how the lower Orders are settled
+         ("With the upper Orders settled, turn over the lower ones and settle those the same way.
+         All four cards stay on the table until Night, so that nobody can argue about what was
+         played.") and the Advice bullet "The upper pair is finished before anyone touches the
+         lower pair." -->
 
-1. **A round's Fight phase resolves TWO sets of action cards — first, then second — and the second set only reveals and resolves after the first set is fully resolved.** This chunk builds the SECOND set's reveal and resolution; the first set's reveal/resolution machinery already exists. — cites rulebook/02-action-cards-and-resolution.md, Fight-phase continuation under REST (p.2): "When you are done comparing and resolving the first action cards, DO NOT discard them yet. Leave them in place and flip the second action cards face up. Then, compare and resolve the second action cards just like you did with the first action cards."
+1. **Noon settles TWO pairs of Orders — upper, then lower — and the lower pair is only turned over once the upper pair is settled.** This chunk builds the LOWER pair; the upper pair's turning and settling already exists. — cites rulebook/02-order-cards-and-nightfall.md, Noon, continued (p.2): "With the upper Orders settled, turn over the lower ones and settle those the same way. All four cards stay on the table until Night, so that nobody can argue about what was played."
 
-2. **The boundary between the two sets is exact and printed:** once the first action cards are done resolving, they are (a) NOT discarded, (b) left in place, and (c) the second action cards are flipped face up — and only then compared and resolved. — cites rulebook/02, Fight-phase continuation under REST (p.2), quoted in full at claim 1.
+2. **The step from one pair to the other is exact and printed:** once the upper Orders are settled, (a) they stay on the table, (b) the lower ones are turned over, and (c) only then are those settled. — cites rulebook/02, Noon, continued (p.2), quoted in full at claim 1.
 
-3. **The first set of action cards is ALWAYS completely resolved before the second set** — the two sets are strictly sequential, never interleaved by timing. — cites rulebook/02, Tips bullet 5 (p.2): "In the fight phase, the first set of action cards are always completely resolved before the second set of action cards. For example, a Block from the first action will not stop a Punch from the second action."
+3. **The upper pair is ALWAYS finished before the lower pair** — the two pairs run one after the other, never mixed by their bells. — cites rulebook/02, Advice bullet 5 (p.2): "The upper pair is finished before anyone touches the lower pair. For example, a Drawbridge played as your upper card has been lowered again by the time a second Assault arrives."
 
-4. **The second set is resolved by the SAME procedure as the first**: both players flip their second action cards face up together, timings are compared, the lower timing resolves first, and equal timings resolve simultaneously. — cites rulebook/02, Fight-phase continuation under REST (p.2): "compare and resolve the second action cards just like you did with the first action cards"; and rulebook/01-setup-and-round-structure.md, "2) Fight" (p.1): "You and your opponent must flip your first action card face up at the same time and compare their timings to determine the order they are resolved." / "The player with the lower timing on their card must resolve their action first. If the timing is the same on both cards, they are resolved at the same time."`;
+4. **The lower pair is settled by the SAME steps as the upper pair**: both captains turn their lower cards over together, the bells are counted, more bells goes first, and equal bells go together. — cites rulebook/02, Noon, continued (p.2): "turn over the lower ones and settle those the same way"; and rulebook/01-setup-and-day-structure.md, "Noon" (p.1): "Turn over the upper card of each stack in the same moment and count the bells on both." / "The Order with more bells is carried out first. Orders with equal bells are carried out together."`;
 
   const SLICE_FILENAMES = [
-    '01-setup-and-round-structure.md',
-    '02-action-cards-and-resolution.md',
+    '01-setup-and-day-structure.md',
+    '02-order-cards-and-nightfall.md',
   ];
 
-  it('decision-19-anchors-1: claim 4 of the REAL second-action-resolution chunk resolves both cited slices, pages 1 and 2, and the verbatim "lower timing" fragment', () => {
-    const chunkText = `# Chunk: second-action-resolution\n\n## Interpretation\n${SECOND_ACTION_RESOLUTION_INTERPRETATION}\n`;
+  it('decision-19-anchors-1: claim 4 of a chunk whose claims cite two slices resolves both of them, pages 1 and 2, and the verbatim "more bells" fragment', () => {
+    const chunkText = `# Chunk: lower-orders\n\n## Interpretation\n${LOWER_ORDERS_INTERPRETATION}\n`;
     const anchors = parseClaimCitationAnchors(chunkText, SLICE_FILENAMES);
     expect(anchors.slices).toEqual(
-      ['01-setup-and-round-structure.md', '02-action-cards-and-resolution.md'].map(
+      ['01-setup-and-day-structure.md', '02-order-cards-and-nightfall.md'].map(
         (n) => `rulebook/${n}`,
       ),
     );
     expect(anchors.pages).toEqual([1, 2]);
-    expect(anchors.fragments.some((f) => f.includes('lower timing'))).toBe(true);
+    expect(anchors.fragments.some((f) => f.includes('more bells'))).toBe(true);
   });
 
   it('decision-19-anchors-2: a rulebook/ token, a (p.N), and a "quoted" fragment placed in Redteam Rounds / Findings Ledger / an HTML comment above the claim list contribute nothing', () => {
@@ -1662,20 +1661,20 @@ describe('decision-19 — claim-level citation anchors (parseClaimCitationAnchor
     expect(anchors.fragments).toEqual([]);
   });
 
-  it('decision-19-anchors-3: a claim that quotes verbatim rulebook text but names no rulebook/ token still yields that fragment (the `seven` shape) — fragments are not gated on a co-located slice token', () => {
+  it('decision-19-anchors-3: a claim that quotes verbatim rulebook text but names no rulebook/ token still yields that fragment — fragments are not gated on a co-located slice token', () => {
     const chunkText = [
-      '# Chunk: seven-shape',
+      '# Chunk: no-slice-token',
       '',
       '## Interpretation',
-      '1. **Bonus point cards score at Game End.** "the text does not define its scoring effect beyond Game End instruction to add bonus point cards to your score" (p.1)',
+      '1. **Bonus cards count when the scores are added up.** "the page never says what a bonus card is worth, only that it is added when the hands are scored" (p.1)',
       '',
     ].join('\n');
-    const anchors = parseClaimCitationAnchors(chunkText, ['01-definitions-and-components.md']);
+    const anchors = parseClaimCitationAnchors(chunkText, ['01-terms-and-deck.md']);
     expect(anchors.slices).toEqual([]);
     expect(anchors.pages).toEqual([1]);
     expect(
       anchors.fragments.some((f) =>
-        f.includes('the text does not define its scoring effect'),
+        f.includes('the page never says what a bonus card is worth'),
       ),
     ).toBe(true);
   });
@@ -1685,43 +1684,43 @@ describe('decision-19 — claim-level citation anchors (parseClaimCitationAnchor
       '# Chunk: plain-claims',
       '',
       '## Interpretation',
-      '1. Shield dice are re-rolled each turn. — cites rulebook/02-player-actions.md (p.1): "dice used for shields do not persist from round to round"',
+      '1. Trays are filled again every day. — cites rulebook/02-the-oven.md (p.1): "a tray you leave out overnight is empty in the morning"',
       '',
     ].join('\n');
-    const anchors = parseClaimCitationAnchors(chunkText, ['02-player-actions.md']);
-    expect(anchors.slices).toEqual(['rulebook/02-player-actions.md']);
+    const anchors = parseClaimCitationAnchors(chunkText, ['02-the-oven.md']);
+    expect(anchors.slices).toEqual(['rulebook/02-the-oven.md']);
     expect(anchors.pages).toEqual([1]);
-    expect(anchors.fragments).toEqual(['dice used for shields do not persist from round to round']);
+    expect(anchors.fragments).toEqual(['a tray you leave out overnight is empty in the morning']);
   });
 
-  it('decision-19-anchors-4: short scraps are rejected — a "+1"-length quoted token never becomes an anchor', () => {
+  it('decision-19-anchors-4: short scraps are rejected — a "+2"-length quoted token never becomes an anchor', () => {
     const chunkText = [
       '# Chunk: short-scrap',
       '',
       '## Interpretation',
-      '1. **Bonus cards show a "+1" marker.** cites rulebook/x.md (p.1): a black "+1" card.',
+      '1. **Bonus cards show a "+2" marker.** cites rulebook/x.md (p.1): a card with "+2" in a leaf.',
       '',
     ].join('\n');
     const anchors = parseClaimCitationAnchors(chunkText, ['x.md']);
     expect(anchors.fragments).toEqual([]);
-    expect(MIN_FRAGMENT_CHARS).toBeGreaterThan('+1'.length);
+    expect(MIN_FRAGMENT_CHARS).toBeGreaterThan('+2'.length);
   });
 });
 
 describe('decision-19 — matchedLiveLine / citedPageForLine', () => {
   it('decision-19-line-1: matchedLiveLine finds the single line containing a quote (incl. mid-line substring), citedPageForLine reads an inline page or the nearest preceding header', () => {
     const sliceText = [
-      'p.3, Round Structure:',
-      '"The player with the lower timing on their card must resolve their action first."',
+      'p.3, Noon:',
+      '"The captain with more bells on their card must carry out that Order first."',
       'Derived (p.4): a later, unrelated line.',
     ].join('\n');
 
-    expect(matchedLiveLine(sliceText, 'lower timing on their card must resolve')).toBe(
-      '"The player with the lower timing on their card must resolve their action first."',
+    expect(matchedLiveLine(sliceText, 'more bells on their card must carry out')).toBe(
+      '"The captain with more bells on their card must carry out that Order first."',
     );
     expect(matchedLiveLine(sliceText, 'a phrase that appears nowhere')).toBeUndefined();
 
-    const quotedLine = matchedLiveLine(sliceText, 'lower timing on their card must resolve')!;
+    const quotedLine = matchedLiveLine(sliceText, 'more bells on their card must carry out')!;
     expect(citedPageForLine(sliceText, quotedLine)).toBe(3);
 
     const derivedLine = 'Derived (p.4): a later, unrelated line.';
@@ -1731,13 +1730,13 @@ describe('decision-19 — matchedLiveLine / citedPageForLine', () => {
 
 describe('decision-19 — resolveCitationAttribution (the deterministic 3-rung ladder)', () => {
   it('decision-19-rung-1: a fragment overlapping the delta line attributes; fragments present for the slice but none overlapping do not attribute, with a reason naming the non-overlap', () => {
-    const liveSliceText = '"The lower timing resolves first."\n"An unrelated sentence."';
+    const liveSliceText = '"The Order with more bells goes first."\n"An unrelated sentence."';
     const overlapping = resolveCitationAttribution({
       liveSlice: 'rulebook/x.md',
       liveSliceText,
-      deltaLine: '"The lower timing resolves first."',
+      deltaLine: '"The Order with more bells goes first."',
       deltaLinePage: 1,
-      anchors: { slices: [], pages: [], fragments: ['The lower timing resolves first.'] },
+      anchors: { slices: [], pages: [], fragments: ['The Order with more bells goes first.'] },
     });
     expect(overlapping).toEqual({
       attributed: true,
@@ -1748,7 +1747,7 @@ describe('decision-19 — resolveCitationAttribution (the deterministic 3-rung l
     const nonOverlapping = resolveCitationAttribution({
       liveSlice: 'rulebook/x.md',
       liveSliceText,
-      deltaLine: '"The lower timing resolves first."',
+      deltaLine: '"The Order with more bells goes first."',
       deltaLinePage: 1,
       anchors: { slices: [], pages: [], fragments: ['An unrelated sentence.'] },
     });
@@ -1812,7 +1811,7 @@ describe('decision-19 — wiring into computeChunkVerdicts: per-citation narrowi
     await fs.mkdir(rulebookDir, { recursive: true });
     await fs.writeFile(
       join(rulebookDir, 'x.md'),
-      'p.1, X:\n"The lower timing on their card resolves first."\n"A second, unrelated live line."\n',
+      'p.1, X:\n"The Order with more bells on it goes first."\n"A second, unrelated live line."\n',
     );
     await fs.writeFile(
       join(rulebookDir, 'y.md'),
@@ -1824,7 +1823,7 @@ describe('decision-19 — wiring into computeChunkVerdicts: per-citation narrowi
     const stagingDirAbs = join(project, initResult.stagingDir);
     await fs.writeFile(
       join(stagingDirAbs, 'uxy.md'),
-      'p.1, XY:\n"The lower timing on their card resolves first, staged." "A second, unrelated live line, staged."\n',
+      'p.1, XY:\n"The Order with more bells on it goes first, staged." "A second, unrelated live line, staged."\n',
     );
     await verifyRunRecordCommand({ project, runId, unit: 'uxy', slice: 'uxy.md', json: true });
 
@@ -1836,8 +1835,8 @@ describe('decision-19 — wiring into computeChunkVerdicts: per-citation narrowi
       runId,
       pairId,
       label: 'sharper',
-      quotedPass1: 'The lower timing on their card resolves first.',
-      quotedPass2: 'The lower timing on their card resolves first, staged.',
+      quotedPass1: 'The Order with more bells on it goes first.',
+      quotedPass2: 'The Order with more bells on it goes first, staged.',
       json: true,
     });
 
@@ -1851,7 +1850,7 @@ describe('decision-19 — wiring into computeChunkVerdicts: per-citation narrowi
       project,
       'chunk-a',
       ['x.md'],
-      '1. **A quotes the exact changed line.** "The lower timing on their card resolves first." (p.1)',
+      '1. **A quotes the exact changed line.** "The Order with more bells on it goes first." (p.1)',
     );
     await writeChunkCitingWithInterpretation(
       project,

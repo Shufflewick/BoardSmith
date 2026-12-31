@@ -111,7 +111,7 @@ genuinely surprise the designer, one plain sentence on why — not a paragraph.
 > Yes — one thing. Play the game and tell me if it looks right.
 >
 > Two things changed that you can see: the cards are now the real artwork from your PDF, and each
-> player's deck was wrong (two Jabs and one Advance; it should be one Jab and two Advances) — fixed.
+> player's deck was wrong (two Horns and one Forage; it should be one Horn and two Forages) — fixed.
 > Because of those, all 12 pieces of the game need re-testing, and only you can clear that.
 >
 > Want me to start it up? Everything else was bookkeeping.

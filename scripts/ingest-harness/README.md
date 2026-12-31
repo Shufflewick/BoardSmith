@@ -29,8 +29,8 @@ while all four INGEST requirements failed against a real run.
 
 ## Reference-game read-only invariant
 
-The harness reads a real rulebook (`~/BoardSmithGames/seven/rules.pdf` by default) from a
-reference game repo, but that repo is **read-only** for the entire run:
+The harness reads the real rulebook you name with `--source` from the reference game repo you name
+with `--reference-repo`, but that repo is **read-only** for the entire run:
 
 - `stage` hard-stops if the reference repo's source file hash doesn't match `--expect-hash`, or
   if the reference repo's working tree is dirty.
@@ -45,15 +45,15 @@ reference game repo, but that repo is **read-only** for the entire run:
 
 ```bash
 # Run all three steps in order (the common case):
-npx --no-install boardsmith-pipeline harness-ingest
+npx --no-install boardsmith-pipeline harness-ingest --source <game>/rules.pdf --expect-hash <its sha256> --reference-repo <game>
 
 # Or invoke each step individually. `stage` prints the folder it created; pass it to the others:
-npx --no-install boardsmith-pipeline harness-ingest stage                        # fresh throwaway project + current skill text install
+npx --no-install boardsmith-pipeline harness-ingest stage --source <game>/rules.pdf --expect-hash <its sha256> --reference-repo <game>  # fresh throwaway project + current skill text install
 npx --no-install boardsmith-pipeline harness-ingest drive --work-dir <that dir>  # real headless agent session against it
 npx --no-install boardsmith-pipeline harness-ingest assert --work-dir <that dir> # report the twelve checks, exit 0 only if all pass and the session completed
 
-# Options (see --help for the full list and defaults):
-npx --no-install boardsmith-pipeline harness-ingest --work-dir /tmp/my-harness-run --model sonnet
+# Options (see --help for the full list), added to either form:
+#   --work-dir /tmp/my-harness-run --model sonnet
 ```
 
 Without `--work-dir`, `stage` creates a new folder under the system temp dir
@@ -70,7 +70,7 @@ reference repo's baseline HEAD) rather than re-deriving it.
 ### `stage`
 
 Creates `{workDir}` (recreating it only if an earlier `stage` made it), installs this repo's **current working tree's** skill text
-into it project-locally (`node bin/boardsmith.js claude --local --force`), verifies the install
+into it project-locally (`node bin/boardsmith.js skills install --local --force`), verifies the install
 landed, asserts the operator's global `~/.claude/skills/` tree was untouched, verifies the
 reference repo's source hash and cleanliness, and copies the source rulebook into
 `{workDir}/source-under-test/`.
