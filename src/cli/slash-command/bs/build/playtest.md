@@ -295,7 +295,7 @@ light path — trivial chunks)" lists. It does **not** detail the sketch tail: t
 `close`'s user-gated `## Sketch-Tail Delta Gate`, which the light path does not run
 (`build-chunk.md` Step 1's lazy tail-entry detailing covers any undetailed tail entry instead).
 After the sequence, the light path ends exactly as a full close does, with `build/close.md`'s
-`## The Done Gate`: commit, verify, and `boardsmith verify --check --chunk <slug>` as the last command.
+`## The Done Gate`: commit, verify, and `npx boardsmith verify --check --chunk <slug>` as the last command.
 
 ## If the Human Reports Issues
 

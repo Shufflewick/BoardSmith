@@ -154,7 +154,7 @@ waived-chunk ledgers against what this chunk changed (`build/close.md`
 "Bookkeeping Sequence" item 5), and — as the terminal write — releases the session lock
 (`Session Lock: none`, see "Session Lock" and `build/close.md` "Bookkeeping Sequence").
 It then ends the way every close ends, with `build/close.md` "The Done Gate": commit, run
-`boardsmith verify --chunk <slug>` for that commit, and `boardsmith verify --check --chunk <slug>`
+`npx boardsmith verify --chunk <slug>` for that commit, and `npx boardsmith verify --check --chunk <slug>`
 as the last command.
 
 ## Authority

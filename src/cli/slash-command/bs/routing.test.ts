@@ -169,8 +169,16 @@ describe('roles, never models (#454)', () => {
     expect(install, 'scaffold.md must run npm install').toBeGreaterThan(-1);
     expect(commands.slice(0, install).filter(installed), 'BoardSmith is not in the new game yet').toEqual([]);
     expect(commands[install + 1]).toMatch(/^npx --no-install boardsmith-pipeline agents-check\b/);
-    expect(commands.filter((command) => command.startsWith('boardsmith ')), 'a new author has no global boardsmith; run it with npx').toEqual([]);
     expect(flat(section(read('ingest-rules.md'), 'Model Routing'))).toContain('In cases 1 and 2, Step 1 runs it right after `npm install`');
+  });
+
+  it.each(SKILL_FILES)('%s runs BoardSmith with npx, as a new author has it only in the game (#2255)', (file) => {
+    const text = skillMarkdown(file);
+    const fenced = [...text.matchAll(/^ *```[\s\S]*?^ *```/gm)].flatMap(([block]) => block.match(/(?:^ *(?:\$ )?|&& *)boardsmith [a-z].*/gm) ?? []);
+    // Each step and paragraph on one line; a command only named, as in "`boardsmith test` checks this", may stay bare.
+    const lines = text.replace(/\n(?!\s*\n| *(?:\d+\.|[-*]) ) */g, ' ');
+    const told = /(?:^ *\d+\. (?:\*\*)?(?:[^`\n]*\*\* — )?|\b(?:[Rr]un|[Tt]hen|[Ww]ith|again in) )`boardsmith [^`]*`|`boardsmith [^`]*` as the last command/gm;
+    expect([...fenced, ...(lines.match(told) ?? [])], 'write `npx boardsmith <command>`').toEqual([]);
   });
 
   it('the chunk dispatch sends a whole chunk to the judgement role\'s agent, and every brief starts with the work package', () => {
