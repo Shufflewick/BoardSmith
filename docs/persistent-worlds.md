@@ -533,6 +533,11 @@ each view and list of moves is worked out from that seat's partitions alone. Rul
 field or reach for too much fail there with the platform's error. The one part of a seat's life dev
 does not run is a referral.
 
+The platform also refuses a change that leaves any one seat seeing more of the world than it carries.
+Dev plays on, and warns under the bar and in the terminal: which seat, or every seat when what
+everyone sees is already too much, how much it may take and the limit. The warning goes when the
+table goes back to a move before it. To fix it, show each seat fewer or smaller partitions.
+
 ## Testing
 
 `world(game)` from `@boardsmith/engine/stepped/testing` hosts a world as the platform does: partitions stored

@@ -728,6 +728,52 @@ describe("boardsmith dev's table for a @boardsmith/engine/stepped world with a c
   });
 });
 
+// A cellar whose crates, each seen by its seat alone, are more than the platform carries once stacked.
+const cellarSource = `import { defineSchema, perSeat, worldRulesFor, value } from '@boardsmith/engine/stepped';
+const schema = defineSchema({ crates: perSeat(value<string>(), { see: 'owner' }) });
+const rules = worldRulesFor(schema);
+export const game = rules.world({
+  name: 'Cellar',
+  seats: 2,
+  setup: () => ({ crates: { 1: '', 2: '' } }),
+  moves: {
+    stack: rules.move({ label: 'Stack', who: () => [1, 2] }).apply(({ draft, seat }) => { draft.crates[seat] = 'c'.repeat(5 * 1024 * 1024); }),
+    wave: rules.move({ label: 'Wave', who: () => [1, 2] }).apply(() => {}),
+  },
+});
+`;
+
+describe("boardsmith dev's table for a @boardsmith/engine/stepped world too big for the platform", () => {
+  it('sends the page the warning for a seat no page shows, and prints it once each time the world grows too big', async () => {
+    const cwd = steppedProject({ 'src/rules/index.ts': cellarSource });
+    const host = await startSteppedDevHost({ cwd, rulesPath: join(cwd, 'src', 'rules'), seats: 2, seed: 'test', carryStore: null, bots: [], palette: [] });
+    hosts.push(host);
+    const { told, page: listener } = listening();
+    const page = await host.join(listener);
+    await page.receive({ type: 'seat', seat: 1, mode: 'seated' });
+    const printed = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      const shown = () => told.filter((message) => message.type === 'table').at(-1)!;
+      const play = (seat: number, move: string) => page.receive({ type: 'request', requestId: move, seat, op: 'play', payload: { move, picks: {}, step: shown().frames[seat]!.view.offers!.step } });
+      const warning = "The platform would refuse this world as it stands: what seat 2 sees of the world may take 10.00 MB, over the 7.94 MB the platform carries. For the game's developer: show each seat fewer or smaller partitions.";
+      expect(shown().tooBig).toBeNull();
+      await play(2, 'stack');
+      expect(shown().tooBig).toBe(warning);
+      await play(1, 'wave');
+      expect(shown()).toMatchObject({ at: shown().moves.length, tooBig: warning });
+      expect(printed.mock.calls).toEqual([[expect.stringContaining(warning)]]);
+      const back = shown().moves.findIndex((step) => 'move' in step);
+      await page.receive({ type: 'travel', to: back });
+      expect(shown().tooBig).toBeNull();
+      await page.receive({ type: 'travel', to: back + 1 });
+      expect(shown().tooBig).toBe(warning);
+      expect(printed).toHaveBeenCalledTimes(2);
+    } finally {
+      printed.mockRestore();
+    }
+  });
+});
+
 // A porch that notes who comes and goes, run by the host as pages open and close.
 const porchSource = `import { defineSchema, worldRulesFor, value } from '@boardsmith/engine/stepped';
 const schema = defineSchema({ comings: value<string[]>() });

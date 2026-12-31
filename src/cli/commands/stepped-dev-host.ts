@@ -158,6 +158,8 @@ export async function startSteppedDevHost(args: { readonly cwd: string; readonly
   // The last table with events each page was sent, which only its answer ends the wait for.
   const lastEvents = new Map<(message: ToPage) => void, number>();
   let tables = 0;
+  // The warning last printed, so a world that stays too big is told once in the terminal.
+  let warned: string | null = null;
   const unwait = (page: (message: ToPage) => void): void => {
     clearTimeout(held.get(page));
     held.delete(page);
@@ -291,6 +293,8 @@ export async function startSteppedDevHost(args: { readonly cwd: string; readonly
       const seated = await seatBots();
       const shown = await call('shown');
       standing = shown.moves.slice(0, shown.at);
+      if (shown.tooBig !== null && shown.tooBig !== warned) console.warn(styleText('yellow', `  [boardsmith dev] ${shown.tooBig}`));
+      warned = shown.tooBig;
       const serverNow = Date.now();
       const deadlineAt = startTimeLimit(shown, serverNow);
       tables += 1;

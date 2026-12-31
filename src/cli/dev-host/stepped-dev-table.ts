@@ -1,4 +1,4 @@
-import { addressedTo, awaited, canUndo, carryOf, choices, due, schemaJson, type Addressed, type BotAnswer, type BotRequest, type Carried, nextPick, offers, start, undo, view, viewOf, worldChoices, worldNextPick, type FieldJson, type GameEnding, type GameRules, type Json, type PickOffer, type PresenceChange, type SchemaJson, type SeatChoices, type SetWake, type State, type TableState, type Timer, type UndoRow } from '../../stepped/index.js';
+import { addressedTo, awaited, canUndo, carryOf, choices, due, schemaJson, type Addressed, type BotAnswer, type BotRequest, type Carried, nextPick, offers, start, undo, view, viewOf, worldChoices, WorldBudget, worldNextPick, type FieldJson, type GameEnding, type GameRules, type Json, type PickOffer, type PresenceChange, type SchemaJson, type SeatChoices, type SetWake, type State, type TableState, type Timer, type UndoRow } from '../../stepped/index.js';
 import type { Answer, RosterPlayer, ShownView } from '../../ui/host/format.js';
 import { playStep, reachedBy, type RecordedPosition, type RecordedStep, type Recording } from '../../stepped/testing.js';
 import { hosted, RulesFailed } from '../../stepped/hosted.js';
@@ -6,6 +6,7 @@ import { nextDue, pendingAfter } from '../../stepped/clock.js';
 import { freezeJson, isEnded, seatRefusal } from '../../stepped/state.js';
 import { checkGoesOn, Stuck, undeclared } from '../../stepped/moves.js';
 import { chooseOptions, chooseSeatOptions, type GameOption, type SeatOption, type SeatPicks } from '../../stepped/options.js';
+import { MAX_STATE_BYTES } from '../lib/bundle-limits.js';
 
 // What one seat's page is shown: as the Pub's play page posts it to the frame.
 export interface SeatFrame {
@@ -28,6 +29,8 @@ export interface DevTableShown {
   readonly players: readonly RosterPlayer[];
   // What went wrong since the table was last shown, such as a wake the rules refused.
   readonly notice?: string;
+  // Why the platform would refuse the world the table stands at as too big to show a seat, or null when it would not.
+  readonly tooBig: string | null;
   // Whether this is a world, whose seats the page may give up.
   readonly isWorld: boolean;
   // The time limit the game is under, which dev runs out at its deadline, or the dev bar sooner.
@@ -158,6 +161,7 @@ interface Position {
 }
 
 interface Seen {
+  readonly tooBig: string | null;
   readonly offers: Readonly<Record<number, SeatChoices>>;
   view(audience: number | 'spectator'): { readonly data: Json; readonly derived: Json };
 }
@@ -179,10 +183,27 @@ const BOT_RUN = 50;
 
 const whyThrown = (error: unknown): string => (error instanceof RulesFailed ? error.message : `the rules threw: ${error instanceof Error ? error.message : String(error)}`);
 
+// Worked out for every seat, open in a tab or not, as the platform refuses a change that leaves any of them too much.
+function tooBigFor(game: GameRules<unknown>, { data: _, ...engine }: State<unknown>, partitions: Readonly<Record<string, Json>>, maxStateBytes: number): string | null {
+  const seats = Object.keys(engine.steps).map(Number);
+  const budget = new WorldBudget(game.schema, seats.length, maxStateBytes);
+  const own = new Map(seats.map((seat) => [seat, 0]));
+  let shared = 0;
+  for (const [name, value] of Object.entries(partitions)) {
+    const { audience, cost } = budget.partition(name, value);
+    if (audience === 'everyone') shared += cost;
+    else for (const seat of audience) own.set(seat, own.get(seat)! + cost);
+  }
+  const heaviest = seats.map((seat) => ({ seat, cost: own.get(seat)! })).reduce((most, one) => (one.cost > most.cost ? one : most));
+  const why = budget.refusal(engine, shared, heaviest);
+  return why === null ? null : `The platform would refuse this world as it stands: ${why}`;
+}
+
 // Keeps the move list, so dev can travel back to any move and a table on changed rules can resume it; the bots play the seats named, and an edited start replaces the deal's setup.
-export function createDevTable(game: GameRules<unknown>, options: Deal & { readonly carried: Carried | null; readonly bots: readonly number[]; readonly edited?: RecordedPosition | null }) {
+export function createDevTable(game: GameRules<unknown>, options: Deal & { readonly carried: Carried | null; readonly bots: readonly number[]; readonly edited?: RecordedPosition | null; readonly maxStateBytes?: number }) {
   // What the last sitting of a campaign left this one, and what it was dealt; a new sitting replaces both. The host changes the bots' seats while a game is played.
   let { carried, bots } = options;
+  const { maxStateBytes = MAX_STATE_BYTES } = options;
   // Reloaded rules may no longer take an option the last deal chose, which is left out, so the rules still load.
   const refused: string[] = [];
   const takes = droppedInto(refused);
@@ -296,9 +317,9 @@ export function createDevTable(game: GameRules<unknown>, options: Deal & { reado
 
   // What each seat is offered and shown: in a world, worked out from the partitions it sees alone, as the platform does.
   const seen = (state: State<unknown>): Seen => {
-    if (game.world !== true) return { offers: choices(game, state), view: (audience) => view(game, state, audience as number) as { data: Json; derived: Json } };
+    if (game.world !== true) return { tooBig: null, offers: choices(game, state), view: (audience) => view(game, state, audience as number) as { data: Json; derived: Json } };
     const world = hosted(game, state);
-    return { offers: Object.fromEntries(Object.keys(state.steps).map((seat) => [seat, worldChoices(game, world.resident(Number(seat)), Number(seat))])), view: world.view };
+    return { tooBig: tooBigFor(game, state, world.partitions, maxStateBytes), offers: Object.fromEntries(Object.keys(state.steps).map((seat) => [seat, worldChoices(game, world.resident(Number(seat)), Number(seat))])), view: world.view };
   };
 
   const frame = (seat: number, { state, log }: Position, events: readonly Addressed<Json>[], { offers: seatOffers, view: viewFor }: Seen): SeatFrame => {
@@ -385,6 +406,7 @@ export function createDevTable(game: GameRules<unknown>, options: Deal & { reado
       scenario: deal.scenario ?? null,
       data: position.state.data as Json,
       hidden,
+      tooBig: sight.tooBig,
       ...(notice === '' ? {} : { notice }),
     };
   };
