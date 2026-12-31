@@ -29,7 +29,9 @@ export default defineConfig({
     // A run fails when a test leaves a file in the checkout that git neither tracks nor
     // ignores (#579): scripts/untracked-guard/guard.mjs says why and how to fix one. It also fails
     // when a test reads a repository file it does not link (#1504): scripts/reads-guard/global-setup.mjs.
-    globalSetup: ['scripts/untracked-guard/global-setup.mjs', 'scripts/reads-guard/global-setup.mjs'],
-    setupFiles: ['scripts/untracked-guard/after-each-file.mjs', 'scripts/reads-guard/record-reads.mjs'],
+    // The run gets a home folder of its own, and a test file refuses to run without it (#2256).
+    // First, so the guard below reads the same git settings, such as a global ignore list, throughout.
+    globalSetup: ['scripts/test-home/global-setup.mjs', 'scripts/untracked-guard/global-setup.mjs', 'scripts/reads-guard/global-setup.mjs'],
+    setupFiles: ['scripts/test-home/refuse-real-home.mjs', 'scripts/untracked-guard/after-each-file.mjs', 'scripts/reads-guard/record-reads.mjs'],
   },
 });

@@ -3,6 +3,7 @@ import { once } from 'node:events';
 import { existsSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { useTestHome } from './test-home/test-home.mjs';
 
 const SCRIPTS = dirname(fileURLToPath(import.meta.url));
 
@@ -34,8 +35,8 @@ export const browserScripts = () =>
     .filter((name) => name.endsWith('-browser.mjs'))
     .sort();
 
-export async function runUntilHung(args, { hung, stopGraceMs }) {
-  const child = spawn(process.execPath, args, { cwd: join(SCRIPTS, '..') });
+export async function runUntilHung(args, { hung, stopGraceMs, env = process.env }) {
+  const child = spawn(process.execPath, args, { cwd: join(SCRIPTS, '..'), env });
   let output = '';
   for (const stream of [child.stdout, child.stderr]) {
     stream.setEncoding('utf8');
@@ -161,7 +162,8 @@ async function loadFixtures(script) {
   try {
     await import('tsx');
     const { withBuiltStepped, withFixtureRealtime, withFixtureStepped, withMotionGraphics, withSite } = await import('../src/cli/commands/fixture-table.test-helper.ts');
-    return { withFixtureRealtime, withFixtureStepped, withBuiltStepped, withMotionGraphics, withSite };
+    const { withCleanupAfter } = await import('../src/cli/lib/command-build-dir.ts');
+    return { withCleanupAfter, withFixtureRealtime, withFixtureStepped, withBuiltStepped, withMotionGraphics, withSite };
   } catch (thrown) {
     console.error(
       'BoardSmith\'s packages cannot be found from this checkout, so the fixture game cannot be served.\n' +
@@ -220,14 +222,23 @@ export async function runBrowserRegression(run, body) {
   const serve = fixtureServer(run);
   sayWhereOnStop();
   const fixtures = await loadFixtures(run.script);
+  const launchers = await launchersFor(run);
   let code = 0;
-  for (const [engine, launch] of Object.entries(await launchersFor(run))) {
-    results.length = 0;
-    engineName = engine;
-    console.log(`\n${engine}:`);
-    const launchAs = run.actionPanel === 'never chosen' ? launch : withTheActionPanelOn(launch);
-    code = Math.max(code, await serve(fixtures, ({ hostUrl, fixture }) => body({ launch: launchAs, engine, hostUrl, fixture })));
-  }
+  const { restore } = useTestHome();
+  let served;
+  const driveEach = async () => {
+    for (const [engine, launch] of Object.entries(launchers)) {
+      results.length = 0;
+      engineName = engine;
+      console.log(`\n${engine}:`);
+      const launchAs = run.actionPanel === 'never chosen' ? launch : withTheActionPanelOn(launch);
+      served = serve(fixtures, ({ hostUrl, fixture }) => body({ launch: launchAs, engine, hostUrl, fixture }));
+      code = Math.max(code, await served);
+    }
+  };
+  // On a signal, a game's fixture stops its host and settles, and the host may write to its home until then. The others never settle.
+  const hostStopped = () => ((run.stepped ?? run.realtime) === undefined ? undefined : served?.catch(() => {}));
+  await fixtures.withCleanupAfter(restore, driveEach, hostStopped);
   process.exit(code);
 }
 
