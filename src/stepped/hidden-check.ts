@@ -265,7 +265,7 @@ function checkRandomGame<T>(game: GameRules<T>, options: { seats: number; watche
   }
 }
 
-/** What the game did next from a position, and how to do it again from a changed copy of that position. */
+// What the game did next from a position, and how to do it again from a changed copy of it.
 interface Step<T> {
   readonly after: Outcome<T>;
   again(variant: State<T>): Outcome<T> | null;
@@ -276,7 +276,7 @@ interface Step<T> {
 interface SeatChecks<T> {
   checkPosition(position: Position<T>, step: Step<T> | null): void;
   checkStart(state: State<T>, step: Step<T>): void;
-  /** Take the next step from a position; when it fails, a leak at that position is what to report, as it may be why. */
+  // Runs `next`; when it fails, a leak at the position is reported instead, as it may be why.
   leakFirst<R>(position: Position<T>, next: () => R): R;
 }
 
@@ -349,7 +349,6 @@ interface Position<T> {
 interface Clock<T> {
   readonly now: number | undefined;
   moved(wakes: Wakes, position: Position<T>): Position<T>;
-  /** Run the next wake from this position, naming what follows after `base`; null when none is pending. */
   idle(position: Position<T>, base: string): Position<T> | null;
 }
 
@@ -426,7 +425,7 @@ interface Run {
   readonly where: string;
 }
 
-/** A state that differs from another only in what a seat cannot see, with what was changed. */
+// A state that differs from another only in what a seat cannot see, with what was changed.
 interface Variant<T> {
   readonly what: string;
   readonly state: State<T>;
