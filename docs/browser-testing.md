@@ -40,7 +40,7 @@ node scripts/realtime-lobby-browser.mjs         # one, with its checks printed a
 `scripts/*-browser.mjs`, found by name, that runs the script and expects it to
 exit 0. A merge runs it as its `browser` step when the merge changes
 `src/ui/`, `src/stepped/ui/`, `src/cli/dev-host/`, `src/site/`, `docs/motion/`,
-a guide page with a motion graphic, `package.json`, `package-lock.json` or a file the browser suite
+a guide page with a motion graphic, `docs/getting-started.md` (whose game a script plays), `package.json`, `package-lock.json` or a file the browser suite
 runs: a browser script, `scripts/browser-harness.mjs`,
 `scripts/browser-regressions.browser-test.mjs`, `vitest.browser.config.ts` and
 the setup files it loads, and the CLI code and test helpers they load (the

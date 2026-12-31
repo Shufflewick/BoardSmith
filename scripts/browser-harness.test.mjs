@@ -131,7 +131,7 @@ describe('#358: a browser regression finds the packages where Node does', () => 
 });
 
 const guidePages = import.meta.glob('/docs/**/*.md', { query: '?raw', import: 'default', eager: true });
-// Every page that shows a motion graphic, each of which the suite opens.
+// The site's suite plays each motion graphic on the page that shows it.
 const filmPages = Object.keys(guidePages).filter((path) => guidePages[path].search(PLACE) !== -1).map((path) => path.slice(1));
 
 const inLibrary = (path) => /^src\/(?!cli\/|testing\/|site\/)/.test(path);
@@ -172,6 +172,8 @@ function browserSuiteFiles() {
     'src/cli/commands/init.ts', 'src/cli/commands/dev.ts', 'docs/motion/pages.mjs',
     // The suite's hand-run scripts import it from their source text.
     'src/cli/lib/config.ts',
+    // A browser script plays the rules this page writes out.
+    'docs/getting-started.md',
     ...filmPages,
   ];
   const found = new Set(['bin/boardsmith.js', 'src/cli/cli.ts']);
