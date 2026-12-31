@@ -11,6 +11,7 @@ import { BROWSER_SUITE_CONFIG } from '../src/cli/commands/test.ts';
 // Imported so `vitest run --changed` runs this file, which lists the suite through it, when it changes (#1375).
 import browserConfig from '../vitest.browser.config.ts';
 import policy from '../.agent-policy.json';
+import { PLACE } from '../docs/motion/films.ts';
 
 // Links the files this check reads, so `vitest run --changed` runs it when only one changes; nothing loads (#1504).
 import.meta.glob(['/src/testing/installed-modules.test-helper.ts', '/src/cli/spawn-cli.test-helper.ts']);
@@ -129,6 +130,10 @@ describe('#358: a browser regression finds the packages where Node does', () => 
   });
 });
 
+const guidePages = import.meta.glob('/docs/**/*.md', { query: '?raw', import: 'default', eager: true });
+// Every page that shows a motion graphic, each of which the suite opens.
+const filmPages = Object.keys(guidePages).filter((path) => guidePages[path].search(PLACE) !== -1).map((path) => path.slice(1));
+
 const inLibrary = (path) => /^src\/(?!cli\/|testing\/|site\/)/.test(path);
 
 // `import { type A }` still loads its module: verbatimModuleSyntax keeps it as `import {}`.
@@ -167,6 +172,7 @@ function browserSuiteFiles() {
     'src/cli/commands/init.ts', 'src/cli/commands/dev.ts', 'docs/motion/pages.mjs',
     // The suite's hand-run scripts import it from their source text.
     'src/cli/lib/config.ts',
+    ...filmPages,
   ];
   const found = new Set(['bin/boardsmith.js', 'src/cli/cli.ts']);
   const walk = (path) => {
@@ -184,7 +190,7 @@ describe('#533: every browser regression runs automatically', () => {
     const step = policy.merge.extraMergeSteps.find((s) => s.name === 'browser');
     expect(step).toMatchObject({ run: 'node bin/boardsmith.js test --browser' });
     const runsFor = (path) => new RegExp(step.whenChanged).test(path);
-    for (const path of ['src/ui/components/PlayShell.vue', 'src/stepped/ui/TablePage.vue', 'src/cli/dev-host/stepped-host-main.ts', 'scripts/ordered-list-browser.mjs', 'docs/motion/hidden-information.js', 'docs/getting-started.md', 'src/site/home.html', 'src/site/site.css']) {
+    for (const path of ['src/ui/components/PlayShell.vue', 'src/stepped/ui/TablePage.vue', 'src/cli/dev-host/stepped-host-main.ts', 'scripts/ordered-list-browser.mjs', 'docs/motion/hidden-information.js', 'docs/getting-started.md', 'docs/rules.md', 'package.json', 'package-lock.json', 'src/site/home.html', 'src/site/site.css']) {
       expect(runsFor(path), path).toBe(true);
     }
     const missing = browserSuiteFiles().filter((path) => !runsFor(path));

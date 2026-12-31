@@ -40,13 +40,14 @@ node scripts/realtime-lobby-browser.mjs         # one, with its checks printed a
 `scripts/*-browser.mjs`, found by name, that runs the script and expects it to
 exit 0. A merge runs it as its `browser` step when the merge changes
 `src/ui/`, `src/stepped/ui/`, `src/cli/dev-host/`, `src/site/`, `docs/motion/`,
-`docs/getting-started.md` or a file the browser suite runs: a browser script, `scripts/browser-harness.mjs`,
+a guide page with a motion graphic, `package.json`, `package-lock.json` or a file the browser suite
+runs: a browser script, `scripts/browser-harness.mjs`,
 `scripts/browser-regressions.browser-test.mjs`, `vitest.browser.config.ts` and
 the setup files it loads, and the CLI code and test helpers they load (the
 step's `whenChanged` list, #1409). That list is checked, not
 trusted: `scripts/browser-harness.test.mjs` walks the imports of those files and
-of the commands the suite runs, stopping at the rest of the library, and fails
-naming each file `whenChanged` leaves out (#1425). The checks a branch passes
+of the commands the suite runs, stopping at the rest of the library, finds the guide
+pages with a motion graphic, and fails naming each file `whenChanged` leaves out (#1425). The checks a branch passes
 before its merge do not run it, so run it by hand while working on those areas. A change to browser
 scripts alone runs only `scripts/browser-harness.test.mjs` before the merge, which
 checks the scripts without running them (#1425), so the merge's `browser` step
