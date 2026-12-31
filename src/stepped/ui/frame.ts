@@ -105,12 +105,12 @@ export function connectFrame(post: (message: FromPage) => void, { firstTurnTip: 
     undo: (request) => ask({ op: 'undo', payload: request }),
   };
   const roster = shallowRef<Roster | null>(null);
-  // Two guests can share a name, and one can be called "You" as the page calls its reader, so each is told apart by seat wherever the page names them.
+  // Two guests can share a name, and one can be called "You" as the page calls its reader, or "Sam (seat 2)" as it calls another, so each is told apart by seat wherever the page names them.
   const names = computed(() => {
-    const players = roster.value?.players ?? [];
+    const players = (roster.value?.players ?? []).map(({ seat: number, name }) => ({ number, name: name.trim() }));
     const sharing = new Map<string, number>();
     for (const { name } of players) sharing.set(name, (sharing.get(name) ?? 0) + 1);
-    return new Map(players.map(({ seat: number, name }) => [number, sharing.get(name)! > 1 || name.toLowerCase() === 'you' ? `${name} (seat ${number})` : name]));
+    return new Map(players.map(({ number, name }) => [number, sharing.get(name)! > 1 || /^you$|\(seat \d+\)$/i.test(name) ? `${name} (seat ${number})` : name]));
   });
   const seat = createSeat<GameRules<unknown>>(link, (number) => names.value.get(number));
   const log = shallowRef<readonly string[]>([]);

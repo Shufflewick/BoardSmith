@@ -362,6 +362,18 @@ describe('a player named "You"', () => {
   });
 });
 
+describe('names that would read alike on the page (#2270)', () => {
+  it.each([
+    [['Ivy', ' You '], ['Ivy', 'You (seat 2)']],
+    [['Sam', 'Sam '], ['Sam (seat 1)', 'Sam (seat 2)']],
+    [['You (seat 2)', 'You'], ['You (seat 2) (seat 1)', 'You (seat 2)']],
+  ])('tells %j apart by seat', (given, shown) => {
+    const page = connectFrame(() => {});
+    page.receive({ type: 'roster', viewer: 1, players: given.map((name, index) => ({ seat: index + 1, name })) });
+    expect([1, 2].map(page.seat.nameOf)).toEqual(shown);
+  });
+});
+
 describe("the time limit's deadline on a table page", () => {
   const gameState = (frame: ReturnType<typeof connectFrame>, timeLimit?: TimeLimit | null, ending: { winners: [] } | null = null) =>
     frame.receive({ type: 'game_state', view: { data: {}, derived: {}, offers: { step: 1, moves: [], first: {} } }, log: [], ending, timeLimit });
