@@ -737,14 +737,14 @@ export const game = rules.world({
   seats: 2,
   setup: () => ({ crates: { 1: '', 2: '' } }),
   moves: {
-    stack: rules.move({ label: 'Stack', who: () => [1, 2] }).apply(({ draft, seat }) => { draft.crates[seat] = 'c'.repeat(5 * 1024 * 1024); }),
+    stack: rules.move({ label: 'Stack', who: () => [1, 2] }).apply(({ draft, seat }) => { draft.crates[seat] += 'c'.repeat(5 * 1024 * 1024); }),
     wave: rules.move({ label: 'Wave', who: () => [1, 2] }).apply(() => {}),
   },
 });
 `;
 
 describe("boardsmith dev's table for a @boardsmith/engine/stepped world too big for the platform", () => {
-  it('sends the page the warning for a seat no page shows, and prints it once each time the world grows too big', async () => {
+  it('sends the page the warning for a seat no page shows, and prints it once each time the world becomes too big', async () => {
     const cwd = steppedProject({ 'src/rules/index.ts': cellarSource });
     const host = await startSteppedDevHost({ cwd, rulesPath: join(cwd, 'src', 'rules'), seats: 2, seed: 'test', carryStore: null, bots: [], palette: [] });
     hosts.push(host);
@@ -762,6 +762,9 @@ describe("boardsmith dev's table for a @boardsmith/engine/stepped world too big 
       await play(1, 'wave');
       expect(shown()).toMatchObject({ at: shown().moves.length, tooBig: warning });
       expect(printed.mock.calls).toEqual([[expect.stringContaining(warning)]]);
+      await play(2, 'stack');
+      expect(shown().tooBig).toContain('may take 20.00 MB');
+      expect(printed).toHaveBeenCalledTimes(1);
       const back = shown().moves.findIndex((step) => 'move' in step);
       await page.receive({ type: 'travel', to: back });
       expect(shown().tooBig).toBeNull();

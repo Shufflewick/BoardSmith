@@ -107,6 +107,8 @@ export class WorldBudget {
     const everySeat = this.total(shared, 0) > this.limit;
     const bytes = this.total(shared, everySeat ? 0 : (heaviest?.cost ?? 0));
     if (bytes <= this.limit) return null;
-    return `what ${everySeat ? 'every seat' : `seat ${heaviest!.seat}`} sees of the world may take ${formatBytes(bytes)}, over the ${formatBytes(this.limit)} the platform carries. For the game's developer: show each seat fewer or smaller partitions.`;
+    // Just over the limit, both sizes round to the same words.
+    const size = formatBytes(bytes) === formatBytes(this.limit) ? (count: number) => `${count.toLocaleString('en-US')} bytes` : formatBytes;
+    return `what ${everySeat ? 'every seat' : `seat ${heaviest!.seat}`} sees of the world may take ${size(bytes)}, over the ${size(this.limit)} the platform carries. For the game's developer: show each seat fewer or smaller partitions.`;
   }
 }

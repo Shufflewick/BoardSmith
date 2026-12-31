@@ -161,6 +161,10 @@ describe("the most a world's seat's call takes, summed over its partitions", () 
     expect(world.refusal({ ...engine, steps }, map(100), undefined)).toBeNull();
     expect(world.refusal({ ...engine, steps }, map(100), hand(2, 4096))).toBe("what seat 2 sees of the world may take 9.7 KB, over the 8.0 KB the platform carries. For the game's developer: show each seat fewer or smaller partitions.");
     expect(world.refusal({ ...engine, steps }, map(4096), hand(2, 100))).toBe("what every seat sees of the world may take 13.4 KB, over the 8.0 KB the platform carries. For the game's developer: show each seat fewer or smaller partitions.");
+    // One byte over reads the same as the limit once rounded, so both are told exactly.
+    const room = 8 * 1024 - world.total(map(100), 0);
+    expect(world.refusal({ ...engine, steps }, map(100), { seat: 2, cost: room })).toBeNull();
+    expect(world.refusal({ ...engine, steps }, map(100), { seat: 2, cost: room + 1 })).toMatch(/^what seat 2 sees of the world may take 8,193 bytes, over the 8,192 bytes the platform carries\./);
     expect(world.refusal({ ...engine, steps, random: 'r'.repeat(2000) }, map(100), undefined)).toMatch(/^what the game's rules keep beside its data would take 2,0\d\d bytes, over the 1,120 the platform keeps for it\./);
   });
 });

@@ -535,8 +535,9 @@ does not run is a referral.
 
 The platform also refuses a change that leaves any one seat seeing more of the world than it carries.
 Dev plays on, and warns under the bar and in the terminal: which seat, or every seat when what
-everyone sees is already too much, how much it may take and the limit. The warning goes when the
-table goes back to a move before it. To fix it, show each seat fewer or smaller partitions.
+everyone sees is already too much, how much it may take and the limit. The bar's warning lasts
+until no seat sees too much, whether by a later move, changed rules or going back in the move list.
+To fix it, show each seat fewer or smaller partitions.
 
 ## Testing
 
