@@ -32,4 +32,6 @@ export type { GrantContext, GrantRun, JoinContext, JoinRun, Referral, ReferralGr
 export { runsAt, wakes } from './clock.js';
 export type { Presence, PresenceChange, PresenceContext, PresenceRun, SetWake, Wake, WakeContext, WakeOptions, WakeRun, Wakes, WakeTypes, WorldClock } from './clock.js';
 export { audienceOf, changedPartitions, partitionsOf, residentState } from './partitions.js';
+export { WorldBudget } from './world-budget.js';
+export type { Audience, Heaviest, Partition } from './world-budget.js';
 export type { Board, Cell, Offset } from './grids.js';
