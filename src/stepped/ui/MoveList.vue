@@ -3,6 +3,7 @@ import { computed, useId } from 'vue';
 import type { Offer } from '../moves.js';
 import HelpTip from './HelpTip.vue';
 import MoveName from './MoveName.vue';
+import { withNames } from './seat-names.js';
 import { useSeat } from './seat.js';
 
 const props = defineProps<{
@@ -17,7 +18,7 @@ const idPrefix = useId();
 const row = (offer: Offer) => ({
   move: offer.move,
   name: props.named(offer.move, offer.label),
-  help: offer.prompt,
+  help: offer.prompt && withNames(offer.prompt, seat.nameOf),
   why: offer.available ? undefined : { id: `${idPrefix}-${offer.move}`, reason: offer.reason },
   tipped: Boolean(offer.prompt) || !offer.available,
   destructive: props.destructive.includes(offer.move),

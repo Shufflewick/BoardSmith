@@ -548,7 +548,9 @@ The host names the players. On Shufflewick a seat shows its player's name; `boar
 
 A board, `stats` or `details` names a seat as the page does with `seat.nameOf(2)`, as in `{{ seat.nameOf(data.turn) }} to play`, and follows the names as they change. A seat the host has not named, such as one of a large world's that nobody holds, is "Seat 2".
 
-The rules never know the names, so what they write says `Seat 2`, and the page shows the name in its place: in the message log, in a refusal, in the reason a move or an option is greyed, and in the words a game's `labels` give. It does so for `Seat` or `seat` and a number, when that seat has a name, so say "chair 3" or "row 3" for anything else the game numbers. An option shown by its own value is never changed.
+The rules never know the names, so what they write says `Seat 2`, and the page shows the name in its place: in a table game's message log, in a refusal, in the reason a move or an option is greyed, and in the words of moves and prompts, whether from the rules or a game's `labels`. It does so for `Seat` or `seat` and a number, when that seat has a name, so say "chair 3" or "row 3" for anything else the game numbers. Words between double quotes stay as written, so put a player's own words in them: `Seat ${seat} said "${picks.text}"`. An option shown by its own value is never changed.
+
+A world's message log keeps "Seat 2", because a world gives a seat somebody has left to the next player, who did not do what its older lines tell.
 
 The names are for display only. They give no seat any view or move: what a seat sees and may do comes from the table, as ever.
 

@@ -82,7 +82,7 @@ const deadlineOf = ({ timeLimit }: GameState): number | null => (timeLimit ? tim
 const viewOf = (state: GameState): TableView => (state.ending === null ? { ...state.view, deadline: deadlineOf(state) } : { data: state.view.data, derived: state.view.derived });
 
 /** A seat whose table is the host page, reached by posting it messages. */
-export function connectFrame(post: (message: FromPage) => void, tip?: FirstTurnTip): Frame {
+export function connectFrame(post: (message: FromPage) => void, { firstTurnTip: tip, world }: Pick<PageOptions, 'firstTurnTip' | 'world'> = {}): Frame {
   const waiting = new Map<string, { readonly resolve: (answer: Answer<{ readonly next?: unknown }>) => void; readonly reject: (lost: Error) => void }>();
   const nextId = requestIds();
   const ask = (request: TableRequest) =>
@@ -124,7 +124,11 @@ export function connectFrame(post: (message: FromPage) => void, tip?: FirstTurnT
   watch(playback, tellPlayback, { flush: 'sync' });
   // The log as it was when a playback began, so it does not tell what the board has yet to show.
   const heldLog = shallowRef<readonly string[] | null>(null);
-  const shownLog = computed(() => (heldLog.value ?? log.value).map((line) => withNames(line, seat.nameOf)));
+  // A world gives a seat somebody left to somebody else, so the roster cannot say who a line was about.
+  const shownLog = computed(() => {
+    const lines = heldLog.value ?? log.value;
+    return world ? lines : lines.map((line) => withNames(line, seat.nameOf));
+  });
   const heldAwaiting = shallowRef<readonly number[] | null>(null);
   watch(() => seat.holding !== null, (held) => {
     heldLog.value = held ? log.value : null;
@@ -230,13 +234,14 @@ export interface PageOptions {
   readonly ui?: UiModule;
   readonly firstTurnTip?: FirstTurnTip;
   readonly marksWaiting?: false;
+  readonly world?: true;
 }
 
 /** Mount the table page on what `post` reaches: what the game's src/ui/index.ts defines, if it has one, in BoardSmith's shell with the Action Panel, the players and the message log, marking the seats the table waits on unless marksWaiting is false. */
 export function mountPage(target: string | Element, options: PageOptions & { readonly stateView?: boolean }, post: (message: FromPage) => void): Frame {
   const ui: AnyTableUi | undefined = options.ui && definedUi(options.ui);
   applyTheme();
-  const frame = connectFrame(post, options.firstTurnTip);
+  const frame = connectFrame(post, options);
   createApp(TablePage, { frame, ui, marksWaiting: options.marksWaiting !== false, stateView: options.stateView === true }).mount(target);
   return frame;
 }

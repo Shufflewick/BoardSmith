@@ -20,16 +20,16 @@ function optionWords(drawn: DrawnTable | undefined, move: string, pick: string, 
 
 // The one place a move, a prompt and an option get their words, so the Action Panel and the table never word one two ways. The move being made is worded from the view its picks were made against, which the seat keeps until the table has checked them against a newer one.
 export function wordingOf(seat: Seat<unknown>, labels: () => PanelLabels | undefined, names: (seat: number) => string) {
-  const named = (label: string | undefined): string | undefined => (label === undefined ? undefined : withNames(label, names));
   return {
-    move: (move: string, label: string, view: unknown = seat.view): string => named(labels()?.move?.({ move, view } as never)) ?? label,
+    move: (move: string, label: string, view: unknown = seat.view): string => withNames(labels()?.move?.({ move, view } as never) ?? label, names),
     prompt: (): string => {
       const { move, picks, next, view } = seat.making!;
-      return named(labels()?.prompt?.({ move, pick: next.name, picks, view } as never)) ?? next.prompt ?? next.name;
+      return withNames(labels()?.prompt?.({ move, pick: next.name, picks, view } as never) ?? next.prompt ?? next.name, names);
     },
     option: (option: Json): string => {
       const { move, picks, next, view } = seat.making!;
-      return named(labels()?.option?.({ move, pick: next.name, option, picks, view } as never)) ?? optionWords(seat.table?.named, move, next.name, option, names);
+      const label = labels()?.option?.({ move, pick: next.name, option, picks, view } as never);
+      return label === undefined ? optionWords(seat.table?.named, move, next.name, option, names) : withNames(label, names);
     },
   };
 }

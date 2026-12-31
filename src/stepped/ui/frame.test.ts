@@ -50,7 +50,7 @@ function hostPage(first: State<unknown>, unreachable: (request: Extract<FromPage
     if (options.movesEnd === true) frame.receive({ type: 'game_state', view: { data: {}, derived: {} }, log: [], ending: { winners: [1] } });
     else showState();
     reply({ ok: true });
-  }, options.tip);
+  }, { firstTurnTip: options.tip });
   const showState = (canUndo = true) =>
     frame.receive(sent({ type: 'game_state', view: { ...view(checkers as never, state, 1), offers: choices(checkers as never, state)[1], canUndo } as ShownView, log: ['Seat 1 moved.'], ending: null }));
   return { frame, posted, showState };
@@ -293,7 +293,7 @@ describe("the game's first-turn tip on a table page", () => {
     const { wrapper } = seated();
     await flushPromises();
     await wrapper.get('[data-testid="bs-first-turn-tip"] button').trigger('click');
-    const reworded = connectFrame(() => {}, { ...tip, text: 'Kings move both ways.' });
+    const reworded = connectFrame(() => {}, { firstTurnTip: { ...tip, text: 'Kings move both ways.' } });
     reworded.receive({ type: 'roster', viewer: 1, players });
     expect(reworded.firstTurnTip).toBe('Kings move both ways.');
   });
@@ -328,6 +328,17 @@ describe("the game's first-turn tip on a table page", () => {
     const own = seated();
     await flushPromises();
     expect(shownTip(own.wrapper).text()).toContain('Jump a piece to take it.');
+  });
+});
+
+describe('the message log of a world', () => {
+  it('names nobody, so what one player did is never put down to whoever holds the seat next (#2264)', () => {
+    const page = connectFrame(() => {}, { world: true });
+    const roster = (name: string) => page.receive({ type: 'roster', viewer: 1, players: [{ seat: 1, name: 'Ivy' }, { seat: 2, name }] });
+    roster('Rook');
+    page.receive({ type: 'game_state', view: { data: {}, derived: {} }, log: ['Seat 2 stole the crown.'], ending: null });
+    roster('Wren');
+    expect([page.log, page.seat.nameOf(2)]).toEqual([['Seat 2 stole the crown.'], 'Wren']);
   });
 });
 

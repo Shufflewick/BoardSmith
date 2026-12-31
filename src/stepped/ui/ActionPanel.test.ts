@@ -466,6 +466,27 @@ describe('the action panel', () => {
     wrapper.unmount();
   });
 
+  it("puts players' names in a move's own label, tip and prompt (#2264)", async () => {
+    const giving = letters.game({
+      name: 'Giving',
+      players: { min: 2, max: 2 },
+      setup: () => ({ shown: ['x'], kept: '' }),
+      moves: { give: letters.move({ label: 'Give to seat 2', prompt: 'Seat 2 keeps it.', who: () => 1 }).choose('letter', ({ state }) => state.shown, { prompt: 'What does Seat 2 get?' }).apply(() => {}) },
+    });
+    const opening = start(giving, { seed: 'giving', seats: 2 }).state;
+    const seat = createSeat<typeof giving>(
+      { nextPick: () => Promise.reject(new Error('unused')), play: () => Promise.reject(new Error('unused')), undo: () => Promise.reject(new Error('unused')) },
+      () => 'Ivy',
+    );
+    await seat.show(sent({ ...view(giving, opening, 1), offers: choices(giving, opening)[1] }) as TableView);
+    const wrapper = mount(defineComponent({ setup: () => (provideSeat(seat), () => h(ActionPanel)) }), { attachTo: document.body });
+    expect(document.body.textContent).toContain('Ivy keeps it.');
+    await wrapper.findAll('button').find((found) => found.text() === 'Give to Ivy')!.trigger('click');
+    await flushPromises();
+    expect(wrapper.get('.bs-stepped-panel__prompt').text()).toBe('Give to Ivy: What does Ivy get?');
+    wrapper.unmount();
+  });
+
   it('greys an option the rules say is unavailable, in its place, reads its reason with it, and shows the reason when it is pressed instead of picking it', async () => {
     const { game, wrapper, press } = await panelOn(table(walking, start(walking, { seed: 'walking', seats: 1 }).state));
     await press('Walk');

@@ -623,6 +623,15 @@ describe("the table page's log", () => {
     expect(lines()).toEqual(['Seats 1 and 2 drew.', 'Round 3: Wren won.', "Seat 2 asks Seat 12 for Ivy's sevens."]);
   });
 
+  it('leaves words a line quotes as the player wrote them (#2264)', async () => {
+    const host = hostPage();
+    const wrapper = table(host);
+    host.roster(1);
+    host.receive({ type: 'game_state', view: { data: {}, derived: {} }, log: ['Seat 1 told seat 2: "I saved seat 2 a chair."', 'Seat 2 answered “Not seat 1 again”.'], ending: null });
+    await flushPromises();
+    expect(wrapper.findAll('[aria-label="Message log"] li').map((line) => line.text())).toEqual(['Rook answered “Not seat 1 again”.', 'Ivy told Rook: "I saved seat 2 a chair."']);
+  });
+
   it('lists the newest line first and keeps each line in its own element when another arrives', async () => {
     const host = hostPage();
     const wrapper = table(host);
