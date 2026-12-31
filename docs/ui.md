@@ -160,7 +160,7 @@ The board needs only the game's type, so import it with `type`: `import type { g
 | Member | What it is for |
 |---|---|
 | `view` | What this seat sees now: `{ data, derived }`, typed from the rules. `null` until the table first shows the seat. Read it with `seat.view?.data`. |
-| `nameOf(seat)` | What the page calls a seat, for a board to write in place of "Seat 2": its player's name, "Sam (seat 2)" for one of two players who share a name, or "Seat 2" for a seat the host has not named. See [The players](#the-players). |
+| `nameOf(seat)` | What the page calls a seat, for a board to write in place of "Seat 2": its player's name, "Sam (seat 2)" for one of two players who share a name, "You (seat 2)" for a player called "You", or "Seat 2" for a seat the host has not named. See [The players](#the-players). |
 | `moves` | The seat's moves now, as the panel lists them: `move`, `label`, `prompt`, `group`, `order`, `available`, and `reason` when not available. |
 | `making` | The move in progress, or `null`: its `move`, `label`, `picks` so far, `next` (the pick it needs next), `view` (the view the table last checked the picks against, to word them from until it checks them against a newer one), `path` (squares of a path so far) and `marked` (options marked so far for a pick of several). |
 | `choices` | The options of the next pick still open. While a path is built, only the options that continue it. |
@@ -545,7 +545,7 @@ Before you launch, hand a real phone running the game to five players who do not
 
 ## The players
 
-The host names the players. On Shufflewick a seat shows its player's name; `boardsmith dev` names each seat by its number ("Seat 2", "Seat 2 (bot)" for a seat its bots play), and a tutorial names its seats the same way. A seat's token is drawn in its colour, `--bsg-seat-N`, read again when the theme or the light and dark scheme changes; a seat past those the theme colours gets the accent colour, and its token's shape and initial still tell it apart. Two players with the same name are told apart by seat wherever the page names them ("Sam (seat 2)"). A spectator's page marks no seat as theirs. In a world the cards list the seats the world holds now, and change as players join and leave.
+The host names the players. On Shufflewick a seat shows its player's name; `boardsmith dev` names each seat by its number ("Seat 2", "Seat 2 (bot)" for a seat its bots play), and a tutorial names its seats the same way. A seat's token is drawn in its colour, `--bsg-seat-N`, read again when the theme or the light and dark scheme changes; a seat past those the theme colours gets the accent colour, and its token's shape and initial still tell it apart. Two players with the same name are told apart by seat wherever the page names them ("Sam (seat 2)"), and so is a player called "You", so a board can call its reader "You". A spectator's page marks no seat as theirs. In a world the cards list the seats the world holds now, and change as players join and leave.
 
 A board, `stats` or `details` names a seat as the page does with `seat.nameOf(2)`, as in `{{ seat.nameOf(data.turn) }} to play`, and follows the names as they change. A seat the host has not named, such as one of a large world's that nobody holds, is "Seat 2".
 
