@@ -20,9 +20,11 @@ function wranglerIs(name: string, settings: Record<string, string>, args: string
   writeFileSync(join(bin, 'wrangler'), `#!/usr/bin/env node
 const { deepStrictEqual } = require('node:assert');
 const { realpathSync } = require('node:fs');
+const { dirname } = require('node:path');
 const { WRANGLER_LOG_PATH, ...settings } = Object.fromEntries(Object.entries(process.env).filter(([name]) => /^(CLOUDFLARE|CF|WRANGLER)_/.test(name)));
 deepStrictEqual(settings, ${JSON.stringify(settings)});
 deepStrictEqual(realpathSync(WRANGLER_LOG_PATH), '/dev/null');
+deepStrictEqual(process.cwd(), realpathSync(dirname(WRANGLER_LOG_PATH)));
 deepStrictEqual(process.argv.slice(2), ${JSON.stringify([...args, '--env-file=/dev/null'])});
 ${then}
 `, { mode: 0o755 });
@@ -58,7 +60,7 @@ describe.skipIf(WINDOWS)("wrangler's login", () => {
     vi.stubEnv('XDG_CONFIG_HOME', '/where/wrangler/keeps/it');
     wranglerIs('signed-in', {}, TOKEN, `deepStrictEqual(process.env.XDG_CONFIG_HOME, '/where/wrangler/keeps/it');\n${PRINTS_TOKEN}`);
     const { api, asked } = await cloudflare([{ name: 'example.com', account: { id: 'another' } }, { name: HOST, account: { id: account } }]);
-    const signedIn = await signIn(root, api);
+    const signedIn = await signIn(api);
     expect(signedIn.account).toBe(account);
     await signedIn.send('/r2/buckets');
     expect(asked.at(-1)).toBe(`/accounts/${account}/r2/buckets`);
@@ -67,22 +69,22 @@ describe.skipIf(WINDOWS)("wrangler's login", () => {
   it('that is missing, or cannot see the site, is refused with what to do, and never repeated', async () => {
     const { api } = await cloudflare([]);
     wranglerIs('cannot-see', {}, TOKEN, PRINTS_TOKEN);
-    const cannotSee = await rejectionMessage(signIn(root, api));
+    const cannotSee = await rejectionMessage(signIn(api));
     expect(cannotSee).toMatch(/cannot see boardsmith\.dev.*wrangler login/);
     expect(cannotSee).not.toContain('wranglers-token');
 
     wranglerIs('signed-out', {}, TOKEN, `${PRINTS_TOKEN} console.error('Not logged in.'); process.exit(1);`);
-    const signedOut = await rejectionMessage(signIn(root, api));
+    const signedOut = await rejectionMessage(signIn(api));
     expect(signedOut).toMatch(/Nothing was made public.*Not logged in\./s);
     expect(signedOut).not.toContain('wranglers-token');
   });
 
-  it('deploys the site to that account, whose ID is left out of what wrangler says', async () => {
-    const deploy = ['deploy', '--config', join('src', 'site', 'wrangler.json')];
+  it('deploys the site to that account, and leaves every account ID out of what wrangler says', async () => {
+    const deploy = ['deploy', '--strict', '--config', join(root, 'src', 'site', 'wrangler.json')];
     const said: string[] = [];
-    wranglerIs('deploys', { CLOUDFLARE_ACCOUNT_ID: account }, deploy, `console.log('Uploaded'); console.error('/accounts/${account}/workers');`);
+    wranglerIs('deploys', { CLOUDFLARE_ACCOUNT_ID: account }, deploy, `console.log('Uploaded'); console.error('/accounts/${account}/workers', 'fedcba9876543210fedcba9876543210');`);
     await deployWorker(root, { account }, (line) => said.push(line));
-    expect(said.sort()).toEqual(['/accounts/<account>/workers', 'Uploaded']);
+    expect(said.sort()).toEqual(['/accounts/<account>/workers <account>', 'Uploaded']);
 
     wranglerIs('fails', { CLOUDFLARE_ACCOUNT_ID: account }, deploy, `console.error('/accounts/${account} failed'); process.exit(1);`);
     expect(await rejectionMessage(deployWorker(root, { account }, (line) => said.push(line)))).toMatch(/stopped with code 1/);

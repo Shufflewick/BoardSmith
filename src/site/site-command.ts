@@ -105,7 +105,7 @@ export async function deploySiteCommand(named: string | undefined): Promise<void
     named,
     ask: askOwner(),
     say: console.log,
-    open: () => signIn(root),
+    open: () => signIn(),
     check: async (cloudflare) => {
       await requireFree(cloudflare);
       await buildSite(root, builtSite(root));

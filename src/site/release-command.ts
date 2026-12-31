@@ -64,6 +64,6 @@ export async function releaseCommand(named: string | undefined, options: { to?: 
     to: options.to === undefined ? undefined : resolveUserPath(root, options.to),
     ask: askOwner(),
     say: console.log,
-    bucket: async () => addToBucket(await signIn(root)),
+    bucket: async () => addToBucket(await signIn()),
   });
 }
