@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // A real-time game that ends names its winners on every page, hides a phone's touch controls, and tells the host (#1991, #1992).
-import { assert, check, runBrowserRegression, setPhoneMenu, summarise, waitUntil } from './browser-harness.mjs';
+import { assert, assertLongNameWhole, check, runBrowserRegression, setPhoneMenu, summarise, waitUntil } from './browser-harness.mjs';
 
 // The scaffold's game and page, but the game ends as soon as a cell is painted, won by the seat that painted it.
 const rules = `import { realtimeGame as scaffolded, type PaintState } from '../rules/index.js';
@@ -59,6 +59,10 @@ await runBrowserRegression({
         await waitUntil(() => status(page).textContent(), (text) => text === 'Game over. Seat 1 wins.');
         assert(await page.frameLocator('iframe').locator('[data-bs-control]').count() === 0, 'a page still offers controls after the game ended');
       }
+    });
+
+    await check("a winner's long name is whole on both pages, so its seat still tells it from another like it (#2271)", async () => {
+      for (const page of [host, guest]) await assertLongNameWhole(status(page));
     });
 
     await check('the phone hides its touch controls, keeps room for its list, and still offers the choice of hand', async () => {

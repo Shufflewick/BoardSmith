@@ -17,6 +17,7 @@ import {
 } from './protocol.js';
 import type { FromHost, SeatNames } from '../ui/host/format.js';
 import { joinHost, requestIds, type Host } from '../ui/host/join.js';
+import { namesBySeat } from '../ui/seat-display.js';
 
 /** How long the page waits before each try to reach the relay again after losing it; after the last it keeps trying at the last. */
 export const RECONNECT_DELAYS_MS = [250, 500, 1000, 2000, 4000, 8000] as const;
@@ -33,7 +34,7 @@ export interface RealtimeView<State> {
   readonly alpha: number;
   readonly seat: number | null;
   readonly seats: number;
-  /** Each seat's player name, seat 1 first, as the page's host names them; "Seat N" for a seat it does not name. */
+  /** Each seat's player name, seat 1 first, as the page's host names them, with the seat for players who share one or are called "You"; "Seat N" for a seat it does not name. */
   readonly names: readonly string[];
   /** The seats bots played on the last step, in seat order. A page whose own seat is among them sends no input. */
   readonly bots: readonly number[];
@@ -366,7 +367,8 @@ function seatNames(match: MatchIdentity, named: SeatNames | null): readonly stri
       `The host gave names for ${named.length} seats, but match ${match.id} has ${match.seats}. A host names every seat of the match, in seat order, or none.`,
     );
   }
-  return Array.from({ length: match.seats }, (_, index) => named?.[index] ?? `Seat ${index + 1}`);
+  const names = namesBySeat((named ?? []).flatMap((name, index) => (name === null ? [] : [{ seat: index + 1, name }])));
+  return Array.from({ length: match.seats }, (_, index) => names.get(index + 1) ?? `Seat ${index + 1}`);
 }
 
 const BASE_WORDING = {

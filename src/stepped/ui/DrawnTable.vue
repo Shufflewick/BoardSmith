@@ -170,11 +170,9 @@ watchEffect((onCleanup) => {
 .bs-table__place h3 {
   max-width: 9rem;
   margin: 0;
-  overflow: hidden;
   font-size: var(--bsg-text-sm);
   font-weight: 600;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 .bs-table__held {

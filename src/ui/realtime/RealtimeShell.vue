@@ -317,6 +317,7 @@ onUnmounted(() => {
   margin: 0;
   background: var(--bsg-surface);
   color: var(--bsg-ink);
+  overflow-wrap: anywhere;
 }
 
 .realtime-shell__notice:not(:empty) {

@@ -792,6 +792,11 @@ describe('RealtimeShell under a host: its names (#2012) and its bar (#2085)', ()
     expect(shell.get('[data-testid="bs-realtime-status"]').text()).toBe(said);
   });
 
+  it('tells a winner called "You" from the reader by seat, in the ending line as in the list (#2271)', async () => {
+    const shell = await hosted(['Ada', 'You'], { ...shove, outcome: () => ({ winners: [2] }) });
+    expect([names(shell), shell.get('[data-testid="bs-realtime-status"]').text()]).toEqual([['Ada', 'You (seat 2)'], 'Game over. You (seat 2) wins.']);
+  });
+
   it('says the connection the host reports beside the game\'s own status, where a screen reader hears it with the phone menu open (#2146)', async () => {
     const viewport = fakeViewport({ width: 390, height: 844 });
     try {

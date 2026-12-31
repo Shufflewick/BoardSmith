@@ -294,9 +294,7 @@ defineSlots<{
 
 .player-name {
   font-weight: 700;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  overflow-wrap: anywhere;
 }
 
 .you-badge {
