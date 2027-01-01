@@ -60,11 +60,12 @@ const [mended, broken, worsened, untested] = WINDOWS ? [] : await tryCommands();
 
 const cloudflare: Cloudflare = { account: 'account', send: async () => new Response() };
 
-async function deploy({ named, answer, check = async () => {} }: { named?: string; answer?: string; check?: () => Promise<void> }) {
+async function deploy({ named, answer, merged = async () => 'the commit', check = async () => {} }: { named?: string; answer?: string; merged?: () => Promise<string>; check?: () => Promise<void> }) {
   const did: string[] = [];
   const error = await deploySite({
     named,
     ask: answer === undefined ? undefined : async () => (did.push('asked'), answer),
+    merged,
     say: (line) => did.push(/makes boardsmith\.dev public/.test(line) ? 'said it is public' : 'said it checks'),
     open: async () => (did.push('signed in'), cloudflare),
     check: async (using) => {
@@ -100,6 +101,16 @@ describe('boardsmith site deploy', () => {
     const { did, error } = await deploy({ named: 'boardsmith.dev', check: async () => { throw new Error('init failed'); } });
     expect(did).not.toContain('uploaded');
     expect(error).toBe('init failed');
+  });
+
+  it.each([
+    ['has changes', async () => { throw new Error('uncommitted changes'); }, 'uncommitted changes'],
+    ['is at another commit, even a merged one', async () => 'another commit', /^Nothing was deployed\. This checkout moved to another commit/],
+  ])('deploys nothing when the checkout %s once its check is done (#2269)', async (_, after, why) => {
+    let checked = false;
+    const { did, error } = await deploy({ named: 'boardsmith.dev', merged: async () => (checked ? after() : 'the commit'), check: async () => { checked = true; } });
+    expect(did.at(-1)).toBe('checked');
+    expect(error).toMatch(why);
   });
 
   it('refuses before a first release, whose absence would break the home page', async () => {

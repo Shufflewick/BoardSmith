@@ -1,6 +1,7 @@
 // Writes a self-contained page for each film, and two with all of them: review.html, and thread.html for showing inside another page. Run: node docs/motion/pages.mjs <folder>
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { loadFilms } from './films.ts';
 
 const [folder] = process.argv.slice(2);
@@ -10,7 +11,7 @@ if (folder === undefined) {
 }
 const read = (name) => readFileSync(new URL(name, import.meta.url), 'utf8').trimEnd();
 
-const { films, figures, css } = loadFilms();
+const { films, figures, css } = loadFilms(fileURLToPath(new URL('../..', import.meta.url)));
 
 const page = (title, shown, { heading = '', frame }) => `<!doctype html>
 <html lang="en" class="motion">

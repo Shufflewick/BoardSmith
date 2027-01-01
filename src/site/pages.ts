@@ -104,7 +104,7 @@ function homePage(root: string, films: Films): string {
 }
 
 export async function buildSite(root: string, out: string): Promise<void> {
-  const films = loadFilms();
+  const films = loadFilms(root);
   const files = (await unignoredFiles(root)).flatMap((path) => /^docs\/(.+\.md)$/.exec(path)?.[1] ?? []).sort();
   const index = readDoc(root, INDEX);
   // The docs' own index sets the order. A page it leaves out comes after the ones it lists.

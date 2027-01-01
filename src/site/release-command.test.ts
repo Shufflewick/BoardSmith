@@ -98,8 +98,8 @@ describe('what may be released or deployed', () => {
   git(root, 'clone', '-q', '--bare', plain, origin);
   git(plain, 'remote', 'add', 'origin', origin);
 
-  it('is only main as origin has it, with nothing uncommitted', async () => {
-    await expect(requireMerged(plain)).resolves.toBeUndefined();
+  it('is only main as origin has it, with nothing uncommitted, and says which commit that is', async () => {
+    expect(await requireMerged(plain)).toBe(String(git(plain, 'rev-parse', 'main')));
 
     writeFileSync(join(plain, 'draft.md'), 'not yet');
     git(plain, 'config', 'status.showUntrackedFiles', 'no');

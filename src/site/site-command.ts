@@ -82,36 +82,39 @@ export async function requireStartCommands(site: string, releases: Releases): Pr
 export interface DeployRun {
   readonly named: string | undefined;
   readonly ask: Ask | undefined;
+  readonly merged: () => Promise<string>;
   readonly say: (line: string) => void;
   readonly open: () => Promise<Cloudflare>;
   readonly check: (cloudflare: Cloudflare) => Promise<void>;
   readonly upload: (cloudflare: Cloudflare) => Promise<void>;
 }
 
-export async function deploySite({ named, ask, say, open, check, upload }: DeployRun): Promise<void> {
+export async function deploySite({ named, ask, merged, say, open, check, upload }: DeployRun): Promise<void> {
+  const commit = await merged();
   say(`Deploying makes ${HOST} public: the home page, the docs, and every version of BoardSmith that has been released.\n`);
   await requireYes('boardsmith site deploy', HOST, named, ask);
   const cloudflare = await open();
   say('Building the site and running the home page\'s commands against a private copy of it...');
   await check(cloudflare);
+  // The check takes minutes, and the upload reads the checkout again.
+  if ((await merged()) !== commit) throw new Error('Nothing was deployed. This checkout moved to another commit while the site was being checked. Run this again.');
   await upload(cloudflare);
 }
 
 export async function deploySiteCommand(named: string | undefined): Promise<void> {
   const root = process.cwd();
   validateRepoRoot(root);
-  await requireMerged(root);
-  const settings = siteSettings(root);
   await deploySite({
     named,
     ask: askOwner(),
+    merged: () => requireMerged(root),
     say: console.log,
     open: () => signIn(),
     check: async (cloudflare) => {
-      await requireFree(settings, cloudflare);
+      await requireFree(siteSettings(root), cloudflare);
       await buildSite(root, builtSite(root));
       await requireStartCommands(builtSite(root), bucketReleases(cloudflare));
     },
-    upload: (cloudflare) => deployWorker(settings, cloudflare, console.log),
+    upload: (cloudflare) => deployWorker(siteSettings(root), cloudflare, console.log),
   });
 }

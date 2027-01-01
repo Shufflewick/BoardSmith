@@ -18,12 +18,13 @@ export interface ReleaseRun {
   readonly bucket: () => Promise<AddFile>;
 }
 
-// What goes public is what was reviewed and merged, never this checkout's own state.
-export async function requireMerged(root: string): Promise<void> {
+// What goes public is what was reviewed and merged, never this checkout's own state. Gives the commit it is at.
+export async function requireMerged(root: string): Promise<string> {
   if ((await gitOutput(root, ['status', '--porcelain', '--untracked-files=all'])).trim() !== '') throw new Error('This checkout has uncommitted changes. Commit and merge them, or set them aside, then run this again.');
   await gitOutput(root, ['fetch', '--quiet', 'origin', 'main']);
-  const [here, main] = await Promise.all(['HEAD', 'FETCH_HEAD'].map((ref) => gitOutput(root, ['rev-parse', ref])));
+  const [here, main] = await Promise.all([gitOutput(root, ['rev-parse', 'HEAD']), gitOutput(root, ['rev-parse', 'FETCH_HEAD'])]);
   if (here !== main) throw new Error("This checkout is not at origin's main. Run `git checkout main` and `git pull`, then run this again.");
+  return here;
 }
 
 function describe({ version, files, tarball }: Release): string {
