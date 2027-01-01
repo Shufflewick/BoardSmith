@@ -11,7 +11,7 @@ const FROM_PAGE: Examples<FromPage> = {
   request: [
     { type: 'request', requestId: 'r1', op: 'nextPick', payload: { move: 'roll', picks: {} } },
     { type: 'request', requestId: 'r2', op: 'play', payload: { move: 'roll', picks: { dice: 2 }, step: 3 } },
-    { type: 'request', requestId: 'r3', op: 'undo', payload: { step: 4 } },
+    { type: 'request', requestId: 'r3', viewer: 2, op: 'undo', payload: { step: 4 } },
   ],
   playback: [{ type: 'playback', holding: true, playing: true, eventsId: 2 }, { type: 'playback', holding: false, playing: false }],
   game_over_shown: [{ type: 'game_over_shown' }],

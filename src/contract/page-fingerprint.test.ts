@@ -17,7 +17,7 @@ const refusing = (read: PageWire['readFromHost']) => (data: unknown) => {
 describe('the page format fingerprint (#2229)', () => {
   it.each([
     ['the message types change', pageFingerprint(wire, 'other message types')],
-    ['the version changes', fingerprintOf({ PAGE_FORMAT_VERSION: wire.PAGE_FORMAT_VERSION + 1 as 2 })],
+    ['the version changes', fingerprintOf({ PAGE_FORMAT_VERSION: wire.PAGE_FORMAT_VERSION + 1 as typeof wire.PAGE_FORMAT_VERSION })],
     ['a constant both sides share changes', fingerprintOf({ THEME_TOKEN: /^--[a-z]+$/ })],
     ['a message is posted under another field', fingerprintOf({ posted: ((message: object) => ({ source: 'boardsmith', ...message })) as never })],
     ['the host passes over a message it read', fingerprintOf({ readFromPage: (data) => ((data as { type?: string } | null)?.type === 'solo_failed' ? null : wire.readFromPage(data)) })],

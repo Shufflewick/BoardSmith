@@ -52,7 +52,8 @@ seats four, `--no-open` opens no tab, and `--port <number>` picks the port.
 ### Whose seat a tab plays
 
 The tab follows whose turn it is: it plays whichever seat the game awaits, never a
-bot's, so you can play every seat in it. An address with `?seat=2` stops it on one seat, so two tabs at `?seat=1`
+bot's, so you can play every seat in it. Your board stays on the page as the seat changes (see
+[Animations](./ui.md#animations)). An address with `?seat=2` stops it on one seat, so two tabs at `?seat=1`
 and `?seat=2` play each other, and the seat menu's "Follow whose turn it is"
 starts following again. Choosing a seat in the seat menu at the left of the bar,
 or switching "Follow whose turn it is" off, keeps the tab on that seat. In a game with a

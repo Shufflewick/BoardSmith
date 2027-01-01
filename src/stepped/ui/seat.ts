@@ -117,7 +117,7 @@ export interface Seat<G> {
   hold(reason: string, playback: PromiseLike<unknown>, options?: { readonly open?: readonly MoveName<G>[] }): void;
   /** End every playback's hold, as the page does when the board cannot be drawn. */
   release(): void;
-  /** Used by the page, not by a board: drop the move being made and why the last thing was refused, as when the page shows another viewer. */
+  /** Used by the page, not by a board, as it turns to another viewer: drop the move being made, why the last thing was refused, and whatever answers are still to come. */
   reset(): void;
   /** Start a move by name, as the action panel does. */
   start(move: MoveName<G>): Promise<void>;
@@ -251,6 +251,8 @@ export function createSeat<G>(link: TableLink, named?: (seat: number) => string 
   let shows = 0;
   // The step a play went out at, until the table refuses it, cannot be reached, or shows a later step.
   let sentAt: number | undefined;
+  // Bumped as the page turns to another viewer, whom an answer owed to the one before tells nothing.
+  let viewer = 0;
 
   const said = (reason: string): string => withNames(reason, nameOf);
   // What the table offers, which a playback greys in `moves` without changing.
@@ -296,17 +298,18 @@ export function createSeat<G>(link: TableLink, named?: (seat: number) => string 
     const was = making.value;
     making.value = null;
     turn += 1;
-    const [asked, at] = [turn, step()!];
+    const [asked, at, by] = [turn, step()!, viewer];
     sentAt = at;
     const unsent = () => {
       if (sentAt === at) sentAt = undefined;
     };
     try {
       const answer = await link.play({ move: begun.move, picks, step: at });
-      if (answer.ok) return;
+      if (answer.ok || by !== viewer) return;
       unsent();
       error.value = answer.reason;
     } catch {
+      if (by !== viewer) return;
       unsent();
       if (step() !== at) return;
       if (asked === turn && !closes(begun.move)) making.value = was === null ? null : putBack(was, begun, picks);
@@ -424,13 +427,13 @@ export function createSeat<G>(link: TableLink, named?: (seat: number) => string 
   };
 
   // What was said goes, but not a playback's hold.
-  const reset = (): void => {
+  const drop = (): void => {
     cancel();
     if (error.value !== holding.value?.reason) error.value = null;
   };
 
   // The player leaves the move, and what it said goes with it; an error said of no move is still the player's to read.
-  const leave = (): void => (making.value === null ? cancel() : reset());
+  const leave = (): void => (making.value === null ? cancel() : drop());
 
   // The move being made, asked again until the answer is for the picks it has then; its marks and path made meanwhile are kept where they still fit, and the whole move when the table cannot be reached.
   const recheck = async (): Promise<void> => {
@@ -527,7 +530,11 @@ export function createSeat<G>(link: TableLink, named?: (seat: number) => string 
     },
     hold,
     release: () => ended(holds.value),
-    reset,
+    reset: () => {
+      drop();
+      viewer += 1;
+      sentAt = undefined;
+    },
     start,
     pick: (option) => pick(plain(option as Json)),
     extend: (square) => extend(plain(square as Json)),
@@ -537,13 +544,13 @@ export function createSeat<G>(link: TableLink, named?: (seat: number) => string 
     undo: async () => {
       error.value = holding.value?.reason ?? null;
       if (holding.value !== null) return;
-      const at = step()!;
+      const [at, by] = [step()!, viewer];
       try {
         const answer = await link.undo({ step: at });
-        if (!answer.ok) error.value = answer.reason;
+        if (!answer.ok && by === viewer) error.value = answer.reason;
       } catch {
         // A newer view shows what came of the undo.
-        if (step() === at) error.value = UNSURE;
+        if (step() === at && by === viewer) error.value = UNSURE;
       }
     },
     isTarget: (option) => targets.value.some((one) => same(one, option)),
