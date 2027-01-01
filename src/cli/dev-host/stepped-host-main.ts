@@ -98,17 +98,22 @@ function reloadFrame(): void {
 
 const sendSeat = () => send({ type: 'seat', seat, mode });
 
-function changeSeat(next: number, nextMode = mode): void {
+// Whether the tab took another seat, which its frame has yet to show.
+function takesSeat(next: number, nextMode: SeatMode): boolean {
   const before = { seat, mode };
   seat = next;
   mode = nextMode;
   keepAddress();
   bar.following = mode === 'following';
-  if (next === before.seat && mode === before.mode) return;
+  if (next === before.seat && mode === before.mode) return false;
   bar.seat = seat;
   lookingElsewhere = true;
   sendSeat();
-  if (next !== before.seat) reloadFrame();
+  return next !== before.seat;
+}
+
+function changeSeat(next: number, nextMode = mode): void {
+  if (takesSeat(next, nextMode)) reloadFrame();
 }
 
 function toggleStateView(): void {
@@ -123,8 +128,15 @@ function answerPlayback(eventsId: number | undefined): void {
   if (eventsId !== undefined) send({ type: 'playback', holding: false, eventsId });
 }
 
+// The page stays as the tab follows the turn, so a sound or an animation the board started for the move plays on (#2274).
+function turnToFollowed(table: DevTableShown): void {
+  if (mode !== 'following' || !takesSeat(followedSeat(table, seat), mode)) return;
+  showRoster();
+  showFrame();
+}
+
 function follow(): void {
-  if (mode === 'following' && shown !== null && playback.playing === undefined) changeSeat(followedSeat(shown, seat));
+  if (shown !== null && playback.playing === undefined) turnToFollowed(shown);
 }
 
 // A table game's host works out every seat, so only a world's is told which seats Debug shows.
@@ -143,10 +155,7 @@ createApp({
           ...bar,
           table: bar.table,
           onSeat: (chosen: number) => changeSeat(chosen, bar.table?.hasBot === true ? 'againstBots' : 'seated'),
-          onFollow: () => {
-            changeSeat(seat, mode === 'following' ? 'againstBots' : 'following');
-            follow();
-          },
+          onFollow: () => (mode === 'following' ? changeSeat(seat, 'againstBots') : changeSeat(followedSeat(bar.table!, seat), 'following')),
           onStateView: toggleStateView,
           onLeave: () => send({ type: 'leave', seat }),
           onRestart: () => send({ type: 'restart' }),
@@ -201,11 +210,14 @@ function takeSeat(message: Extract<ToPage, { type: 'table' }>): void {
 
 function showTable(message: Extract<ToPage, { type: 'table' }>, arrived: number): void {
   const first = shown === null;
+  const dealtAgain = shown !== null && shown.deals !== message.deals;
   shown = message;
   receivedAt = arrived;
   bar.table = message;
   tell(message, first);
   if (first) takeSeat(message);
+  // Before the setup's events are shown, so the board plays the deal of the seat the new game starts with, and no other.
+  if (dealtAgain) turnToFollowed(message);
   showColours();
   showRoster();
   showFrame({ events: seatPage(message, seat).frame?.events ?? [], eventsId: message.eventsId });
@@ -229,7 +241,9 @@ socket.addEventListener('close', () => {
   bar.notice = 'The dev host stopped. Run `boardsmith dev` again, then reload this page.';
 });
 
-function askTable({ requestId, op, payload }: Extract<FromPage, { type: 'request' }>): void {
+function askTable({ requestId, viewer, op, payload }: Extract<FromPage, { type: 'request' }>): void {
+  // Asked as the tab turned to another seat, by the page for the seat before.
+  if (viewer !== seat) return;
   if (socket.readyState !== WebSocket.OPEN) return unreachable(requestId);
   unanswered.add(requestId);
   send({ type: 'request', requestId, seat, op, payload });

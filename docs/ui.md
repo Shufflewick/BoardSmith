@@ -614,6 +614,8 @@ The new view is already in `seat.view` when the handler runs, and Vue has not ye
 
 For a change of view that no event names, use CSS transitions on the board's own elements.
 
+A `boardsmith dev` tab that follows whose turn it is turns the same page to the next seat, so a sound, a transition or an animation the board started for the move plays on. The board stays mounted, so its own refs and watchers live on too: keep nothing in them that only one seat may see, and expect a watcher to run when the two seats' views differ. Following waits for a playback handed to [`seat.hold`](#playing-a-move-back) in an event's handler before it changes seat. A seat chosen in the seat menu loads the page again.
+
 ### Playing a move back
 
 A view arrives once its move is made, so a board that plays the move back for a while (a battle fought blow by blow, say) shows the past while the rest of the page is already on the next view. Hand the playback to `seat.hold` from the event handler, with the reason to show:
@@ -691,7 +693,7 @@ To every page:
 
 From a table or world page:
 
-- `request`: `{ requestId, op, payload }`, where `op` is `nextPick` (`{ move, picks }`, asked only for a pick the view's `offers.first` does not hold), `play` (`{ move, picks, step }`) or `undo` (`{ step }`). The host answers each with `answer` or `unreachable`, and sends the new views first. The page sets no time limit of its own on an answer, since only the host knows the table is gone.
+- `request`: `{ requestId, viewer, op, payload }`, where `viewer` is the roster's `viewer` as the page asked, left out before any roster, and `op` is `nextPick` (`{ move, picks }`, asked only for a pick the view's `offers.first` does not hold), `play` (`{ move, picks, step }`) or `undo` (`{ step }`). The host answers each with `answer` or `unreachable`, and sends the new views first. A host that turns one page to another viewer passes over a request whose `viewer` is the last one's, which the page no longer waits for. The page sets no time limit of its own on an answer, since only the host knows the table is gone.
 - `playback`: `{ holding, playing, eventsId }`, after every `game_state` that carries events, and whenever any of it changes. `playing` is `true` while the board plays a move back, and `holding` while that closes every move (see [Playing a move back](#playing-a-move-back)). `eventsId` is the last one a `game_state` brought, left out before the first. After sending a seat's page events, a host makes no bot move until the page answers those events, by their `eventsId`, with `holding: false`; an answer naming older events does not end the wait. The wait runs from when the events were sent, so `holding: true` does not stretch it.
 - `game_over_shown`: the page shows the game's result, after any playback of the moves that led to it. A host shows its own game-over card no sooner.
 

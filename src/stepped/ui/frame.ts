@@ -94,7 +94,7 @@ export function connectFrame(post: (message: FromPage) => void, { firstTurnTip: 
     new Promise<Answer<{ readonly next?: unknown }>>((resolve, reject) => {
       const requestId = nextId();
       waiting.set(requestId, { resolve, reject });
-      post({ type: 'request', requestId, ...request });
+      post({ type: 'request', requestId, ...(roster.value === null ? {} : { viewer: roster.value.viewer }), ...request });
     });
   const link: TableLink = {
     nextPick: (partial) => ask({ op: 'nextPick', payload: partial }) as ReturnType<TableLink['nextPick']>,
