@@ -8,7 +8,7 @@ import { each, flag, given, line, listOf, mapOf, matching, oneOf, optional, orNu
  * The version of the messages below, which every message carries as its `boardsmith` field. A new message or a new
  * optional field raises it, and each side passes over what it does not know.
  */
-export const PAGE_FORMAT_VERSION = 2;
+export const PAGE_FORMAT_VERSION = 3;
 /** The oldest version this BoardSmith still reads. A change that is not an addition raises it to PAGE_FORMAT_VERSION. */
 export const FIRST_PAGE_FORMAT = 1;
 
@@ -131,7 +131,8 @@ export type FromPage =
   // One of the host's bar items, picked. The host decides what it does.
   | { readonly type: 'host_action'; readonly action: HostAction }
   // A table or world page's request, answered with `answer` or `unreachable`.
-  | ({ readonly type: 'request'; readonly requestId: string } & TableRequest)
+  // `viewer` is whom the page showed as it asked, left out before any roster: a host that turns one page to another viewer passes over a request still on its way from the last. It grants nothing, as the page says it.
+  | ({ readonly type: 'request'; readonly requestId: string; readonly viewer?: Viewer } & TableRequest)
   // Sent after every game_state with events and whenever it changes: `holding` while the page holds every move, which bots wait for, and `playing` while any playback runs, which the host's own result waits for.
   | { readonly type: 'playback'; readonly holding: boolean; readonly playing: boolean; readonly eventsId?: number }
   // The table, world or solo page shows the game's result, after any playback of the moves that led to it.
@@ -207,11 +208,13 @@ const soloMove: Reader<SoloMove> = (value, at) => {
 };
 const soloRun = { seed: line, moves: listOf(soloMove) };
 
+const viewer: Reader<Viewer> = (value, at) => (value === 'spectator' ? value : seat(value, at));
+
 const FROM_PAGE: { readonly [T in FromPage['type']]: Reader<PageBody<T>> } = {
   ready: shape<PageBody<'ready'>>({}),
   host_action: shape<PageBody<'host_action'>>({ action: oneOf(...HOST_ACTIONS) }),
   request: (value, at) => {
-    const { op, ...asked } = shape<{ requestId: string; op: TableRequest['op']; payload: unknown }>({ requestId, op: oneOf('nextPick', 'play', 'undo'), payload: given() })(value, at);
+    const { op, ...asked } = shape<{ requestId: string; viewer?: Viewer; op: TableRequest['op']; payload: unknown }>({ requestId, viewer: optional(viewer), op: oneOf('nextPick', 'play', 'undo'), payload: given() })(value, at);
     return { op, ...asked, payload: TABLE_REQUESTS[op](asked.payload, 'payload') } as PageBody<'request'>;
   },
   playback: shape<PageBody<'playback'>>({ holding: flag, playing: flag, eventsId: optional(count) }),
@@ -224,7 +227,6 @@ const FROM_PAGE: { readonly [T in FromPage['type']]: Reader<PageBody<T>> } = {
   solo_failed: shape<PageBody<'solo_failed'>>({ reason: line }),
 };
 
-const viewer: Reader<Viewer> = (value, at) => (value === 'spectator' ? value : seat(value, at));
 const roster = shape<HostBody<'roster'>>({ viewer, players: each(listOf(shape<RosterPlayer>({ seat, name: line })), 'seat', (player) => player.seat) });
 
 // The rules make these, so only what the page reads before it knows the game is checked.

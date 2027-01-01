@@ -2,11 +2,11 @@
 // A `boardsmith dev` tab that follows whose turn it is keeps its page as the turn passes, so what a board starts for a move, a sound or an animation, plays to its end (#2274).
 import { assert, check, runBrowserRegression, summarise, waitUntil } from './browser-harness.mjs';
 
-// Each seat holds a secret, and a move passes the turn: one names itself to the board in an event, the other in no event.
+// Each seat holds a secret, and a move passes the turn: one names itself to the board in an event, the other in no event. A new game starts with a deal, which the board hears of too.
 const RULES = `import { defineSchema, events, nextSeat, perSeat, rulesFor, value } from '@boardsmith/engine/stepped';
 
-const schema = defineSchema({ stones: value<number>(), turn: value<number>(), secrets: perSeat(value<string>(), { see: 'owner' }) });
-const rules = rulesFor(schema, events<{ type: 'knocked'; by: number }>());
+const schema = defineSchema({ stones: value<number>(), turn: value<number>(), dealt: value<boolean>(), secrets: perSeat(value<string>(), { see: 'owner' }) });
+const rules = rulesFor(schema, events<{ type: 'knocked'; by: number } | { type: 'dealt'; by: number }>());
 
 const take = rules.move({ label: 'Take a stone', who: (state) => state.turn }).apply(({ draft, seat, seats, log }) => {
   draft.stones -= 1;
@@ -21,7 +21,11 @@ const knock = rules.move({ label: 'Knock', who: (state) => state.turn }).apply((
 export const game = rules.game({
   name: 'Stones',
   players: { min: 2, max: 2 },
-  setup: ({ perSeat: each }) => ({ stones: 15, turn: 1, secrets: each((seat) => \`the secret of seat \${seat}\`) }),
+  setup: ({ perSeat: each }) => ({ stones: 15, turn: 1, dealt: false, secrets: each((seat) => \`the secret of seat \${seat}\`) }),
+  after: (draft, { emit }) => {
+    if (!draft.dealt) emit({ type: 'dealt', by: 0 });
+    draft.dealt = true;
+  },
   moves: { take, knock },
 });
 `;
@@ -67,7 +71,8 @@ watch(() => seat.view?.data.stones, (_, before) => {
 });
 seat.onEvent((event) => {
   told.push('event ' + event.type + ' by ' + event.by);
-  pile.value!.animate([{ opacity: 0 }, { opacity: 1 }], 1000).finished.then(() => told.push('animation finished'), () => told.push('animation cut off'));
+  // The deal comes with the first view, before the pile is drawn.
+  if (event.type === 'knocked') pile.value!.animate([{ opacity: 0 }, { opacity: 1 }], 1000).finished.then(() => told.push('animation finished'), () => told.push('animation cut off'));
 });
 </script>
 
@@ -114,9 +119,16 @@ await runBrowserRegression({ script: 'stepped-follow-browser.mjs', stepped: { fi
   const browser = await launch();
   try {
     const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+    await page.addInitScript(() => {
+      if (window === window.top) return;
+      window.addEventListener('message', ({ data }) => {
+        if (data.type === 'game_state') window.step = data.view.offers?.step;
+      });
+    });
     await page.goto(hostUrl);
     await check('a sound and a CSS transition a board starts from its view play to their end as the turn passes', async () => {
       await onSeat(page, 'Following · Seat 1');
+      await toldAll(page, ['event dealt by 0']);
       await move(page, 'Take a stone').click();
       await toldAll(page, ['sound playing', 'sound ended', 'transition ended']);
       await onSeat(page, 'Following · Seat 2');
@@ -142,12 +154,33 @@ await runBrowserRegression({ script: 'stepped-follow-browser.mjs', stepped: { fi
       const text = await tableOf(page).locator('body').innerText();
       assert(text.includes('Only seat 1 reads this.') && !text.includes('Only seat 2 reads this.'), "the log is not seat 1's own");
     });
+    await check("a move the last seat's page was still sending as the turn passed is not made for the new seat", async () => {
+      const made = () => page.getByRole('button', { name: /^Moves \(\d+\)$/ }).textContent();
+      assert((await made()) === 'Moves (4)', `the bar reads ${await made()}`);
+      await tableOf(page).locator('body').evaluate(() => {
+        window.parent.postMessage({ boardsmith: 3, type: 'request', requestId: 'late', viewer: 2, op: 'play', payload: { move: 'knock', picks: {}, step: window.step } }, '*');
+      });
+      await move(page, 'Take a stone').click();
+      await tableOf(page).locator('[data-testid="pile"]').filter({ hasText: '11 stones' }).waitFor();
+      await onSeat(page, 'Following · Seat 2');
+      assert((await made()) === 'Moves (5)', `one move was made, and the bar reads ${await made()}`);
+    });
+    await check('a new game begun from another seat than the one to start plays its deal once', async () => {
+      await told(page);
+      await page.getByRole('button', { name: 'New game' }).click();
+      await page.getByRole('button', { name: 'Confirm new game?' }).click();
+      await onSeat(page, 'Following · Seat 1');
+      await move(page, 'Knock').click();
+      await onSeat(page, 'Following · Seat 2');
+      const events = (await told(page)).filter((one) => one.startsWith('event'));
+      assert(events.join(', ') === 'event dealt by 0, event knocked by 1', `the board told ${JSON.stringify(events)}`);
+    });
     await check('a seat chosen by hand loads the page again', async () => {
       await tableOf(page).locator('body').evaluate(() => Object.assign(window, { before: true }));
       await seatMenu(page).click();
-      await page.locator('#dev-seat-menu').getByRole('button', { name: /^Seat 2/ }).click();
+      await page.locator('#dev-seat-menu').getByRole('button', { name: /^Seat 1/ }).click();
       const pile = tableOf(page).locator('[data-testid="pile"]');
-      await pile.filter({ hasText: 'the secret of seat 2' }).waitFor();
+      await pile.filter({ hasText: 'the secret of seat 1' }).waitFor();
       assert(!(await pile.evaluate(() => 'before' in window)), 'the page is the one from before the seat was chosen');
     });
   } finally {

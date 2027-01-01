@@ -182,7 +182,7 @@ describe('a table page in the host frame', () => {
       });
       const show = (viewer: number) => {
         frame.receive({ type: 'roster', viewer, players });
-        frame.receive({ type: 'game_state', view: { data: {}, derived: {}, canUndo: true, offers: { step: 3, moves: [{ move: 'pass', label: 'Pass', available: true }], first: { pass: null } } }, log: [], ending: null });
+        frame.receive({ type: 'game_state', view: { data: {}, derived: {}, canUndo: true, offers: { step: 3, moves: [{ move: 'pass', label: 'Pass', order: 0, available: true }], first: { pass: null } } }, log: [], ending: null });
       };
       show(1);
       void ask(frame.seat);
@@ -200,6 +200,13 @@ describe('a table page in the host frame', () => {
       lost.frame.receive({ type: 'unreachable', requestId: lost.last });
       await flushPromises();
       expect([refused.frame.seat.error, lost.frame.seat.error]).toEqual([null, null]);
+    });
+
+    it('names whom the page showed in each request, so a host that turned it to another viewer can tell theirs apart', async () => {
+      const { frame, asked } = await turned((seat) => seat.start('pass'));
+      void frame.seat.start('pass');
+      void frame.seat.undo();
+      expect(asked.map(({ op, viewer }) => [op, viewer])).toEqual([['play', 1], ['play', 2], ['undo', 2]]);
     });
 
     it("sends the new viewer's move made at the same step, once however often it is pressed, whatever became of the last one's", async () => {
