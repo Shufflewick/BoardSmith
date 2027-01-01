@@ -98,17 +98,22 @@ function reloadFrame(): void {
 
 const sendSeat = () => send({ type: 'seat', seat, mode });
 
-function changeSeat(next: number, nextMode = mode): void {
+// Whether the tab took another seat, which its frame has yet to show.
+function takesSeat(next: number, nextMode: SeatMode): boolean {
   const before = { seat, mode };
   seat = next;
   mode = nextMode;
   keepAddress();
   bar.following = mode === 'following';
-  if (next === before.seat && mode === before.mode) return;
+  if (next === before.seat && mode === before.mode) return false;
   bar.seat = seat;
   lookingElsewhere = true;
   sendSeat();
-  if (next !== before.seat) reloadFrame();
+  return next !== before.seat;
+}
+
+function changeSeat(next: number, nextMode = mode): void {
+  if (takesSeat(next, nextMode)) reloadFrame();
 }
 
 function toggleStateView(): void {
@@ -123,8 +128,11 @@ function answerPlayback(eventsId: number | undefined): void {
   if (eventsId !== undefined) send({ type: 'playback', holding: false, eventsId });
 }
 
+// The page stays as the tab follows the turn, so a sound or an animation the board started for the move plays on (#2274).
 function follow(): void {
-  if (mode === 'following' && shown !== null && playback.playing === undefined) changeSeat(followedSeat(shown, seat));
+  if (mode !== 'following' || shown === null || playback.playing !== undefined || !takesSeat(followedSeat(shown, seat), mode)) return;
+  showRoster();
+  showFrame();
 }
 
 // A table game's host works out every seat, so only a world's is told which seats Debug shows.

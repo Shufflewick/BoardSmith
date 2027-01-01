@@ -614,6 +614,8 @@ The new view is already in `seat.view` when the handler runs, and Vue has not ye
 
 For a change of view that no event names, use CSS transitions on the board's own elements.
 
+A `boardsmith dev` tab that follows whose turn it is turns the same page to the next seat, so a sound, a transition or an animation the board started for the move plays on. The board stays mounted, so its own refs and watchers live on too: keep nothing in them that only one seat may see, and expect a watcher to run when the two seats' views differ. Following waits for a playback handed to [`seat.hold`](#playing-a-move-back) in an event's handler before it changes seat. A seat chosen in the seat menu loads the page again.
+
 ### Playing a move back
 
 A view arrives once its move is made, so a board that plays the move back for a while (a battle fought blow by blow, say) shows the past while the rest of the page is already on the next view. Hand the playback to `seat.hold` from the event handler, with the reason to show:

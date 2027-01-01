@@ -172,6 +172,47 @@ describe('a table page in the host frame', () => {
     expect(host.frame.seat.error).toBeNull();
   });
 
+  describe('when the host names another viewer while the last one awaits an answer (#2274)', () => {
+    const players = [{ seat: 1, name: 'Ivy' }, { seat: 2, name: 'Rook' }];
+    // Every seat may pass at the same step, as where all act at once.
+    const turned = async (ask: (seat: Frame['seat']) => Promise<void>) => {
+      const asked: Extract<FromPage, { type: 'request' }>[] = [];
+      const frame = connectFrame((message) => {
+        if (message.type === 'request') asked.push(message);
+      });
+      const show = (viewer: number) => {
+        frame.receive({ type: 'roster', viewer, players });
+        frame.receive({ type: 'game_state', view: { data: {}, derived: {}, canUndo: true, offers: { step: 3, moves: [{ move: 'pass', label: 'Pass', available: true }], first: { pass: null } } }, log: [], ending: null });
+      };
+      show(1);
+      void ask(frame.seat);
+      show(2);
+      return { frame, asked, last: asked[0]!.requestId };
+    };
+
+    it.each([
+      ['a move', (seat: Frame['seat']) => seat.start('pass')],
+      ['an undo', (seat: Frame['seat']) => seat.undo()],
+    ])('tells the new viewer nothing of %s the table refused the last one or never answered', async (_, ask) => {
+      const refused = await turned(ask);
+      refused.frame.receive({ type: 'answer', requestId: refused.last, result: { ok: false, reason: 'Ivy may not.' } });
+      const lost = await turned(ask);
+      lost.frame.receive({ type: 'unreachable', requestId: lost.last });
+      await flushPromises();
+      expect([refused.frame.seat.error, lost.frame.seat.error]).toEqual([null, null]);
+    });
+
+    it("sends the new viewer's move made at the same step, once however often it is pressed, whatever became of the last one's", async () => {
+      const { frame, asked, last } = await turned((seat) => seat.start('pass'));
+      void frame.seat.start('pass');
+      expect(asked).toHaveLength(2);
+      frame.receive({ type: 'answer', requestId: last, result: { ok: false, reason: 'Ivy may not.' } });
+      await flushPromises();
+      void frame.seat.start('pass');
+      expect(asked).toHaveLength(2);
+    });
+  });
+
   it("shows the game's state as its fields when the game has no board", async () => {
     const host = hostPage(jumpPosition());
     const wrapper = mount(TablePage, { props: { frame: host.frame } });
