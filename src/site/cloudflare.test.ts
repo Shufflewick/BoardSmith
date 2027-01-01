@@ -6,7 +6,7 @@ import { createServer, type Server, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { delimiter, join } from 'node:path';
 import { build } from 'esbuild';
-import { deployWorker, HOST, requireFree, signIn } from './cloudflare.js';
+import { deployWorker, HOST, requireFree, signIn, siteSettings } from './cloudflare.js';
 import wrangler from './wrangler.json';
 import { endedBy } from '../testing/processes.test-helper.js';
 import { rejectionMessage } from '../testing/rejection.test-helper.js';
@@ -17,6 +17,13 @@ const WINDOWS = process.platform === 'win32';
 
 const account = '0123456789abcdef0123456789abcdef';
 const root = tempTree('bs-cloudflare-');
+
+// The checkout being deployed, whose settings differ from those of the one these commands run from.
+const checkout = tempTree('bs-cloudflare-checkout-');
+const merged = { ...wrangler, name: 'merged-worker', compatibility_date: '2026-12-31' };
+mkdirSync(join(checkout, 'src', 'site'), { recursive: true });
+writeFileSync(join(checkout, 'src', 'site', 'wrangler.json'), JSON.stringify(merged));
+const settings = siteSettings(checkout);
 
 // A stand-in for wrangler, which fails, saying what differed, unless it is run as it should be.
 function wranglerIs(name: string, settings: Record<string, string>, args: string[], then: string): void {
@@ -88,23 +95,22 @@ describe.skipIf(WINDOWS)("wrangler's login", () => {
     const deploy = ['deploy', '--strict', '--config', 'wrangler.json'];
     const said: string[] = [];
     wranglerIs('deploys', { CLOUDFLARE_ACCOUNT_ID: account }, deploy, `console.log('Uploaded'); console.error('/accounts/${account}/workers', 'fedcba9876543210fedcba9876543210');`);
-    await deployWorker(root, { account }, (line) => said.push(line));
+    await deployWorker(settings, { account }, (line) => said.push(line));
     expect(said.sort()).toEqual(['/accounts/<account>/workers <account>', 'Uploaded']);
 
     wranglerIs('fails', { CLOUDFLARE_ACCOUNT_ID: account }, deploy, `console.error('/accounts/${account} failed'); process.exit(1);`);
-    expect(await rejectionMessage(deployWorker(root, { account }, (line) => said.push(line)))).toMatch(/stopped with code 1/);
+    expect(await rejectionMessage(deployWorker(settings, { account }, (line) => said.push(line)))).toMatch(/stopped with code 1/);
     expect(said.at(-1)).toBe('/accounts/<account> failed');
   });
 
-  it("gives wrangler a copy of the site's settings, since it writes the dashboard's into the file when they differ", async () => {
-    const site = join(root, 'src', 'site');
-    const settings = { ...wrangler, main: join(site, 'worker.ts'), assets: { ...wrangler.assets, directory: join(root, '.boardsmith', 'site') } };
+  it("gives wrangler a copy of the settings in the checkout being deployed, since it writes the dashboard's into the file when they differ", async () => {
+    const expected = { ...merged, main: join(checkout, 'src', 'site', 'worker.ts'), assets: { ...merged.assets, directory: join(checkout, '.boardsmith', 'site') } };
     wranglerIs('reads-settings', { CLOUDFLARE_ACCOUNT_ID: account }, ['deploy', '--strict', '--config', 'wrangler.json'], `
 const { lstatSync, readFileSync } = require('node:fs');
 deepStrictEqual(lstatSync('wrangler.json').isFile(), true);
-deepStrictEqual(JSON.parse(readFileSync('wrangler.json', 'utf8')), ${JSON.stringify(settings)});`);
+deepStrictEqual(JSON.parse(readFileSync('wrangler.json', 'utf8')), ${JSON.stringify(expected)});`);
     const said: string[] = [];
-    await expect(deployWorker(root, { account }, (line) => said.push(line)), said.join('\n')).resolves.toBeUndefined();
+    await expect(deployWorker(settings, { account }, (line) => said.push(line)), said.join('\n')).resolves.toBeUndefined();
   });
 });
 
@@ -157,18 +163,18 @@ describe('the domain a deploy takes', () => {
   const somewhere = async () => ({ address: '192.0.2.1' });
 
   it('is free when nothing answers there, or when the site already does', async () => {
-    await expect(requireFree(serving(undefined), nowhere)).resolves.toBeUndefined();
-    await expect(requireFree(serving('boardsmith-dev'), somewhere)).resolves.toBeUndefined();
+    await expect(requireFree(settings, serving(undefined), nowhere)).resolves.toBeUndefined();
+    await expect(requireFree(settings, serving(merged.name), somewhere)).resolves.toBeUndefined();
   });
 
-  it('is never taken from something else, since wrangler takes it without asking', async () => {
-    expect(await rejectionMessage(requireFree(serving('another-worker'), somewhere))).toMatch(/Nothing was deployed.*another-worker/);
-    expect(await rejectionMessage(requireFree(serving(undefined), somewhere))).toMatch(/Nothing was deployed.*DNS/);
+  it('is never taken from something else, such as the Worker another checkout names, since wrangler takes it without asking', async () => {
+    expect(await rejectionMessage(requireFree(settings, serving(wrangler.name), somewhere))).toMatch(new RegExp(`Nothing was deployed.*${wrangler.name}`));
+    expect(await rejectionMessage(requireFree(settings, serving(undefined), somewhere))).toMatch(/Nothing was deployed.*DNS/);
   });
 
   it('is not guessed at when Cloudflare or DNS cannot say', async () => {
-    expect(await rejectionMessage(requireFree(serving(undefined, { success: false }), nowhere))).toMatch(/Nothing was deployed/);
-    expect(await rejectionMessage(requireFree(serving(undefined, { status: 403, success: false }), nowhere))).toMatch(/Nothing was deployed.*403/);
-    expect(await rejectionMessage(requireFree(serving(undefined), async () => { throw Object.assign(new Error('offline'), { code: 'EAI_AGAIN' }); }))).toMatch(/offline/);
+    expect(await rejectionMessage(requireFree(settings, serving(undefined, { success: false }), nowhere))).toMatch(/Nothing was deployed/);
+    expect(await rejectionMessage(requireFree(settings, serving(undefined, { status: 403, success: false }), nowhere))).toMatch(/Nothing was deployed.*403/);
+    expect(await rejectionMessage(requireFree(settings, serving(undefined), async () => { throw Object.assign(new Error('offline'), { code: 'EAI_AGAIN' }); }))).toMatch(/offline/);
   });
 });

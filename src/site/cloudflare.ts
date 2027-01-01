@@ -1,13 +1,13 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import { lookup } from 'node:dns/promises';
 import { once } from 'node:events';
-import { mkdtempSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { logLines } from '../cli/lib/child-output.js';
 import { withDirRemovedAfter } from '../cli/lib/command-build-dir.js';
 import { REGISTRY } from '../cli/lib/project-paths.js';
-import settings from './wrangler.json';
+import type wranglerJson from './wrangler.json';
 
 export const HOST = new URL(REGISTRY).host;
 
@@ -82,13 +82,22 @@ export async function signIn(api = 'https://api.cloudflare.com/client/v4'): Prom
   return { account, send: (path, init) => send(`/accounts/${account}${path}`, init) };
 }
 
+type Settings = typeof wranglerJson;
+
+// Read from the checkout that is deployed, since the running CLI can be installed from another.
+export function siteSettings(root: string): Settings {
+  const site = join(root, 'src', 'site');
+  const settings = JSON.parse(readFileSync(join(site, 'wrangler.json'), 'utf8')) as Settings;
+  return { ...settings, main: join(site, settings.main), assets: { ...settings.assets, directory: join(site, settings.assets.directory) } };
+}
+
 // Run where it has no terminal, wrangler takes the domain from whatever has it without asking.
-export async function requireFree({ send }: Pick<Cloudflare, 'send'>, find: (host: string) => Promise<unknown> = lookup): Promise<void> {
+export async function requireFree({ name }: Pick<Settings, 'name'>, { send }: Pick<Cloudflare, 'send'>, find: (host: string) => Promise<unknown> = lookup): Promise<void> {
   const answer = await send(`/workers/domains?${new URLSearchParams({ hostname: HOST })}`);
   const domains = await replyOf<{ service: string }[]>(answer);
   if (domains === undefined) throw new Error(`Nothing was deployed. Cloudflare would not say what ${HOST} shows now (${answer.status}). Check that wrangler's login may read Workers, then run this again.`);
   const service = domains.result[0]?.service;
-  if (service === settings.name) return;
+  if (service === name) return;
   if (service !== undefined) throw new Error(`Nothing was deployed. ${HOST} belongs to another Worker, ${service}. Remove it from that Worker in the Cloudflare dashboard, then run this again.`);
   // Cloudflare tells this login nothing of DNS records. One that leads nowhere is not seen, and loses nothing.
   const found = await find(HOST).then(() => true, (error: NodeJS.ErrnoException) => {
@@ -98,17 +107,15 @@ export async function requireFree({ send }: Pick<Cloudflare, 'send'>, find: (hos
   if (found) throw new Error(`Nothing was deployed. ${HOST} already has a DNS record that leads somewhere else. Remove it in the Cloudflare dashboard, then run this again.`);
 }
 
-export async function deployWorker(root: string, { account }: Pick<Cloudflare, 'account'>, say: (line: string) => void): Promise<void> {
+export async function deployWorker(settings: Settings, { account }: Pick<Cloudflare, 'account'>, say: (line: string) => void): Promise<void> {
   const show = (line: string): void => say(line.replace(/\b[0-9a-f]{32}\b/g, '<account>'));
-  const site = join(root, 'src', 'site');
-  const copied = { ...settings, main: join(site, settings.main), assets: { ...settings.assets, directory: join(site, settings.assets.directory) } };
   const code = await runWrangler({
     // Strict, so it stops rather than replace what someone changed in the dashboard.
     args: ['deploy', '--strict', '--config', 'wrangler.json'],
     listen: ({ stdout, stderr }) => [stdout!, stderr!].forEach((stream) => logLines(stream, show)),
     account,
     // A copy, since it then writes what the dashboard says into the settings it was given.
-    files: { 'wrangler.json': JSON.stringify(copied) },
+    files: { 'wrangler.json': JSON.stringify(settings) },
   });
   if (code !== 0) throw new Error(`wrangler stopped with code ${code}. What it said is above. Fix that and run this again.`);
 }

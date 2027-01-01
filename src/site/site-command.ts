@@ -10,7 +10,7 @@ import { PACKAGE_NAME } from '../cli/lib/project-paths.js';
 import { resolveUserPath } from '../cli/lib/user-path.js';
 import { askOwner, requireYes, type Ask } from './ask-owner.js';
 import { bucketReleases } from './bucket.js';
-import { deployWorker, HOST, requireFree, signIn, type Cloudflare } from './cloudflare.js';
+import { deployWorker, HOST, requireFree, signIn, siteSettings, type Cloudflare } from './cloudflare.js';
 import { folderReleases } from './folder-releases.js';
 import { buildSite, SITE, START_COMMANDS } from './pages.js';
 import { releasedVersions, type Releases } from './registry.js';
@@ -101,16 +101,17 @@ export async function deploySiteCommand(named: string | undefined): Promise<void
   const root = process.cwd();
   validateRepoRoot(root);
   await requireMerged(root);
+  const settings = siteSettings(root);
   await deploySite({
     named,
     ask: askOwner(),
     say: console.log,
     open: () => signIn(),
     check: async (cloudflare) => {
-      await requireFree(cloudflare);
+      await requireFree(settings, cloudflare);
       await buildSite(root, builtSite(root));
       await requireStartCommands(builtSite(root), bucketReleases(cloudflare));
     },
-    upload: (cloudflare) => deployWorker(root, cloudflare, console.log),
+    upload: (cloudflare) => deployWorker(settings, cloudflare, console.log),
   });
 }

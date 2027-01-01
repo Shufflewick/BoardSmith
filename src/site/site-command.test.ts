@@ -143,11 +143,13 @@ describe('boardsmith site deploy, as it is typed where there is no terminal', ()
     const checkout = join(root, 'checkout');
     mkdirSync(join(checkout, 'src', 'stepped'), { recursive: true });
     writeFileSync(join(checkout, 'package.json'), '{}');
+    mkdirSync(join(checkout, 'src', 'site'));
+    writeFileSync(join(checkout, 'src', 'site', 'wrangler.json'), JSON.stringify(wrangler));
     git(checkout, 'init', '-q', '-b', 'main');
     const draft = await spawnCli(['site', 'deploy'], checkout);
     expect(draft).toMatchObject({ code: 1, stderr: expect.stringMatching(/uncommitted/) });
 
-    git(checkout, 'add', 'package.json');
+    git(checkout, 'add', 'package.json', 'src/site/wrangler.json');
     git(checkout, 'commit', '-q', '-m', 'one');
     git(root, 'clone', '-q', '--bare', checkout, join(root, 'origin.git'));
     git(checkout, 'remote', 'add', 'origin', join(root, 'origin.git'));
