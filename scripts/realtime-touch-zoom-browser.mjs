@@ -23,7 +23,7 @@ async function tapTwice(control, verifyInput) {
   assert(after.scale === before.scale, `two taps changed the page scale from ${before.scale} to ${after.scale}`);
 }
 
-await runBrowserRegression({ script: 'realtime-touch-zoom-browser.mjs', engines: ['webkit', 'chromium'], realtime: true }, async ({ launch, hostUrl }) => {
+await runBrowserRegression({ script: 'realtime-touch-zoom-browser.mjs', engines: ['webkit', 'chromium'], realtime: true }, async ({ launch, engine, hostUrl }) => {
   const browser = await launch();
   try {
     const page = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
@@ -45,6 +45,15 @@ await runBrowserRegression({ script: 'realtime-touch-zoom-browser.mjs', engines:
       await page.getByText(/Cells painted:/).tap();
       const ends = await page.evaluate((count) => window.touchEnds.slice(count), count);
       assert(ends.length === 1 && ends[0] === false, `a tap on the board text must keep its touchend default, got ${JSON.stringify(ends)}`);
+    });
+    // Only Chromium loses it (#1955). A screenshot past the edge of the screen makes it set its preferences again.
+    if (engine === 'chromium') await check('the phone is still a touch screen, and the desktop is not, once Chromium sets its preferences again', async () => {
+      for (const [shown, touch] of [[page, true], [other, false]]) {
+        const devtools = await shown.context().newCDPSession(shown);
+        await devtools.send('Page.captureScreenshot', { captureBeyondViewport: true, clip: { x: 0, y: 0, width: 10, height: 2000, scale: 1 } });
+        const now = await shown.evaluate(() => ({ coarse: matchMedia('(pointer: coarse)').matches, points: navigator.maxTouchPoints }));
+        assert(now.coarse === touch && now.points === Number(touch), `a page with touch ${touch ? 'on' : 'off'} now says ${JSON.stringify(now)}`);
+      }
     });
   } finally {
     await browser.close();

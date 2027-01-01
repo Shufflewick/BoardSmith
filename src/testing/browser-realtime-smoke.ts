@@ -7,6 +7,7 @@ import {
   PHONE_SIZE,
   REALTIME_SMOKE_ANNOTATION,
   RealtimePageLog,
+  TOUCH_SCREEN,
   changedTheState,
   controlName,
   controlProblem,
@@ -236,8 +237,10 @@ async function pressEachControl<State, Input extends InputValue>(
 async function playTwoPages<State, Input extends InputValue>(browser: Browser, baseURL: string | undefined, options: RealtimeSmokeTestOptions<State, Input>): Promise<RealtimeSmokeRecord> {
   if (options.controls.length === 0) throw new Error('`controls` in the smoke spec lists no control, so nothing would be pressed. List every control a player has.');
   const watch = new Watch();
-  const contexts = [await browser.newContext({ baseURL, ...PHONE }), await browser.newContext({ baseURL, ...DESKTOP })];
+  const phones = await browser.browserType().launch({ args: [TOUCH_SCREEN] });
+  const contexts: BrowserContext[] = [];
   try {
+    contexts.push(await phones.newContext({ baseURL, ...PHONE }), await browser.newContext({ baseURL, ...DESKTOP }));
     const phone = await openAPage(contexts[0], 'the phone page', watch, false);
     const desktop = await openAPage(contexts[1], 'the desktop page, framed by a host', watch, true);
     if (phone.log.seat !== 1) throw new Error(`The phone page, the first page opened, took ${phone.log.seat === null ? 'no seat' : `seat ${phone.log.seat}`} instead of seat 1.`);
@@ -245,6 +248,7 @@ async function playTwoPages<State, Input extends InputValue>(browser: Browser, b
     return { controls, watcherSeat: desktop.log.seat };
   } finally {
     for (const context of contexts) await context.close();
+    await phones.close();
   }
 }
 

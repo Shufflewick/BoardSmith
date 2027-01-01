@@ -20,6 +20,9 @@ export const controlName = (control: RealtimeSmokeControl): string =>
 
 export const PHONE_SIZE = { width: 390, height: 844 } as const;
 
+// Chromium puts its launch settings back over a page's `hasTouch` whenever its preferences change, as when this machine's captions do (#1955), so a phone's Chromium is launched with these. Every page in it is a touch screen.
+export const TOUCH_SCREEN = '--blink-settings=primaryHoverType=1,availableHoverTypes=1,primaryPointerType=2,availablePointerTypes=2,maxTouchPoints=1';
+
 export interface MissingControlPage {
   readonly control: 'absent' | 'hidden' | 'shown';
   readonly notice: string;
