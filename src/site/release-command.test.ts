@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { release, requireMerged, type ReleaseRun } from './release-command.js';
+import { release, requireMerged, withMergedCopy, type ReleaseRun } from './release-command.js';
 import { tempTree } from '../testing/temp-tree.test-helper.js';
 import { rejectionMessage } from '../testing/rejection.test-helper.js';
 
@@ -98,8 +98,23 @@ describe('what may be released or deployed', () => {
   git(root, 'clone', '-q', '--bare', plain, origin);
   git(plain, 'remote', 'add', 'origin', origin);
 
-  it('is only main as origin has it, with nothing uncommitted, and says which commit that is', async () => {
-    expect(await requireMerged(plain)).toBe(String(git(plain, 'rev-parse', 'main')));
+  it('is a copy of the merged commit, which nothing done to the checkout changes, without what git ignores (#2269)', async () => {
+    writeFileSync(join(plain, '.git', 'info', 'exclude'), 'ignored.md\n');
+    writeFileSync(join(plain, 'ignored.md'), 'never reviewed');
+    let copied = '';
+    await withMergedCopy(plain, async (copy, commit) => {
+      copied = copy;
+      expect(commit).toBe(String(git(plain, 'rev-parse', 'main')));
+      writeFileSync(join(plain, 'index.js'), 'changed');
+      expect(readFileSync(join(copy, 'index.js'), 'utf8')).toBe('export {};\n');
+      expect(readdirSync(copy).sort()).toEqual(['.git', 'index.js', 'package.json']);
+    });
+    expect(existsSync(copied)).toBe(false);
+    expect(await rejectionMessage(withMergedCopy(plain, async () => {}))).toMatch(/uncommitted/);
+    git(plain, 'checkout', '-q', 'index.js');
+  });
+
+  it('is only main as origin has it, with nothing uncommitted', async () => {
 
     writeFileSync(join(plain, 'draft.md'), 'not yet');
     git(plain, 'config', 'status.showUntrackedFiles', 'no');

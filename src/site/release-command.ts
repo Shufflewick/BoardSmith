@@ -1,3 +1,6 @@
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { askOwner, requireSame, requireYes, type Ask } from './ask-owner.js';
 import { addToBucket } from './bucket.js';
 import { signIn } from './cloudflare.js';
@@ -5,6 +8,7 @@ import { addToFolder } from './folder-releases.js';
 import { packageProblems } from './package-check.js';
 import { addRelease, packRelease, type AddFile, type Release } from './release.js';
 import { buildCli, CLI_OUTFILES } from '../cli/lib/build-cli.js';
+import { withDirRemovedAfter } from '../cli/lib/command-build-dir.js';
 import { gitOutput, unignoredFiles } from '../cli/lib/git-output.js';
 import { resolveUserPath } from '../cli/lib/user-path.js';
 import { formatBytes } from '../cli/lib/zip.js';
@@ -25,6 +29,16 @@ export async function requireMerged(root: string): Promise<string> {
   const [here, main] = await Promise.all([gitOutput(root, ['rev-parse', 'HEAD']), gitOutput(root, ['rev-parse', 'FETCH_HEAD'])]);
   if (here !== main) throw new Error("This checkout is not at origin's main. Run `git checkout main` and `git pull`, then run this again.");
   return here;
+}
+
+// Everything that goes public is read from this copy, since the checkout can change while its owner is asked and its checks run.
+export async function withMergedCopy(root: string, use: (copy: string, commit: string) => Promise<void>): Promise<void> {
+  const commit = await requireMerged(root);
+  await withDirRemovedAfter(mkdtempSync(join(tmpdir(), 'boardsmith-merged-')), async (copy) => {
+    await gitOutput(root, ['clone', '--quiet', '--shared', '--no-checkout', root, copy]);
+    await gitOutput(copy, ['checkout', '--quiet', '--detach', commit.trim()]);
+    await use(copy, commit);
+  });
 }
 
 function describe({ version, files, tarball }: Release): string {
@@ -58,13 +72,15 @@ export async function release(root: string, { named, to, ask, say, bucket }: Rel
 export async function releaseCommand(named: string | undefined, options: { to?: string }): Promise<void> {
   const root = process.cwd();
   validateRepoRoot(root);
-  if (options.to === undefined) await requireMerged(root);
-  await buildCli(root);
-  await release(root, {
-    named,
-    to: options.to === undefined ? undefined : resolveUserPath(root, options.to),
-    ask: askOwner(),
-    say: console.log,
-    bucket: async () => addToBucket(await signIn()),
-  });
+  const releaseFrom = async (source: string): Promise<void> => {
+    await buildCli(source);
+    await release(source, {
+      named,
+      to: options.to === undefined ? undefined : resolveUserPath(root, options.to),
+      ask: askOwner(),
+      say: console.log,
+      bucket: async () => addToBucket(await signIn()),
+    });
+  };
+  await (options.to === undefined ? withMergedCopy(root, releaseFrom) : releaseFrom(root));
 }

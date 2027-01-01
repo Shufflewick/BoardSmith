@@ -11,7 +11,7 @@ import type { Cloudflare } from './cloudflare.js';
 import { addToFolder, folderReleases } from './folder-releases.js';
 import { SITE } from './pages.js';
 import { addRelease, packRelease } from './release.js';
-import { builtSite, deploySite, requireStartCommands } from './site-command.js';
+import { builtSite, deploySite, requireOwnCheckout, requireStartCommands } from './site-command.js';
 import wrangler from './wrangler.json';
 
 // Only BoardSmith's owner deploys, from a Mac.
@@ -65,6 +65,7 @@ async function deploy({ named, answer, merged = async () => 'the commit', check 
   const error = await deploySite({
     named,
     ask: answer === undefined ? undefined : async () => (did.push('asked'), answer),
+    commit: 'the commit',
     merged,
     say: (line) => did.push(/makes boardsmith\.dev public/.test(line) ? 'said it is public' : 'said it checks'),
     open: async () => (did.push('signed in'), cloudflare),
@@ -107,10 +108,14 @@ describe('boardsmith site deploy', () => {
     ['has changes', async () => { throw new Error('uncommitted changes'); }, 'uncommitted changes'],
     ['is at another commit, even a merged one', async () => 'another commit', /^Nothing was deployed\. This checkout moved to another commit/],
   ])('deploys nothing when the checkout %s once its check is done (#2269)', async (_, after, why) => {
-    let checked = false;
-    const { did, error } = await deploy({ named: 'boardsmith.dev', merged: async () => (checked ? after() : 'the commit'), check: async () => { checked = true; } });
+    const { did, error } = await deploy({ named: 'boardsmith.dev', merged: after });
     expect(did.at(-1)).toBe('checked');
     expect(error).toMatch(why);
+  });
+
+  it('refuses to run from another checkout, whose own pages it would deploy (#2269)', () => {
+    expect(() => requireOwnCheckout(boardsmithPackageRoot())).not.toThrow();
+    expect(() => requireOwnCheckout(root)).toThrow(/Nothing was deployed.*`node bin\/boardsmith\.js site deploy`/s);
   });
 
   it('refuses before a first release, whose absence would break the home page', async () => {
