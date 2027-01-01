@@ -72,7 +72,10 @@ watch(() => seat.view?.data.stones, (_, before) => {
 seat.onEvent((event) => {
   told.push('event ' + event.type + ' by ' + event.by);
   // The deal comes with the first view, before the pile is drawn.
-  if (event.type === 'knocked') pile.value!.animate([{ opacity: 0 }, { opacity: 1 }], 1000).finished.then(() => told.push('animation finished'), () => told.push('animation cut off'));
+  if (event.type !== 'knocked') return;
+  const shown = pile.value!.animate([{ opacity: 0 }, { opacity: 1 }], 1000);
+  shown.onfinish = () => told.push('animation finished');
+  shown.oncancel = () => told.push('animation cut off');
 });
 </script>
 

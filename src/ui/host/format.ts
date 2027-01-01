@@ -130,8 +130,7 @@ export type FromPage =
   | { readonly type: 'ready' }
   // One of the host's bar items, picked. The host decides what it does.
   | { readonly type: 'host_action'; readonly action: HostAction }
-  // A table or world page's request, answered with `answer` or `unreachable`.
-  // `viewer` is whom the page showed as it asked, left out before any roster: a host that turns one page to another viewer passes over a request still on its way from the last. It grants nothing, as the page says it.
+  // A table or world page's request, answered with `answer` or `unreachable`. `viewer` is whom the page showed as it asked, so a host that turned it to another passes over one still on its way; it grants nothing.
   | ({ readonly type: 'request'; readonly requestId: string; readonly viewer?: Viewer } & TableRequest)
   // Sent after every game_state with events and whenever it changes: `holding` while the page holds every move, which bots wait for, and `playing` while any playback runs, which the host's own result waits for.
   | { readonly type: 'playback'; readonly holding: boolean; readonly playing: boolean; readonly eventsId?: number }
