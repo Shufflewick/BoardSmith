@@ -20,7 +20,7 @@ import.meta.glob(['../src/cli/commands/fixture-table.test-helper.ts']);
 // Links the browser suite's test file, which `vitest list` collects, so `--changed` runs this file (#1409).
 import.meta.glob('./browser-regressions.browser-test.mjs');
 // Links the commands the import walk starts from, so `--changed` runs this file when one changes (#1425).
-import.meta.glob(['../src/cli/commands/init.ts', '../src/cli/commands/dev.ts', '../src/cli/lib/config.ts', '../docs/motion/pages.mjs']);
+import.meta.glob(['../src/cli/commands/init.ts', '../src/cli/commands/dev.ts', '../src/cli/lib/config.ts', '../src/game-tsconfig.json', '../docs/motion/pages.mjs']);
 // Links the scripts and setup files the walk reads, for the same reason; nothing loads (#1425).
 import.meta.glob(['./*-browser.mjs', './untracked-guard/*.mjs', './test-home/*.mjs', '!./{untracked-guard,test-home}/*.test.mjs']);
 
@@ -130,7 +130,9 @@ describe('#358: a browser regression finds the packages where Node does', () => 
 });
 
 // The site's suite opens pages whose menu is made from every guide page's title.
-const guidePages = Object.keys(import.meta.glob('/docs/**/*.md', { query: '?raw' })).map((path) => path.slice(1));
+// In a variable of its own, since Vite drops the links of a glob written inside Object.keys(), and `--changed` needs them.
+const guideFiles = import.meta.glob('/docs/**/*.md', { query: '?raw' });
+const guidePages = Object.keys(guideFiles).map((path) => path.slice(1));
 
 const inLibrary = (path) => /^src\/(?!cli\/|testing\/|site\/|game-tsconfig\.json$)/.test(path);
 
