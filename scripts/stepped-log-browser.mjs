@@ -11,7 +11,7 @@ const say = rules
   .move({ label: 'Say', who: () => [1] })
   .number('count', () => ({ min: 1, max: 80 }), 'How many lines')
   .apply(({ draft, picks, log }) => {
-    for (let line = 1; line <= picks.count; line++) log(\`Line \${draft.said + line} of a story long enough to wrap in the sidebar.\`);
+    for (let line = 1; line <= picks.count; line++) log(\`Line \${draft.said + line} of a story long enough to wrap in the sidebar, told by Maximiliana_Featherstonehaugh_the_Unabridged_and_Never_Hyphenated.\`);
     draft.said += picks.count;
     draft.turns += 1;
   });
@@ -80,6 +80,12 @@ async function assertNewestSeen(page, number) {
   assert(newest.seen, `line ${number}, the newest, is out of sight`);
 }
 
+// A player's name is often one word, wider than the log on a phone's rail.
+async function assertInside(page) {
+  const { content, box } = await logOf(page).locator('ol').evaluate((list) => ({ content: list.scrollWidth, box: list.clientWidth }));
+  assert(content <= box, `the lines are ${content}px wide in a log ${box}px wide`);
+}
+
 async function readOlder(page, line) {
   await logOf(page).evaluate((log, wanted) => [...log.querySelectorAll('li')].find((item) => item.textContent.startsWith(`Line ${wanted} `)).scrollIntoView({ block: 'center' }), line);
   const older = await place(page, line);
@@ -112,6 +118,7 @@ await runBrowserRegression({ script: 'stepped-log-browser.mjs', stepped: { files
 
     for (const [where, page] of Object.entries(pages)) {
       await check(`${where}: a long log opens on its newest line`, () => assertNewestSeen(page, said));
+      await check(`${where}: a long name breaks inside the log`, () => assertInside(page));
       await check(`${where}: a line that arrives is seen without scrolling`, async () => {
         await say(1, [page]);
         await assertNewestSeen(page, said);

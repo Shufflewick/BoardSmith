@@ -94,6 +94,7 @@ function close(): void {
 .bs-stepped-log {
   margin-top: var(--bsg-s3);
   font-size: var(--bsg-text-sm);
+  overflow-wrap: anywhere;
   /* With no card in view, some browsers would hold the line that was newest and hide the one that arrived. */
   overflow-anchor: none;
 }

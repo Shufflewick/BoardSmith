@@ -758,6 +758,49 @@ describe("the table page's log", () => {
     expect(wrapper.get('[data-testid="bs-menu-toggle"]').attributes('aria-label')).toContain('players and log');
   });
 
+  it.each([
+    ['takes out a line already read, before one that is not', ['Seat 2 rolled.'], '1'],
+    ['takes out a line already read, as another comes', ['Seat 2 rolled.', 'Seat 2 moved.'], '2'],
+    ['takes out the line not yet read', ['Seat 1 moved.'], undefined],
+  ])('counts only the log lines not yet read when an undo %s', async (_, left, unread) => {
+    viewport.resize({ width: 390, height: 844 });
+    const host = hostPage();
+    host.roster();
+    const wrapper = table(host);
+    const show = async (...log: string[]) => {
+      host.receive({ type: 'game_state', view: { data: {}, derived: {} }, log, ending: null });
+      await flushPromises();
+      const badge = wrapper.get('[data-testid="bs-menu-toggle"]').find('[data-bs-unread]');
+      return badge.exists() ? badge.text() : undefined;
+    };
+    expect([await show('Seat 1 moved.'), await show('Seat 1 moved.', 'Seat 2 rolled.')]).toEqual([undefined, '1']);
+    expect(await show(...left)).toBe(unread);
+  });
+
+  it("counts no line of another viewer's log as new when the page turns to them", async () => {
+    viewport.resize({ width: 390, height: 844 });
+    const host = hostPage();
+    const wrapper = table(host);
+    for (const [viewer, drew] of [[1, 'You drew the Ace.'], [2, 'Seat 1 drew a card.']] as const) {
+      host.roster(viewer);
+      host.receive({ type: 'game_state', view: { data: {}, derived: {} }, log: [drew, 'Seat 2 passed.'], ending: null });
+      await flushPromises();
+    }
+    expect(wrapper.get('[data-testid="bs-menu-toggle"]').find('[data-bs-unread]').exists()).toBe(false);
+  });
+
+  it('counts no line read as new when its player changes name', async () => {
+    viewport.resize({ width: 390, height: 844 });
+    const host = hostPage();
+    host.roster();
+    host.showState();
+    const wrapper = table(host);
+    await flushPromises();
+    host.roster(1, [{ seat: 1, name: 'Wren' }, { seat: 2, name: 'Rook' }]);
+    await flushPromises();
+    expect(wrapper.get('[data-testid="bs-menu-toggle"]').find('[data-bs-unread]').exists()).toBe(false);
+  });
+
   it('counts log lines that came while the phone menu was shut, and clears them once it opens', async () => {
     viewport.resize({ width: 390, height: 844 });
     const host = hostPage();
@@ -845,6 +888,26 @@ describe('a board playing back the last move', () => {
     ends[0]!();
     await flushPromises();
     expect([host.frame.log, unread().text()]).toEqual([[...battle, 'Seat 2 voted for 2x.'], '2']);
+  });
+
+  it.each([1, 2] as const)("shows viewer %i none of another's log while their first view plays back, and counts none of their own as new once it ends (#2272)", async (viewer) => {
+    viewport.resize({ width: 390, height: 844 });
+    const host = hostPage();
+    const { board, ends } = playingBoard();
+    const wrapper = table(host, { board, handles: ['move', 'endTurn'] });
+    if (viewer === 2) {
+      host.roster(1);
+      host.receive({ type: 'game_state', view: { data: {}, derived: {} }, log: ['You drew the Ace.'], ending: null });
+      await flushPromises();
+    }
+    host.roster(viewer);
+    const dealt = ['You were dealt the King.', 'The game began.'];
+    host.receive({ type: 'game_state', view: { data: {}, derived: {} }, log: dealt, events: [{ type: 'battle' }], eventsId: 1, ending: null });
+    await flushPromises();
+    expect(host.frame.log).toEqual([]);
+    ends[0]!();
+    await flushPromises();
+    expect([host.frame.log, wrapper.get('[data-testid="bs-menu-toggle"]').find('[data-bs-unread]').exists()]).toEqual([dealt, false]);
   });
 
   it('shows a new viewer the log sent for them, not the one held for the viewer before', async () => {

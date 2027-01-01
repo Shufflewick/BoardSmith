@@ -586,6 +586,18 @@ describe('a real-time page its host frames', () => {
     expect(views.at(-1)!.names).toEqual(['Seat 1', 'Seat 2']);
   });
 
+  it.each([
+    [['Sam', 'Sam'], ['Sam (seat 1)', 'Sam (seat 2)']],
+    [['Ada', 'You'], ['Ada', 'You (seat 2)']],
+  ])('tells players %j apart by seat, as a table page does (#2271)', async (names, shown) => {
+    const { message, lastId, frame, views } = await hosted();
+    message({ ...address(lastId(), 'wss://relay.example/t-1'), names });
+    await vi.advanceTimersByTimeAsync(0);
+    joined(FakeSocket.opened[0], 1);
+    frame(10);
+    expect(views.at(-1)!.names).toEqual(shown);
+  });
+
   it('stops, saying why, when the host names a different number of seats than the match has', async () => {
     const { message, lastId, stops } = await hosted();
     message({ ...address(lastId(), 'wss://relay.example/t-1'), names: ['Ada', 'Grace', 'Edsger'] });

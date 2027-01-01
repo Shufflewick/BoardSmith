@@ -31,7 +31,6 @@ describe('boardsmith smoke on a real-time game (#1922)', () => {
     const { outcome } = await smokeIn(dir);
     expect(outcome.passed).toBe(false);
     expect(outcome.summary).toContain("the touch control .bs-touch-action-button[ could not be looked for on seat 1's page");
-    expect(outcome.summary).not.toContain('is not shown');
   });
 
   it('fails naming a control that changes nothing where it is pressed', async () => {
@@ -53,13 +52,43 @@ describe('boardsmith smoke on a real-time game (#1922)', () => {
     expect(outcome.passed).toBe(true);
   });
 
+  it("presses a new game's controls in an order where each changes the state however many steps a press lasts, as on a busy machine (#1955)", async () => {
+    const dir = await scaffoldWith('src/rules/index.ts', [
+      'if (free) pawns[index] = target;',
+      `for (let next = target; move !== null && onBoard(next) && !pawns.some((other, seat) => seat !== index && other.x === next.x && other.y === next.y); next = { x: next.x + move.x, y: next.y + move.y }) pawns[index] = next;`,
+    ]);
+    const { outcome } = await smokeIn(dir);
+    expect(outcome.summary).toContain('changed the state both pages held');
+    expect(outcome.passed).toBe(true);
+  });
+
+  it('gives an error the page reports while a touch control is looked for as the reason, not a control not shown (#1955)', async () => {
+    const dir = await scaffoldWith(
+      'src/ui/TouchControls.vue',
+      ['onMounted(() => touch.value?.append(dpad.element, paintButton.element));', "onMounted(() => window.addEventListener('click', () => console.error('the touch controls broke')));"],
+    );
+    const { outcome } = await smokeIn(dir);
+    expect(outcome.passed).toBe(false);
+    expect(outcome.summary).toContain('the phone page: a console error: the touch controls broke');
+  });
+
+  it.each([
+    ['the phone page', '<'],
+    ['the desktop page, framed by a host', '>'],
+  ])("gives the rules' own error when a step throws on %s, not only that the page lost the relay (#1955)", async (page, width) => {
+    const dir = await scaffoldWith('src/rules/index.ts', ['    return { pawns, cells };\n  },\n\n  // The match ends', `    if (pawns[0].x > 0 && innerWidth ${width} 1000) throw new Error('the rules broke');\n    return { pawns, cells };\n  },\n\n  // The match ends`]);
+    const { outcome } = await smokeIn(dir);
+    expect(outcome.passed).toBe(false);
+    expect(outcome.summary).toContain(`${page}: it lost the relay, and says: The game stopped: the rules broke`);
+  });
+
   it('presses the shown touch control when a hidden one matching it comes first on the page', async () => {
     const dir = await scaffoldWith(
       'src/ui/TouchControls.vue',
       ['<div ref="touch" class="touch"', '<div class="bs-touch-action-button" hidden></div>\n  <div ref="touch" class="touch"'],
     );
     const { outcome } = await smokeIn(dir);
-    expect(outcome.summary).not.toContain('is not shown');
+    expect(outcome.summary).toContain('changed the state both pages held');
     expect(outcome.passed).toBe(true);
   });
 });

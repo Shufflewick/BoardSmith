@@ -5,6 +5,7 @@ import type { Answer, FromHost, FromPage, GameState, HostAction, HostChrome, Ros
 import { joinHost, requestIds, type Host } from '../../ui/host/join.js';
 import type { ActionPanelSeed } from '../../ui/composables/actionPanel.js';
 import { definedUi, type AnyTableUi, type UiModule } from '../../ui/define-ui.js';
+import { namesBySeat } from '../../ui/seat-display.js';
 import TablePage from './TablePage.vue';
 import type { GameEnding } from '../ending.js';
 import type { GameRules } from '../moves.js';
@@ -15,6 +16,8 @@ import { createSeat, type Seat, type TableLink, type TableView } from './seat.js
 export interface Frame {
   readonly seat: Seat<GameRules<unknown>>;
   readonly log: readonly string[];
+  /** The same lines as the rules wrote them, which stay the same when a player's name changes. */
+  readonly writtenLog: readonly string[];
   /** How the game ended, once the board has played back the moves that led to it. */
   readonly ending: GameEnding | null;
   readonly hostBar: HostBarState;
@@ -105,13 +108,7 @@ export function connectFrame(post: (message: FromPage) => void, { firstTurnTip: 
     undo: (request) => ask({ op: 'undo', payload: request }),
   };
   const roster = shallowRef<Roster | null>(null);
-  // Two guests can share a name, so each is told apart by seat wherever the page names them.
-  const names = computed(() => {
-    const players = roster.value?.players ?? [];
-    const sharing = new Map<string, number>();
-    for (const { name } of players) sharing.set(name, (sharing.get(name) ?? 0) + 1);
-    return new Map(players.map(({ seat: number, name }) => [number, sharing.get(name)! > 1 ? `${name} (seat ${number})` : name]));
-  });
+  const names = computed(() => namesBySeat(roster.value?.players ?? []));
   const seat = createSeat<GameRules<unknown>>(link, (number) => names.value.get(number));
   const log = shallowRef<readonly string[]>([]);
   const ending = shallowRef<GameEnding | null>(null);
@@ -126,11 +123,9 @@ export function connectFrame(post: (message: FromPage) => void, { firstTurnTip: 
   watch(playback, tellPlayback, { flush: 'sync' });
   // The log as it was when a playback began, so it does not tell what the board has yet to show.
   const heldLog = shallowRef<readonly string[] | null>(null);
+  const writtenLog = computed(() => heldLog.value ?? log.value);
   // A world gives a seat somebody left to somebody else, so the roster cannot say who a line was about.
-  const shownLog = computed(() => {
-    const lines = heldLog.value ?? log.value;
-    return world ? lines : lines.map((line) => withNames(line, seat.nameOf));
-  });
+  const shownLog = computed(() => (world ? writtenLog.value : writtenLog.value.map((line) => withNames(line, seat.nameOf))));
   const heldAwaiting = shallowRef<readonly number[] | null>(null);
   watch(() => seat.holding !== null, (held) => {
     heldLog.value = held ? log.value : null;
@@ -188,7 +183,8 @@ export function connectFrame(post: (message: FromPage) => void, { firstTurnTip: 
       if (roster.value === null) viewRoster.value = named;
       else if (named.viewer !== roster.value.viewer) {
         seat.reset();
-        // The log held for a playback is the viewer before's.
+        // The log, and the one held for a playback, are the viewer before's.
+        log.value = [];
         heldLog.value = null;
       }
       roster.value = named;
@@ -206,6 +202,9 @@ export function connectFrame(post: (message: FromPage) => void, { firstTurnTip: 
     seat,
     get log() {
       return shownLog.value;
+    },
+    get writtenLog() {
+      return writtenLog.value;
     },
     get ending() {
       return shownEnding.value;
