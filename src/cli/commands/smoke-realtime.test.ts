@@ -18,6 +18,32 @@ function scaffoldWith(path: string, ...edits: readonly (readonly [from: string, 
   return smokeProject({ [path]: content }, { realtime: true });
 }
 
+const onceEachPageOpens = (run: string, settings = ''): (readonly [from: string, to: string])[] => [
+  ['defineRealtimeSmokeTest({', `${settings}
+test.beforeEach(({ browser }) => {
+  const Browser = Object.getPrototypeOf(browser);
+  const { newContext } = Browser;
+  Browser.newContext = async function (...options) {
+    const context = await newContext.apply(this, options);
+    const newPage = context.newPage.bind(context);
+    context.newPage = async () => {
+      const page = await newPage();
+      const goto = page.goto.bind(page);
+      page.goto = async (...to) => {
+        const response = await goto(...to);
+        ${run}
+        return response;
+      };
+      return page;
+    };
+    return context;
+  };
+});
+
+defineRealtimeSmokeTest({`],
+  ['import ', "import { expect, test } from '@playwright/test';\nimport "],
+];
+
 describe('boardsmith smoke on a real-time game (#1922)', () => {
   it('fails naming a touch control whose press the page never reads', async () => {
     const dir = await scaffoldWith('src/ui/TouchControls.vue', ["createTouchDpad({ onChange: (direction) => props.hold('touch-dpad', direction) })", 'createTouchDpad()']);
@@ -31,6 +57,21 @@ describe('boardsmith smoke on a real-time game (#1922)', () => {
     const { outcome } = await smokeIn(dir);
     expect(outcome.passed).toBe(false);
     expect(outcome.summary).toContain("the touch control .bs-touch-action-button[ could not be looked for on seat 1's page");
+  });
+
+  it('keeps the phone a touch screen when Chromium sets its preferences again, as a change to this machine\'s captions makes it do (#1955)', async () => {
+    // A screenshot past the edge of the screen sets them too, and changes nothing on this machine.
+    const dir = await scaffoldWith('tests/browser/smoke.spec.ts', ...onceEachPageOpens("await (await page.context().newCDPSession(page)).send('Page.captureScreenshot', { captureBeyondViewport: true, clip: { x: 0, y: 0, width: 10, height: 2000, scale: 1 } });"));
+    const { outcome } = await smokeIn(dir);
+    expect(outcome.summary).toContain('changed the state both pages held');
+    expect(outcome.passed).toBe(true);
+  });
+
+  it("opens both pages with the launch options a project's own Playwright settings give (#1955)", async () => {
+    const dir = await scaffoldWith('tests/browser/smoke.spec.ts', ...onceEachPageOpens("expect(await page.evaluate(() => navigator.userAgent)).toBe('ours');", "test.use({ launchOptions: { args: ['--user-agent=ours'] } });"));
+    const { outcome } = await smokeIn(dir);
+    expect(outcome.summary).toContain('changed the state both pages held');
+    expect(outcome.passed).toBe(true);
   });
 
   it('fails naming a control that changes nothing where it is pressed', async () => {

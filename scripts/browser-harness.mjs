@@ -15,7 +15,8 @@ async function loadChromium() {
     console.error(`${problem.summary}\n  ${problem.next}`);
     process.exit(1);
   }
-  return browser.chromium;
+  const { TOUCH_SCREEN } = await import('../src/testing/realtime-smoke-log.ts');
+  return { chromium: browser.chromium, touchScreen: TOUCH_SCREEN };
 }
 
 async function loadPlaywrights(engine, script) {
@@ -272,9 +273,26 @@ async function launchersFor(run) {
 }
 
 // The chromium channel is the full build; a bare launch() wants the headless shell, which may be missing.
-function launchChromium(chromium, { classicScrollbars = false } = {}) {
+async function launchChromium({ chromium, touchScreen }, { classicScrollbars = false } = {}) {
   // Headless hides scrollbars; classicScrollbars keeps the space-taking ones Windows and Linux show.
-  return chromium.launch({ channel: 'chromium', ignoreDefaultArgs: classicScrollbars ? ['--hide-scrollbars'] : [] });
+  const launch = (args) => chromium.launch({ channel: 'chromium', args, ignoreDefaultArgs: classicScrollbars ? ['--hide-scrollbars'] : [] });
+  const browser = await launch([]);
+  const newContext = browser.newContext.bind(browser);
+  const close = browser.close.bind(browser);
+  let phones;
+  browser.newContext = async (options) => {
+    if (!options?.hasTouch) return newContext(options);
+    phones ??= launch([touchScreen]);
+    return (await phones).newContext(options);
+  };
+  browser.close = async () => {
+    try {
+      await (await phones)?.close();
+    } finally {
+      await close();
+    }
+  };
+  return browser;
 }
 
 function launchWithoutScrollbars(browser, { classicScrollbars = false } = {}) {
