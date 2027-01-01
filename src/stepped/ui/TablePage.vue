@@ -132,19 +132,20 @@ function notices(panelShown: boolean): { readonly text: string; readonly role: '
 const layout = useLayoutSize();
 const sidebarRail = ref(props.ui.sidebarStartsCollapsed ?? false);
 const mobileExpanded = ref(false);
-// The log the page first shows is not news; lines after it are, until the log is in front of the player: the phone menu opened to it, or the sidebar showing it.
+// The log the page first shows a viewer is not news; lines after it are, until the log is in front of the player: the phone menu opened to it, or the sidebar showing it.
 const sidebarShowsLog = ref(!sidebarRail.value);
 const logShown = computed(() => (layout.isCompact.value ? mobileExpanded.value : sidebarShowsLog.value));
-const seenLog = ref<number | null>(null);
+// Which lines were read, not how many: an undo can take one out from before a line not yet read.
+const seenLog = shallowRef<readonly string[] | null>(null);
 watch(
-  [() => props.frame.log.length, () => seat.view !== null, logShown],
-  ([lines, viewed, shown]) => {
-    if (seenLog.value === null) seenLog.value = viewed ? lines : null;
-    else seenLog.value = shown ? lines : Math.min(seenLog.value, lines);
+  [() => props.frame.writtenLog, () => seat.view !== null, logShown, () => props.frame.viewRoster?.viewer],
+  ([lines, viewed, shown, viewer], [, , , before]) => {
+    if (seenLog.value === null || viewer !== before) seenLog.value = viewed ? lines : null;
+    else seenLog.value = shown ? lines : lines.slice(0, seenLog.value.reduce((read, line) => (lines[read] === line ? read + 1 : read), 0));
   },
   { immediate: true },
 );
-const logUnread = computed(() => (seenLog.value === null ? 0 : props.frame.log.length - seenLog.value));
+const logUnread = computed(() => (seenLog.value === null ? 0 : props.frame.writtenLog.length - seenLog.value.length));
 </script>
 
 <template>
