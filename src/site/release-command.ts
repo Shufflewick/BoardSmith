@@ -1,8 +1,9 @@
+import { askOwner, requireSame, requireYes, type Ask } from './ask-owner.js';
+import { addToBucket } from './bucket.js';
+import { signIn } from './cloudflare.js';
 import { addToFolder } from './folder-releases.js';
 import { packageProblems } from './package-check.js';
-import { addToR2, BUCKET, type ReleaseKey } from './r2.js';
 import { addRelease, packRelease, type AddFile, type Release } from './release.js';
-import { askForKeyPart, askOwner, requireOwner, type Ask } from './ask-owner.js';
 import { buildCli, CLI_OUTFILES } from '../cli/lib/build-cli.js';
 import { gitOutput, unignoredFiles } from '../cli/lib/git-output.js';
 import { resolveUserPath } from '../cli/lib/user-path.js';
@@ -10,9 +11,11 @@ import { formatBytes } from '../cli/lib/zip.js';
 import { validateRepoRoot } from '../cli/commands/pack.js';
 
 export interface ReleaseRun {
-  readonly ask: Ask;
+  readonly named: string | undefined;
+  readonly to: string | undefined;
+  readonly ask: Ask | undefined;
   readonly say: (line: string) => void;
-  readonly bucket: (key: ReleaseKey) => Promise<AddFile>;
+  readonly bucket: () => Promise<AddFile>;
 }
 
 // What goes public is what was reviewed and merged, never this checkout's own state.
@@ -28,15 +31,9 @@ function describe({ version, files, tarball }: Release): string {
   return [...files.map(({ path, content }) => `${formatBytes(content.length).padStart(10)}  ${path}`), '', `Version ${version}: ${files.length} files, ${formatBytes(size)}, a ${formatBytes(tarball.length)} download.`].join('\n');
 }
 
-async function askForKey(ask: Ask): Promise<ReleaseKey> {
-  const endpoint = await askForKeyPart(ask, 'S3 endpoint of the release key: ');
-  if (!/^https:\/\/[0-9a-f]{32}(?:\.[a-z]+)?\.r2\.cloudflarestorage\.com\/?$/.test(endpoint)) {
-    throw new Error('That is not the address of an R2 account, which looks like https://<account id>.r2.cloudflarestorage.com. Nothing was released.');
-  }
-  return { endpoint, keyId: await askForKeyPart(ask, 'Access Key ID: '), secret: await askForKeyPart(ask, 'Secret Access Key (not shown): ', { hidden: true }) };
-}
+const COMMAND = 'boardsmith release';
 
-export async function release(root: string, to: string | undefined, { ask, say, bucket }: ReleaseRun): Promise<void> {
+export async function release(root: string, { named, to, ask, say, bucket }: ReleaseRun): Promise<void> {
   const packed = await packRelease(root);
   say(describe(packed));
   const reviewed = new Set([...(await unignoredFiles(root)), ...CLI_OUTFILES]);
@@ -46,22 +43,27 @@ export async function release(root: string, to: string | undefined, { ask, say, 
   ];
   if (problems.length > 0) throw new Error(`Nothing was released, because of what the package holds:\n${problems.map((problem) => `  ${problem}`).join('\n')}`);
   if (to !== undefined) {
+    requireSame(COMMAND, packed.version, named);
     await addRelease(packed, addToFolder(to));
     say(`Added version ${packed.version} to ${to}.`);
     return;
   }
-  say(`\nThis makes version ${packed.version} public. It can never be changed or removed.\nTo release it, paste the release key for the ${BUCKET} bucket. To stop, press Ctrl+C.\n`);
-  await addRelease(packed, await bucket(await askForKey(ask)));
-  say(`\nReleased version ${packed.version}. npm offers it within a minute.`);
+  say(`\nReleasing version ${packed.version} makes it public. It can never be changed or removed.\n`);
+  await requireYes(COMMAND, packed.version, named, ask);
+  await addRelease(packed, await bucket());
+  say(`\nReleased version ${packed.version}. npm offers it within a minute, once the site is deployed (\`boardsmith site deploy\`).`);
 }
 
-export async function releaseCommand(options: { to?: string }): Promise<void> {
+export async function releaseCommand(named: string | undefined, options: { to?: string }): Promise<void> {
   const root = process.cwd();
   validateRepoRoot(root);
-  if (options.to === undefined) {
-    requireOwner('boardsmith release');
-    await requireMerged(root);
-  }
+  if (options.to === undefined) await requireMerged(root);
   await buildCli(root);
-  await release(root, options.to === undefined ? undefined : resolveUserPath(root, options.to), { ask: askOwner, say: console.log, bucket: addToR2 });
+  await release(root, {
+    named,
+    to: options.to === undefined ? undefined : resolveUserPath(root, options.to),
+    ask: askOwner(),
+    say: console.log,
+    bucket: async () => addToBucket(await signIn()),
+  });
 }

@@ -1,6 +1,6 @@
 {
   "name": "@boardsmith/engine",
-  "version": "0.0.1",
+  "version": "0.1.0",
   "type": "module",
   "description": "Library for designing digital board games",
   "repository": "github:Shufflewick/BoardSmith",

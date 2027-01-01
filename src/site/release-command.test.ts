@@ -1,9 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { release, requireMerged, type ReleaseRun } from './release-command.js';
-import type { ReleaseKey } from './r2.js';
 import { tempTree } from '../testing/temp-tree.test-helper.js';
 import { rejectionMessage } from '../testing/rejection.test-helper.js';
 
@@ -18,76 +17,77 @@ function packageWith(name: string, files: Record<string, string> = {}): string {
   return dir;
 }
 
-async function run(dir: string, options: { to?: string; answers?: string[] } = {}) {
+async function run(dir: string, { named, to, answer }: { named?: string; to?: string; answer?: string } = {}) {
   const said: string[] = [];
-  const asked: { question: string; hidden: boolean }[] = [];
+  const asked: string[] = [];
   const added: string[] = [];
-  const keys: ReleaseKey[] = [];
-  const answers = [...(options.answers ?? [])];
+  let opened = 0;
   const using: ReleaseRun = {
-    ask: async (question, { hidden = false } = {}) => {
-      asked.push({ question, hidden });
-      return answers.shift()!;
-    },
+    named,
+    to,
+    ask: answer === undefined ? undefined : async (question) => (asked.push(question), answer),
     say: (line) => said.push(line),
-    bucket: async (key) => {
-      keys.push(key);
+    bucket: async () => {
+      opened += 1;
       return async (file) => void added.push(file);
     },
   };
-  const error = await release(dir, options.to, using).then(() => undefined, (thrown: Error) => thrown.message);
-  return { said: said.join('\n'), asked, added, keys, error };
+  const error = await release(dir, using).then(() => undefined, (thrown: Error) => thrown.message);
+  return { said: said.join('\n'), asked, added, opened, error };
 }
 
 // Only BoardSmith's owner releases, from a Mac.
 const WINDOWS = process.platform === 'win32';
 
-const endpoint = 'https://0123456789abcdef0123456789abcdef.r2.cloudflarestorage.com';
 const plain = packageWith('plain');
 const releaseAll = () => Promise.all([
-  run(packageWith('released'), { answers: [endpoint, 'key-id', 'hidden-secret'] }),
+  run(packageWith('named'), { named: '0.2.0' }),
+  run(packageWith('answered'), { answer: 'yes' }),
+  run(packageWith('unnamed')),
+  run(packageWith('misnamed'), { named: '0.1.0' }),
+  run(packageWith('stopped'), { answer: 'no' }),
   run(packageWith('folder'), { to: join(root, 'copy') }),
-  run(packageWith('stopped'), { answers: [''] }),
-  run(packageWith('no-key-id'), { answers: [endpoint, ''] }),
-  run(packageWith('no-secret'), { answers: [endpoint, 'key-id', ''] }),
-  run(packageWith('endpoint'), { answers: ['http://example.com', 'key-id', 'hidden-secret'] }),
-  run(packageWith('picture', { 'card.png': 'png' }), { answers: [endpoint, 'key-id', 'hidden-secret'] }),
-  run(packageWith('ignored', { 'package.json': JSON.stringify({ name: '@boardsmith/engine', version: '0.2.0', files: ['*.js'] }), 'scratch.js': '', '.gitignore': 'scratch.js\n' }), { answers: [endpoint, 'key-id', 'hidden-secret'] }),
+  run(packageWith('misnamed-folder'), { to: join(root, 'no-copy'), named: '0.1.0' }),
+  run(packageWith('picture', { 'card.png': 'png' }), { named: '0.2.0' }),
+  run(packageWith('ignored', { 'package.json': JSON.stringify({ name: '@boardsmith/engine', version: '0.2.0', files: ['*.js'] }), 'scratch.js': '', '.gitignore': 'scratch.js\n' }), { named: '0.2.0' }),
 ]);
-const [released, toFolder, stopped, noKeyId, noSecret, wrongEndpoint, withPicture, withIgnored] = WINDOWS ? ([] as unknown as Awaited<ReturnType<typeof releaseAll>>) : await releaseAll();
+const [named, answered, unnamed, misnamed, stopped, toFolder, misnamedFolder, withPicture, withIgnored] = WINDOWS ? ([] as unknown as Awaited<ReturnType<typeof releaseAll>>) : await releaseAll();
 
 describe.skipIf(WINDOWS)('boardsmith release', () => {
-  it('shows every file, the version and the size, then releases with the key the owner pastes', () => {
-    expect(released.error).toBeUndefined();
-    expect(released.said).toMatch(/index\.js/);
-    expect(released.said).toMatch(/0\.2\.0/);
-    expect(released.said).toMatch(/can never be changed or removed/);
-    expect(released.keys).toEqual([{ endpoint, keyId: 'key-id', secret: 'hidden-secret' }]);
-    expect(released.added).toEqual(['tarballs/engine-0.2.0.tgz', 'manifests/0.2.0.json']);
+  it('shows every file, the version and the size, then releases the version the command names, with nobody to ask', () => {
+    expect(named.error).toBeUndefined();
+    expect(named.said).toMatch(/index\.js/);
+    expect(named.said).toMatch(/0\.2\.0/);
+    expect(named.said).toMatch(/can never be changed or removed/);
+    expect(named.added).toEqual(['tarballs/engine-0.2.0.tgz', 'manifests/0.2.0.json']);
   });
 
-  it('hides the secret as it is pasted, and never says it', () => {
-    expect(released.asked.map(({ hidden }) => hidden)).toEqual([false, false, true]);
-    expect(released.said).not.toContain('hidden-secret');
+  it('asks at a terminal, and releases on a yes', () => {
+    expect(answered).toMatchObject({ error: undefined, asked: [expect.stringContaining('0.2.0')], added: named.added });
   });
 
-  it('releases nothing when any part of the key is empty, or its address is not the bucket\'s', () => {
-    for (const run of [stopped, noKeyId, noSecret]) expect(run).toMatchObject({ added: [], keys: [], error: expect.stringMatching(/empty.*Nothing was made public/) });
-    expect(wrongEndpoint).toMatchObject({ added: [], keys: [], error: expect.stringMatching(/r2\.cloudflarestorage\.com/) });
+  it('reaches the bucket only after a yes to this version', () => {
+    for (const refused of [unnamed, misnamed, stopped]) expect(refused).toMatchObject({ opened: 0, added: [], error: expect.stringMatching(/Nothing was made public/) });
+    expect(unnamed.error).toContain('boardsmith release 0.2.0');
   });
 
-  it('refuses a package with a file it should not ship, before it asks for the key', () => {
-    expect(withPicture).toMatchObject({ added: [], asked: [], error: expect.stringMatching(/card\.png/) });
+  it('refuses a package with a file it should not ship, before it reaches the bucket', () => {
+    expect(withPicture).toMatchObject({ opened: 0, error: expect.stringMatching(/card\.png/) });
   });
 
-  it('refuses a file git ignores, which nobody reviewed, before it asks for the key', () => {
-    expect(withIgnored).toMatchObject({ added: [], asked: [], error: expect.stringMatching(/scratch\.js is ignored by git/) });
+  it('refuses a file git ignores, which nobody reviewed, before it reaches the bucket', () => {
+    expect(withIgnored).toMatchObject({ opened: 0, error: expect.stringMatching(/scratch\.js is ignored by git/) });
     expect(withIgnored.error).not.toMatch(/index\.js/);
   });
 
-  it('releases to a folder without a key, for a private copy of the site', () => {
-    expect(toFolder).toMatchObject({ error: undefined, asked: [], added: [] });
+  it('releases to a folder without a yes or a login, for a private copy of the site', () => {
+    expect(toFolder).toMatchObject({ error: undefined, asked: [], opened: 0 });
     expect(readdirSync(join(root, 'copy')).sort()).toEqual(['manifests', 'tarballs']);
+  });
+
+  it('releases to no folder when the command names another version', () => {
+    expect(misnamedFolder.error).toMatch(/names 0\.1\.0/);
+    expect(existsSync(join(root, 'no-copy'))).toBe(false);
   });
 });
 

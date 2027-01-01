@@ -7,8 +7,9 @@ export function ownerProgram(): Command {
   const program = createProgram();
   program
     .command('release')
-    .description('Build this version of the package and, with the release key its owner pastes, release it on boardsmith.dev for good')
-    .option('--to <folder>', 'Release to this folder instead, for a private copy of the site (no key needed)')
+    .description("Build this version of the package and release it on boardsmith.dev for good, with wrangler's Cloudflare login")
+    .argument('[version]', 'The version its owner said yes to, needed where there is no terminal to ask at')
+    .option('--to <folder>', 'Release to this folder instead, for a private copy of the site')
     .action(releaseCommand);
 
   const site = program.command('site').description('boardsmith.dev, which is its home page, the docs and the npm registry');
@@ -20,7 +21,8 @@ export function ownerProgram(): Command {
     .action(serveSiteCommand);
   site
     .command('deploy')
-    .description('Make the site public, with the deploy token its owner pastes')
+    .description("Make the site public, with wrangler's Cloudflare login")
+    .argument('[domain]', 'The domain its owner said yes to, needed where there is no terminal to ask at')
     .action(deploySiteCommand);
   return program;
 }

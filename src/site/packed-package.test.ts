@@ -56,10 +56,10 @@ describe.skipIf(WINDOWS)('the package as it would ship', () => {
     expect(packageProblems(files)).toEqual([]);
   });
 
-  it('has no command to release or deploy, and none of the code that signs an upload', () => {
+  it('has no command to release or deploy, and none of the code that adds to the bucket', () => {
     expect(help).toMatch(/^ {2}init /m);
     expect(help).not.toMatch(/^ {2}(release|site) /m);
-    const holding = files.filter(({ path, content }) => path.startsWith('src/site/') || /AWS4-HMAC-SHA256|Secret Access Key|Deploy token/.test(String(content)));
+    const holding = files.filter(({ path, content }) => path.startsWith('src/site/') || /boardsmith-releases|WRANGLER_LOG_PATH/.test(String(content)));
     expect(holding.map(({ path }) => path)).toEqual([]);
   });
 
