@@ -21,6 +21,7 @@ import.meta.glob(['../src/cli/commands/fixture-table.test-helper.ts']);
 import.meta.glob('./browser-regressions.browser-test.mjs');
 // Links the commands the import walk starts from, so `--changed` runs this file when one changes (#1425).
 import.meta.glob(['../src/cli/commands/init.ts', '../src/cli/commands/dev.ts', '../src/cli/lib/config.ts', '../src/game-tsconfig.json', '../docs/motion/pages.mjs']);
+import.meta.glob(['../tsconfig.json', '../docs/brand/boardsmith.svg', '../src/cli/new-game/{table,realtime}.md'], { query: '?raw' });
 // Links the scripts and setup files the walk reads, for the same reason; nothing loads (#1425).
 import.meta.glob(['./*-browser.mjs', './untracked-guard/*.mjs', './test-home/*.mjs', '!./{untracked-guard,test-home}/*.test.mjs']);
 
@@ -173,6 +174,12 @@ function browserSuiteFiles() {
     'src/cli/lib/config.ts',
     // Every game the suite makes with `boardsmith init` inherits it.
     'src/game-tsconfig.json',
+    // `boardsmith init` writes one into each of those games.
+    'src/cli/new-game/table.md', 'src/cli/new-game/realtime.md',
+    // Every page of the site shows it.
+    'docs/brand/boardsmith.svg',
+    // Vite reads it for the library source the games link to, and serves no page when it cannot.
+    'tsconfig.json',
     ...guidePages,
   ];
   const found = new Set(['bin/boardsmith.js', 'src/cli/cli.ts']);
