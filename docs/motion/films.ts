@@ -1,4 +1,5 @@
 import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { createContext, runInContext, type Context } from 'node:vm';
 
 interface Film {
@@ -21,21 +22,21 @@ interface Stage {
   film: (figure: unknown, script: Script) => void;
 }
 
-const here = (name: string): URL => new URL(name, import.meta.url);
-const read = (name: string): string => readFileSync(here(name), 'utf8');
+const motion = (root: string, name = ''): string => join(root, 'docs', 'motion', name);
+const read = (root: string, name: string): string => readFileSync(motion(root, name), 'utf8');
 
 // A film's title and story stand on the page it belongs to, right under its name, so that whoever reads the page without the film still has them.
 export const PLACE = /^<!-- motion: ([a-z-]+) -->\n> \*\*([^\n&<>*]+)\.\*\* ([^\n&<>*`]+)$/gm;
 
 // The pages the site publishes.
-function pages(): readonly string[] {
-  return ['../../src/site/home.html', ...readdirSync(here('..'), { recursive: true, encoding: 'utf8' }).filter((file) => file.endsWith('.md')).sort().map((file) => `../${file.replaceAll('\\', '/')}`)];
+function pages(root: string): readonly string[] {
+  return ['../../src/site/home.html', ...readdirSync(join(root, 'docs'), { recursive: true, encoding: 'utf8' }).filter((file) => file.endsWith('.md')).sort().map((file) => `../${file.replaceAll('\\', '/')}`)];
 }
 
-function readFilms(): readonly Film[] {
-  const films = pages().flatMap((page) => [...read(page).matchAll(PLACE)].map(([, name, title, words]) => ({ name: name!, title: title!, words: words! })));
+function readFilms(root: string): readonly Film[] {
+  const films = pages(root).flatMap((page) => [...read(root, page).matchAll(PLACE)].map(([, name, title, words]) => ({ name: name!, title: title!, words: words! })));
   const told = new Set(films.map(({ name }) => name));
-  for (const file of readdirSync(here('.'))) {
+  for (const file of readdirSync(motion(root))) {
     const name = file.slice(0, -'.js'.length);
     if (file.endsWith('.js') && name !== 'stage' && !told.has(name)) {
       throw new Error(`No page tells the story of docs/motion/${file}. On the page it belongs to, write <!-- motion: ${name} --> and, on the line under it, > **Its title.** Its story, in plain words on one line.`);
@@ -49,18 +50,18 @@ function nothing() {
   const attributes = new Map<string, unknown>();
   return { style: {}, append() {}, setAttribute: (name: string, value: unknown) => attributes.set(name, value), getAttribute: (name: string) => attributes.get(name) };
 }
-function openStage(): { stage: Stage; context: Context } {
+function openStage(root: string): { stage: Stage; context: Context } {
   const context = createContext({
     document: { createElementNS: nothing, querySelector: nothing },
     matchMedia: () => ({ addEventListener() {} }),
     IntersectionObserver: class {},
   });
-  return { stage: runInContext(`${read('stage.js')}\nbsm;`, context, { filename: 'stage.js' }) as Stage, context };
+  return { stage: runInContext(`${read(root, 'stage.js')}\nbsm;`, context, { filename: 'stage.js' }) as Stage, context };
 }
-function scriptOf({ stage, context }: ReturnType<typeof openStage>, name: string): Script {
+function scriptOf(root: string, { stage, context }: ReturnType<typeof openStage>, name: string): Script {
   let found: Script | undefined;
   stage.film = (_, script) => (found = script);
-  runInContext(read(`${name}.js`), context, { filename: `${name}.js` });
+  runInContext(read(root, `${name}.js`), context, { filename: `${name}.js` });
   return found!;
 }
 
@@ -95,9 +96,9 @@ export interface Films {
   readonly css: string;
 }
 
-export function loadFilms(): Films {
-  const films = readFilms();
-  const open = openStage();
-  const scripts = new Map(films.map(({ name }) => [name, scriptOf(open, name)]));
-  return { films, figures: new Map(films.map((film) => [film.name, figure(film, scripts.get(film.name)!)])), css: read('stage.css') + shapes(scripts, open.stage) };
+export function loadFilms(root: string): Films {
+  const films = readFilms(root);
+  const open = openStage(root);
+  const scripts = new Map(films.map(({ name }) => [name, scriptOf(root, open, name)]));
+  return { films, figures: new Map(films.map((film) => [film.name, figure(film, scripts.get(film.name)!)])), css: read(root, 'stage.css') + shapes(scripts, open.stage) };
 }

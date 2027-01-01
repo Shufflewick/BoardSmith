@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { readFileSync, readdirSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { cpSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { buildSite } from './pages.js';
 import { boardsmithPackageRoot } from '../cli/lib/boardsmith-version.js';
@@ -11,10 +12,37 @@ import.meta.glob(['/docs/**/*.md', '/docs/motion/*', '/docs/brand/*', './home.ht
 const out = tempTree('bs-site-');
 await buildSite(boardsmithPackageRoot(), out);
 
+async function buildOtherCheckout(): Promise<string> {
+  const other = tempTree('bs-site-checkout-');
+  for (const folder of ['docs', 'src/site']) cpSync(join(boardsmithPackageRoot(), folder), join(other, folder), { recursive: true });
+  execFileSync('git', ['init', '-q'], { cwd: other });
+  const change = (file: string, from: string, to: string) => {
+    const was = readFileSync(join(other, file), 'utf8');
+    expect(was).toContain(from);
+    writeFileSync(join(other, file), was.replace(from, to));
+  };
+  change('docs/rules.md', '> **Hidden information.**', '> **Hidden in the other checkout.**');
+  change('docs/motion/hidden-information.js', 'Nothing is under this card', 'Nothing in the other checkout is under this card');
+  change('docs/motion/stage.css', '', '/* the other checkout */\n');
+  const built = tempTree('bs-site-other-');
+  await buildSite(other, built);
+  return built;
+}
+const builtElsewhere = await buildOtherCheckout();
+
 const files = readdirSync(out, { recursive: true, encoding: 'utf8' }).map((file) => file.replaceAll('\\', '/'));
 const pages = files.filter((file) => file.endsWith('.html'));
 const read = (file: string) => readFileSync(join(out, file), 'utf8');
 const filmsIn = (page: string) => [...read(page).matchAll(/data-film="([^"]+)"/g)].map((found) => found[1]);
+
+describe('the site built from another checkout than the one this runs from', () => {
+  it('has the motion graphics of that checkout (#2269)', () => {
+    const page = readFileSync(join(builtElsewhere, 'docs', 'rules.html'), 'utf8');
+    expect(page).toContain('Hidden in the other checkout</span>');
+    expect(page).toContain('<li>Nothing in the other checkout is under this card');
+    expect(readFileSync(join(builtElsewhere, 'motion', 'stage.css'), 'utf8')).toContain('/* the other checkout */');
+  });
+});
 
 describe('the site built from this repository', () => {
   it('has a page for every doc, and the menu on each lists them all', () => {
