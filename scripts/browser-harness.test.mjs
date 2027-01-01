@@ -129,8 +129,7 @@ describe('#358: a browser regression finds the packages where Node does', () => 
   });
 });
 
-// The site's suite opens pages whose menu is made from every guide page's title.
-// In a variable of its own, since Vite drops the links of a glob written inside Object.keys(), and `--changed` needs them.
+// In a variable of its own: Vite drops the links of a glob written inside Object.keys(), and `--changed` needs them.
 const guideFiles = import.meta.glob('/docs/**/*.md', { query: '?raw' });
 const guidePages = Object.keys(guideFiles).map((path) => path.slice(1));
 
