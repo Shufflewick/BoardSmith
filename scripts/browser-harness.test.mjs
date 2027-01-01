@@ -20,8 +20,8 @@ import.meta.glob(['../src/cli/commands/fixture-table.test-helper.ts']);
 // Links the browser suite's test file, which `vitest list` collects, so `--changed` runs this file (#1409).
 import.meta.glob('./browser-regressions.browser-test.mjs');
 // Links the commands the import walk starts from, so `--changed` runs this file when one changes (#1425).
-import.meta.glob(['../src/cli/commands/init.ts', '../src/cli/commands/dev.ts', '../src/cli/lib/config.ts', '../src/game-tsconfig.json', '../tsconfig.json', '../docs/motion/pages.mjs']);
-import.meta.glob(['../docs/brand/boardsmith.svg', '../src/cli/new-game/{table,realtime}.md'], { query: '?raw' });
+import.meta.glob(['../src/cli/commands/init.ts', '../src/cli/commands/dev.ts', '../src/cli/lib/config.ts', '../src/game-tsconfig.json', '../docs/motion/pages.mjs']);
+import.meta.glob(['../tsconfig.json', '../docs/brand/boardsmith.svg', '../src/cli/new-game/{table,realtime}.md'], { query: '?raw' });
 // Links the scripts and setup files the walk reads, for the same reason; nothing loads (#1425).
 import.meta.glob(['./*-browser.mjs', './untracked-guard/*.mjs', './test-home/*.mjs', '!./{untracked-guard,test-home}/*.test.mjs']);
 
