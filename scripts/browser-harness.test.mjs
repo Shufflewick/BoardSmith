@@ -11,7 +11,6 @@ import { BROWSER_SUITE_CONFIG } from '../src/cli/commands/test.ts';
 // Imported so `vitest run --changed` runs this file, which lists the suite through it, when it changes (#1375).
 import browserConfig from '../vitest.browser.config.ts';
 import policy from '../.agent-policy.json';
-import { PLACE } from '../docs/motion/films.ts';
 
 // Links the files this check reads, so `vitest run --changed` runs it when only one changes; nothing loads (#1504).
 import.meta.glob(['/src/testing/installed-modules.test-helper.ts', '/src/cli/spawn-cli.test-helper.ts']);
@@ -21,7 +20,7 @@ import.meta.glob(['../src/cli/commands/fixture-table.test-helper.ts']);
 // Links the browser suite's test file, which `vitest list` collects, so `--changed` runs this file (#1409).
 import.meta.glob('./browser-regressions.browser-test.mjs');
 // Links the commands the import walk starts from, so `--changed` runs this file when one changes (#1425).
-import.meta.glob(['../src/cli/commands/init.ts', '../src/cli/commands/dev.ts', '../src/cli/lib/config.ts', '../docs/motion/pages.mjs']);
+import.meta.glob(['../src/cli/commands/init.ts', '../src/cli/commands/dev.ts', '../src/cli/lib/config.ts', '../src/game-tsconfig.json', '../docs/motion/pages.mjs']);
 // Links the scripts and setup files the walk reads, for the same reason; nothing loads (#1425).
 import.meta.glob(['./*-browser.mjs', './untracked-guard/*.mjs', './test-home/*.mjs', '!./{untracked-guard,test-home}/*.test.mjs']);
 
@@ -130,11 +129,11 @@ describe('#358: a browser regression finds the packages where Node does', () => 
   });
 });
 
-const guidePages = import.meta.glob('/docs/**/*.md', { query: '?raw', import: 'default', eager: true });
-// The site's suite plays each motion graphic on the page that shows it.
-const filmPages = Object.keys(guidePages).filter((path) => guidePages[path].search(PLACE) !== -1).map((path) => path.slice(1));
+// In a variable of its own: Vite drops the links of a glob written inside Object.keys(), and `--changed` needs them.
+const guideFiles = import.meta.glob('/docs/**/*.md', { query: '?raw' });
+const guidePages = Object.keys(guideFiles).map((path) => path.slice(1));
 
-const inLibrary = (path) => /^src\/(?!cli\/|testing\/|site\/)/.test(path);
+const inLibrary = (path) => /^src\/(?!cli\/|testing\/|site\/|game-tsconfig\.json$)/.test(path);
 
 // `import { type A }` still loads its module: verbatimModuleSyntax keeps it as `import {}`.
 const isStaticLoad = (node) =>
@@ -172,9 +171,9 @@ function browserSuiteFiles() {
     'src/cli/commands/init.ts', 'src/cli/commands/dev.ts', 'docs/motion/pages.mjs',
     // The suite's hand-run scripts import it from their source text.
     'src/cli/lib/config.ts',
-    // A browser script plays the rules this page writes out.
-    'docs/getting-started.md',
-    ...filmPages,
+    // Every game the suite makes with `boardsmith init` inherits it.
+    'src/game-tsconfig.json',
+    ...guidePages,
   ];
   const found = new Set(['bin/boardsmith.js', 'src/cli/cli.ts']);
   const walk = (path) => {
@@ -192,12 +191,12 @@ describe('#533: every browser regression runs automatically', () => {
     const step = policy.merge.extraMergeSteps.find((s) => s.name === 'browser');
     expect(step).toMatchObject({ run: 'node bin/boardsmith.js test --browser' });
     const runsFor = (path) => new RegExp(step.whenChanged).test(path);
-    for (const path of ['src/ui/components/PlayShell.vue', 'src/stepped/ui/TablePage.vue', 'src/cli/dev-host/stepped-host-main.ts', 'scripts/ordered-list-browser.mjs', 'docs/motion/hidden-information.js', 'docs/getting-started.md', 'docs/rules.md', 'package.json', 'package-lock.json', 'src/site/home.html', 'src/site/site.css']) {
+    for (const path of ['src/ui/components/PlayShell.vue', 'src/stepped/ui/TablePage.vue', 'src/cli/dev-host/stepped-host-main.ts', 'scripts/ordered-list-browser.mjs', 'docs/motion/hidden-information.js', 'docs/README.md', 'docs/kit.md', 'docs/api/client.md', 'src/game-tsconfig.json', 'package.json', 'package-lock.json', 'src/site/home.html', 'src/site/site.css']) {
       expect(runsFor(path), path).toBe(true);
     }
     const missing = browserSuiteFiles().filter((path) => !runsFor(path));
     expect(missing, `The browser suite runs these files, so add each to the browser step's whenChanged in .agent-policy.json:\n${missing.join('\n')}\n`).toEqual([]);
-    for (const path of ['src/stepped/game.ts', 'src/cli/commands/verify.ts', 'docs/browser-testing.md', 'vitest.config.ts', 'scripts/browser-harness.test.mjs']) {
+    for (const path of ['src/stepped/game.ts', 'src/cli/commands/verify.ts', 'docs/brand/style-guide.html', 'vitest.config.ts', 'scripts/browser-harness.test.mjs']) {
       expect(runsFor(path), path).toBe(false);
     }
   });
