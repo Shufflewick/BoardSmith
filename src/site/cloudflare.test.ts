@@ -1,9 +1,14 @@
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { mkdirSync, writeFileSync } from 'node:fs';
-import { createServer, type Server } from 'node:http';
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { createServer, type Server, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { delimiter, join } from 'node:path';
+import { build } from 'esbuild';
 import { deployWorker, HOST, requireFree, signIn } from './cloudflare.js';
+import wrangler from './wrangler.json';
+import { endedBy } from '../testing/processes.test-helper.js';
 import { rejectionMessage } from '../testing/rejection.test-helper.js';
 import { tempTree } from '../testing/temp-tree.test-helper.js';
 
@@ -40,7 +45,7 @@ async function cloudflare(zones: { name: string; account: { id: string } }[]): P
     asked.push(request.url!);
     if (request.headers.authorization !== 'Bearer wranglers-token') return response.writeHead(403).end();
     const url = new URL(request.url!, 'http://localhost');
-    return response.end(JSON.stringify({ result: zones.filter(({ name }) => name === url.searchParams.get('name')) }));
+    return response.end(JSON.stringify({ success: true, result: zones.filter(({ name }) => name === url.searchParams.get('name')) }));
   });
   servers.push(server);
   await new Promise<void>((ready) => server.listen(0, '127.0.0.1', ready));
@@ -80,7 +85,7 @@ describe.skipIf(WINDOWS)("wrangler's login", () => {
   });
 
   it('deploys the site to that account, and leaves every account ID out of what wrangler says', async () => {
-    const deploy = ['deploy', '--strict', '--config', join(root, 'src', 'site', 'wrangler.json')];
+    const deploy = ['deploy', '--strict', '--config', 'wrangler.json'];
     const said: string[] = [];
     wranglerIs('deploys', { CLOUDFLARE_ACCOUNT_ID: account }, deploy, `console.log('Uploaded'); console.error('/accounts/${account}/workers', 'fedcba9876543210fedcba9876543210');`);
     await deployWorker(root, { account }, (line) => said.push(line));
@@ -90,10 +95,64 @@ describe.skipIf(WINDOWS)("wrangler's login", () => {
     expect(await rejectionMessage(deployWorker(root, { account }, (line) => said.push(line)))).toMatch(/stopped with code 1/);
     expect(said.at(-1)).toBe('/accounts/<account> failed');
   });
+
+  it("gives wrangler a copy of the site's settings, since it writes the dashboard's into the file when they differ", async () => {
+    const site = join(root, 'src', 'site');
+    const settings = { ...wrangler, main: join(site, 'worker.ts'), assets: { ...wrangler.assets, directory: join(root, '.boardsmith', 'site') } };
+    wranglerIs('reads-settings', { CLOUDFLARE_ACCOUNT_ID: account }, ['deploy', '--strict', '--config', 'wrangler.json'], `
+const { lstatSync, readFileSync } = require('node:fs');
+deepStrictEqual(lstatSync('wrangler.json').isFile(), true);
+deepStrictEqual(JSON.parse(readFileSync('wrangler.json', 'utf8')), ${JSON.stringify(settings)});`);
+    const said: string[] = [];
+    await expect(deployWorker(root, { account }, (line) => said.push(line)), said.join('\n')).resolves.toBeUndefined();
+  });
+});
+
+const driver = await build({
+  stdin: { contents: "import { signIn } from './cloudflare.ts'; await signIn('http://127.0.0.1:1');", resolveDir: import.meta.dirname },
+  bundle: true, platform: 'node', format: 'esm', packages: 'external', write: false,
+});
+
+describe.skipIf(WINDOWS)('a command that is stopped while wrangler runs', () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  it.each(['SIGTERM', 'SIGINT'] as const)('on %s, stops wrangler and waits for it, so it can never write its log after all', async (signal) => {
+    // wrangler says where it runs, and that it was told to stop, by asking this server, and ends once it is answered.
+    const asked = new Map<string, (request: { folder: string; answer: ServerResponse }) => void>();
+    const hears = (path: string) => new Promise<{ folder: string; answer: ServerResponse }>((heard) => asked.set(path, heard));
+    const server = createServer((request, answer) => {
+      const url = new URL(request.url!, 'http://localhost');
+      asked.get(url.pathname)!({ folder: url.searchParams.get('folder')!, answer });
+    });
+    servers.push(server);
+    await new Promise<void>((ready) => server.listen(0, '127.0.0.1', ready));
+    wranglerIs(`held-${signal}`, {}, TOKEN, `
+const ask = (path) => require('node:http').get('http://127.0.0.1:${(server.address() as AddressInfo).port}' + path + '?folder=' + encodeURIComponent(process.cwd()), () => process.exit(0)).on('error', () => process.exit(1));
+process.on('SIGTERM', () => ask('/stopping'));
+ask('/started');`);
+    writeFileSync(join(root, `${signal}.mjs`), driver.outputFiles[0]!.text);
+
+    const started = hears('/started');
+    const stopping = hears('/stopping');
+    const command = spawn(process.execPath, [join(root, `${signal}.mjs`)], { stdio: 'ignore' });
+    const ended = once(command, 'exit').then(([code, by]) => ({ code, signal: by }));
+    const { folder, answer } = await started;
+    command.kill(signal);
+    const first = await Promise.race([stopping, ended]);
+    try {
+      expect(first, 'the command ended before wrangler did').toHaveProperty('answer');
+      expect(command.exitCode ?? command.signalCode).toBeNull();
+      expect(existsSync(join(folder, 'wrangler.log'))).toBe(true);
+    } finally {
+      answer.end();
+    }
+    expect(await ended).toEqual(endedBy(signal));
+    expect(existsSync(folder)).toBe(false);
+  });
 });
 
 describe('the domain a deploy takes', () => {
-  const serving = (service: string | undefined, status = 200) => ({ send: async () => Response.json({ result: service === undefined ? [] : [{ hostname: HOST, service }] }, { status }) });
+  const serving = (service: string | undefined, { status = 200, success = true } = {}) => ({ send: async () => Response.json({ success, result: service === undefined ? [] : [{ hostname: HOST, service }] }, { status }) });
   const nowhere = async () => { throw Object.assign(new Error('not found'), { code: 'ENOTFOUND' }); };
   const somewhere = async () => ({ address: '192.0.2.1' });
 
@@ -108,7 +167,8 @@ describe('the domain a deploy takes', () => {
   });
 
   it('is not guessed at when Cloudflare or DNS cannot say', async () => {
-    expect(await rejectionMessage(requireFree(serving(undefined, 403), nowhere))).toMatch(/Nothing was deployed.*403/);
+    expect(await rejectionMessage(requireFree(serving(undefined, { success: false }), nowhere))).toMatch(/Nothing was deployed/);
+    expect(await rejectionMessage(requireFree(serving(undefined, { status: 403, success: false }), nowhere))).toMatch(/Nothing was deployed.*403/);
     expect(await rejectionMessage(requireFree(serving(undefined), async () => { throw Object.assign(new Error('offline'), { code: 'EAI_AGAIN' }); }))).toMatch(/offline/);
   });
 });

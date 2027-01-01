@@ -7,7 +7,7 @@ import { rejectionMessage } from '../testing/rejection.test-helper.js';
 const FOR_GOOD = { enabled: true, condition: { type: 'Indefinite' } };
 
 // Answers as Cloudflare's API does: one object to a page, a missing file is a 404, and a lock refuses to replace a file.
-function bucket({ holds = {}, rules = [FOR_GOOD], status, onRead }: { holds?: Record<string, string>; rules?: object[] | null; status?: (method: string, path: string) => number | undefined; onRead?: (objects: Map<string, string>, key: string) => void } = {}) {
+function bucket({ holds = {}, rules = [FOR_GOOD], status, reply, onRead }: { holds?: Record<string, string>; rules?: object[] | null; status?: (method: string, path: string) => number | undefined; reply?: (method: string) => Response | undefined; onRead?: (objects: Map<string, string>, key: string) => void } = {}) {
   const objects = new Map(Object.entries(holds));
   const wrote: string[] = [];
   const send = async (path: string, { method = 'GET', body }: { method?: string; body?: BodyInit | null } = {}): Promise<Response> => {
@@ -15,12 +15,14 @@ function bucket({ holds = {}, rules = [FOR_GOOD], status, onRead }: { holds?: Re
     const under = url.pathname.replace(`/r2/buckets/${BUCKET}`, '');
     const given = status?.(method, under);
     if (given !== undefined) return new Response('{"errors":[{"message":"do-not-show"}]}', { status: given });
-    if (under === '/lock') return rules === null ? new Response('{}', { status: 404 }) : Response.json({ result: rules.length === 0 ? {} : { rules } });
+    const instead = reply?.(method);
+    if (instead !== undefined) return instead;
+    if (under === '/lock') return rules === null ? new Response('{}', { status: 404 }) : Response.json({ success: true, result: rules.length === 0 ? {} : { rules } });
     if (under === '/objects') {
       const keys = [...objects.keys()].filter((key) => key.startsWith(url.searchParams.get('prefix')!));
       const index = Number(url.searchParams.get('cursor') ?? 0);
       const result = keys.slice(index, index + 1).map((key) => ({ key, last_modified: '2027-01-01T00:00:00Z' }));
-      return Response.json({ result, result_info: { cursor: String(index + 1), is_truncated: index + 1 < keys.length } });
+      return Response.json({ success: true, result, result_info: { cursor: String(index + 1), is_truncated: index + 1 < keys.length } });
     }
     const key = under.replace('/objects/', '');
     if (method === 'GET') {
@@ -80,6 +82,20 @@ describe('adding a release to the bucket', () => {
     expect(message).toMatch(/refused to add tarballs.*500/);
     expect(message).not.toContain('do-not-show');
     expect(r2.released()).toEqual({});
+  });
+
+  it('never takes an upload for done on its status alone', async () => {
+    for (const body of ['{"success":false,"errors":[{"code":10001}],"result":null}', '{}', '', '<html>']) {
+      const r2 = bucket({ reply: (method) => (method === 'PUT' ? new Response(body) : undefined) });
+      expect(await rejectionMessage(addToBucket(r2).then((add) => addRelease(release, add))), body).toMatch(/refused to add tarballs/);
+      expect(r2.released()).toEqual({});
+    }
+  });
+
+  it('never takes a lock or a list of releases that Cloudflare says it could not read', async () => {
+    const r2 = bucket({ reply: () => Response.json({ success: false, result: { rules: [FOR_GOOD] } }) });
+    expect(await rejectionMessage(addToBucket(r2))).toMatch(/refused to read/);
+    expect(await rejectionMessage(releasedVersions(bucketReleases(r2)))).toMatch(/refused to read/);
   });
 
   it('adds nothing when Cloudflare will not say whether a file is there', async () => {
