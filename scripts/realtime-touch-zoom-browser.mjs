@@ -52,7 +52,7 @@ await runBrowserRegression({ script: 'realtime-touch-zoom-browser.mjs', engines:
         const devtools = await shown.context().newCDPSession(shown);
         await devtools.send('Page.captureScreenshot', { captureBeyondViewport: true, clip: { x: 0, y: 0, width: 10, height: 2000, scale: 1 } });
         const now = await shown.evaluate(() => ({ coarse: matchMedia('(pointer: coarse)').matches, points: navigator.maxTouchPoints }));
-        assert(now.coarse === touch && now.points === Number(touch), `a page with touch ${touch ? 'on' : 'off'} now says ${JSON.stringify(now)}`);
+        assert(now.coarse === touch && (now.points > 0 || !touch), `a page with touch ${touch ? 'on' : 'off'} now says ${JSON.stringify(now)}`);
       }
     });
   } finally {

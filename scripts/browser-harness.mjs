@@ -286,8 +286,11 @@ async function launchChromium({ chromium, touchScreen }, { classicScrollbars = f
     return (await phones).newContext(options);
   };
   browser.close = async () => {
-    await (await phones)?.close();
-    await close();
+    try {
+      await (await phones)?.close();
+    } finally {
+      await close();
+    }
   };
   return browser;
 }

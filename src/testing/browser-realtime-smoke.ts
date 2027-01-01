@@ -1,4 +1,4 @@
-import { test, type Browser, type BrowserContext, type Locator, type Page } from '@playwright/test';
+import { test, type Browser, type BrowserContext, type LaunchOptions, type Locator, type Page } from '@playwright/test';
 
 import type { InputValue, RealtimeGame } from '../realtime/game.js';
 import { REALTIME_RELAY_PATH } from '../realtime/protocol.js';
@@ -234,21 +234,19 @@ async function pressEachControl<State, Input extends InputValue>(
   return pressed;
 }
 
-async function playTwoPages<State, Input extends InputValue>(browser: Browser, baseURL: string | undefined, options: RealtimeSmokeTestOptions<State, Input>): Promise<RealtimeSmokeRecord> {
+async function playTwoPages<State, Input extends InputValue>(browser: Browser, { args = [] }: LaunchOptions, baseURL: string | undefined, options: RealtimeSmokeTestOptions<State, Input>): Promise<RealtimeSmokeRecord> {
   if (options.controls.length === 0) throw new Error('`controls` in the smoke spec lists no control, so nothing would be pressed. List every control a player has.');
   const watch = new Watch();
-  const phones = await browser.browserType().launch({ args: [TOUCH_SCREEN] });
-  const contexts: BrowserContext[] = [];
+  const desktops = await browser.newContext({ baseURL, ...DESKTOP });
+  const phones = await browser.browserType().launch({ args: [...args, TOUCH_SCREEN] });
   try {
-    contexts.push(await phones.newContext({ baseURL, ...PHONE }), await browser.newContext({ baseURL, ...DESKTOP }));
-    const phone = await openAPage(contexts[0], 'the phone page', watch, false);
-    const desktop = await openAPage(contexts[1], 'the desktop page, framed by a host', watch, true);
+    const phone = await openAPage(await phones.newContext({ baseURL, ...PHONE }), 'the phone page', watch, false);
+    const desktop = await openAPage(desktops, 'the desktop page, framed by a host', watch, true);
     if (phone.log.seat !== 1) throw new Error(`The phone page, the first page opened, took ${phone.log.seat === null ? 'no seat' : `seat ${phone.log.seat}`} instead of seat 1.`);
     const controls = await pressEachControl(options, phone, [phone.log, desktop.log], watch);
     return { controls, watcherSeat: desktop.log.seat };
   } finally {
-    for (const context of contexts) await context.close();
-    await phones.close();
+    await Promise.all([phones.close(), desktops.close()]);
   }
 }
 
@@ -257,8 +255,8 @@ async function playTwoPages<State, Input extends InputValue>(browser: Browser, b
  * at the top level of `tests/browser/smoke.spec.ts`.
  */
 export function defineRealtimeSmokeTest<State, Input extends InputValue>(options: RealtimeSmokeTestOptions<State, Input>): void {
-  test('two pages play one match, and each control changes the state both hold', async ({ browser, baseURL }) => {
-    const record = await playTwoPages(browser, baseURL, options);
+  test('two pages play one match, and each control changes the state both hold', async ({ browser, launchOptions, baseURL }) => {
+    const record = await playTwoPages(browser, launchOptions, baseURL, options);
     test.info().annotations.push({ type: REALTIME_SMOKE_ANNOTATION, description: JSON.stringify(record) });
   });
 }
