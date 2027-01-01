@@ -183,7 +183,8 @@ export function connectFrame(post: (message: FromPage) => void, { firstTurnTip: 
       if (roster.value === null) viewRoster.value = named;
       else if (named.viewer !== roster.value.viewer) {
         seat.reset();
-        // The log held for a playback is the viewer before's.
+        // The log, and the one held for a playback, are the viewer before's.
+        log.value = [];
         heldLog.value = null;
       }
       roster.value = named;

@@ -890,6 +890,26 @@ describe('a board playing back the last move', () => {
     expect([host.frame.log, unread().text()]).toEqual([[...battle, 'Seat 2 voted for 2x.'], '2']);
   });
 
+  it.each([1, 2] as const)("shows viewer %i none of another's log while their first view plays back, and counts none of their own as new once it ends (#2272)", async (viewer) => {
+    viewport.resize({ width: 390, height: 844 });
+    const host = hostPage();
+    const { board, ends } = playingBoard();
+    const wrapper = table(host, { board, handles: ['move', 'endTurn'] });
+    if (viewer === 2) {
+      host.roster(1);
+      host.receive({ type: 'game_state', view: { data: {}, derived: {} }, log: ['You drew the Ace.'], ending: null });
+      await flushPromises();
+    }
+    host.roster(viewer);
+    const dealt = ['You were dealt the King.', 'The game began.'];
+    host.receive({ type: 'game_state', view: { data: {}, derived: {} }, log: dealt, events: [{ type: 'battle' }], eventsId: 1, ending: null });
+    await flushPromises();
+    expect(host.frame.log).toEqual([]);
+    ends[0]!();
+    await flushPromises();
+    expect([host.frame.log, wrapper.get('[data-testid="bs-menu-toggle"]').find('[data-bs-unread]').exists()]).toEqual([dealt, false]);
+  });
+
   it('shows a new viewer the log sent for them, not the one held for the viewer before', async () => {
     const host = hostPage();
     const { board } = playingBoard();
