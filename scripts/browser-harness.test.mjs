@@ -170,7 +170,7 @@ function browserSuiteFiles() {
     'src/cli/commands/init.ts', 'src/cli/commands/dev.ts', 'docs/motion/pages.mjs',
     // The suite's hand-run scripts import it from their source text.
     'src/cli/lib/config.ts',
-    // Every game the suite serves inherits it.
+    // Every game the suite makes with `boardsmith init` inherits it.
     'src/game-tsconfig.json',
     ...guidePages,
   ];
@@ -195,7 +195,7 @@ describe('#533: every browser regression runs automatically', () => {
     }
     const missing = browserSuiteFiles().filter((path) => !runsFor(path));
     expect(missing, `The browser suite runs these files, so add each to the browser step's whenChanged in .agent-policy.json:\n${missing.join('\n')}\n`).toEqual([]);
-    for (const path of ['src/stepped/game.ts', 'src/cli/commands/verify.ts', 'vitest.config.ts', 'scripts/browser-harness.test.mjs']) {
+    for (const path of ['src/stepped/game.ts', 'src/cli/commands/verify.ts', 'docs/brand/style-guide.html', 'vitest.config.ts', 'scripts/browser-harness.test.mjs']) {
       expect(runsFor(path), path).toBe(false);
     }
   });
